@@ -1,0 +1,223 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --office-blue: #185ABD;
+    --office-blue-dark: #104A9B;
+    --office-blue-light: #2B78E4;
+    --office-accent: #0F6CBD;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  }
+}
+
+/* Custom Slim Office Scrollbars */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F3F2F1;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #C8C6C4;
+  border-radius: 5px;
+  border: 2px solid #F3F2F1;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #A19F9D;
+}
+
+/* Document Paper Surface */
+.document-page {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.07), 0 1px 3px rgba(0, 0, 0, 0.05);
+  transition: transform 0.15s ease-out;
+}
+
+/* Rich Content Editable Area */
+.document-editor-content:focus {
+  outline: none;
+}
+
+.document-editor-content p {
+  margin-bottom: 0.75em;
+  line-height: 1.5;
+}
+
+.document-editor-content h1 {
+  font-size: 24pt;
+  font-weight: 700;
+  color: #185ABD;
+  margin-top: 1em;
+  margin-bottom: 0.4em;
+  line-height: 1.2;
+}
+
+.document-editor-content h2 {
+  font-size: 18pt;
+  font-weight: 600;
+  color: #2B579A;
+  margin-top: 0.8em;
+  margin-bottom: 0.3em;
+  line-height: 1.25;
+}
+
+.document-editor-content h3 {
+  font-size: 14pt;
+  font-weight: 600;
+  color: #323130;
+  margin-top: 0.6em;
+  margin-bottom: 0.25em;
+}
+
+.document-editor-content ul {
+  list-style-type: disc;
+  padding-left: 2rem;
+  margin-bottom: 0.75em;
+}
+
+.document-editor-content ol {
+  list-style-type: decimal;
+  padding-left: 2rem;
+  margin-bottom: 0.75em;
+}
+
+.document-editor-content blockquote {
+  border-left: 3px solid #185ABD;
+  padding-left: 1rem;
+  margin-left: 0;
+  margin-right: 0;
+  color: #605E5C;
+  font-style: italic;
+  margin-bottom: 0.75em;
+}
+
+.document-editor-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1em;
+}
+
+.document-editor-content table,
+.document-editor-content th,
+.document-editor-content td {
+  border: 1px solid #D2D0CE;
+}
+
+.document-editor-content th {
+  background-color: #F3F2F1;
+  font-weight: 600;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.document-editor-content td {
+  padding: 8px 12px;
+}
+
+.document-editor-content hr {
+  border: none;
+  border-top: 1px solid #D2D0CE;
+  margin: 1.5em 0;
+}
+
+.document-editor-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+/* Ruler tick styling */
+.ruler-ticks {
+  background-image: repeating-linear-gradient(
+    to right,
+    #8A8886 0,
+    #8A8886 1px,
+    transparent 1px,
+    transparent 10px
+  );
+}
+
+.ruler-major-ticks {
+  background-image: repeating-linear-gradient(
+    to right,
+    #605E5C 0,
+    #605E5C 1.5px,
+    transparent 1.5px,
+    transparent 50px
+  );
+}
+
+/* Print Handling for 100% Vector Quality PDF/Print Output */
+@media print {
+  body {
+    background: white !important;
+    overflow: visible !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .document-page-container {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .document-page {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    min-height: auto !important;
+    page-break-after: always;
+  }
+}
+
+/* Formatting Marks Pilcrow ¶ */
+.show-formatting-marks p::after,
+.show-formatting-marks h1::after,
+.show-formatting-marks h2::after,
+.show-formatting-marks h3::after,
+.show-formatting-marks li::after,
+.show-formatting-marks blockquote::after {
+  content: " ¶";
+  color: #94A3B8;
+  font-size: 0.8em;
+  font-weight: normal;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Format Painter active cursor */
+.format-painter-active,
+.format-painter-active .document-editor-content {
+  cursor: crosshair !important;
+}
+
+/* Authentic Word-style Spellcheck Wavy Red Underline (Native CSS Highlight API) */
+::highlight(spellcheck-error) {
+  text-decoration: underline wavy #DC2626 1.8px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Class fallback for spell error highlighting */
+.spellcheck-error-underlined {
+  text-decoration: underline wavy #DC2626 1.8px !important;
+  text-underline-offset: 3px !important;
+  cursor: pointer;
+}
+
+/* Subtle live preview transition */
+.live-preview-active {
+  transition: font-family 0.05s ease-out, font-size 0.05s ease-out;
+}
+
