@@ -8,6 +8,8 @@ import {
   clearIgnoredWords,
   getCustomDictionaryWords,
   MisspelledWord,
+  subscribeHunspellLoaded,
+  getHunspellStatus,
 } from '../lib/spellChecker';
 
 export interface UseSpellCheckOptions {
@@ -20,6 +22,7 @@ export interface UseSpellCheckResult {
   misspelledWords: MisspelledWord[];
   errorCount: number;
   isScanning: boolean;
+  isHunspellReady: boolean;
   checkWord: (word: string) => boolean;
   getSuggestions: (word: string) => string[];
   addToDictionary: (word: string) => void;
@@ -36,13 +39,12 @@ export interface UseSpellCheckResult {
  */
 function extractPlainTextFromHtml(html: string): string {
   if (!html) return '';
-  if (typeof document !== 'undefined') {
-    const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = html;
-    return tempDiv.innerText || tempDiv.textContent || '';
-  }
-  // Fallback for SSR or non-DOM
-  return html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
+  return html
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&[a-z]+;/gi, ' ');
 }
 
 /**
@@ -53,14 +55,25 @@ export function useSpellCheck(
   content: string,
   options: UseSpellCheckOptions = {}
 ): UseSpellCheckResult {
-  const { enabled = true, debounceMs = 150, onReplaceWord } = options;
+  const { enabled = true, debounceMs = 200, onReplaceWord } = options;
 
   const [misspelledWords, setMisspelledWords] = useState<MisspelledWord[]>([]);
   const [isScanning, setIsScanning] = useState(false);
+  const [isHunspellReady, setIsHunspellReady] = useState(() => getHunspellStatus().isReady);
   const [dictVersion, setDictVersion] = useState(0); // Trigger re-scan when dictionary updates
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const timerRef = useRef<any>(null);
 
-  // Scan document content state
+  // Subscribe to parallel Hunspell engine loading
+  useEffect(() => {
+    return subscribeHunspellLoaded((ready) => {
+      setIsHunspellReady(ready);
+      if (ready) {
+        setDictVersion((v) => v + 1);
+      }
+    });
+  }, []);
+
+  // Scan document content state in background parallel task
   const runScan = useCallback(
     (textToScan: string) => {
       if (!enabled) {
@@ -69,17 +82,23 @@ export function useSpellCheck(
         return;
       }
 
-      setIsScanning(true);
-      const plainText = extractPlainTextFromHtml(textToScan);
-      const errors = scanTextForMisspellings(plainText);
+      const scheduleTask = typeof window !== 'undefined' && 'requestIdleCallback' in window
+        ? (window as any).requestIdleCallback
+        : (cb: any) => setTimeout(cb, 1);
 
-      setMisspelledWords(errors);
-      setIsScanning(false);
+      scheduleTask(() => {
+        setIsScanning(true);
+        const plainText = extractPlainTextFromHtml(textToScan);
+        const errors = scanTextForMisspellings(plainText);
+
+        setMisspelledWords(errors);
+        setIsScanning(false);
+      });
     },
     [enabled]
   );
 
-  // Real-time debounced scanning effect on content state changes
+  // Real-time debounced background scanning effect on content state changes
   useEffect(() => {
     if (!enabled) {
       setMisspelledWords([]);
@@ -99,7 +118,7 @@ export function useSpellCheck(
         clearTimeout(timerRef.current);
       }
     };
-  }, [content, enabled, debounceMs, runScan, dictVersion]);
+  }, [content, enabled, debounceMs, dictVersion, runScan]);
 
   // Add word to user personal dictionary and remove it from misspelled list
   const handleAddToDictionary = useCallback(
@@ -175,6 +194,7 @@ export function useSpellCheck(
     misspelledWords,
     errorCount: misspelledWords.length,
     isScanning,
+    isHunspellReady,
     checkWord,
     getSuggestions,
     addToDictionary: handleAddToDictionary,

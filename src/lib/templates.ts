@@ -14,7 +14,7 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     description: 'Start from a clean slate with standard Microsoft Word margins and default Calibri/Aptos typography.',
     category: 'Basic',
     badge: 'Clean',
-    htmlContent: '<p>Welcome to <strong>DocuWord Pro</strong>. Begin typing your document here or paste content directly from other applications.</p>',
+    htmlContent: '<p><br/></p>',
   },
   {
     id: 'executive_report',

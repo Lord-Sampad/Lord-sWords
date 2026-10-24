@@ -43,16 +43,37 @@ import {
   Sliders,
   Type,
   Square,
+  Globe,
+  Bookmark,
+  MessageSquare,
+  Video,
 } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 import { RibbonTab, PageNumberFormat, PageNumberPosition } from '../../types/document';
+import { DrawingModal } from '../dialogs/DrawingModal';
+import { OnlineVideoModal } from '../dialogs/OnlineVideoModal';
+import { StockImagesModal } from '../dialogs/StockImagesModal';
+import { BookmarksModal } from '../dialogs/BookmarksModal';
+import { CommentModal } from '../dialogs/CommentModal';
+import { HeaderFooterModal } from '../dialogs/HeaderFooterModal';
+import { EquationModal } from '../dialogs/EquationModal';
+import { SymbolModal } from '../dialogs/SymbolModal';
+import { EmojiPopover } from '../dialogs/EmojiPopover';
 
 interface RibbonProps {
   onExecuteCommand: (command: string, value?: string) => void;
-  onInsertTable: (rows: number, cols: number) => void;
+  onInsertTable: (rows: number, cols: number, stylePreset?: string) => void;
+  onFormatTable?: (stylePreset: string) => void;
+  onInsertTableRow?: (position?: 'above' | 'below') => void;
+  onInsertTableColumn?: (position?: 'left' | 'right') => void;
+  onDeleteTableRow?: () => void;
+  onDeleteTableColumn?: () => void;
+  onDeleteTable?: () => void;
+  onSetTableCellShading?: (color: string) => void;
   onInsertImage: () => void;
   onInsertLink: () => void;
-  onPageBreak: () => void;
+  onPageBreak?: (style?: 'dotted' | 'solid') => void;
+  onInsertHtml?: (html: string) => void;
   onChangeCase?: (type: 'sentence' | 'lowercase' | 'uppercase' | 'capitalize' | 'toggle') => void;
   onClearFormatting?: () => void;
   onSortParagraphs?: (ascending?: boolean) => void;
@@ -63,6 +84,18 @@ interface RibbonProps {
   onSetTextEffect?: (effectType: string) => void;
   onCopyFormatting?: () => void;
   onSelectCurrentBlock?: () => void;
+  // Contextual Table Design
+  onUpdateTableStyleOptions?: (options: Partial<{
+    headerRow: boolean;
+    totalRow: boolean;
+    bandedRows: boolean;
+    firstColumn: boolean;
+    lastColumn: boolean;
+    bandedColumns: boolean;
+  }>) => void;
+  onSetTableThemeColor?: (color: string) => void;
+  onSetTableCellAlignment?: (align: string) => void;
+  onSetTableBorders?: (borderType: string) => void;
   // Clipboard & Preview handlers
   onCut?: () => void;
   onCopy?: () => void;
@@ -70,15 +103,398 @@ interface RibbonProps {
   onPreviewFont?: (fontFamily: string) => void;
   onPreviewFontSize?: (fontSize: string) => void;
   onPreviewStyle?: (styleName: string) => void;
+  onPreviewWordArt?: (preset: string) => void;
   onRevertPreview?: () => void;
+  // Pages & Text elements
+  onInsertBlankPage?: () => void;
+  onInsertTextBox?: (style?: string) => void;
+  onInsertWordArt?: (stylePreset?: string) => void;
 }
+
+const TableOptionIcon: React.FC<{
+  type: 'header' | 'total' | 'bandedRows' | 'firstCol' | 'lastCol' | 'bandedCols';
+  checked: boolean;
+}> = ({ type, checked }) => {
+  const activeColor = '#0078D4';
+  const inactiveColor = '#CBD5E1';
+  return (
+    <svg width="18" height="15" viewBox="0 0 18 15" className="shrink-0">
+      <rect x="0.5" y="0.5" width="17" height="14" fill="#FFFFFF" stroke="#605E5C" strokeWidth="0.8" rx="0.5" />
+      <line x1="6" y1="0.5" x2="6" y2="14.5" stroke="#CBD5E1" strokeWidth="0.6" />
+      <line x1="12" y1="0.5" x2="12" y2="14.5" stroke="#CBD5E1" strokeWidth="0.6" />
+      <line x1="0.5" y1="5" x2="17.5" y2="5" stroke="#CBD5E1" strokeWidth="0.6" />
+      <line x1="0.5" y1="10" x2="17.5" y2="10" stroke="#CBD5E1" strokeWidth="0.6" />
+      {type === 'header' && (
+        <rect x="0.5" y="0.5" width="17" height="4.5" fill={checked ? activeColor : inactiveColor} opacity={checked ? 0.95 : 0.4} />
+      )}
+      {type === 'total' && (
+        <rect x="0.5" y="10" width="17" height="4.5" fill={checked ? activeColor : inactiveColor} opacity={checked ? 0.95 : 0.4} />
+      )}
+      {type === 'bandedRows' && (
+        <>
+          <rect x="0.5" y="0.5" width="17" height="4.5" fill={checked ? activeColor : inactiveColor} opacity={checked ? 0.95 : 0.4} />
+          <rect x="0.5" y="10" width="17" height="4.5" fill={checked ? activeColor : inactiveColor} opacity={checked ? 0.95 : 0.4} />
+        </>
+      )}
+      {type === 'firstCol' && (
+        <rect x="0.5" y="0.5" width="5.5" height="14" fill={checked ? activeColor : inactiveColor} opacity={checked ? 0.95 : 0.4} />
+      )}
+      {type === 'lastCol' && (
+        <rect x="12" y="0.5" width="5.5" height="14" fill={checked ? activeColor : inactiveColor} opacity={checked ? 0.95 : 0.4} />
+      )}
+      {type === 'bandedCols' && (
+        <>
+          <rect x="0.5" y="0.5" width="5.5" height="14" fill={checked ? activeColor : inactiveColor} opacity={checked ? 0.95 : 0.4} />
+          <rect x="12" y="0.5" width="5.5" height="14" fill={checked ? activeColor : inactiveColor} opacity={checked ? 0.95 : 0.4} />
+        </>
+      )}
+    </svg>
+  );
+};
+
+// ================= EXACT TABLE STYLE THUMBNAILS (FROM SCREENSHOT) =================
+const PlainGridThumb = () => (
+  <svg width="46" height="32" viewBox="0 0 46 32" className="w-full h-full">
+    <rect x="0.5" y="0.5" width="45" height="31" fill="#FFFFFF" stroke="#333333" strokeWidth="1" />
+    <line x1="0" y1="7" x2="46" y2="7" stroke="#333333" strokeWidth="0.8" />
+    <line x1="0" y1="13" x2="46" y2="13" stroke="#333333" strokeWidth="0.6" />
+    <line x1="0" y1="19" x2="46" y2="19" stroke="#333333" strokeWidth="0.6" />
+    <line x1="0" y1="25" x2="46" y2="25" stroke="#333333" strokeWidth="0.6" />
+    <line x1="11" y1="0" x2="11" y2="32" stroke="#333333" strokeWidth="0.6" />
+    <line x1="23" y1="0" x2="23" y2="32" stroke="#333333" strokeWidth="0.6" />
+    <line x1="34" y1="0" x2="34" y2="32" stroke="#333333" strokeWidth="0.6" />
+    {[4, 10, 16, 22, 28].map((y, i) => (
+      <g key={i}>
+        <line x1="3" y1={y} x2="8" y2={y} stroke="#333333" strokeWidth="0.8" />
+        <line x1="14" y1={y} x2="20" y2={y} stroke="#333333" strokeWidth="0.8" />
+        <line x1="26" y1={y} x2="31" y2={y} stroke="#333333" strokeWidth="0.8" />
+        <line x1="37" y1={y} x2="43" y2={y} stroke="#333333" strokeWidth="0.8" />
+      </g>
+    ))}
+  </svg>
+);
+
+const LightShadingThumb = () => (
+  <svg width="46" height="32" viewBox="0 0 46 32" className="w-full h-full">
+    <rect x="0.5" y="0.5" width="45" height="31" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="0.8" />
+    <line x1="0" y1="7" x2="46" y2="7" stroke="#CBD5E1" strokeWidth="0.6" strokeDasharray="1.5 1" />
+    <line x1="0" y1="13" x2="46" y2="13" stroke="#E2E8F0" strokeWidth="0.6" strokeDasharray="1.5 1" />
+    <line x1="0" y1="19" x2="46" y2="19" stroke="#E2E8F0" strokeWidth="0.6" strokeDasharray="1.5 1" />
+    <line x1="0" y1="25" x2="46" y2="25" stroke="#E2E8F0" strokeWidth="0.6" strokeDasharray="1.5 1" />
+    <line x1="11" y1="0" x2="11" y2="32" stroke="#E2E8F0" strokeWidth="0.6" strokeDasharray="1.5 1" />
+    <line x1="23" y1="0" x2="23" y2="32" stroke="#E2E8F0" strokeWidth="0.6" strokeDasharray="1.5 1" />
+    <line x1="34" y1="0" x2="34" y2="32" stroke="#E2E8F0" strokeWidth="0.6" strokeDasharray="1.5 1" />
+    {[4, 10, 16, 22, 28].map((y, i) => (
+      <g key={i}>
+        <line x1="3" y1={y} x2="8" y2={y} stroke="#94A3B8" strokeWidth="0.8" />
+        <line x1="14" y1={y} x2="20" y2={y} stroke="#94A3B8" strokeWidth="0.8" />
+        <line x1="26" y1={y} x2="31" y2={y} stroke="#94A3B8" strokeWidth="0.8" />
+        <line x1="37" y1={y} x2="43" y2={y} stroke="#94A3B8" strokeWidth="0.8" />
+      </g>
+    ))}
+  </svg>
+);
+
+const LightGridThumb = () => (
+  <svg width="46" height="32" viewBox="0 0 46 32" className="w-full h-full">
+    <rect x="0.5" y="0.5" width="45" height="31" fill="#FFFFFF" stroke="#94A3B8" strokeWidth="0.8" />
+    <line x1="0" y1="7" x2="46" y2="7" stroke="#94A3B8" strokeWidth="0.7" />
+    <line x1="0" y1="13" x2="46" y2="13" stroke="#CBD5E1" strokeWidth="0.6" />
+    <line x1="0" y1="19" x2="46" y2="19" stroke="#CBD5E1" strokeWidth="0.6" />
+    <line x1="0" y1="25" x2="46" y2="25" stroke="#CBD5E1" strokeWidth="0.6" />
+    <line x1="11" y1="0" x2="11" y2="32" stroke="#CBD5E1" strokeWidth="0.6" />
+    <line x1="23" y1="0" x2="23" y2="32" stroke="#CBD5E1" strokeWidth="0.6" />
+    <line x1="34" y1="0" x2="34" y2="32" stroke="#CBD5E1" strokeWidth="0.6" />
+    {[4, 10, 16, 22, 28].map((y, i) => (
+      <g key={i}>
+        <line x1="3" y1={y} x2="8" y2={y} stroke="#64748B" strokeWidth="0.8" />
+        <line x1="14" y1={y} x2="20" y2={y} stroke="#64748B" strokeWidth="0.8" />
+        <line x1="26" y1={y} x2="31" y2={y} stroke="#64748B" strokeWidth="0.8" />
+        <line x1="37" y1={y} x2="43" y2={y} stroke="#64748B" strokeWidth="0.8" />
+      </g>
+    ))}
+  </svg>
+);
+
+const HorizontalRulesThumb = () => (
+  <svg width="46" height="32" viewBox="0 0 46 32" className="w-full h-full">
+    <line x1="0" y1="1" x2="46" y2="1" stroke="#333333" strokeWidth="1" />
+    <line x1="0" y1="7" x2="46" y2="7" stroke="#333333" strokeWidth="1" />
+    <line x1="0" y1="13" x2="46" y2="13" stroke="#64748B" strokeWidth="0.5" strokeDasharray="2 1" />
+    <line x1="0" y1="19" x2="46" y2="19" stroke="#64748B" strokeWidth="0.5" strokeDasharray="2 1" />
+    <line x1="0" y1="25" x2="46" y2="25" stroke="#64748B" strokeWidth="0.5" strokeDasharray="2 1" />
+    <line x1="0" y1="31" x2="46" y2="31" stroke="#333333" strokeWidth="1" />
+    {[4, 10, 16, 22, 28].map((y, i) => (
+      <g key={i}>
+        <line x1="3" y1={y} x2="8" y2={y} stroke="#333333" strokeWidth="0.8" />
+        <line x1="14" y1={y} x2="20" y2={y} stroke="#333333" strokeWidth="0.8" />
+        <line x1="26" y1={y} x2="31" y2={y} stroke="#333333" strokeWidth="0.8" />
+        <line x1="37" y1={y} x2="43" y2={y} stroke="#333333" strokeWidth="0.8" />
+      </g>
+    ))}
+  </svg>
+);
+
+const HeaderFirstColThumb = () => (
+  <svg width="46" height="32" viewBox="0 0 46 32" className="w-full h-full">
+    <line x1="0" y1="1" x2="46" y2="1" stroke="#333333" strokeWidth="1.2" />
+    <line x1="0" y1="7" x2="46" y2="7" stroke="#333333" strokeWidth="1.2" />
+    <line x1="12" y1="0" x2="12" y2="32" stroke="#333333" strokeWidth="1.2" />
+    <line x1="12" y1="13" x2="46" y2="13" stroke="#94A3B8" strokeWidth="0.5" strokeDasharray="2 1" />
+    <line x1="12" y1="19" x2="46" y2="19" stroke="#94A3B8" strokeWidth="0.5" strokeDasharray="2 1" />
+    <line x1="12" y1="25" x2="46" y2="25" stroke="#94A3B8" strokeWidth="0.5" strokeDasharray="2 1" />
+    <line x1="23" y1="7" x2="23" y2="32" stroke="#CBD5E1" strokeWidth="0.5" strokeDasharray="2 1" />
+    <line x1="34" y1="7" x2="34" y2="32" stroke="#CBD5E1" strokeWidth="0.5" strokeDasharray="2 1" />
+    {[4, 10, 16, 22, 28].map((y, i) => (
+      <g key={i}>
+        <line x1="2" y1={y} x2="9" y2={y} stroke="#333333" strokeWidth="0.8" />
+        <line x1="15" y1={y} x2="20" y2={y} stroke="#64748B" strokeWidth="0.8" />
+        <line x1="26" y1={y} x2="31" y2={y} stroke="#64748B" strokeWidth="0.8" />
+        <line x1="37" y1={y} x2="43" y2={y} stroke="#64748B" strokeWidth="0.8" />
+      </g>
+    ))}
+  </svg>
+);
+
+const ArtistPaletteIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <path
+      d="M12 2C6.48 2 2 6.48 2 12c0 4.42 2.87 8.17 6.84 9.5.5.18 1.16-.18 1.16-.71v-1.12c0-.72.58-1.3 1.3-1.3h1.8c4.42 0 8-3.58 8-8 0-5.52-4.48-10-9.1-10.37z"
+      fill="#FFFFFF"
+      stroke="#605E5C"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+    <circle cx="6.5" cy="11.5" r="1.6" fill="#E81123" />
+    <circle cx="9" cy="6.5" r="1.6" fill="#FF8C00" />
+    <circle cx="14.5" cy="6.5" r="1.6" fill="#107C41" />
+    <circle cx="17.5" cy="11" r="1.6" fill="#0078D4" />
+    <ellipse cx="14" cy="15" rx="1.6" ry="1.2" fill="#605E5C" />
+  </svg>
+);
+
+const CellShadingIcon = ({ color }: { color?: string }) => (
+  <div className="flex flex-col items-center">
+    <svg width="22" height="20" viewBox="0 0 24 24" fill="none" className="w-5 h-5">
+      <path
+        d="M19.35 10.04L13.96 4.65c-.78-.78-2.05-.78-2.83 0L3.71 12.07c-.78.78-.78 2.05 0 2.83l5.66 5.66c.78.78 2.05.78 2.83 0l7.15-7.15c.78-.79.78-2.05 0-2.84l-.001-.53z"
+        fill="#FFFFFF"
+        stroke="#605E5C"
+        strokeWidth="1.5"
+      />
+      <path d="M5.12 10.66L14.31 1.47" stroke="#605E5C" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M19 12c0 2-2 4-2 4s-2-2-2-4 1-3 2-3 2 1 2 3z" fill="#0078D4" />
+    </svg>
+    <div
+      className="w-5 h-1.5 mt-0.5 rounded-xs border border-slate-400"
+      style={{ backgroundColor: color || '#0078D4' }}
+    />
+  </div>
+);
+
+const InsertRowAboveIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="w-4 h-4 shrink-0">
+    <rect x="2" y="7" width="14" height="9" rx="0.5" stroke="#605E5C" strokeWidth="1" fill="#FFFFFF" />
+    <line x1="2" y1="11.5" x2="16" y2="11.5" stroke="#CBD5E1" strokeWidth="0.8" />
+    <line x1="9" y1="7" x2="9" y2="16" stroke="#CBD5E1" strokeWidth="0.8" />
+    <rect x="2" y="2" width="14" height="3.5" rx="0.5" fill="#0078D4" />
+    <path d="M9 1L6.5 3.5h5L9 1z" fill="#107C41" />
+  </svg>
+);
+
+const InsertRowBelowIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="w-4 h-4 shrink-0">
+    <rect x="2" y="2" width="14" height="9" rx="0.5" stroke="#605E5C" strokeWidth="1" fill="#FFFFFF" />
+    <line x1="2" y1="6.5" x2="16" y2="6.5" stroke="#CBD5E1" strokeWidth="0.8" />
+    <line x1="9" y1="2" x2="9" y2="11" stroke="#CBD5E1" strokeWidth="0.8" />
+    <rect x="2" y="12.5" width="14" height="3.5" rx="0.5" fill="#0078D4" />
+    <path d="M9 17L6.5 14.5h5L9 17z" fill="#107C41" />
+  </svg>
+);
+
+const InsertColLeftIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="w-4 h-4 shrink-0">
+    <rect x="7" y="2" width="9" height="14" rx="0.5" stroke="#605E5C" strokeWidth="1" fill="#FFFFFF" />
+    <line x1="7" y1="9" x2="16" y2="9" stroke="#CBD5E1" strokeWidth="0.8" />
+    <line x1="11.5" y1="2" x2="11.5" y2="16" stroke="#CBD5E1" strokeWidth="0.8" />
+    <rect x="2" y="2" width="3.5" height="14" rx="0.5" fill="#0078D4" />
+    <path d="M1 9L3.5 6.5v5L1 9z" fill="#107C41" />
+  </svg>
+);
+
+const InsertColRightIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="w-4 h-4 shrink-0">
+    <rect x="2" y="2" width="9" height="14" rx="0.5" stroke="#605E5C" strokeWidth="1" fill="#FFFFFF" />
+    <line x1="2" y1="9" x2="11" y2="9" stroke="#CBD5E1" strokeWidth="0.8" />
+    <line x1="6.5" y1="2" x2="6.5" y2="16" stroke="#CBD5E1" strokeWidth="0.8" />
+    <rect x="12.5" y="2" width="3.5" height="14" rx="0.5" fill="#0078D4" />
+    <path d="M17 9L14.5 6.5v5L17 9z" fill="#107C41" />
+  </svg>
+);
+
+const DeleteTableMenuIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <rect x="3" y="4" width="14" height="14" rx="1" stroke="#605E5C" strokeWidth="1.4" fill="#FFFFFF" />
+    <line x1="3" y1="10" x2="17" y2="10" stroke="#CBD5E1" strokeWidth="1" />
+    <line x1="10" y1="4" x2="10" y2="18" stroke="#CBD5E1" strokeWidth="1" />
+    <circle cx="17.5" cy="17.5" r="5.5" fill="#D83B01" stroke="#FFFFFF" strokeWidth="1.5" />
+    <path d="M15.5 15.5l4 4M19.5 15.5l-4 4" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+const BlankPageIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <rect x="4" y="3" width="16" height="18" rx="2" stroke="#605E5C" strokeWidth="1.5" fill="#FFFFFF" />
+    <path d="M14 3v5h5" stroke="#605E5C" strokeWidth="1.2" fill="none" />
+    <circle cx="12" cy="13" r="3.5" fill="#0078D4" opacity="0.15" />
+    <path d="M12 11.2v3.6M10.2 13h3.6" stroke="#0078D4" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+const TextBoxIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <rect x="3" y="3" width="18" height="18" rx="2" stroke="#0078D4" strokeWidth="1.5" strokeDasharray="3 2" fill="#F8FAFC" />
+    <text x="12" y="16" textAnchor="middle" fontSize="13" fontWeight="bold" fill="#185ABD" fontFamily="serif">A</text>
+  </svg>
+);
+
+const WordArtIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <text x="4" y="19" fontSize="19" fontWeight="900" fill="url(#wordArtGrad)" fontFamily="Arial, sans-serif" fontStyle="italic">A</text>
+    <defs>
+      <linearGradient id="wordArtGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#185ABD" />
+        <stop offset="50%" stopColor="#2563EB" />
+        <stop offset="100%" stopColor="#7C3AED" />
+      </linearGradient>
+    </defs>
+  </svg>
+);
+
+const PageBreakIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <path d="M4 5h16v2" stroke="#605E5C" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M4 5v2" stroke="#605E5C" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M3 12h18" stroke="#0078D4" strokeWidth="1.75" strokeDasharray="3 2" strokeLinecap="round" />
+    <path d="M4 19h16v-2" stroke="#605E5C" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M4 19v-2" stroke="#605E5C" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+const TableGridIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <rect x="3" y="3" width="18" height="18" rx="1.5" stroke="#605E5C" strokeWidth="1.5" fill="#F8FAFC" />
+    <line x1="3" y1="9" x2="21" y2="9" stroke="#605E5C" strokeWidth="1.2" />
+    <line x1="3" y1="15" x2="21" y2="15" stroke="#605E5C" strokeWidth="1.2" />
+    <line x1="9" y1="3" x2="9" y2="21" stroke="#605E5C" strokeWidth="1.2" />
+    <line x1="15" y1="3" x2="15" y2="21" stroke="#605E5C" strokeWidth="1.2" />
+  </svg>
+);
+
+const PictureIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <rect x="3" y="4" width="18" height="16" rx="1.5" stroke="#605E5C" strokeWidth="1.5" fill="#FFFFFF" />
+    <path d="M3 16l5-5 4 4 3-3 6 6v1a1 1 0 01-1 1H4a1 1 0 01-1-1v-4z" fill="#0078D4" opacity="0.85" />
+    <circle cx="16" cy="9" r="1.75" fill="#D83B01" />
+  </svg>
+);
+
+const DrawingIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <ellipse cx="10" cy="11" rx="6.5" ry="6.5" stroke="#605E5C" strokeWidth="1.5" fill="none" />
+    <path d="M12 17l7-7a1.5 1.5 0 00-2.12-2.12l-7 7L9 18l3-1z" fill="#0078D4" stroke="#005A9E" strokeWidth="1.2" strokeLinejoin="round" />
+    <path d="M9 18l1.5-3.5L14 11" stroke="#FFFFFF" strokeWidth="1" strokeLinecap="round" />
+  </svg>
+);
+
+const LinkChainIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <path d="M10 13a4.5 4.5 0 006.36 0l2.83-2.83a4.5 4.5 0 00-6.36-6.36L11.5 5.14" stroke="#605E5C" strokeWidth="1.6" strokeLinecap="round" />
+    <path d="M14 11a4.5 4.5 0 00-6.36 0L4.81 13.83a4.5 4.5 0 006.36 6.36L12.5 18.86" stroke="#605E5C" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
+
+const BookmarksIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <path d="M6 3h12a1 1 0 011 1v17l-7-4-7 4V4a1 1 0 011-1z" stroke="#605E5C" strokeWidth="1.6" fill="#FFFFFF" strokeLinejoin="round" />
+  </svg>
+);
+
+const OnlineVideoIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <rect x="2" y="4" width="16" height="13" rx="1.5" stroke="#605E5C" strokeWidth="1.5" fill="#FFFFFF" />
+    <line x1="2" y1="7.5" x2="5" y2="7.5" stroke="#605E5C" strokeWidth="1.2" />
+    <line x1="2" y1="13.5" x2="5" y2="13.5" stroke="#605E5C" strokeWidth="1.2" />
+    <line x1="15" y1="7.5" x2="18" y2="7.5" stroke="#605E5C" strokeWidth="1.2" />
+    <line x1="15" y1="13.5" x2="18" y2="13.5" stroke="#605E5C" strokeWidth="1.2" />
+    <circle cx="17.5" cy="16.5" r="4.5" stroke="#0078D4" strokeWidth="1.3" fill="#FFFFFF" />
+    <ellipse cx="17.5" cy="16.5" rx="1.8" ry="4.5" stroke="#0078D4" strokeWidth="1" />
+    <line x1="13" y1="16.5" x2="22" y2="16.5" stroke="#0078D4" strokeWidth="1" />
+  </svg>
+);
+
+const NewCommentIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <path d="M4 6h16a1 1 0 011 1v9a1 1 0 01-1 1H8l-5 4V7a1 1 0 011-1z" stroke="#605E5C" strokeWidth="1.5" fill="#FFFFFF" strokeLinejoin="round" />
+    <path d="M6 3v6M3 6h6" stroke="#107C41" strokeWidth="2" strokeLinecap="round" />
+  </svg>
+);
+
+const HeaderFooterIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <rect x="5" y="3" width="14" height="18" rx="1" stroke="#605E5C" strokeWidth="1.5" fill="#FFFFFF" />
+    <rect x="7" y="5" width="10" height="2.5" rx="0.5" fill="#D83B01" />
+    <rect x="7" y="16.5" width="10" height="2.5" rx="0.5" fill="#D83B01" />
+  </svg>
+);
+
+const PageNumbersIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <path d="M6 3h8l5 5v13a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1z" stroke="#605E5C" strokeWidth="1.5" fill="#FFFFFF" />
+    <path d="M14 3v5h5" stroke="#605E5C" strokeWidth="1.2" />
+    <text x="12" y="17" textAnchor="middle" fontSize="10" fontWeight="bold" fill="#0078D4" fontFamily="Segoe UI, sans-serif">#</text>
+  </svg>
+);
+
+const EquationIcon = () => (
+  <span className="text-xl font-serif font-bold text-slate-800 leading-none select-none flex items-center justify-center w-6 h-6">
+    π
+  </span>
+);
+
+const SymbolOmegaIcon = () => (
+  <span className="text-xl font-serif font-bold text-slate-800 leading-none select-none flex items-center justify-center w-6 h-6">
+    Ω
+  </span>
+);
+
+const EmojiFaceIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <circle cx="12" cy="12" r="9" stroke="#605E5C" strokeWidth="1.6" fill="#FFFFFF" />
+    <circle cx="9" cy="10" r="1.2" fill="#323130" />
+    <circle cx="15" cy="10" r="1.2" fill="#323130" />
+    <path d="M8.5 14.5c1 1.5 2.2 2 3.5 2s2.5-.5 3.5-2" stroke="#323130" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+const INSERT_QUICK_SYMBOLS = [
+  '©', '®', '™', '€', '£', '¥', '¢', '§', '¶', '•', '†', '‡', '±', '≠', '≤', '≥', '÷', '×', '∞', '√', '∑', '∫', '≈', '°'
+];
 
 export const OfficeRibbon: React.FC<RibbonProps> = ({
   onExecuteCommand,
   onInsertTable,
+  onFormatTable,
+  onInsertTableRow,
+  onInsertTableColumn,
+  onDeleteTableRow,
+  onDeleteTableColumn,
+  onDeleteTable,
+  onSetTableCellShading,
   onInsertImage,
   onInsertLink,
   onPageBreak,
+  onInsertHtml,
   onChangeCase,
   onClearFormatting,
   onSortParagraphs,
@@ -89,13 +505,21 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   onSetTextEffect,
   onCopyFormatting,
   onSelectCurrentBlock,
+  onUpdateTableStyleOptions,
+  onSetTableThemeColor,
+  onSetTableCellAlignment,
+  onSetTableBorders,
   onCut,
   onCopy,
   onPaste,
   onPreviewFont,
   onPreviewFontSize,
   onPreviewStyle,
+  onPreviewWordArt,
   onRevertPreview,
+  onInsertBlankPage,
+  onInsertTextBox,
+  onInsertWordArt,
 }) => {
   const {
     activeTab,
@@ -124,6 +548,12 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
     toggleFormattingMarks,
     isFormatPainterActive,
     activeFormatting,
+    // Contextual Table Tools
+    isTableActive,
+    tableStyleOptions,
+    setTableStyleOptions,
+    tableThemeColor,
+    setTableThemeColor,
     // Dialog launchers
     setClipboardDialogOpen,
     setFontDialogOpen,
@@ -162,9 +592,34 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   const showFindMenu = activeMenu === 'find';
   const showSelectMenu = activeMenu === 'select';
   const showTablePicker = activeMenu === 'table';
+  const showPictureMenu = activeMenu === 'picture';
+  const showLinkMenu = activeMenu === 'link';
+  const showBookmarksMenu = activeMenu === 'bookmarks';
   const showPageNumberPicker = activeMenu === 'pageNumber';
+  const showSymbolMenu = activeMenu === 'symbol';
+  const showEmojiPicker = activeMenu === 'emoji';
+  const showTextBoxMenu = activeMenu === 'textBox';
+  const showWordArtMenu = activeMenu === 'wordArt';
+  const showPageBreakMenu = activeMenu === 'pageBreak';
+  const showTableStylesMenu = activeMenu === 'tableStyles';
+  const showTableStylesMoreMenu = activeMenu === 'tableStylesMore';
+  const showTableColorsMenu = activeMenu === 'tableColors';
+  const showTableShadingMenu = activeMenu === 'tableShading';
+  const showTableBordersMenu = activeMenu === 'tableBorders';
+  const showTableDeleteMenu = activeMenu === 'tableDelete';
+
+  // Modals for Insert Tab
+  const [isDrawingModalOpen, setIsDrawingModalOpen] = useState(false);
+  const [isOnlineVideoModalOpen, setIsOnlineVideoModalOpen] = useState(false);
+  const [isStockImagesModalOpen, setIsStockImagesModalOpen] = useState(false);
+  const [isBookmarksModalOpen, setIsBookmarksModalOpen] = useState(false);
+  const [isCommentModalOpen, setIsCommentModalOpen] = useState(false);
+  const [isHeaderFooterModalOpen, setIsHeaderFooterModalOpen] = useState(false);
+  const [isEquationModalOpen, setIsEquationModalOpen] = useState(false);
+  const [isSymbolModalOpen, setIsSymbolModalOpen] = useState(false);
 
   const [tableGridHover, setTableGridHover] = useState<{ r: number; c: number }>({ r: 3, c: 3 });
+  const [selectedTableStyle, setSelectedTableStyle] = useState<string>('plain_grid');
   const [lastFontColor, setLastFontColor] = useState<string>('#C00000');
   const [lastHighlightColor, setLastHighlightColor] = useState<string>('#FFFF00');
 
@@ -316,6 +771,28 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
               </button>
             );
           })}
+
+          {/* Contextual Tab: Table Design */}
+          {isTableActive && (
+            <div className="flex items-center ml-1 pl-1 border-l border-slate-300">
+              <button
+                onClick={() => {
+                  setActiveTab('table_design');
+                  closeAllMenus();
+                }}
+                className={`relative px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                  activeTab === 'table_design'
+                    ? 'text-[#185ABD] font-semibold bg-[#F3F2F1] rounded-t'
+                    : 'text-blue-700 hover:text-blue-900 hover:bg-blue-50/60'
+                }`}
+              >
+                <span>Table Design</span>
+                {activeTab === 'table_design' && (
+                  <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#185ABD] rounded-full" />
+                )}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Right side of tab header */}
@@ -1531,6 +2008,8 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                       return (
                         <button
                           key={st.name}
+                          onMouseEnter={() => onPreviewStyle?.(st.name)}
+                          onMouseLeave={() => onRevertPreview?.()}
                           onClick={() => {
                             if (onApplyStyle) onApplyStyle(st.name);
                           }}
@@ -1690,246 +2169,635 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
             </>
           )}
 
-          {/* ================= INSERT TAB ================= */}
+          {/* ================= INSERT TAB (Microsoft Word 365 1:1 Layout) ================= */}
           {activeTab === 'insert' && (
-            <>
-              {/* Pages & Page Numbers */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-3 shrink-0">
-                <div className="flex items-center gap-1.5">
+            <div className="flex items-center h-full px-1 overflow-visible select-none">
+              {/* GROUP 1: PAGES */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0">
+                <div className="flex items-center gap-1">
+                  {/* Blank Page Button */}
                   <button
-                    onClick={onPageBreak}
-                    className="flex flex-col items-center p-1.5 hover:bg-slate-200 rounded transition"
-                    title="Insert Page Break"
+                    onClick={() => {
+                      closeAllMenus();
+                      if (onInsertBlankPage) onInsertBlankPage();
+                    }}
+                    className="flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                    title="Insert Blank Page: Add a new blank page to your document"
                   >
-                    <FileText className="w-5 h-5 text-[#185ABD]" />
-                    <span className="text-[10px] mt-0.5">Page Break</span>
-                  </button>
-                  <button
-                    onClick={() => onExecuteCommand('insertHorizontalRule')}
-                    className="flex flex-col items-center p-1.5 hover:bg-slate-200 rounded transition"
-                    title="Insert Horizontal Line"
-                  >
-                    <Minus className="w-5 h-5 text-slate-600" />
-                    <span className="text-[10px] mt-0.5">Divider</span>
+                    <BlankPageIcon />
+                    <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                      Blank<br />Page
+                    </span>
                   </button>
 
-                  {/* Page Number Button & Dropdown */}
-                  {/* Page Number Button & Dropdown */}
-                  <div className="relative">
+                  {/* Page Break Split Button (Dotted / Solid Divider) */}
+                  <div className="relative flex items-center">
+                    <button
+                      onClick={() => {
+                        closeAllMenus();
+                        onPageBreak?.('dotted');
+                      }}
+                      className="flex flex-col items-center justify-center min-w-[48px] h-[58px] p-1 rounded-l hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                      title="Insert Page Break (Dotted Divider)"
+                    >
+                      <PageBreakIcon />
+                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                        Page<br />Break
+                      </span>
+                    </button>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        toggleMenu('pageNumber');
+                        toggleMenu('pageBreak');
                       }}
-                      className={`flex flex-col items-center p-1.5 rounded transition ${
-                        showPageNumberPicker
-                          ? 'bg-blue-100 text-[#185ABD] ring-1 ring-blue-300'
-                          : metadata.pageNumberFormat !== 'none'
-                          ? 'bg-blue-50/80 text-[#185ABD] hover:bg-blue-100'
-                          : 'hover:bg-slate-200 text-slate-700'
-                      }`}
-                      title="Insert or remove page numbering (Page X of Y, simple, roman, etc.)"
+                      className="h-[58px] px-1 hover:bg-slate-100 rounded-r border-l border-transparent hover:border-slate-300 text-slate-500"
+                      title="Choose Page Break Divider Style"
                     >
-                      <Hash className="w-5 h-5 text-[#185ABD]" />
-                      <span className="text-[10px] mt-0.5 font-medium whitespace-nowrap">Page Number ▾</span>
+                      <ChevronDown className="w-2.5 h-2.5" />
                     </button>
 
-                    {showPageNumberPicker && (
+                    {showPageBreakMenu && (
                       <div
                         onClick={(e) => e.stopPropagation()}
-                        className="absolute top-12 left-0 bg-white border border-slate-300 rounded-lg shadow-2xl p-2.5 z-50 w-72 text-slate-800 animate-in fade-in duration-100"
+                        className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-52 text-slate-800 text-xs animate-in fade-in duration-100"
                       >
-                        <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 mb-1.5">
-                          <span className="text-xs font-bold text-[#185ABD] flex items-center gap-1.5">
-                            <Hash className="w-3.5 h-3.5" />
-                            <span>Page Numbering</span>
-                          </span>
-                          <span className="text-[10px] text-slate-500 font-mono">
-                            {metadata.pageNumberFormat === 'none' ? 'None' : metadata.pageNumberPosition}
-                          </span>
-                        </div>
-
-                        <div className="space-y-0.5">
-                          <button
-                            onClick={() => {
-                              setPageNumberFormat('page_x_of_y');
-                              setPageNumberPosition('right');
-                              closeAllMenus();
-                            }}
-                            className={`w-full text-left px-2 py-1.5 rounded text-xs flex items-center justify-between transition ${
-                              metadata.pageNumberFormat === 'page_x_of_y' && metadata.pageNumberPosition === 'right'
-                                ? 'bg-blue-50 text-[#185ABD] font-semibold'
-                                : 'hover:bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            <div>
-                              <span className="block font-medium">Page X of Y (Bottom Right)</span>
-                              <span className="text-[10px] text-slate-400 font-mono">Page 1 of 1</span>
-                            </div>
-                            {metadata.pageNumberFormat === 'page_x_of_y' && metadata.pageNumberPosition === 'right' && (
-                              <Check className="w-3.5 h-3.5 text-[#185ABD]" />
-                            )}
-                          </button>
-
-                          <button
-                            onClick={() => {
-                              setPageNumberFormat('page_x_of_y');
-                              setPageNumberPosition('center');
-                              closeAllMenus();
-                            }}
-                            className={`w-full text-left px-2 py-1.5 rounded text-xs flex items-center justify-between transition ${
-                              metadata.pageNumberFormat === 'page_x_of_y' && metadata.pageNumberPosition === 'center'
-                                ? 'bg-blue-50 text-[#185ABD] font-semibold'
-                                : 'hover:bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            <div>
-                              <span className="block font-medium">Page X of Y (Bottom Center)</span>
-                              <span className="text-[10px] text-slate-400 font-mono">Page 1 of 1</span>
-                            </div>
-                            {metadata.pageNumberFormat === 'page_x_of_y' && metadata.pageNumberPosition === 'center' && (
-                              <Check className="w-3.5 h-3.5 text-[#185ABD]" />
-                            )}
-                          </button>
-
-                          <button
-                            onClick={() => {
-                              setPageNumberFormat('page_x');
-                              setPageNumberPosition('right');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded text-xs flex items-center justify-between"
-                          >
-                            <span>Page X (Simple)</span>
-                            <span className="text-[10px] text-slate-400 font-mono">Page 1</span>
-                          </button>
-
-                          <button
-                            onClick={() => {
-                              setPageNumberFormat('none');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1.5 hover:bg-rose-50 text-rose-600 rounded text-xs flex items-center justify-between font-medium border-t border-slate-100 mt-1 transition"
-                            title="Remove pagination from document footer"
-                          >
-                            <div className="flex items-center gap-1.5">
-                              <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                              <span>Remove Page Numbers</span>
-                            </div>
-                            {metadata.pageNumberFormat === 'none' && <Check className="w-3.5 h-3.5 text-rose-600" />}
-                          </button>
-                        </div>
-
-                        <div className="pt-2 mt-1.5 border-t border-slate-100">
-                          <button
-                            onClick={() => {
-                              closeAllMenus();
-                              setPageNumberModalOpen(true);
-                            }}
-                            className="w-full text-center py-1 text-xs font-semibold text-[#185ABD] hover:text-[#104A9B] hover:underline flex items-center justify-center gap-1"
-                          >
-                            <Sliders className="w-3 h-3" />
-                            <span>Format Page Numbers & Footer...</span>
-                          </button>
-                        </div>
+                        <button
+                          onClick={() => {
+                            onPageBreak?.('dotted');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex flex-col"
+                        >
+                          <span className="font-semibold text-xs text-slate-800">Dotted Page Break</span>
+                          <span className="text-[10px] text-slate-400 font-mono">···· Page Break ····</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            onPageBreak?.('solid');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex flex-col border-t border-slate-100 mt-1 pt-1"
+                        >
+                          <span className="font-semibold text-xs text-slate-800">Solid Page Break</span>
+                          <span className="text-[10px] text-slate-400 font-mono">———— Page Break ————</span>
+                        </button>
                       </div>
                     )}
                   </div>
                 </div>
-                <span className="text-[10px] text-slate-400 font-medium mt-auto">Pages</span>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Pages
+                </span>
               </div>
 
-              {/* Tables Group */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-3 shrink-0 relative">
+              {/* GROUP 2: TABLES (Clean Empty Table Grid) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0 relative">
                 <div className="relative">
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       toggleMenu('table');
                     }}
-                    className="flex flex-col items-center p-1.5 hover:bg-slate-200 rounded transition"
-                    title="Insert Table Grid"
+                    className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                      showTablePicker ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                    }`}
+                    title="Insert Empty Table Grid"
                   >
-                    <TableIcon className="w-5 h-5 text-[#185ABD]" />
-                    <span className="text-[10px] mt-0.5">Table ▾</span>
+                    <TableGridIcon />
+                    <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                      <span>Table</span>
+                      <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                    </span>
                   </button>
 
+                  {/* Clean Empty Table Grid Picker */}
                   {showTablePicker && (
-                    <div className="absolute top-12 left-0 bg-white border border-slate-300 rounded shadow-lg p-3 z-50 w-52">
-                      <span className="text-xs font-semibold text-slate-700 block mb-2">
-                        Insert Table ({tableGridHover.c} × {tableGridHover.r})
-                      </span>
-                      <div className="grid grid-cols-6 gap-1 mb-3">
-                        {Array.from({ length: 30 }).map((_, idx) => {
-                          const r = Math.floor(idx / 6) + 1;
-                          const c = (idx % 6) + 1;
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute top-14 left-0 bg-white border border-slate-300 rounded-lg shadow-2xl p-3 z-50 w-64 animate-in fade-in duration-100 text-slate-800 text-xs"
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-semibold text-slate-800">
+                          Insert Table ({tableGridHover.c} × {tableGridHover.r})
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          {tableGridHover.c} Cols × {tableGridHover.r} Rows
+                        </span>
+                      </div>
+
+                      {/* 8 x 6 Grid cells */}
+                      <div className="grid grid-cols-8 gap-1 mb-3 bg-slate-50 p-1.5 rounded border border-slate-200">
+                        {Array.from({ length: 48 }).map((_, idx) => {
+                          const r = Math.floor(idx / 8) + 1;
+                          const c = (idx % 8) + 1;
                           const isHovered = r <= tableGridHover.r && c <= tableGridHover.c;
                           return (
                             <div
                               key={idx}
                               onMouseEnter={() => setTableGridHover({ r, c })}
                               onClick={() => {
-                                onInsertTable(tableGridHover.r, tableGridHover.c);
+                                onInsertTable(tableGridHover.r, tableGridHover.c, 'plain_grid');
                                 closeAllMenus();
                               }}
-                              className={`w-6 h-6 border rounded-xs cursor-pointer transition-colors ${
-                                isHovered ? 'bg-[#185ABD] border-[#104A9B]' : 'bg-slate-50 border-slate-300'
+                              className={`w-5 h-5 border rounded-xs cursor-pointer transition-colors ${
+                                isHovered ? 'bg-[#185ABD] border-[#104A9B]' : 'bg-white border-slate-300 hover:border-slate-400'
                               }`}
                             />
                           );
                         })}
                       </div>
+
+                      {/* Custom Empty Table Dialog Action */}
+                      <div className="pt-2 border-t border-slate-100">
+                        <button
+                          onClick={() => {
+                            const rows = parseInt(prompt('Number of Rows:', '3') || '3', 10);
+                            const cols = parseInt(prompt('Number of Columns:', '3') || '3', 10);
+                            if (rows > 0 && cols > 0) {
+                              onInsertTable(rows, cols, 'plain_grid');
+                            }
+                            closeAllMenus();
+                          }}
+                          className="w-full text-center py-1.5 text-slate-700 hover:text-[#185ABD] hover:bg-slate-50 rounded font-medium text-[11px] border border-slate-200"
+                        >
+                          Insert Custom Empty Table...
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Tables
+                </span>
+              </div>
+
+              {/* GROUP 3: PICTURE */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0 relative">
+                <div className="relative">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleMenu('picture');
+                    }}
+                    className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                      showPictureMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                    }`}
+                    title="Insert Picture"
+                  >
+                    <PictureIcon />
+                    <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                      <span>Picture</span>
+                      <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                    </span>
+                  </button>
+
+                  {/* Picture Dropdown Menu */}
+                  {showPictureMenu && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-52 animate-in fade-in duration-100 text-slate-800 text-xs"
+                    >
                       <button
                         onClick={() => {
-                          onInsertTable(3, 3);
                           closeAllMenus();
+                          onInsertImage();
                         }}
-                        className="w-full text-center text-xs py-1 bg-slate-100 hover:bg-slate-200 rounded text-slate-700 font-medium"
+                        className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex items-center gap-2"
                       >
-                        Default (3 × 3)
+                        <ImageIcon className="w-4 h-4 text-blue-600" />
+                        <div>
+                          <span className="block font-medium">This Device...</span>
+                          <span className="text-[10px] text-slate-400">Choose from local storage</span>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          closeAllMenus();
+                          setIsStockImagesModalOpen(true);
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex items-center gap-2"
+                      >
+                        <Sparkles className="w-4 h-4 text-amber-500" />
+                        <div>
+                          <span className="block font-medium">Stock Images...</span>
+                          <span className="text-[10px] text-slate-400">Curated high-res photography</span>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          closeAllMenus();
+                          setIsStockImagesModalOpen(true);
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex items-center gap-2"
+                      >
+                        <Globe className="w-4 h-4 text-emerald-600" />
+                        <div>
+                          <span className="block font-medium">Online Pictures (URL)...</span>
+                          <span className="text-[10px] text-slate-400">Paste any web image link</span>
+                        </div>
                       </button>
                     </div>
                   )}
                 </div>
-                <span className="text-[10px] text-slate-400 font-medium mt-auto">Tables</span>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Picture
+                </span>
               </div>
 
-              {/* Illustrations Group */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-3 shrink-0">
+              {/* GROUP 4: ILLUSTRATIONS (DRAWING) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0">
                 <button
-                  onClick={onInsertImage}
-                  className="flex flex-col items-center p-1.5 hover:bg-slate-200 rounded transition"
-                  title="Insert Local Picture"
+                  onClick={() => setIsDrawingModalOpen(true)}
+                  className="flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                  title="Drawing Canvas and Custom Shapes"
                 >
-                  <ImageIcon className="w-5 h-5 text-[#185ABD]" />
-                  <span className="text-[10px] mt-0.5">Pictures</span>
+                  <DrawingIcon />
+                  <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                    Drawing
+                  </span>
                 </button>
-                <span className="text-[10px] text-slate-400 font-medium mt-auto">Illustrations</span>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Illustrations
+                </span>
               </div>
 
-              {/* Links & Quotes */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-3 shrink-0">
-                <div className="flex items-center gap-1.5">
+              {/* GROUP 5: LINKS */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0 relative">
+                <div className="relative">
                   <button
-                    onClick={onInsertLink}
-                    className="flex flex-col items-center p-1.5 hover:bg-slate-200 rounded transition"
-                    title="Insert Hyperlink"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleMenu('link');
+                    }}
+                    className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                      showLinkMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                    }`}
+                    title="Insert Hyperlink (Ctrl+K)"
                   >
-                    <LinkIcon className="w-5 h-5 text-[#185ABD]" />
-                    <span className="text-[10px] mt-0.5">Link</span>
+                    <LinkChainIcon />
+                    <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                      <span>Link</span>
+                      <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                    </span>
                   </button>
-                  <button
-                    onClick={() => onExecuteCommand('formatBlock', 'blockquote')}
-                    className="flex flex-col items-center p-1.5 hover:bg-slate-200 rounded transition"
-                    title="Insert Quote Callout"
-                  >
-                    <Quote className="w-5 h-5 text-slate-600" />
-                    <span className="text-[10px] mt-0.5">Quote Box</span>
-                  </button>
+
+                  {showLinkMenu && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-56 animate-in fade-in duration-100 text-slate-800 text-xs"
+                    >
+                      <button
+                        onClick={() => {
+                          closeAllMenus();
+                          onInsertLink();
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between"
+                      >
+                        <span className="font-medium">Insert Hyperlink...</span>
+                        <span className="text-[10px] text-slate-400 font-mono">Ctrl+K</span>
+                      </button>
+                      <button
+                        onClick={() => {
+                          closeAllMenus();
+                          setIsBookmarksModalOpen(true);
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between"
+                      >
+                        <span>Link to Bookmark...</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <span className="text-[10px] text-slate-400 font-medium mt-auto">Links & Quotes</span>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Links
+                </span>
               </div>
-            </>
+
+              {/* GROUP 6: BOOKMARKS */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0 relative">
+                <button
+                  onClick={() => setIsBookmarksModalOpen(true)}
+                  className="flex flex-col items-center justify-center min-w-[58px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                  title="Bookmark Specific Locations"
+                >
+                  <BookmarksIcon />
+                  <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                    <span>Bookmarks</span>
+                    <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                  </span>
+                </button>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Bookmarks
+                </span>
+              </div>
+
+              {/* GROUP 7: MEDIA (ONLINE VIDEO) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0">
+                <button
+                  onClick={() => setIsOnlineVideoModalOpen(true)}
+                  className="flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                  title="Insert Online Video (YouTube, Vimeo, MP4)"
+                >
+                  <OnlineVideoIcon />
+                  <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                    Online<br />Video
+                  </span>
+                </button>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Media
+                </span>
+              </div>
+
+              {/* GROUP 8: COMMENTS */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0">
+                <button
+                  onClick={() => setIsCommentModalOpen(true)}
+                  className="flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                  title="Add a New Comment"
+                >
+                  <NewCommentIcon />
+                  <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                    New<br />Comment
+                  </span>
+                </button>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Comments
+                </span>
+              </div>
+
+              {/* GROUP 9: HEADER & FOOTER */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0">
+                <button
+                  onClick={() => setIsHeaderFooterModalOpen(true)}
+                  className="flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                  title="Configure Document Header and Footer"
+                >
+                  <HeaderFooterIcon />
+                  <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                    Header &<br />Footer
+                  </span>
+                </button>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Header & Footer
+                </span>
+              </div>
+
+              {/* GROUP 10: TEXT (Text Box & WordArt) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0 relative">
+                <div className="flex items-center gap-1">
+                  {/* Text Box Button & Dropdown */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('textBox');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showTextBoxMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Insert Text Box"
+                    >
+                      <TextBoxIcon />
+                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                        <span>Text Box</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </span>
+                    </button>
+
+                    {showTextBoxMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-14 left-0 bg-white border border-slate-300 rounded-lg shadow-2xl p-2 z-50 w-56 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <span className="text-[10px] font-semibold text-slate-400 block mb-1 uppercase tracking-wider">
+                          Built-in Text Boxes:
+                        </span>
+                        <div className="space-y-1">
+                          <button
+                            onClick={() => {
+                              onInsertTextBox?.('simple');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left p-1.5 hover:bg-blue-50 hover:text-[#185ABD] rounded border border-slate-200 transition"
+                          >
+                            <span className="font-semibold block text-xs">Simple Text Box</span>
+                            <span className="text-[10px] text-slate-500">Standard clean container</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              onInsertTextBox?.('sidebar');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left p-1.5 hover:bg-blue-50 hover:text-[#185ABD] rounded border border-slate-200 transition"
+                          >
+                            <span className="font-semibold block text-xs">Sidebar Accent Callout</span>
+                            <span className="text-[10px] text-slate-500">Blue vertical border line</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              onInsertTextBox?.('quote');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left p-1.5 hover:bg-blue-50 hover:text-[#185ABD] rounded border border-slate-200 transition"
+                          >
+                            <span className="font-semibold block text-xs">Quotation Box</span>
+                            <span className="text-[10px] text-slate-500">Executive quote container</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              onInsertTextBox?.('warning');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left p-1.5 hover:bg-amber-50 hover:text-amber-800 rounded border border-amber-200 transition"
+                          >
+                            <span className="font-semibold block text-xs">Notice & Caution Box</span>
+                            <span className="text-[10px] text-amber-700">Amber highlighted callout</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* WordArt Button & Dropdown */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('wordArt');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showWordArtMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Insert WordArt (Stylized Typography)"
+                    >
+                      <WordArtIcon />
+                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                        <span>WordArt</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </span>
+                    </button>
+
+                    {showWordArtMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-14 left-0 bg-white border border-slate-300 rounded-lg shadow-2xl p-2.5 z-50 w-72 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <span className="text-[10px] font-semibold text-slate-400 block mb-2 uppercase tracking-wider">
+                          WordArt Gallery (Select Style):
+                        </span>
+                        <div className="grid grid-cols-4 gap-2">
+                          {[
+                            { id: 'blue_gradient', label: 'Blue Horizon', sample: 'A', bg: 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold' },
+                            { id: 'gold_3d', label: '3D Gold', sample: 'A', bg: 'bg-gradient-to-br from-amber-500 to-yellow-600 text-white font-black' },
+                            { id: 'neon_cyan', label: 'Neon Cyan', sample: 'A', bg: 'bg-slate-950 text-cyan-400 font-bold' },
+                            { id: 'crimson', label: 'Crimson', sample: 'A', bg: 'bg-gradient-to-br from-rose-600 to-red-500 text-white font-bold' },
+                            { id: 'emerald', label: 'Emerald', sample: 'A', bg: 'bg-gradient-to-br from-emerald-600 to-teal-500 text-white font-bold' },
+                            { id: 'stencil', label: 'Stencil Outline', sample: 'A', bg: 'bg-white border-2 border-[#185ABD] text-[#185ABD] font-black' },
+                            { id: 'classic_serif', label: 'Classic Serif', sample: 'A', bg: 'bg-slate-100 text-slate-800 font-serif font-bold italic' },
+                            { id: 'purple_glow', label: 'Purple Pop', sample: 'A', bg: 'bg-gradient-to-br from-purple-600 to-pink-500 text-white font-bold' },
+                          ].map((st) => (
+                            <button
+                              key={st.id}
+                              onMouseEnter={() => onPreviewWordArt?.(st.id)}
+                              onMouseLeave={() => onRevertPreview?.()}
+                              onClick={() => {
+                                onInsertWordArt?.(st.id);
+                                closeAllMenus();
+                              }}
+                              className={`h-11 rounded-md border border-slate-200 hover:scale-110 hover:shadow-lg transition flex items-center justify-center text-lg cursor-pointer ${st.bg}`}
+                              title={st.label}
+                            >
+                              {st.sample}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="mt-2 pt-1.5 border-t border-slate-100 text-[10px] text-slate-500 text-center">
+                          Hover to live preview • Click to apply to selected text or insert
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Text
+                </span>
+              </div>
+
+              {/* GROUP 11: SYMBOLS (Equation + Symbol ⌵) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0 relative">
+                <div className="flex items-center gap-1">
+                  {/* Equation Button */}
+                  <button
+                    onClick={() => setIsEquationModalOpen(true)}
+                    className="flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                    title="Insert Mathematical Equation"
+                  >
+                    <EquationIcon />
+                    <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                      Equation
+                    </span>
+                  </button>
+
+                  {/* Symbol Button & Quick Dropdown */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('symbol');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showSymbolMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Insert Special Characters and Symbols"
+                    >
+                      <SymbolOmegaIcon />
+                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                        <span>Symbol</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </span>
+                    </button>
+
+                    {showSymbolMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-2.5 z-50 w-60 animate-in fade-in duration-100 text-slate-800 text-xs"
+                      >
+                        <span className="text-[10px] font-semibold text-slate-400 block mb-1.5 uppercase">
+                          Quick Symbols:
+                        </span>
+                        <div className="grid grid-cols-6 gap-1 mb-2">
+                          {INSERT_QUICK_SYMBOLS.map((sym) => (
+                            <button
+                              key={sym}
+                              onClick={() => {
+                                if (onInsertHtml) onInsertHtml(sym);
+                                else onExecuteCommand('insertText', sym);
+                                closeAllMenus();
+                              }}
+                              className="w-8 h-8 rounded border border-slate-200 hover:border-[#185ABD] hover:bg-blue-50 font-serif text-base flex items-center justify-center transition cursor-pointer"
+                              title={`Insert ${sym}`}
+                            >
+                              {sym}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="pt-1.5 border-t border-slate-100">
+                          <button
+                            onClick={() => {
+                              closeAllMenus();
+                              setIsSymbolModalOpen(true);
+                            }}
+                            className="w-full text-center py-1 font-semibold text-[#185ABD] hover:bg-blue-50 rounded transition"
+                          >
+                            More Symbols Character Map...
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Symbols
+                </span>
+              </div>
+
+              {/* GROUP 11: EMOJIS */}
+              <div className="flex flex-col items-center justify-between h-full px-2 shrink-0 relative">
+                <div className="relative">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleMenu('emoji');
+                    }}
+                    className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                      showEmojiPicker ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                    }`}
+                    title="Insert Emojis"
+                  >
+                    <EmojiFaceIcon />
+                    <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                      <span>Emoji</span>
+                      <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                    </span>
+                  </button>
+
+                  {/* Rich Categorized Emoji Popover */}
+                  <EmojiPopover
+                    isOpen={showEmojiPicker}
+                    onClose={() => closeAllMenus()}
+                    onInsertEmoji={(emojiChar) => {
+                      if (onInsertHtml) onInsertHtml(emojiChar);
+                      else onExecuteCommand('insertText', emojiChar);
+                    }}
+                  />
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Emojis
+                </span>
+              </div>
+            </div>
           )}
 
           {/* ================= LAYOUT TAB ================= */}
@@ -2141,6 +3009,652 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
             </div>
           )}
 
+          {/* ================= TABLE DESIGN TAB (Contextual) ================= */}
+          {activeTab === 'table_design' && isTableActive && (
+            <div className="flex items-center h-full px-1 overflow-visible select-none gap-2">
+              {/* GROUP 1: TABLE STYLE OPTIONS (Matches Screenshot Exactly) */}
+              <div className="flex flex-col justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0">
+                <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 pt-0.5">
+                  {/* Left Column */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const updated = { headerRow: !tableStyleOptions.headerRow };
+                      setTableStyleOptions(updated);
+                      onUpdateTableStyleOptions?.(updated);
+                    }}
+                    className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition select-none cursor-pointer ${
+                      tableStyleOptions.headerRow
+                        ? 'bg-[#D2D0CE] text-slate-900 font-semibold border border-[#A19F9D] shadow-2xs'
+                        : 'hover:bg-slate-100 text-slate-700 border border-transparent'
+                    }`}
+                    title="Header Row: Display special formatting for the first row of the table"
+                  >
+                    <TableOptionIcon type="header" checked={tableStyleOptions.headerRow} />
+                    <span className="whitespace-nowrap">Header Row</span>
+                  </button>
+
+                  {/* Right Column: First Column */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const updated = { firstColumn: !tableStyleOptions.firstColumn };
+                      setTableStyleOptions(updated);
+                      onUpdateTableStyleOptions?.(updated);
+                    }}
+                    className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition select-none cursor-pointer ${
+                      tableStyleOptions.firstColumn
+                        ? 'bg-[#D2D0CE] text-slate-900 font-semibold border border-[#A19F9D] shadow-2xs'
+                        : 'hover:bg-slate-100 text-slate-700 border border-transparent'
+                    }`}
+                    title="First Column: Display special formatting for the first column of the table"
+                  >
+                    <TableOptionIcon type="firstCol" checked={tableStyleOptions.firstColumn} />
+                    <span className="whitespace-nowrap">First Column</span>
+                  </button>
+
+                  {/* Left Column: Total Row */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const updated = { totalRow: !tableStyleOptions.totalRow };
+                      setTableStyleOptions(updated);
+                      onUpdateTableStyleOptions?.(updated);
+                    }}
+                    className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition select-none cursor-pointer ${
+                      tableStyleOptions.totalRow
+                        ? 'bg-[#D2D0CE] text-slate-900 font-semibold border border-[#A19F9D] shadow-2xs'
+                        : 'hover:bg-slate-100 text-slate-700 border border-transparent'
+                    }`}
+                    title="Total Row: Display special formatting for the last row of the table"
+                  >
+                    <TableOptionIcon type="total" checked={tableStyleOptions.totalRow} />
+                    <span className="whitespace-nowrap">Total Row</span>
+                  </button>
+
+                  {/* Right Column: Last Column */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const updated = { lastColumn: !tableStyleOptions.lastColumn };
+                      setTableStyleOptions(updated);
+                      onUpdateTableStyleOptions?.(updated);
+                    }}
+                    className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition select-none cursor-pointer ${
+                      tableStyleOptions.lastColumn
+                        ? 'bg-[#D2D0CE] text-slate-900 font-semibold border border-[#A19F9D] shadow-2xs'
+                        : 'hover:bg-slate-100 text-slate-700 border border-transparent'
+                    }`}
+                    title="Last Column: Display special formatting for the last column of the table"
+                  >
+                    <TableOptionIcon type="lastCol" checked={tableStyleOptions.lastColumn} />
+                    <span className="whitespace-nowrap">Last Column</span>
+                  </button>
+
+                  {/* Left Column: Banded Rows */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const updated = { bandedRows: !tableStyleOptions.bandedRows };
+                      setTableStyleOptions(updated);
+                      onUpdateTableStyleOptions?.(updated);
+                    }}
+                    className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition select-none cursor-pointer ${
+                      tableStyleOptions.bandedRows
+                        ? 'bg-[#D2D0CE] text-slate-900 font-semibold border border-[#A19F9D] shadow-2xs'
+                        : 'hover:bg-slate-100 text-slate-700 border border-transparent'
+                    }`}
+                    title="Banded Rows: Display odd and even rows differently for easier reading"
+                  >
+                    <TableOptionIcon type="bandedRows" checked={tableStyleOptions.bandedRows} />
+                    <span className="whitespace-nowrap">Banded Rows</span>
+                  </button>
+
+                  {/* Right Column: Banded Columns */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const updated = { bandedColumns: !tableStyleOptions.bandedColumns };
+                      setTableStyleOptions(updated);
+                      onUpdateTableStyleOptions?.(updated);
+                    }}
+                    className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition select-none cursor-pointer ${
+                      tableStyleOptions.bandedColumns
+                        ? 'bg-[#D2D0CE] text-slate-900 font-semibold border border-[#A19F9D] shadow-2xs'
+                        : 'hover:bg-slate-100 text-slate-700 border border-transparent'
+                    }`}
+                    title="Banded Columns: Display odd and even columns differently for easier reading"
+                  >
+                    <TableOptionIcon type="bandedCols" checked={tableStyleOptions.bandedColumns} />
+                    <span className="whitespace-nowrap">Banded Columns</span>
+                  </button>
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Table Style Options
+                </span>
+              </div>
+
+              {/* GROUP 2: TABLE STYLES GALLERY & CHANGE COLORS (Matches Screenshot Exactly) */}
+              <div className="flex flex-col justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0 relative">
+                <div className="flex items-center gap-1.5 pt-0.5">
+                  {/* Framed white gallery box with 5 thumbnails + dropdown arrow */}
+                  <div className="flex items-center bg-white p-0.5 rounded border border-slate-300 shadow-2xs h-[56px] relative">
+                    {/* Thumbnail 1: Plain Grid */}
+                    <button
+                      onClick={() => {
+                        setSelectedTableStyle('plain_grid');
+                        onFormatTable?.('plain_grid');
+                      }}
+                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 ${
+                        selectedTableStyle === 'plain_grid'
+                          ? 'ring-2 ring-[#185ABD] border-[#185ABD]'
+                          : 'border-transparent hover:border-slate-300'
+                      }`}
+                      title="Table Grid (Plain Grid)"
+                    >
+                      <PlainGridThumb />
+                    </button>
+
+                    {/* Thumbnail 2: Light Shading */}
+                    <button
+                      onClick={() => {
+                        setSelectedTableStyle('light_shading');
+                        onFormatTable?.('light_shading');
+                      }}
+                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 ${
+                        selectedTableStyle === 'light_shading'
+                          ? 'ring-2 ring-[#185ABD] border-[#185ABD]'
+                          : 'border-transparent hover:border-slate-300'
+                      }`}
+                      title="Light Shading"
+                    >
+                      <LightShadingThumb />
+                    </button>
+
+                    {/* Thumbnail 3: Light Grid */}
+                    <button
+                      onClick={() => {
+                        setSelectedTableStyle('light_grid');
+                        onFormatTable?.('light_grid');
+                      }}
+                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 ${
+                        selectedTableStyle === 'light_grid'
+                          ? 'ring-2 ring-[#185ABD] border-[#185ABD]'
+                          : 'border-transparent hover:border-slate-300'
+                      }`}
+                      title="Light Grid"
+                    >
+                      <LightGridThumb />
+                    </button>
+
+                    {/* Thumbnail 4: Horizontal Rules (List Table) */}
+                    <button
+                      onClick={() => {
+                        setSelectedTableStyle('list_table');
+                        onFormatTable?.('list_table');
+                      }}
+                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 ${
+                        selectedTableStyle === 'list_table'
+                          ? 'ring-2 ring-[#185ABD] border-[#185ABD]'
+                          : 'border-transparent hover:border-slate-300'
+                      }`}
+                      title="Horizontal Rules (List Table)"
+                    >
+                      <HorizontalRulesThumb />
+                    </button>
+
+                    {/* Thumbnail 5: Header and First Column Rules */}
+                    <button
+                      onClick={() => {
+                        setSelectedTableStyle('first_col_header');
+                        onFormatTable?.('first_col_header');
+                      }}
+                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 ${
+                        selectedTableStyle === 'first_col_header'
+                          ? 'ring-2 ring-[#185ABD] border-[#185ABD]'
+                          : 'border-transparent hover:border-slate-300'
+                      }`}
+                      title="First Column & Header Accent"
+                    >
+                      <HeaderFirstColThumb />
+                    </button>
+
+                    {/* Gallery Down Arrow Button */}
+                    <div className="h-full border-l border-slate-200 ml-0.5 pl-0.5 flex items-center">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleMenu('tableStylesMore');
+                        }}
+                        className={`h-full px-1 rounded hover:bg-slate-100 flex items-center justify-center text-slate-500 hover:text-slate-800 transition ${
+                          showTableStylesMoreMenu ? 'bg-slate-200 text-slate-900' : ''
+                        }`}
+                        title="More Table Styles Gallery"
+                      >
+                        <ChevronDown className="w-3 h-3" />
+                      </button>
+                    </div>
+
+                    {/* Extended Table Styles Gallery Dropdown */}
+                    {showTableStylesMoreMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-2.5 z-50 w-80 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <span className="text-[10px] font-semibold text-slate-400 block mb-2 uppercase tracking-wider">
+                          Built-in Table Styles:
+                        </span>
+                        <div className="grid grid-cols-3 gap-2">
+                          {[
+                            { id: 'plain_grid', label: 'Plain Grid', preview: <PlainGridThumb /> },
+                            { id: 'light_shading', label: 'Light Shading', preview: <LightShadingThumb /> },
+                            { id: 'light_grid', label: 'Light Grid', preview: <LightGridThumb /> },
+                            { id: 'list_table', label: 'List Table', preview: <HorizontalRulesThumb /> },
+                            { id: 'first_col_header', label: 'First Col Accent', preview: <HeaderFirstColThumb /> },
+                            {
+                              id: 'accent_header',
+                              label: 'Accent Header',
+                              preview: (
+                                <div className="w-full h-full flex flex-col border border-slate-300 rounded-xs overflow-hidden">
+                                  <div className="h-3 w-full" style={{ backgroundColor: tableThemeColor }} />
+                                  <div className="flex-1 bg-white border-t border-slate-200" />
+                                </div>
+                              ),
+                            },
+                            {
+                              id: 'accent_banded',
+                              label: 'Accent Banded',
+                              preview: (
+                                <div className="w-full h-full flex flex-col border border-slate-300 rounded-xs overflow-hidden">
+                                  <div className="h-2.5 w-full" style={{ backgroundColor: tableThemeColor }} />
+                                  <div className="h-2 w-full bg-white border-t border-slate-200" />
+                                  <div className="h-2 w-full bg-blue-50 border-t border-slate-200" />
+                                </div>
+                              ),
+                            },
+                            {
+                              id: 'dark_slate',
+                              label: 'Dark Slate',
+                              preview: (
+                                <div className="w-full h-full flex flex-col border border-slate-300 rounded-xs overflow-hidden">
+                                  <div className="h-3 w-full bg-slate-800" />
+                                  <div className="flex-1 bg-slate-100 border-t border-slate-300" />
+                                </div>
+                              ),
+                            },
+                            {
+                              id: 'borderless',
+                              label: 'Borderless',
+                              preview: (
+                                <div className="w-full h-full border border-dashed border-slate-300 rounded-xs flex items-center justify-center text-[10px] text-slate-400">
+                                  Clean
+                                </div>
+                              ),
+                            },
+                          ].map((item) => (
+                            <button
+                              key={item.id}
+                              onClick={() => {
+                                setSelectedTableStyle(item.id);
+                                onFormatTable?.(item.id);
+                                closeAllMenus();
+                              }}
+                              className={`p-1 rounded border text-left flex flex-col gap-1 items-center hover:bg-slate-50 transition cursor-pointer ${
+                                selectedTableStyle === item.id ? 'border-[#185ABD] ring-1 ring-[#185ABD]' : 'border-slate-200'
+                              }`}
+                            >
+                              <div className="w-full h-7 flex items-center justify-center">{item.preview}</div>
+                              <span className="text-[10px] text-slate-600 truncate w-full text-center">{item.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Change Colors Dropdown (Vertical Button Matching Screenshot) */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('tableColors');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showTableColorsMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Change Colors: Change the color palette used for table styles"
+                    >
+                      <ArtistPaletteIcon />
+                      <span className="text-[10px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5">
+                        <span>Change<br />Colors</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </span>
+                    </button>
+
+                    {showTableColorsMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-2 z-50 w-56 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <span className="text-[10px] font-semibold text-slate-400 block mb-1.5 uppercase tracking-wider">
+                          Table Theme Palettes:
+                        </span>
+                        <div className="space-y-1">
+                          {[
+                            { name: 'Office Blue (Default)', color: '#185ABD' },
+                            { name: 'Executive Slate', color: '#334155' },
+                            { name: 'Forest Emerald', color: '#059669' },
+                            { name: 'Warm Amber', color: '#D97706' },
+                            { name: 'Crimson Rose', color: '#E11D48' },
+                            { name: 'Modern Purple', color: '#7C3AED' },
+                            { name: 'Electric Teal', color: '#0D9488' },
+                          ].map((pal) => (
+                            <button
+                              key={pal.color}
+                              onClick={() => {
+                                setTableThemeColor(pal.color);
+                                onSetTableThemeColor?.(pal.color);
+                                closeAllMenus();
+                              }}
+                              className={`w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between transition ${
+                                tableThemeColor === pal.color ? 'bg-blue-50 font-semibold' : ''
+                              }`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className="w-4 h-4 rounded-full border border-slate-300 shadow-2xs"
+                                  style={{ backgroundColor: pal.color }}
+                                />
+                                <span className="text-xs">{pal.name}</span>
+                              </div>
+                              {tableThemeColor === pal.color && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Table Styles
+                </span>
+              </div>
+
+              {/* GROUP 3: CELL SHADING (Matches Screenshot Exactly) */}
+              <div className="flex flex-col justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0 relative">
+                <div className="relative pt-0.5">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleMenu('tableShading');
+                    }}
+                    className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                      showTableShadingMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                    }`}
+                    title="Shading: Color the background behind selected cells"
+                  >
+                    <CellShadingIcon color={tableThemeColor} />
+                    <span className="text-[10px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5">
+                      <span>Cell<br />Shading</span>
+                      <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                    </span>
+                  </button>
+
+                  {showTableShadingMenu && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-2 z-50 w-56 text-slate-800 text-xs animate-in fade-in duration-100"
+                    >
+                      <span className="text-[10px] font-semibold text-slate-400 block mb-1.5 uppercase tracking-wider">
+                        Theme Colors:
+                      </span>
+                      <div className="grid grid-cols-6 gap-1 mb-2">
+                        {[
+                          '#FFFFFF', '#F1F5F9', '#E2E8F0', '#CBD5E1', '#94A3B8', '#64748B',
+                          '#DBEAFE', '#BFDBFE', '#93C5FD', '#60A5FA', '#3B82F6', '#1D4ED8',
+                          '#DCFCE7', '#BBF7D0', '#86EFAC', '#4ADE80', '#22C55E', '#15803D',
+                          '#FEF3C7', '#FDE68A', '#FCD34D', '#F59E0B', '#D97706', '#B45309',
+                          '#FFE4E6', '#FECDD3', '#FDA4AF', '#FB7185', '#F43F5E', '#BE123C',
+                          '#F3E8FF', '#E9D5FF', '#D8B4FE', '#C084FC', '#A855F7', '#7E22CE',
+                        ].map((c) => (
+                          <button
+                            key={c}
+                            onClick={() => {
+                              onSetTableCellShading?.(c);
+                              closeAllMenus();
+                            }}
+                            style={{ backgroundColor: c }}
+                            className="w-6 h-6 rounded border border-slate-200 hover:scale-115 transition hover:shadow-xs cursor-pointer"
+                            title={c}
+                          />
+                        ))}
+                      </div>
+
+                      <div className="pt-1.5 border-t border-slate-100">
+                        <button
+                          onClick={() => {
+                            onSetTableCellShading?.('transparent');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1 text-slate-700 hover:bg-slate-100 rounded text-xs flex items-center gap-2"
+                        >
+                          <span className="w-4 h-4 rounded border border-slate-300 bg-white flex items-center justify-center text-rose-500 font-bold text-[10px]">✕</span>
+                          <span>No Color (Transparent)</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Shading
+                </span>
+              </div>
+
+              {/* GROUP 4: ROWS & COLUMNS (Compact, polished Office layout) */}
+              <div className="flex flex-col justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0 relative">
+                <div className="flex items-center gap-1.5 pt-0.5">
+                  {/* Delete split dropdown */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('tableDelete');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[46px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showTableDeleteMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Delete rows, columns, or the entire table"
+                    >
+                      <DeleteTableMenuIcon />
+                      <span className="text-[10px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5">
+                        <span>Delete</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </span>
+                    </button>
+
+                    {showTableDeleteMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1 z-50 w-44 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <button
+                          onClick={() => {
+                            onDeleteTableColumn?.();
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex items-center gap-2"
+                        >
+                          <span className="text-slate-500 font-mono text-[11px] font-bold">|||</span>
+                          <span>Delete Columns</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            onDeleteTableRow?.();
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex items-center gap-2"
+                        >
+                          <span className="text-slate-500 font-mono text-[11px] font-bold">≡</span>
+                          <span>Delete Rows</span>
+                        </button>
+                        <div className="border-t border-slate-100 my-1" />
+                        <button
+                          onClick={() => {
+                            onDeleteTable?.();
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 hover:bg-rose-50 text-rose-700 font-semibold rounded flex items-center gap-2"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                          <span>Delete Table</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Compact 2x2 grid of Insert buttons */}
+                  <div className="grid grid-cols-2 gap-1">
+                    <button
+                      onClick={() => onInsertTableRow?.('above')}
+                      className="flex items-center gap-1 px-1.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 hover:border-slate-300 rounded text-slate-700 text-[10px] font-medium shadow-2xs transition"
+                      title="Insert Row Above"
+                    >
+                      <InsertRowAboveIcon />
+                      <span>Above</span>
+                    </button>
+                    <button
+                      onClick={() => onInsertTableRow?.('below')}
+                      className="flex items-center gap-1 px-1.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 hover:border-slate-300 rounded text-slate-700 text-[10px] font-medium shadow-2xs transition"
+                      title="Insert Row Below"
+                    >
+                      <InsertRowBelowIcon />
+                      <span>Below</span>
+                    </button>
+                    <button
+                      onClick={() => onInsertTableColumn?.('left')}
+                      className="flex items-center gap-1 px-1.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 hover:border-slate-300 rounded text-slate-700 text-[10px] font-medium shadow-2xs transition"
+                      title="Insert Column Left"
+                    >
+                      <InsertColLeftIcon />
+                      <span>Left</span>
+                    </button>
+                    <button
+                      onClick={() => onInsertTableColumn?.('right')}
+                      className="flex items-center gap-1 px-1.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 hover:border-slate-300 rounded text-slate-700 text-[10px] font-medium shadow-2xs transition"
+                      title="Insert Column Right"
+                    >
+                      <InsertColRightIcon />
+                      <span>Right</span>
+                    </button>
+                  </div>
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Rows & Columns
+                </span>
+              </div>
+
+              {/* GROUP 5: BORDERS & ALIGNMENT (Compact) */}
+              <div className="flex flex-col justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0 relative">
+                <div className="flex items-center gap-2 pt-0.5">
+                  {/* Borders Dropdown */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('tableBorders');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[46px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showTableBordersMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Table Borders: Apply borders to cells or entire table"
+                    >
+                      <Square className="w-5 h-5 text-slate-700" />
+                      <span className="text-[10px] font-sans flex items-center justify-center gap-0.5 mt-1 leading-tight text-center">
+                        <span>Borders</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </span>
+                    </button>
+
+                    {showTableBordersMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-44 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <button
+                          onClick={() => {
+                            onSetTableBorders?.('all');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded"
+                        >
+                          All Borders
+                        </button>
+                        <button
+                          onClick={() => {
+                            onSetTableBorders?.('none');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded"
+                        >
+                          No Borders
+                        </button>
+                        <button
+                          onClick={() => {
+                            onSetTableBorders?.('outside');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded"
+                        >
+                          Outside Borders
+                        </button>
+                        <button
+                          onClick={() => {
+                            onSetTableBorders?.('top_bottom');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded"
+                        >
+                          Top and Bottom Borders
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Cell Alignment buttons */}
+                  <div className="flex flex-col gap-1 border-l border-slate-200 pl-2">
+                    <span className="text-[9px] text-slate-400 uppercase font-semibold text-center">Align</span>
+                    <div className="flex items-center gap-0.5 bg-slate-100 p-0.5 rounded border border-slate-200">
+                      <button
+                        onClick={() => onSetTableCellAlignment?.('left')}
+                        className="p-1 hover:bg-white rounded text-slate-700 hover:shadow-2xs transition"
+                        title="Align Cell Left"
+                      >
+                        <AlignLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => onSetTableCellAlignment?.('center')}
+                        className="p-1 hover:bg-white rounded text-slate-700 hover:shadow-2xs transition"
+                        title="Align Cell Center"
+                      >
+                        <AlignCenter className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => onSetTableCellAlignment?.('right')}
+                        className="p-1 hover:bg-white rounded text-slate-700 hover:shadow-2xs transition"
+                        title="Align Cell Right"
+                      >
+                        <AlignRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Borders
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* ARROW AT RIGHT DOWN CORNER OF RIBBON TO EXPAND AND COLLAPSE IT */}
           <div className="ml-auto self-end pb-1 pr-1">
             <button
@@ -2166,6 +3680,61 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
           </button>
         </div>
       )}
+
+      {/* Insert Tab Interactive Modals */}
+      <DrawingModal
+        isOpen={isDrawingModalOpen}
+        onClose={() => setIsDrawingModalOpen(false)}
+        onInsert={(html) => (onInsertHtml ? onInsertHtml(html) : onExecuteCommand('insertHTML', html))}
+      />
+      <OnlineVideoModal
+        isOpen={isOnlineVideoModalOpen}
+        onClose={() => setIsOnlineVideoModalOpen(false)}
+        onInsert={(html) => (onInsertHtml ? onInsertHtml(html) : onExecuteCommand('insertHTML', html))}
+      />
+      <StockImagesModal
+        isOpen={isStockImagesModalOpen}
+        onClose={() => setIsStockImagesModalOpen(false)}
+        onInsert={(html) => (onInsertHtml ? onInsertHtml(html) : onExecuteCommand('insertHTML', html))}
+      />
+      <BookmarksModal
+        isOpen={isBookmarksModalOpen}
+        onClose={() => setIsBookmarksModalOpen(false)}
+        onInsertBookmark={(name) => {
+          const html = `<span id="bookmark-${name}" data-bookmark-name="${name}" class="doc-bookmark" style="background: #EFF6FF; color: #185ABD; border: 1px solid #BFDBFE; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-family: monospace; display: inline-flex; align-items: center; gap: 2px;">🔖 ${name}</span>&nbsp;`;
+          if (onInsertHtml) onInsertHtml(html);
+          else onExecuteCommand('insertHTML', html);
+        }}
+      />
+      <CommentModal
+        isOpen={isCommentModalOpen}
+        onClose={() => setIsCommentModalOpen(false)}
+        selectedText={typeof window !== 'undefined' ? window.getSelection()?.toString() || '' : ''}
+        onInsertComment={(commentText, author) => {
+          const sel = typeof window !== 'undefined' ? window.getSelection()?.toString() || '' : '';
+          const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const html = `<span class="doc-comment-highlight" style="background-color: #FEF08A; border-bottom: 2px solid #EAB308; padding: 1px 3px; border-radius: 2px;" data-comment="${commentText}" data-author="${author}" data-date="${now}" title="Comment by ${author} (${now}): ${commentText}">${sel || 'Note'}<sup style="color: #CA8A04; font-weight: bold; margin-left: 2px;">💬</sup></span>&nbsp;`;
+          if (onInsertHtml) onInsertHtml(html);
+          else onExecuteCommand('insertHTML', html);
+        }}
+      />
+      <HeaderFooterModal
+        isOpen={isHeaderFooterModalOpen}
+        onClose={() => setIsHeaderFooterModalOpen(false)}
+      />
+      <EquationModal
+        isOpen={isEquationModalOpen}
+        onClose={() => setIsEquationModalOpen(false)}
+        onInsert={(html) => (onInsertHtml ? onInsertHtml(html) : onExecuteCommand('insertHTML', html))}
+      />
+      <SymbolModal
+        isOpen={isSymbolModalOpen}
+        onClose={() => setIsSymbolModalOpen(false)}
+        onInsertSymbol={(sym) => {
+          if (onInsertHtml) onInsertHtml(sym);
+          else onExecuteCommand('insertText', sym);
+        }}
+      />
     </div>
   );
 };

@@ -123,6 +123,15 @@ ${documentText.slice(0, 5000)}`,
   }
 });
 
+// Serve Hunspell dictionary files and public static assets
+app.use("/dicts", express.static(path.resolve(__dirname, "public", "dicts"), {
+  setHeaders: (res) => {
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=86400");
+  },
+}));
+app.use(express.static(path.resolve(__dirname, "public")));
+
 // Vite middleware in dev or static files in production
 async function startServer() {
   if (process.env.NODE_ENV !== "production") {

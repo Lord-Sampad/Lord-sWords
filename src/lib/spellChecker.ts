@@ -4,6 +4,8 @@
  * Damerau-Levenshtein suggestion engine, and custom user dictionary persistence.
  */
 
+import { hunspellEngine } from './hunspellEngine';
+
 // User dictionary local storage key
 const CUSTOM_DICT_STORAGE_KEY = 'docuword_custom_dictionary_v1';
 const IGNORED_WORDS_STORAGE_KEY = 'docuword_ignored_words_v1';
@@ -405,6 +407,7 @@ export function addWordToDictionary(word: string): void {
   if (clean) {
     customDictionary.add(clean);
     persistCustomDictionary();
+    hunspellEngine.add(clean);
   }
 }
 
@@ -468,7 +471,13 @@ export function isWordValid(word: string): boolean {
     return true;
   }
 
-  // Check base dictionary
+  // Check Hunspell JS engine (if ready)
+  const hunspellResult = hunspellEngine.check(cleaned);
+  if (hunspellResult !== null) {
+    return hunspellResult;
+  }
+
+  // Fallback to base dictionary if Hunspell is still loading in parallel
   if (dictionarySet.has(lower)) {
     return true;
   }
@@ -645,6 +654,13 @@ export function getSpellingSuggestions(rawWord: string, maxSuggestions = 5): str
     return restoreCasing(rawWord, suggestionsCache.get(lower)!);
   }
 
+  // Try Hunspell JS port morphological and phonetic suggestions first
+  const hunspellSuggestions = hunspellEngine.suggest(clean);
+  if (hunspellSuggestions !== null && hunspellSuggestions.length > 0) {
+    suggestionsCache.set(lower, hunspellSuggestions.slice(0, maxSuggestions));
+    return restoreCasing(rawWord, hunspellSuggestions.slice(0, maxSuggestions));
+  }
+
   // Pre-filter candidate words from the dictionary whose length is within +/- 2
   // and share at least the first letter or sound
   const targetLen = lower.length;
@@ -775,3 +791,8 @@ export function scanTextForMisspellings(text: string): MisspelledWord[] {
 
   return results;
 }
+
+export const subscribeHunspellLoaded = (cb: (ready: boolean) => void) =>
+  hunspellEngine.subscribe(cb);
+
+export const getHunspellStatus = () => hunspellEngine.getStatus();

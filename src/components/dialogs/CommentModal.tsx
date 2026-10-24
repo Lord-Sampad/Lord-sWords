@@ -1,0 +1,107 @@
+import React, { useState } from 'react';
+import { X, MessageSquare, Send, Check, User } from 'lucide-react';
+import { useDocumentStore } from '../../store/documentStore';
+
+interface CommentModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onInsertComment: (commentText: string, author: string) => void;
+  selectedText?: string;
+}
+
+export const CommentModal: React.FC<CommentModalProps> = ({
+  isOpen,
+  onClose,
+  onInsertComment,
+  selectedText = '',
+}) => {
+  const { metadata } = useDocumentStore();
+  const [commentText, setCommentText] = useState('');
+  const [author, setAuthor] = useState(metadata.author || 'Reviewer');
+
+  if (!isOpen) return null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!commentText.trim()) return;
+    onInsertComment(commentText.trim(), author.trim() || 'Reviewer');
+    setCommentText('');
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs select-none">
+      <div className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        {/* Header */}
+        <div className="bg-[#185ABD] text-white px-4 py-2.5 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center">
+              <MessageSquare className="w-3.5 h-3.5 text-white" />
+            </div>
+            <span className="font-semibold text-sm">New Comment</span>
+          </div>
+          <button onClick={onClose} className="p-1 hover:bg-white/20 rounded transition text-white/80 hover:text-white">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className="p-4 space-y-3.5 text-xs">
+          {selectedText && (
+            <div className="p-2.5 bg-amber-50 border border-amber-200 rounded text-amber-900">
+              <span className="text-[10px] uppercase font-bold text-amber-700 block mb-0.5">
+                Commenting on Selection:
+              </span>
+              <p className="italic line-clamp-2 text-slate-700 font-serif">"{selectedText}"</p>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-slate-700 font-semibold mb-1">Author Name:</label>
+            <div className="flex items-center gap-1.5 border border-slate-300 rounded px-2.5 py-1.5 bg-slate-50">
+              <User className="w-3.5 h-3.5 text-slate-400" />
+              <input
+                type="text"
+                value={author}
+                onChange={(e) => setAuthor(e.target.value)}
+                className="w-full bg-transparent outline-none text-slate-700"
+                placeholder="Your name"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-slate-700 font-semibold mb-1">Comment:</label>
+            <textarea
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              placeholder="Type your feedback, note, or review question..."
+              rows={4}
+              className="w-full p-2.5 border border-slate-300 rounded outline-none focus:border-[#185ABD] focus:ring-1 focus:ring-[#185ABD] resize-none"
+              autoFocus
+            />
+          </div>
+
+          {/* Footer */}
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-1.5 text-slate-600 hover:bg-slate-100 rounded transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!commentText.trim()}
+              className="px-4 py-1.5 font-semibold bg-[#185ABD] hover:bg-[#104A9B] disabled:opacity-40 text-white rounded shadow-sm flex items-center gap-1.5 transition"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>Post Comment</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

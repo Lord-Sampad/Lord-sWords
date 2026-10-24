@@ -4,9 +4,15 @@ import { useDocumentStore } from '../../store/documentStore';
 
 interface StylesDialogProps {
   onApplyStyle?: (styleName: string) => void;
+  onPreviewStyle?: (styleName: string) => void;
+  onRevertPreview?: () => void;
 }
 
-export const StylesDialog: React.FC<StylesDialogProps> = ({ onApplyStyle }) => {
+export const StylesDialog: React.FC<StylesDialogProps> = ({
+  onApplyStyle,
+  onPreviewStyle,
+  onRevertPreview,
+}) => {
   const { isStylesPaneOpen, setStylesPaneOpen } = useDocumentStore();
 
   if (!isStylesPaneOpen) return null;
@@ -30,10 +36,15 @@ export const StylesDialog: React.FC<StylesDialogProps> = ({ onApplyStyle }) => {
     setStylesPaneOpen(false);
   };
 
+  const handleClose = () => {
+    onRevertPreview?.();
+    setStylesPaneOpen(false);
+  };
+
   return (
     <div
       onClick={(e) => {
-        if (e.target === e.currentTarget) setStylesPaneOpen(false);
+        if (e.target === e.currentTarget) handleClose();
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none animate-in fade-in duration-100 no-print"
     >
@@ -45,7 +56,7 @@ export const StylesDialog: React.FC<StylesDialogProps> = ({ onApplyStyle }) => {
             <span className="font-semibold text-xs">Styles Pane</span>
           </div>
           <button
-            onClick={() => setStylesPaneOpen(false)}
+            onClick={handleClose}
             className="p-1 hover:bg-white/20 rounded text-white transition"
           >
             <X className="w-4 h-4" />
@@ -60,6 +71,8 @@ export const StylesDialog: React.FC<StylesDialogProps> = ({ onApplyStyle }) => {
             {stylesList.map((st) => (
               <button
                 key={st.name}
+                onMouseEnter={() => onPreviewStyle?.(st.name)}
+                onMouseLeave={() => onRevertPreview?.()}
                 onClick={() => handleSelect(st.name)}
                 className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:border-[#185ABD] hover:bg-blue-50/60 bg-white transition flex items-center justify-between group shadow-2xs"
               >

@@ -19,9 +19,11 @@ interface DocumentState {
   content: string;
   hasUnsavedChanges: boolean;
 
-  // History for Undo / Redo
+  // History for Undo / Redo (Configurable stack, default 25 steps)
   history: string[];
   historyIndex: number;
+  maxHistorySteps: number;
+  setMaxHistorySteps: (steps: number) => void;
 
   // UI state
   activeTab: RibbonTab;
@@ -45,6 +47,12 @@ interface DocumentState {
   // Recent files library stored locally
   recentDocuments: RecentDocumentItem[];
   isPageNumberModalOpen: boolean;
+
+  // Real Multi-Page Pagination State
+  currentPage: number;
+  totalPages: number;
+  setCurrentPage: (page: number) => void;
+  setTotalPages: (total: number) => void;
 
   // Ribbon Collapse State
   isRibbonCollapsed: boolean;
@@ -94,6 +102,19 @@ interface DocumentState {
   setPageSize: (size: PageSize) => void;
   setPageNumberFormat: (format: PageNumberFormat) => void;
   setPageNumberPosition: (pos: PageNumberPosition) => void;
+  setHeaderFooter: (
+    headerText?: string,
+    footerText?: string,
+    showHeader?: boolean,
+    showFooter?: boolean,
+    options?: {
+      headerStyle?: string;
+      footerStyle?: string;
+      differentFirstPage?: boolean;
+      headerDistanceFromTop?: number;
+      footerDistanceFromBottom?: number;
+    }
+  ) => void;
 
   setActiveTab: (tab: RibbonTab) => void;
   setBackstageOpen: (open: boolean, section?: BackstageSection) => void;
@@ -109,6 +130,30 @@ interface DocumentState {
   setReplaceQuery: (q: string) => void;
 
   setActiveFormatting: (formatting: Partial<ActiveFormatting>) => void;
+
+  // Contextual Table Tools
+  isTableActive: boolean;
+  setIsTableActive: (active: boolean) => void;
+  tableStyleOptions: {
+    headerRow: boolean;
+    totalRow: boolean;
+    bandedRows: boolean;
+    firstColumn: boolean;
+    lastColumn: boolean;
+    bandedColumns: boolean;
+  };
+  setTableStyleOptions: (
+    options: Partial<{
+      headerRow: boolean;
+      totalRow: boolean;
+      bandedRows: boolean;
+      firstColumn: boolean;
+      lastColumn: boolean;
+      bandedColumns: boolean;
+    }>
+  ) => void;
+  tableThemeColor: string;
+  setTableThemeColor: (color: string) => void;
 
   // Auto-Save Configuration & State
   isAutoSaveEnabled: boolean;
@@ -130,11 +175,16 @@ const STORAGE_KEY_RECENT = 'docuword_recent_docs_v1';
 const STORAGE_KEY_CURRENT = 'docuword_current_doc_v1';
 const STORAGE_KEY_AUTOSAVE_BACKUP = 'docuword_autosave_backup_v1';
 
-// Calculate text statistics from HTML
+// Calculate text statistics from HTML with ultra-fast zero-DOM-reflow string processing
 function computeStats(html: string) {
-  const tempDiv = document.createElement('div');
-  tempDiv.innerHTML = html;
-  const text = (tempDiv.innerText || tempDiv.textContent || '').trim();
+  if (!html) return { wordCount: 0, charCount: 0, readingTimeMinutes: 1 };
+  const text = html
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&[a-z]+;/gi, ' ')
+    .trim();
   const words = text ? text.split(/\s+/).filter(Boolean) : [];
   const wordCount = words.length;
   const charCount = text.length;
@@ -186,14 +236,14 @@ function loadInitialCurrentDoc(): { metadata: DocumentMetadata; content: string;
 }
 
 const savedDoc = loadInitialCurrentDoc();
-const initialTemplate = DOCUMENT_TEMPLATES.find((t) => t.id === 'executive_report') || DOCUMENT_TEMPLATES[0];
+const initialTemplate = DOCUMENT_TEMPLATES.find((t) => t.id === 'blank') || DOCUMENT_TEMPLATES[0];
 const initialContent = savedDoc ? savedDoc.content : initialTemplate.htmlContent;
 const initialStats = computeStats(initialContent);
 
 const defaultMetadata: DocumentMetadata = {
   id: 'doc-initial',
-  title: 'Quarterly Strategic Performance Report',
-  author: 'Executive User',
+  title: 'Document 1',
+  author: 'User',
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
   wordCount: initialStats.wordCount,
@@ -203,8 +253,12 @@ const defaultMetadata: DocumentMetadata = {
   orientation: 'portrait',
   margins: { top: 1, bottom: 1, left: 1, right: 1 },
   zoom: 100,
-  pageNumberFormat: 'page_x_of_y',
+  pageNumberFormat: 'none',
   pageNumberPosition: 'right',
+  showHeader: false,
+  showFooter: false,
+  headerText: '',
+  footerText: '',
 };
 
 const initialMetadata: DocumentMetadata = savedDoc?.metadata
@@ -214,7 +268,7 @@ const initialMetadata: DocumentMetadata = savedDoc?.metadata
       wordCount: initialStats.wordCount,
       charCount: initialStats.charCount,
       readingTimeMinutes: initialStats.readingTimeMinutes,
-      pageNumberFormat: savedDoc.metadata.pageNumberFormat || 'page_x_of_y',
+      pageNumberFormat: savedDoc.metadata.pageNumberFormat || 'none',
       pageNumberPosition: savedDoc.metadata.pageNumberPosition || 'right',
       pageSize: savedDoc.metadata.pageSize || 'a4',
       orientation: savedDoc.metadata.orientation || 'portrait',
@@ -234,6 +288,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   history: [initialContent],
   historyIndex: 0,
+  maxHistorySteps: 25,
+  setMaxHistorySteps: (steps: number) => set({ maxHistorySteps: Math.max(5, steps) }),
 
   // Auto-Save Management
   isAutoSaveEnabled: true,
@@ -261,6 +317,14 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isStatsOpen: false,
   isDesktopModalOpen: false,
   isPageNumberModalOpen: false,
+  currentPage: 1,
+  totalPages: 1,
+  setCurrentPage: (page: number) => set({ currentPage: Math.max(1, page) }),
+  setTotalPages: (total: number) =>
+    set((s) => ({
+      totalPages: Math.max(1, total),
+      metadata: { ...s.metadata, pageCount: Math.max(1, total) },
+    })),
   isRulerVisible: true,
   isDarkCanvas: false,
   isReadMode: false,
@@ -288,6 +352,23 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     heading: 'Normal',
   },
 
+  isTableActive: false,
+  setIsTableActive: (active) => set({ isTableActive: active }),
+  tableStyleOptions: {
+    headerRow: true,
+    totalRow: false,
+    bandedRows: true,
+    firstColumn: false,
+    lastColumn: false,
+    bandedColumns: false,
+  },
+  setTableStyleOptions: (opts) =>
+    set((s) => ({
+      tableStyleOptions: { ...s.tableStyleOptions, ...opts },
+    })),
+  tableThemeColor: '#185ABD',
+  setTableThemeColor: (color) => set({ tableThemeColor: color }),
+
   recentDocuments: loadInitialRecents(),
 
   setContent: (newContent: string, addToHistory = true) => {
@@ -298,9 +379,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     let newIndex = state.historyIndex;
 
     if (addToHistory && newContent !== state.content) {
-      // Truncate future if branched
+      // Truncate future if branched and enforce configurable max steps (default 25)
       const historySlice = state.history.slice(0, state.historyIndex + 1);
-      newHistory = [...historySlice, newContent].slice(-50); // limit 50 steps
+      newHistory = [...historySlice, newContent].slice(-state.maxHistorySteps);
       newIndex = newHistory.length - 1;
     }
 
@@ -416,6 +497,37 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     });
   },
 
+  setHeaderFooter: (
+    headerText?: string,
+    footerText?: string,
+    showHeader?: boolean,
+    showFooter?: boolean,
+    options?: {
+      headerStyle?: string;
+      footerStyle?: string;
+      differentFirstPage?: boolean;
+      headerDistanceFromTop?: number;
+      footerDistanceFromBottom?: number;
+    }
+  ) => {
+    set({
+      metadata: {
+        ...get().metadata,
+        ...(headerText !== undefined && { headerText }),
+        ...(footerText !== undefined && { footerText }),
+        ...(showHeader !== undefined && { showHeader }),
+        ...(showFooter !== undefined && { showFooter }),
+        ...(options?.headerStyle !== undefined && { headerStyle: options.headerStyle }),
+        ...(options?.footerStyle !== undefined && { footerStyle: options.footerStyle }),
+        ...(options?.differentFirstPage !== undefined && { differentFirstPage: options.differentFirstPage }),
+        ...(options?.headerDistanceFromTop !== undefined && { headerDistanceFromTop: options.headerDistanceFromTop }),
+        ...(options?.footerDistanceFromBottom !== undefined && { footerDistanceFromBottom: options.footerDistanceFromBottom }),
+        updatedAt: new Date().toISOString(),
+      },
+      hasUnsavedChanges: true,
+    });
+  },
+
   setActiveTab: (activeTab: RibbonTab) => set({ activeTab }),
 
   setBackstageOpen: (isBackstageOpen: boolean, section: BackstageSection = 'info') =>
@@ -474,6 +586,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   loadTemplate: (templateId: string) => {
     const template = DOCUMENT_TEMPLATES.find((t) => t.id === templateId) || DOCUMENT_TEMPLATES[0];
+    const isBlank = template.id === 'blank';
     const stats = computeStats(template.htmlContent);
 
     set({
@@ -482,14 +595,21 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       historyIndex: 0,
       hasUnsavedChanges: false,
       isBackstageOpen: false,
+      currentPage: 1,
+      totalPages: 1,
       metadata: {
         ...get().metadata,
         id: `doc-${Date.now()}`,
-        title: template.name,
+        title: isBlank ? 'Document 1' : template.name,
         updatedAt: new Date().toISOString(),
         wordCount: stats.wordCount,
         charCount: stats.charCount,
         readingTimeMinutes: stats.readingTimeMinutes,
+        showHeader: isBlank ? false : get().metadata.showHeader,
+        showFooter: isBlank ? false : get().metadata.showFooter,
+        headerText: isBlank ? '' : get().metadata.headerText,
+        footerText: isBlank ? '' : get().metadata.footerText,
+        pageNumberFormat: isBlank ? 'none' : get().metadata.pageNumberFormat,
       },
     });
   },

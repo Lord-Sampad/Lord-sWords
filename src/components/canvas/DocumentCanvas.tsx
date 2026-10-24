@@ -8,12 +8,33 @@ import React, {
 } from 'react';
 import { useDocumentStore, formatPageNumber } from '../../store/documentStore';
 import { useSpellCheck } from '../../hooks/useSpellCheck';
-import { Sparkles, Plus, EyeOff, Check, X, BookOpen } from 'lucide-react';
+import { Sparkles, Plus, EyeOff, BookOpen, X } from 'lucide-react';
 
 export interface DocumentCanvasHandle {
   executeCommand: (command: string, value?: string) => void;
   insertHtml: (html: string) => void;
-  insertTable: (rows: number, cols: number) => void;
+  insertTable: (rows: number, cols: number, stylePreset?: string) => void;
+  formatTable: (styleName: string, themeColor?: string) => void;
+  updateTableStyleOptions: (
+    options: {
+      headerRow?: boolean;
+      totalRow?: boolean;
+      bandedRows?: boolean;
+      firstColumn?: boolean;
+      lastColumn?: boolean;
+      bandedColumns?: boolean;
+    },
+    themeColor?: string
+  ) => void;
+  setTableThemeColor: (color: string) => void;
+  insertTableRow: (position?: 'above' | 'below') => void;
+  insertTableColumn: (position?: 'left' | 'right') => void;
+  deleteTableRow: () => void;
+  deleteTableColumn: () => void;
+  deleteTable: () => void;
+  setTableCellShading: (color: string) => void;
+  setTableCellAlignment: (align: string) => void;
+  setTableBorders: (borderType: string) => void;
   insertImage: (src: string) => void;
   getSelectedText: () => string;
   changeCase: (type: 'sentence' | 'lowercase' | 'uppercase' | 'capitalize' | 'toggle') => void;
@@ -34,7 +55,340 @@ export interface DocumentCanvasHandle {
   previewFont: (fontFamily: string) => void;
   previewFontSize: (fontSize: string) => void;
   previewStyle: (styleName: string) => void;
+  previewWordArt: (preset: string) => void;
   revertPreview: () => void;
+  // Multi-Page & Insert items
+  insertBlankPage: () => void;
+  insertPageBreak: (style?: 'dotted' | 'solid') => void;
+  insertTextBox: (style?: string) => void;
+  insertWordArt: (stylePreset?: string) => void;
+}
+
+function hexToRgb(hex: string): { r: number; g: number; b: number } {
+  let c = hex.replace('#', '').trim();
+  if (c.length === 3) c = c.split('').map((x) => x + x).join('');
+  if (c.length !== 6) return { r: 24, g: 90, b: 189 };
+  return {
+    r: parseInt(c.substring(0, 2), 16),
+    g: parseInt(c.substring(2, 4), 16),
+    b: parseInt(c.substring(4, 6), 16),
+  };
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const { r, g, b } = hexToRgb(hex);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export function applyTableStylingToElement(
+  table: HTMLTableElement,
+  stylePreset: string,
+  options: {
+    headerRow?: boolean;
+    totalRow?: boolean;
+    bandedRows?: boolean;
+    firstColumn?: boolean;
+    lastColumn?: boolean;
+    bandedColumns?: boolean;
+  },
+  themeColor = '#185ABD'
+) {
+  const {
+    headerRow = true,
+    totalRow = false,
+    bandedRows = true,
+    firstColumn = false,
+    lastColumn = false,
+    bandedColumns = false,
+  } = options;
+
+  table.setAttribute('data-header-row', String(headerRow));
+  table.setAttribute('data-total-row', String(totalRow));
+  table.setAttribute('data-banded-rows', String(bandedRows));
+  table.setAttribute('data-first-col', String(firstColumn));
+  table.setAttribute('data-last-col', String(lastColumn));
+  table.setAttribute('data-banded-cols', String(bandedColumns));
+  table.setAttribute('data-style-preset', stylePreset);
+  table.setAttribute('data-theme-color', themeColor);
+
+  table.className = `docx-table docx-table-${stylePreset}`;
+  let tableStyle = 'width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 11pt;';
+  let defaultBorder = '1px solid #CBD5E1';
+  let headerBg = '#F1F5F9';
+  let headerTextColor = '#0F172A';
+  let headerBottomBorder = `2px solid ${themeColor || '#1E293B'}`;
+  let altRowBg = '#F1F5F9';
+  let altColBg = '#F1F5F9';
+  let crossBandingBg = '#E2E8F0';
+  let totalBg = '#F8FAFC';
+  let totalTopBorder = `1.5px solid ${themeColor || '#1E293B'}`;
+  let totalBottomBorder = `3px double ${themeColor || '#1E293B'}`;
+
+  if (stylePreset === 'plain_grid') {
+    defaultBorder = '1px solid #1E293B';
+    headerBg = '#F1F5F9';
+    headerTextColor = '#0F172A';
+    headerBottomBorder = '2px solid #1E293B';
+    altRowBg = '#F1F5F9';
+    altColBg = '#F1F5F9';
+    crossBandingBg = '#E2E8F0';
+    totalBg = '#F8FAFC';
+    totalTopBorder = '1.5px solid #1E293B';
+    totalBottomBorder = '3px double #1E293B';
+  } else if (stylePreset === 'light_shading') {
+    defaultBorder = '1px solid #E2E8F0';
+    headerBg = hexToRgba(themeColor, 0.14);
+    headerTextColor = themeColor;
+    headerBottomBorder = `2px solid ${themeColor}`;
+    altRowBg = hexToRgba(themeColor, 0.07);
+    altColBg = hexToRgba(themeColor, 0.07);
+    crossBandingBg = hexToRgba(themeColor, 0.13);
+    totalBg = hexToRgba(themeColor, 0.06);
+    totalTopBorder = `1.5px solid ${themeColor}`;
+    totalBottomBorder = `3px double ${themeColor}`;
+  } else if (stylePreset === 'light_grid') {
+    defaultBorder = '1px solid #CBD5E1';
+    headerBg = '#F8FAFC';
+    headerTextColor = '#334155';
+    headerBottomBorder = '2px solid #94A3B8';
+    altRowBg = '#F1F5F9';
+    altColBg = '#F1F5F9';
+    crossBandingBg = '#E2E8F0';
+    totalBg = '#F8FAFC';
+    totalTopBorder = '1.5px solid #94A3B8';
+    totalBottomBorder = '3px double #94A3B8';
+  } else if (stylePreset === 'list_table') {
+    defaultBorder = 'none';
+    headerBg = 'transparent';
+    headerTextColor = '#0F172A';
+    headerBottomBorder = '2px solid #0F172A';
+    altRowBg = '#F1F5F9';
+    altColBg = '#F1F5F9';
+    crossBandingBg = '#E2E8F0';
+    totalBg = 'transparent';
+    totalTopBorder = '1.5px solid #0F172A';
+    totalBottomBorder = '3px double #0F172A';
+    tableStyle += ' border-top: 1.5px solid #0F172A; border-bottom: 1.5px solid #0F172A;';
+  } else if (stylePreset === 'first_col_header') {
+    defaultBorder = '1px solid #CBD5E1';
+    headerBg = '#F1F5F9';
+    headerTextColor = '#0F172A';
+    headerBottomBorder = `2px solid ${themeColor}`;
+    altRowBg = '#F1F5F9';
+    altColBg = hexToRgba(themeColor, 0.08);
+    crossBandingBg = hexToRgba(themeColor, 0.13);
+    totalBg = '#F8FAFC';
+    totalTopBorder = `1.5px solid ${themeColor}`;
+    totalBottomBorder = `3px double ${themeColor}`;
+  } else if (stylePreset === 'accent_header') {
+    defaultBorder = '1px solid #CBD5E1';
+    headerBg = themeColor;
+    headerTextColor = '#FFFFFF';
+    headerBottomBorder = `2px solid ${themeColor}`;
+    altRowBg = hexToRgba(themeColor, 0.09);
+    altColBg = hexToRgba(themeColor, 0.09);
+    crossBandingBg = hexToRgba(themeColor, 0.16);
+    totalBg = hexToRgba(themeColor, 0.07);
+    totalTopBorder = `1.5px solid ${themeColor}`;
+    totalBottomBorder = `3px double ${themeColor}`;
+  } else if (stylePreset === 'accent_banded') {
+    defaultBorder = '1px solid #CBD5E1';
+    headerBg = themeColor;
+    headerTextColor = '#FFFFFF';
+    headerBottomBorder = `2px solid ${themeColor}`;
+    altRowBg = hexToRgba(themeColor, 0.14);
+    altColBg = hexToRgba(themeColor, 0.14);
+    crossBandingBg = hexToRgba(themeColor, 0.22);
+    totalBg = hexToRgba(themeColor, 0.08);
+    totalTopBorder = `1.5px solid ${themeColor}`;
+    totalBottomBorder = `3px double ${themeColor}`;
+  } else if (stylePreset === 'dark_slate') {
+    defaultBorder = '1px solid #475569';
+    headerBg = '#1E293B';
+    headerTextColor = '#FFFFFF';
+    headerBottomBorder = '2px solid #0F172A';
+    altRowBg = '#F1F5F9';
+    altColBg = '#F1F5F9';
+    crossBandingBg = '#E2E8F0';
+    totalBg = '#F1F5F9';
+    totalTopBorder = '1.5px solid #1E293B';
+    totalBottomBorder = '3px double #1E293B';
+  } else if (stylePreset === 'borderless') {
+    defaultBorder = 'none';
+    headerBg = 'transparent';
+    headerTextColor = '#0F172A';
+    headerBottomBorder = '1.5px solid #CBD5E1';
+    altRowBg = '#F1F5F9';
+    altColBg = '#F1F5F9';
+    crossBandingBg = '#E2E8F0';
+    totalBg = 'transparent';
+    totalTopBorder = '1.5px solid #CBD5E1';
+    totalBottomBorder = '3px double #CBD5E1';
+  }
+
+  table.setAttribute('style', tableStyle);
+
+  const allRows = Array.from(table.querySelectorAll('tr'));
+  if (allRows.length === 0) return;
+  const totalRowCount = allRows.length;
+
+  allRows.forEach((row, rIdx) => {
+    const isFirstRow = rIdx === 0;
+    const isLastRow = rIdx === totalRowCount - 1 && totalRowCount > 1;
+
+    const isHeaderActive = isFirstRow && headerRow;
+    const isTotalActive = isLastRow && totalRow;
+    const isBodyRow = !isHeaderActive && !isTotalActive;
+
+    // Body row index (0-indexed across body rows)
+    const bodyRowIndex = headerRow ? rIdx - 1 : rIdx;
+    const isBandedRow = isBodyRow && bandedRows && (bodyRowIndex % 2 === 1);
+
+    row.style.backgroundColor = '';
+    row.style.fontWeight = '';
+
+    const cells = Array.from(row.children) as HTMLElement[];
+    const cellCount = cells.length;
+
+    cells.forEach((cell, cIdx) => {
+      const isFirstCol = cIdx === 0;
+      const isLastCol = cIdx === cellCount - 1;
+
+      // Body column index (0-indexed across body columns)
+      const bodyColIndex = firstColumn ? cIdx - 1 : cIdx;
+      const isBandedCol = isBodyRow && bandedColumns && (bodyColIndex >= 0 && bodyColIndex % 2 === 1);
+
+      // 1. Pristine baseline reset for every cell
+      cell.style.padding = '8px 12px';
+      cell.style.minHeight = '28px';
+      cell.style.color = '#1E293B';
+      cell.style.fontWeight = 'normal';
+      cell.style.backgroundColor = '';
+      cell.style.border = defaultBorder;
+      cell.style.borderTop = '';
+      cell.style.borderBottom = '';
+      cell.style.borderLeft = '';
+      cell.style.borderRight = '';
+
+      if (stylePreset === 'list_table') {
+        cell.style.borderLeft = 'none';
+        cell.style.borderRight = 'none';
+        cell.style.borderTop = '1px solid #CBD5E1';
+        cell.style.borderBottom = '1px solid #CBD5E1';
+      } else if (stylePreset === 'borderless') {
+        cell.style.border = 'none';
+      } else if (stylePreset === 'first_col_header') {
+        cell.style.border = '1px solid #CBD5E1';
+        if (isFirstCol) {
+          cell.style.borderRight = `2.5px solid ${themeColor}`;
+        }
+      }
+
+      // 2. Banded Rows and Banded Columns shading
+      if (isBandedRow && isBandedCol) {
+        cell.style.backgroundColor = crossBandingBg;
+      } else if (isBandedRow) {
+        cell.style.backgroundColor = altRowBg;
+      } else if (isBandedCol) {
+        cell.style.backgroundColor = altColBg;
+      }
+
+      // 3. First Column formatting
+      if (firstColumn && isFirstCol && !isHeaderActive && !isTotalActive) {
+        cell.style.fontWeight = '700';
+        if (stylePreset === 'first_col_header' || stylePreset === 'plain_grid' || stylePreset === 'dark_slate') {
+          if (!cell.style.backgroundColor) {
+            cell.style.backgroundColor = '#F8FAFC';
+          }
+        }
+      }
+
+      // 4. Last Column formatting
+      if (lastColumn && isLastCol && !isHeaderActive && !isTotalActive) {
+        cell.style.fontWeight = '700';
+      }
+
+      // 5. Header Row (takes precedence on header row)
+      if (isHeaderActive) {
+        cell.style.backgroundColor = headerBg;
+        cell.style.color = headerTextColor;
+        cell.style.fontWeight = '700';
+        if (stylePreset === 'list_table') {
+          cell.style.borderTop = '2px solid #0F172A';
+          cell.style.borderBottom = '2px solid #0F172A';
+        } else {
+          cell.style.borderBottom = headerBottomBorder;
+        }
+      }
+
+      // 6. Total Row (takes precedence on total row)
+      if (isTotalActive) {
+        cell.style.fontWeight = '700';
+        cell.style.backgroundColor = totalBg;
+        cell.style.borderTop = totalTopBorder;
+        cell.style.borderBottom = totalBottomBorder;
+      }
+    });
+  });
+}
+
+export const WORDART_STYLES: Record<string, { label: string; style: string; sample: string }> = {
+  blue_gradient: {
+    label: 'Office Vibrant Blue',
+    style: 'font-family: "Segoe UI", Arial, sans-serif; font-size: 26pt; font-weight: 800; background: linear-gradient(135deg, #185ABD 0%, #2563EB 50%, #4338CA 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: 0 2px 6px rgba(24, 90, 189, 0.25); display: inline-block;',
+    sample: 'WordArt',
+  },
+  gold_3d: {
+    label: 'Warm Amber 3D',
+    style: 'font-family: Impact, "Arial Black", sans-serif; font-size: 26pt; font-weight: 900; background: linear-gradient(180deg, #F59E0B 0%, #D97706 50%, #78350F 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: 2px 2px 0px rgba(180, 83, 9, 0.4); letter-spacing: 0.05em; display: inline-block;',
+    sample: 'WordArt',
+  },
+  neon_cyan: {
+    label: 'Electric Teal',
+    style: 'font-family: Arial, sans-serif; font-size: 24pt; font-weight: 800; color: #0891B2; text-shadow: 0 0 8px rgba(6, 182, 212, 0.4), 0 0 16px rgba(6, 182, 212, 0.2); letter-spacing: 0.08em; display: inline-block;',
+    sample: 'WordArt',
+  },
+  crimson: {
+    label: 'Crimson Elegance',
+    style: 'font-family: Georgia, serif; font-size: 24pt; font-weight: 800; background: linear-gradient(135deg, #E11D48 0%, #9F1239 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: 1px 1px 2px rgba(0,0,0,0.2); display: inline-block;',
+    sample: 'WordArt',
+  },
+  emerald: {
+    label: 'Emerald Modern',
+    style: 'font-family: "Segoe UI", sans-serif; font-size: 24pt; font-weight: 800; background: linear-gradient(135deg, #059669 0%, #065F46 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: 1px 1px 2px rgba(0,0,0,0.15); display: inline-block;',
+    sample: 'WordArt',
+  },
+  stencil: {
+    label: 'Navy Outline',
+    style: 'font-family: "Arial Black", sans-serif; font-size: 24pt; font-weight: 900; color: #FFFFFF; -webkit-text-stroke: 2px #185ABD; text-shadow: 2px 2px 0 #185ABD; letter-spacing: 0.05em; display: inline-block;',
+    sample: 'WordArt',
+  },
+  classic_serif: {
+    label: 'Formal Slate Serif',
+    style: 'font-family: Garamond, Georgia, serif; font-size: 26pt; font-weight: bold; font-style: italic; color: #334155; text-shadow: 1px 1px 0 #CBD5E1; letter-spacing: 0.02em; display: inline-block;',
+    sample: 'WordArt',
+  },
+  purple_glow: {
+    label: 'Purple Sunset',
+    style: 'font-family: "Segoe UI", Arial, sans-serif; font-size: 24pt; font-weight: 800; background: linear-gradient(135deg, #8B5CF6 0%, #EC4899 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: 0 2px 10px rgba(139, 92, 246, 0.35); display: inline-block;',
+    sample: 'WordArt',
+  },
+};
+
+export const CANONICAL_PAGE_BREAK =
+  '<div class="docx-page-break" data-page-break="true" style="page-break-after: always; display: none;"></div>';
+
+export const PAGE_BREAK_REGEX =
+  /<div[^>]*class="[^"]*\bdocx-page-break\b[^"]*"[^>]*>[\s\S]*?<\/div>/gi;
+
+export function splitContentIntoPages(html: string): string[] {
+  if (!html || !html.trim()) return ['<p><br/></p>'];
+  if (PAGE_BREAK_REGEX.test(html)) {
+    const raw = html.split(PAGE_BREAK_REGEX).map((p) => p.trim());
+    const filtered = raw.filter((p) => p.length > 0);
+    return filtered.length > 0 ? filtered : ['<p><br/></p>'];
+  }
+  return [html];
 }
 
 interface SpellPopoverState {
@@ -66,23 +420,26 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     replaceDocumentWord,
     isReadMode,
     setReadMode,
+    setCurrentPage,
+    setTotalPages,
   } = useDocumentStore();
 
-  const editorRef = useRef<HTMLDivElement>(null);
+  const [pages, setPages] = useState<string[]>(() => splitContentIntoPages(content));
+  const pageEditorRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const activePageIndexRef = useRef<number>(0);
   const isUpdatingFromStoreRef = useRef(false);
   const lastSavedRangeRef = useRef<Range | null>(null);
+  const activeTableRef = useRef<HTMLTableElement | null>(null);
 
-  // Live preview state memory
-  const previewOriginalStylesRef = useRef<{
-    element: HTMLElement;
-    fontFamily: string;
-    fontSize: string;
-    fontWeight: string;
-    color: string;
-    borderLeft: string;
-    paddingLeft: string;
-    fontStyle: string;
+  // Live preview snapshot memory
+  const previewSnapshotRef = useRef<{
+    pageIndex: number;
+    html: string;
+    range: Range | null;
   } | null>(null);
+
+  // Debounced history snapshot timer for typing
+  const historyDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Spellcheck Popover state
   const [spellPopover, setSpellPopover] = useState<SpellPopoverState>({
@@ -94,7 +451,46 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
   });
   const spellPopoverRef = useRef<HTMLDivElement>(null);
 
-  // Close fixed dictionary popover if user clicks outside
+  // Helper to obtain active editor
+  const getActiveEditor = useCallback((): HTMLDivElement | null => {
+    const idx = activePageIndexRef.current;
+    if (pageEditorRefs.current[idx]) {
+      return pageEditorRefs.current[idx];
+    }
+    return pageEditorRefs.current[0] || null;
+  }, []);
+
+  // Sync pages state when store content updates from outside (e.g. file open, undo, redo)
+  useEffect(() => {
+    if (isUpdatingFromStoreRef.current) return;
+    const newPages = splitContentIntoPages(content);
+    setPages(newPages);
+    setTotalPages(newPages.length);
+
+    newPages.forEach((pageHtml, idx) => {
+      const ed = pageEditorRefs.current[idx];
+      if (ed && ed.innerHTML !== pageHtml && document.activeElement !== ed) {
+        ed.innerHTML = pageHtml;
+      }
+    });
+  }, [content, setTotalPages]);
+
+  // Sync content back to store
+  const syncContentFromPages = useCallback(
+    (saveHistory = false) => {
+      const pageHtmls = pages.map((p, idx) => {
+        const ed = pageEditorRefs.current[idx];
+        return ed ? ed.innerHTML : p;
+      });
+      const joined = pageHtmls.join(CANONICAL_PAGE_BREAK);
+      isUpdatingFromStoreRef.current = true;
+      setContent(joined, saveHistory);
+      isUpdatingFromStoreRef.current = false;
+    },
+    [pages, setContent]
+  );
+
+  // Close dictionary popover on outside click
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       if (spellPopoverRef.current && !spellPopoverRef.current.contains(e.target as Node)) {
@@ -109,7 +505,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     };
   }, [spellPopover.isOpen]);
 
-  // Listen for Escape key to exit Read Mode
+  // Escape exits read mode
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isReadMode) {
@@ -120,7 +516,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, [isReadMode, setReadMode]);
 
-  // Real-time Spellcheck Hook
+  // Spellcheck
   const {
     misspelledWords,
     errorCount,
@@ -129,49 +525,51 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     ignoreAll,
   } = useSpellCheck(content, { enabled: isSpellCheckEnabled });
 
-  // Sync error count with store for status bar and ribbon proofing badges
   useEffect(() => {
     setSpellErrorCount(errorCount);
   }, [errorCount, setSpellErrorCount]);
 
-  // Sync content from store to DOM when document changes
-  useEffect(() => {
-    if (editorRef.current && editorRef.current.innerHTML !== content) {
-      isUpdatingFromStoreRef.current = true;
-      editorRef.current.innerHTML = content;
-      isUpdatingFromStoreRef.current = false;
-    }
-  }, [content]);
-
-  // Save current DOM selection range
+  // Selection preservation
   const saveCurrentSelection = useCallback(() => {
     if (typeof window === 'undefined') return;
     const sel = window.getSelection();
-    if (sel && sel.rangeCount > 0 && editorRef.current) {
+    const ed = getActiveEditor();
+    if (sel && sel.rangeCount > 0 && ed) {
       const range = sel.getRangeAt(0);
-      if (editorRef.current.contains(range.commonAncestorContainer)) {
+      if (ed.contains(range.commonAncestorContainer)) {
         lastSavedRangeRef.current = range.cloneRange();
       }
     }
-  }, []);
+  }, [getActiveEditor]);
 
-  // Restore DOM selection range
   const restoreSavedSelection = useCallback(() => {
     if (typeof window === 'undefined') return;
-    if (lastSavedRangeRef.current && editorRef.current) {
+    const ed = getActiveEditor();
+    if (lastSavedRangeRef.current && ed) {
       const sel = window.getSelection();
       if (sel) {
         sel.removeAllRanges();
         sel.addRange(lastSavedRangeRef.current);
       }
     }
+  }, [getActiveEditor]);
+
+  // Strict test: is the cursor or selection physically inside a table?
+  const isSelectionInsideTable = useCallback((selection: Selection | null): HTMLTableElement | null => {
+    if (!selection || selection.rangeCount === 0) return null;
+    let node: Node | null = selection.anchorNode;
+    while (node) {
+      if (node instanceof HTMLTableElement) return node;
+      node = node.parentNode;
+    }
+    return null;
   }, []);
 
-  // Compute active formatting and paragraph alignment from selection
+  // Formatting state
   const updateFormattingFromSelection = useCallback(() => {
     if (typeof document === 'undefined') return;
-
     saveCurrentSelection();
+    const ed = getActiveEditor();
 
     const isBold = document.queryCommandState('bold');
     const isItalic = document.queryCommandState('italic');
@@ -182,13 +580,12 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     const isUl = document.queryCommandState('insertUnorderedList');
     const isOl = document.queryCommandState('insertOrderedList');
 
-    // Compute true text alignment
     let detectedAlign: 'left' | 'center' | 'right' | 'justify' = 'left';
     const selection = window.getSelection();
-    if (selection && selection.rangeCount > 0 && editorRef.current) {
+    if (selection && selection.rangeCount > 0 && ed) {
       let node: Node | null = selection.anchorNode;
       let el: HTMLElement | null = node instanceof HTMLElement ? node : node?.parentElement || null;
-      while (el && el !== editorRef.current) {
+      while (el && el !== ed) {
         const computed = window.getComputedStyle(el);
         if (computed.textAlign) {
           if (computed.textAlign === 'center') {
@@ -220,16 +617,81 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       isOrderedList: isOl,
       align: detectedAlign,
     });
-  }, [saveCurrentSelection, setActiveFormatting]);
 
-  // Modern CSS Custom Highlight API for zero-DOM-mutation wavy red underlines
+    // Contextual Table Tools Detection: strictly show table design ONLY when cursor is inside table
+    const tableAtCursor = isSelectionInsideTable(selection);
+    const inTable = Boolean(tableAtCursor);
+    const store = useDocumentStore.getState();
+
+    if (inTable && tableAtCursor) {
+      activeTableRef.current = tableAtCursor;
+      if (!store.isTableActive) {
+        store.setIsTableActive(true);
+        store.setActiveTab('table_design');
+      }
+      const hRowAttr = tableAtCursor.getAttribute('data-header-row');
+      const tRowAttr = tableAtCursor.getAttribute('data-total-row');
+      const bRowAttr = tableAtCursor.getAttribute('data-banded-rows');
+      const fColAttr = tableAtCursor.getAttribute('data-first-col');
+      const lColAttr = tableAtCursor.getAttribute('data-last-col');
+      const bColAttr = tableAtCursor.getAttribute('data-banded-cols');
+      const themeAttr = tableAtCursor.getAttribute('data-theme-color');
+
+      store.setTableStyleOptions({
+        headerRow: hRowAttr !== null ? hRowAttr !== 'false' : true,
+        totalRow: tRowAttr === 'true',
+        bandedRows: bRowAttr !== null ? bRowAttr !== 'false' : true,
+        firstColumn: fColAttr === 'true',
+        lastColumn: lColAttr === 'true',
+        bandedColumns: bColAttr === 'true',
+      });
+      if (themeAttr) {
+        store.setTableThemeColor(themeAttr);
+      }
+    } else {
+      activeTableRef.current = null;
+      if (store.isTableActive) {
+        store.setIsTableActive(false);
+        if (store.activeTab === 'table_design') {
+          store.setActiveTab('home');
+        }
+      }
+    }
+  }, [getActiveEditor, isSelectionInsideTable, saveCurrentSelection, setActiveFormatting]);
+
+  // Listen for native selectionchange to instantly reflect formatting and contextual Table Tools
   useEffect(() => {
-    if (typeof window === 'undefined' || !editorRef.current) return;
+    let timeoutId: number | undefined;
+    const handleSelectionChange = () => {
+      // Don't deselect table if the user is clicking or interacting with the ribbon or a modal/dropdown
+      const activeEl = document.activeElement;
+      if (
+        activeEl &&
+        (activeEl.closest('.no-print') ||
+          activeEl.closest('[role="dialog"]') ||
+          activeEl.closest('button') ||
+          activeEl.tagName === 'BUTTON')
+      ) {
+        return;
+      }
+      if (timeoutId) window.clearTimeout(timeoutId);
+      timeoutId = window.setTimeout(() => {
+        updateFormattingFromSelection();
+      }, 25);
+    };
 
-    // Check if CSS.highlights is supported
+    document.addEventListener('selectionchange', handleSelectionChange);
+    return () => {
+      if (timeoutId) window.clearTimeout(timeoutId);
+      document.removeEventListener('selectionchange', handleSelectionChange);
+    };
+  }, [updateFormattingFromSelection]);
+
+  // CSS.highlights for spell check across all page sheets
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
     // @ts-ignore
     const hasHighlightApi = typeof CSS !== 'undefined' && 'highlights' in CSS;
-
     if (!hasHighlightApi) return;
 
     if (!isSpellCheckEnabled || isReadMode || misspelledWords.length === 0) {
@@ -240,28 +702,30 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
 
     try {
       const ranges: Range[] = [];
-      const walker = document.createTreeWalker(editorRef.current, NodeFilter.SHOW_TEXT);
-      let textNode: Text | null = walker.nextNode() as Text | null;
-
-      // Map of lowercase misspelled words for fast lookup
       const misspelledSet = new Set(misspelledWords.map((m) => m.word.toLowerCase()));
 
-      while (textNode) {
-        const text = textNode.nodeValue || '';
-        const wordRegex = /\b[a-zA-Z][a-zA-Z0-9']*[a-zA-Z0-9]?\b/g;
-        let match: RegExpExecArray | null;
+      pageEditorRefs.current.forEach((editor) => {
+        if (!editor) return;
+        const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+        let textNode: Text | null = walker.nextNode() as Text | null;
 
-        while ((match = wordRegex.exec(text)) !== null) {
-          const word = match[0].toLowerCase();
-          if (misspelledSet.has(word)) {
-            const range = document.createRange();
-            range.setStart(textNode, match.index);
-            range.setEnd(textNode, match.index + match[0].length);
-            ranges.push(range);
+        while (textNode) {
+          const text = textNode.nodeValue || '';
+          const wordRegex = /\b[a-zA-Z][a-zA-Z0-9']*[a-zA-Z0-9]?\b/g;
+          let match: RegExpExecArray | null;
+
+          while ((match = wordRegex.exec(text)) !== null) {
+            const word = match[0].toLowerCase();
+            if (misspelledSet.has(word)) {
+              const range = document.createRange();
+              range.setStart(textNode, match.index);
+              range.setEnd(textNode, match.index + match[0].length);
+              ranges.push(range);
+            }
           }
+          textNode = walker.nextNode() as Text | null;
         }
-        textNode = walker.nextNode() as Text | null;
-      }
+      });
 
       if (ranges.length > 0) {
         // @ts-ignore
@@ -275,24 +739,63 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     } catch (e) {
       console.warn('CSS.highlights error:', e);
     }
-  }, [misspelledWords, isSpellCheckEnabled]);
+  }, [misspelledWords, isSpellCheckEnabled, isReadMode, pages.length]);
 
-  // Find enclosing block element (P, H1, H2, BLOCKQUOTE, etc.)
+  // Enclosing block lookup
   const getEnclosingBlock = (selection: Selection | null): HTMLElement | null => {
-    if (!selection || selection.rangeCount === 0 || !editorRef.current) return null;
+    const editor = getActiveEditor();
+    if (!selection || selection.rangeCount === 0 || !editor) return null;
     let node: Node | null = selection.anchorNode;
     let parent = node instanceof HTMLElement ? node : node?.parentElement || null;
 
     while (
       parent &&
-      parent !== editorRef.current &&
+      parent !== editor &&
       !['P', 'H1', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'LI', 'TD', 'TH'].includes(parent.tagName)
     ) {
       parent = parent.parentElement;
     }
 
-    if (parent && parent !== editorRef.current) return parent;
+    if (parent && parent !== editor) return parent;
     return null;
+  };
+
+  const getEnclosingTableCell = (selection: Selection | null): HTMLTableCellElement | null => {
+    if (!selection || selection.rangeCount === 0) return null;
+    let node: Node | null = selection.anchorNode;
+    while (node) {
+      if (node instanceof HTMLTableCellElement) return node;
+      node = node.parentNode;
+    }
+    return null;
+  };
+
+  // Safe table resolver for ribbon commands
+  const getTargetTableForCommand = useCallback((): HTMLTableElement | null => {
+    const selection = window.getSelection();
+    const tableAtCursor = isSelectionInsideTable(selection);
+    if (tableAtCursor) {
+      activeTableRef.current = tableAtCursor;
+      return tableAtCursor;
+    }
+    if (lastSavedRangeRef.current) {
+      let node: Node | null = lastSavedRangeRef.current.commonAncestorContainer;
+      while (node) {
+        if (node instanceof HTMLTableElement && node.isConnected) {
+          activeTableRef.current = node;
+          return node;
+        }
+        node = node.parentNode;
+      }
+    }
+    if (activeTableRef.current && activeTableRef.current.isConnected) {
+      return activeTableRef.current;
+    }
+    return null;
+  }, [isSelectionInsideTable]);
+
+  const getEnclosingTable = (selection: Selection | null): HTMLTableElement | null => {
+    return isSelectionInsideTable(selection);
   };
 
   const FONT_SIZE_STEPS = [8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
@@ -306,7 +809,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
         const comp = window.getComputedStyle(el);
         const px = parseFloat(comp.fontSize);
         if (!isNaN(px) && px > 0) {
-          return Math.round(px * 0.75); // 1px ≈ 0.75pt
+          return Math.round(px * 0.75);
         }
       }
     }
@@ -317,9 +820,10 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
   };
 
   const applyFontSize = (sizeVal: number | string) => {
-    if (!editorRef.current) return;
+    const editor = getActiveEditor();
+    if (!editor) return;
     restoreSavedSelection();
-    editorRef.current.focus();
+    editor.focus();
 
     const cleanNum =
       typeof sizeVal === 'string'
@@ -340,14 +844,14 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     } else {
       document.execCommand('styleWithCSS', false, 'true');
       document.execCommand('fontSize', false, '7');
-      const fontTags = editorRef.current.querySelectorAll('font[size="7"]');
+      const fontTags = editor.querySelectorAll('font[size="7"]');
       fontTags.forEach((el) => {
         const span = document.createElement('span');
         span.style.fontSize = ptStr;
         span.innerHTML = el.innerHTML;
         el.parentNode?.replaceChild(span, el);
       });
-      const spans = editorRef.current.querySelectorAll('span');
+      const spans = editor.querySelectorAll('span');
       spans.forEach((s) => {
         if (s.style.fontSize === '-webkit-xxx-large' || s.style.fontSize === 'xxx-large') {
           s.style.fontSize = ptStr;
@@ -356,16 +860,82 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     }
 
     setActiveFormatting({ fontSize: ptStr });
-    setContent(editorRef.current.innerHTML);
+    syncContentFromPages(false);
     saveCurrentSelection();
+  };
+
+  // Dimensions based on page size and orientation
+  const isLandscape = metadata.orientation === 'landscape';
+  const pageWidthPx = metadata.pageSize === 'letter' ? (isLandscape ? 1056 : 816) : isLandscape ? 1123 : 794;
+  const pageMinHeightPx = metadata.pageSize === 'letter' ? (isLandscape ? 816 : 1056) : isLandscape ? 794 : 1123;
+  const scale = metadata.zoom / 100;
+  const scaledWidth = pageWidthPx * scale;
+  const scaledHeight = pageMinHeightPx * scale;
+
+  // Auto-pagination on overflow
+  const checkAndPaginateOverflow = (pageIndex: number) => {
+    const editor = pageEditorRefs.current[pageIndex];
+    if (!editor) return;
+
+    const maxH = pageMinHeightPx - ((metadata.margins.top + metadata.margins.bottom) * 96) - 50;
+    if (editor.scrollHeight > maxH + 15 && editor.children.length > 1) {
+      const children = Array.from(editor.children);
+      const overflowing: Element[] = [];
+
+      for (let i = children.length - 1; i >= 1; i--) {
+        const child = children[i] as HTMLElement;
+        if (child.offsetTop + child.offsetHeight > maxH) {
+          overflowing.unshift(child);
+        } else {
+          break;
+        }
+      }
+
+      if (overflowing.length > 0) {
+        const frag = document.createDocumentFragment();
+        overflowing.forEach((c) => frag.appendChild(c));
+        const tempDiv = document.createElement('div');
+        tempDiv.appendChild(frag);
+        const movedHtml = tempDiv.innerHTML;
+
+        setPages((prev) => {
+          const next = [...prev];
+          next[pageIndex] = editor.innerHTML;
+          if (pageIndex + 1 < next.length) {
+            next[pageIndex + 1] = movedHtml + (next[pageIndex + 1] || '');
+          } else {
+            next.push(movedHtml);
+          }
+          return next;
+        });
+
+        setTotalPages(pages.length + 1);
+
+        setTimeout(() => {
+          const nextEd = pageEditorRefs.current[pageIndex + 1];
+          if (nextEd) {
+            nextEd.focus();
+            const range = document.createRange();
+            range.selectNodeContents(nextEd);
+            range.collapse(true);
+            const sel = window.getSelection();
+            sel?.removeAllRanges();
+            sel?.addRange(range);
+          }
+          syncContentFromPages(false);
+        }, 30);
+      }
+    }
   };
 
   // Expose imperative editing commands to Ribbon and Copilot
   useImperativeHandle(ref, () => ({
     executeCommand: (command: string, value: string = '') => {
-      if (!editorRef.current) return;
+      previewSnapshotRef.current = null;
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
-      editorRef.current.focus();
+      editor.focus();
 
       if (command === 'formatBlock') {
         document.execCommand('formatBlock', false, `<${value}>`);
@@ -407,15 +977,15 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
         document.execCommand(command, false, value);
       }
 
-      const updatedHtml = editorRef.current.innerHTML;
-      setContent(updatedHtml);
+      syncContentFromPages(false);
       updateFormattingFromSelection();
     },
 
     insertHtml: (html: string) => {
-      if (!editorRef.current) return;
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
-      editorRef.current.focus();
+      editor.focus();
 
       const selection = window.getSelection();
       if (selection && selection.rangeCount > 0) {
@@ -440,42 +1010,359 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           selection.addRange(range);
         }
       } else {
-        editorRef.current.innerHTML += html;
+        editor.innerHTML += html;
       }
 
-      setContent(editorRef.current.innerHTML);
+      syncContentFromPages(true);
       saveCurrentSelection();
     },
 
-    insertTable: (rows: number, cols: number) => {
-      let tableHtml = '<table class="w-full border-collapse my-3"><tbody>';
-      for (let r = 0; r < rows; r++) {
-        tableHtml += '<tr>';
-        for (let c = 0; c < cols; c++) {
-          if (r === 0) {
-            tableHtml += '<th class="border border-slate-300 p-2 bg-slate-100 font-semibold text-left">Header</th>';
-          } else {
-            tableHtml += '<td class="border border-slate-300 p-2">Cell</td>';
-          }
-        }
-        tableHtml += '</tr>';
-      }
-      tableHtml += '</tbody></table><p></p>';
-
-      if (!editorRef.current) return;
+    insertTable: (rows: number, cols: number, stylePreset = 'plain_grid') => {
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
-      editorRef.current.focus();
-      document.execCommand('insertHTML', false, tableHtml);
-      setContent(editorRef.current.innerHTML);
+      editor.focus();
+
+      const store = useDocumentStore.getState();
+      const table = document.createElement('table');
+      const tbody = document.createElement('tbody');
+
+      for (let r = 0; r < rows; r++) {
+        const tr = document.createElement('tr');
+        for (let c = 0; c < cols; c++) {
+          const td = document.createElement('td');
+          td.innerHTML = '<br/>';
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+
+      applyTableStylingToElement(
+        table,
+        stylePreset,
+        store.tableStyleOptions,
+        store.tableThemeColor
+      );
+
+      activeTableRef.current = table;
+
+      const selection = window.getSelection();
+      if (selection && selection.rangeCount > 0) {
+        const range = selection.getRangeAt(0);
+        range.deleteContents();
+        range.insertNode(table);
+        const p = document.createElement('p');
+        p.innerHTML = '<br/>';
+        table.parentNode?.insertBefore(p, table.nextSibling);
+
+        const newRange = document.createRange();
+        const firstCell = table.querySelector('td');
+        if (firstCell) {
+          newRange.setStart(firstCell, 0);
+          newRange.collapse(true);
+          selection.removeAllRanges();
+          selection.addRange(newRange);
+          lastSavedRangeRef.current = newRange.cloneRange();
+        }
+      }
+
+      syncContentFromPages(true);
+      store.setIsTableActive(true);
+      store.setActiveTab('table_design');
+    },
+
+    formatTable: (stylePreset: string, themeColor?: string) => {
+      const table = getTargetTableForCommand();
+      if (!table) return;
+
+      const store = useDocumentStore.getState();
+      const color = themeColor || store.tableThemeColor;
+      applyTableStylingToElement(table, stylePreset, store.tableStyleOptions, color);
+      syncContentFromPages(true);
+    },
+
+    updateTableStyleOptions: (newOpts, themeColor) => {
+      const table = getTargetTableForCommand();
+      if (!table) return;
+
+      const store = useDocumentStore.getState();
+      const mergedOpts = { ...store.tableStyleOptions, ...newOpts };
+      store.setTableStyleOptions(newOpts);
+      const color = themeColor || store.tableThemeColor;
+      if (themeColor) store.setTableThemeColor(themeColor);
+
+      const preset = table.getAttribute('data-style-preset') || 'plain_grid';
+      applyTableStylingToElement(table, preset, mergedOpts, color);
+      syncContentFromPages(true);
+    },
+
+    setTableThemeColor: (color: string) => {
+      const table = getTargetTableForCommand();
+      if (!table) return;
+
+      const store = useDocumentStore.getState();
+      store.setTableThemeColor(color);
+
+      const preset = table.getAttribute('data-style-preset') || 'plain_grid';
+      applyTableStylingToElement(table, preset, store.tableStyleOptions, color);
+      syncContentFromPages(true);
+    },
+
+    insertTableRow: (position = 'below') => {
+      const selection = window.getSelection();
+      let cell = getEnclosingTableCell(selection);
+      if (!cell && lastSavedRangeRef.current) {
+        let node: Node | null = lastSavedRangeRef.current.commonAncestorContainer;
+        while (node) {
+          if (node instanceof HTMLTableCellElement) {
+            cell = node;
+            break;
+          }
+          node = node.parentNode;
+        }
+      }
+      const table = cell?.closest('table') || getTargetTableForCommand();
+      if (!table) return;
+      if (!cell) {
+        cell = table.querySelector('td, th');
+      }
+      const tr = cell?.closest('tr');
+      if (!tr) return;
+
+      const colCount = tr.children.length;
+      const newTr = document.createElement('tr');
+      for (let i = 0; i < colCount; i++) {
+        const td = document.createElement('td');
+        td.innerHTML = '<br/>';
+        newTr.appendChild(td);
+      }
+
+      if (position === 'above') {
+        tr.parentNode?.insertBefore(newTr, tr);
+      } else {
+        tr.parentNode?.insertBefore(newTr, tr.nextSibling);
+      }
+
+      const store = useDocumentStore.getState();
+      const preset = table.getAttribute('data-style-preset') || 'plain_grid';
+      applyTableStylingToElement(table, preset, store.tableStyleOptions, store.tableThemeColor);
+      syncContentFromPages(true);
+    },
+
+    insertTableColumn: (position = 'right') => {
+      const selection = window.getSelection();
+      let cell = getEnclosingTableCell(selection);
+      if (!cell && lastSavedRangeRef.current) {
+        let node: Node | null = lastSavedRangeRef.current.commonAncestorContainer;
+        while (node) {
+          if (node instanceof HTMLTableCellElement) {
+            cell = node;
+            break;
+          }
+          node = node.parentNode;
+        }
+      }
+      const table = cell?.closest('table') || getTargetTableForCommand();
+      if (!table) return;
+      if (!cell) {
+        cell = table.querySelector('td, th');
+      }
+      if (!cell) return;
+      const tr = cell.closest('tr');
+      if (!tr) return;
+
+      const colIndex = Array.from(tr.children).indexOf(cell);
+      const allRows = table.querySelectorAll('tr');
+      allRows.forEach((row) => {
+        const newCell = document.createElement('td');
+        newCell.innerHTML = '<br/>';
+        const targetCell = row.children[colIndex];
+        if (position === 'left') {
+          row.insertBefore(newCell, targetCell);
+        } else {
+          row.insertBefore(newCell, targetCell ? targetCell.nextSibling : null);
+        }
+      });
+
+      const store = useDocumentStore.getState();
+      const preset = table.getAttribute('data-style-preset') || 'plain_grid';
+      applyTableStylingToElement(table, preset, store.tableStyleOptions, store.tableThemeColor);
+      syncContentFromPages(true);
+    },
+
+    deleteTableRow: () => {
+      const selection = window.getSelection();
+      let cell = getEnclosingTableCell(selection);
+      if (!cell && lastSavedRangeRef.current) {
+        let node: Node | null = lastSavedRangeRef.current.commonAncestorContainer;
+        while (node) {
+          if (node instanceof HTMLTableCellElement) {
+            cell = node;
+            break;
+          }
+          node = node.parentNode;
+        }
+      }
+      const table = cell?.closest('table') || getTargetTableForCommand();
+      if (!table) return;
+      if (!cell) {
+        cell = table.querySelector('td, th');
+      }
+      const tr = cell?.closest('tr');
+      if (!tr) return;
+
+      const rowCount = table.querySelectorAll('tr').length;
+      if (rowCount <= 1) {
+        table.remove();
+        activeTableRef.current = null;
+        useDocumentStore.getState().setIsTableActive(false);
+        useDocumentStore.getState().setActiveTab('home');
+      } else {
+        tr.remove();
+        const store = useDocumentStore.getState();
+        const preset = table.getAttribute('data-style-preset') || 'plain_grid';
+        applyTableStylingToElement(table, preset, store.tableStyleOptions, store.tableThemeColor);
+      }
+      syncContentFromPages(true);
+    },
+
+    deleteTableColumn: () => {
+      const selection = window.getSelection();
+      let cell = getEnclosingTableCell(selection);
+      if (!cell && lastSavedRangeRef.current) {
+        let node: Node | null = lastSavedRangeRef.current.commonAncestorContainer;
+        while (node) {
+          if (node instanceof HTMLTableCellElement) {
+            cell = node;
+            break;
+          }
+          node = node.parentNode;
+        }
+      }
+      const table = cell?.closest('table') || getTargetTableForCommand();
+      if (!table) return;
+      if (!cell) {
+        cell = table.querySelector('td, th');
+      }
+      if (!cell) return;
+      const tr = cell.closest('tr');
+      if (!tr) return;
+
+      const colIndex = Array.from(tr.children).indexOf(cell);
+      const allRows = table.querySelectorAll('tr');
+      const colCount = tr.children.length;
+      if (colCount <= 1) {
+        table.remove();
+        activeTableRef.current = null;
+        useDocumentStore.getState().setIsTableActive(false);
+        useDocumentStore.getState().setActiveTab('home');
+      } else {
+        allRows.forEach((row) => {
+          if (row.children[colIndex]) {
+            row.children[colIndex].remove();
+          }
+        });
+        const store = useDocumentStore.getState();
+        const preset = table.getAttribute('data-style-preset') || 'plain_grid';
+        applyTableStylingToElement(table, preset, store.tableStyleOptions, store.tableThemeColor);
+      }
+      syncContentFromPages(true);
+    },
+
+    deleteTable: () => {
+      const table = getTargetTableForCommand();
+      if (table) {
+        table.remove();
+        activeTableRef.current = null;
+        useDocumentStore.getState().setIsTableActive(false);
+        useDocumentStore.getState().setActiveTab('home');
+        syncContentFromPages(true);
+      }
+    },
+
+    setTableCellShading: (color: string) => {
+      const selection = window.getSelection();
+      let cell = getEnclosingTableCell(selection);
+      if (!cell && lastSavedRangeRef.current) {
+        let node: Node | null = lastSavedRangeRef.current.commonAncestorContainer;
+        while (node) {
+          if (node instanceof HTMLTableCellElement) {
+            cell = node;
+            break;
+          }
+          node = node.parentNode;
+        }
+      }
+      if (!cell && activeTableRef.current) {
+        cell = activeTableRef.current.querySelector('td, th');
+      }
+      if (cell) {
+        cell.style.backgroundColor = color === 'transparent' ? '' : color;
+        syncContentFromPages(true);
+      }
+    },
+
+    setTableCellAlignment: (align: string) => {
+      const selection = window.getSelection();
+      let cell = getEnclosingTableCell(selection);
+      if (!cell && lastSavedRangeRef.current) {
+        let node: Node | null = lastSavedRangeRef.current.commonAncestorContainer;
+        while (node) {
+          if (node instanceof HTMLTableCellElement) {
+            cell = node;
+            break;
+          }
+          node = node.parentNode;
+        }
+      }
+      if (!cell && activeTableRef.current) {
+        cell = activeTableRef.current.querySelector('td, th');
+      }
+      if (cell) {
+        cell.style.textAlign = align;
+        syncContentFromPages(true);
+      }
+    },
+
+    setTableBorders: (borderType: string) => {
+      const table = getTargetTableForCommand();
+      if (!table) return;
+
+      const cells = table.querySelectorAll('th, td');
+      cells.forEach((c) => {
+        const el = c as HTMLElement;
+        switch (borderType) {
+          case 'all':
+            el.style.border = '1px solid #CBD5E1';
+            break;
+          case 'none':
+            el.style.border = 'none';
+            break;
+          case 'outside':
+            el.style.border = 'none';
+            break;
+          case 'top_bottom':
+            el.style.border = 'none';
+            el.style.borderTop = '1px solid #CBD5E1';
+            el.style.borderBottom = '1px solid #CBD5E1';
+            break;
+        }
+      });
+      if (borderType === 'outside') {
+        table.style.border = '1px solid #CBD5E1';
+      }
+      syncContentFromPages(true);
     },
 
     insertImage: (src: string) => {
-      if (!editorRef.current) return;
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
-      editorRef.current.focus();
+      editor.focus();
       const imgHtml = `<p><img src="${src}" style="max-width: 100%; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);" alt="Inserted Graphic" /></p><p></p>`;
       document.execCommand('insertHTML', false, imgHtml);
-      setContent(editorRef.current.innerHTML);
+      syncContentFromPages(true);
     },
 
     getSelectedText: () => {
@@ -484,7 +1371,8 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     },
 
     changeCase: (type: 'sentence' | 'lowercase' | 'uppercase' | 'capitalize' | 'toggle') => {
-      if (!editorRef.current) return;
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
       const selection = window.getSelection();
       if (!selection || selection.rangeCount === 0) return;
@@ -517,13 +1405,14 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       }
 
       document.execCommand('insertText', false, transformed);
-      setContent(editorRef.current.innerHTML);
+      syncContentFromPages(true);
     },
 
     clearFormatting: () => {
-      if (!editorRef.current) return;
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
-      editorRef.current.focus();
+      editor.focus();
 
       const selection = window.getSelection();
       if (!selection || selection.rangeCount === 0) return;
@@ -531,7 +1420,6 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       const range = selection.getRangeAt(0);
 
       if (range.collapsed) {
-        // Enclosing block: reset all styles and convert non-P to standard P
         const block = getEnclosingBlock(selection);
         if (block) {
           block.removeAttribute('style');
@@ -541,7 +1429,6 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
             p.innerHTML = block.innerHTML;
             block.parentNode?.replaceChild(p, block);
           }
-          // Remove internal formatting elements from block
           const formatted = block.querySelectorAll('span, b, strong, i, em, u, s, strike, font, mark, a');
           formatted.forEach((el) => {
             const parent = el.parentNode;
@@ -554,12 +1441,10 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       } else {
         document.execCommand('removeFormat', false);
 
-        // Clean out extracted contents completely
         const fragment = range.extractContents();
         const div = document.createElement('div');
         div.appendChild(fragment);
 
-        // Remove style and presentation attributes
         const styled = div.querySelectorAll('*');
         styled.forEach((el) => {
           el.removeAttribute('style');
@@ -569,7 +1454,6 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           el.removeAttribute('face');
         });
 
-        // Unwrap formatting tags
         const tags = div.querySelectorAll('span, b, strong, i, em, u, s, strike, font, mark');
         tags.forEach((el) => {
           const parent = el.parentNode;
@@ -586,7 +1470,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
         range.insertNode(newFrag);
       }
 
-      setContent(editorRef.current.innerHTML);
+      syncContentFromPages(true);
       setActiveFormatting({
         bold: false,
         italic: false,
@@ -604,8 +1488,9 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     },
 
     sortParagraphs: (ascending = true) => {
-      if (!editorRef.current) return;
-      const paragraphs = Array.from(editorRef.current.querySelectorAll('p'));
+      const editor = getActiveEditor();
+      if (!editor) return;
+      const paragraphs = Array.from(editor.querySelectorAll('p'));
       if (paragraphs.length <= 1) return;
 
       const texts = paragraphs.map((p) => ({ html: p.innerHTML, text: p.innerText }));
@@ -618,14 +1503,15 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
         p.innerHTML = texts[idx].html;
       });
 
-      setContent(editorRef.current.innerHTML);
+      syncContentFromPages(true);
     },
 
-    // Apply Style cleanly to ONLY the enclosing block/paragraph
     applyStyle: (styleName: string) => {
-      if (!editorRef.current) return;
+      previewSnapshotRef.current = null;
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
-      editorRef.current.focus();
+      editor.focus();
 
       const selection = window.getSelection();
       const targetBlock = getEnclosingBlock(selection);
@@ -686,12 +1572,13 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           break;
       }
 
-      setContent(editorRef.current.innerHTML);
+      syncContentFromPages(true);
       updateFormattingFromSelection();
     },
 
     setUnderlineStyle: (style: string, color = '') => {
-      if (!editorRef.current) return;
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
       const selection = window.getSelection();
       if (!selection || selection.rangeCount === 0) return;
@@ -700,11 +1587,12 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       const colorStr = color ? ` text-decoration-color: ${color};` : '';
       const html = `<span style="text-decoration: underline; text-decoration-style: ${style};${colorStr}">${selectedHtml}</span>`;
       document.execCommand('insertHTML', false, html);
-      setContent(editorRef.current.innerHTML);
+      syncContentFromPages(true);
     },
 
     setParagraphShading: (color: string) => {
-      if (!editorRef.current) return;
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
       const selection = window.getSelection();
       const parent = getEnclosingBlock(selection);
@@ -712,12 +1600,13 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
         parent.style.backgroundColor = color === 'transparent' ? '' : color;
         parent.style.padding = color === 'transparent' ? '' : '8px 12px';
         parent.style.borderRadius = color === 'transparent' ? '' : '4px';
-        setContent(editorRef.current.innerHTML);
+        syncContentFromPages(true);
       }
     },
 
     setParagraphBorder: (borderType: string) => {
-      if (!editorRef.current) return;
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
       const selection = window.getSelection();
       const parent = getEnclosingBlock(selection);
@@ -743,12 +1632,13 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           parent.style.padding = '8px 12px';
           parent.style.borderRadius = '4px';
         }
-        setContent(editorRef.current.innerHTML);
+        syncContentFromPages(true);
       }
     },
 
     setTextEffect: (effectType: string) => {
-      if (!editorRef.current) return;
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
       const selection = window.getSelection();
       if (!selection || selection.rangeCount === 0) return;
@@ -772,11 +1662,10 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       }
 
       document.execCommand('insertHTML', false, `<span style="${styleStr}">${selectedText}</span>`);
-      setContent(editorRef.current.innerHTML);
+      syncContentFromPages(true);
     },
 
     copyFormatting: () => {
-      if (!editorRef.current) return;
       const selection = window.getSelection();
       if (selection && selection.rangeCount > 0) {
         let node: Node | null = selection.anchorNode;
@@ -798,7 +1687,6 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     },
 
     selectCurrentBlock: () => {
-      if (!editorRef.current) return;
       const selection = window.getSelection();
       const parent = getEnclosingBlock(selection);
       if (parent) {
@@ -812,7 +1700,8 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
 
     // ================= CLIPBOARD OPERATIONS =================
     cut: async () => {
-      if (!editorRef.current) return;
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
       const selection = window.getSelection();
       if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return;
@@ -838,14 +1727,12 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
         console.warn('Clipboard write fallback:', err);
       }
 
-      // Delete cut contents
       range.deleteContents();
-      setContent(editorRef.current.innerHTML, true);
+      syncContentFromPages(true);
       updateFormattingFromSelection();
     },
 
     copy: async () => {
-      if (!editorRef.current) return;
       restoreSavedSelection();
       const selection = window.getSelection();
       if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return;
@@ -873,21 +1760,21 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     },
 
     paste: async (mode = 'source') => {
-      if (!editorRef.current) return;
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
-      editorRef.current.focus();
+      editor.focus();
 
       try {
         if (mode === 'text') {
           const text = await navigator.clipboard.readText();
           if (text) {
             document.execCommand('insertText', false, text);
-            setContent(editorRef.current.innerHTML, true);
+            syncContentFromPages(true);
           }
           return;
         }
 
-        // Try reading HTML clipboard if available
         let pastedHtml = '';
         if (navigator.clipboard && navigator.clipboard.read) {
           try {
@@ -900,7 +1787,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
               }
             }
           } catch (_) {
-            // Permission or format not supported
+            // Ignore clipboard permission reject
           }
         }
 
@@ -909,14 +1796,13 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
         }
 
         if (mode === 'merge') {
-          // Clean out external background colors and custom font declarations
           pastedHtml = pastedHtml
             .replace(/background-color:[^;]+;/gi, '')
             .replace(/font-family:[^;]+;/gi, '');
         }
 
         document.execCommand('insertHTML', false, pastedHtml);
-        setContent(editorRef.current.innerHTML, true);
+        syncContentFromPages(true);
       } catch (err) {
         console.warn('Clipboard paste fallback:', err);
       }
@@ -924,110 +1810,436 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
 
     // ================= LIVE PREVIEW OPERATIONS =================
     previewFont: (fontFamily: string) => {
-      if (!editorRef.current) return;
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
+      if (!previewSnapshotRef.current) {
+        previewSnapshotRef.current = {
+          pageIndex: activePageIndexRef.current,
+          html: editor.innerHTML,
+          range: lastSavedRangeRef.current ? lastSavedRangeRef.current.cloneRange() : null,
+        };
+      }
+      const cleanFont = fontFamily.replace(' (Body)', '');
       const selection = window.getSelection();
-      const target = getEnclosingBlock(selection);
-
-      if (target) {
-        if (!previewOriginalStylesRef.current) {
-          previewOriginalStylesRef.current = {
-            element: target,
-            fontFamily: target.style.fontFamily,
-            fontSize: target.style.fontSize,
-            fontWeight: target.style.fontWeight,
-            color: target.style.color,
-            borderLeft: target.style.borderLeft,
-            paddingLeft: target.style.paddingLeft,
-            fontStyle: target.style.fontStyle,
-          };
+      if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
+        document.execCommand('fontName', false, cleanFont);
+      } else {
+        const target = getEnclosingBlock(selection) || editor;
+        if (target) {
+          target.style.fontFamily = cleanFont;
+          const children = target.querySelectorAll('*');
+          children.forEach((c) => {
+            (c as HTMLElement).style.fontFamily = cleanFont;
+          });
         }
-        target.style.fontFamily = fontFamily.replace(' (Body)', '');
       }
     },
 
     previewFontSize: (fontSize: string) => {
-      if (!editorRef.current) return;
+      const editor = getActiveEditor();
+      if (!editor) return;
       restoreSavedSelection();
-      const selection = window.getSelection();
-      const target = getEnclosingBlock(selection);
+      if (!previewSnapshotRef.current) {
+        previewSnapshotRef.current = {
+          pageIndex: activePageIndexRef.current,
+          html: editor.innerHTML,
+          range: lastSavedRangeRef.current ? lastSavedRangeRef.current.cloneRange() : null,
+        };
+      }
+      const cleanNum = parseInt(fontSize.replace('pt', '').replace('px', ''), 10);
+      if (isNaN(cleanNum) || cleanNum <= 0) return;
+      const ptStr = `${cleanNum}pt`;
 
-      if (target) {
-        if (!previewOriginalStylesRef.current) {
-          previewOriginalStylesRef.current = {
-            element: target,
-            fontFamily: target.style.fontFamily,
-            fontSize: target.style.fontSize,
-            fontWeight: target.style.fontWeight,
-            color: target.style.color,
-            borderLeft: target.style.borderLeft,
-            paddingLeft: target.style.paddingLeft,
-            fontStyle: target.style.fontStyle,
-          };
+      const selection = window.getSelection();
+      if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
+        document.execCommand('styleWithCSS', false, 'true');
+        document.execCommand('fontSize', false, '7');
+        const fontTags = editor.querySelectorAll('font[size="7"]');
+        fontTags.forEach((el) => {
+          const span = document.createElement('span');
+          span.style.fontSize = ptStr;
+          span.innerHTML = el.innerHTML;
+          el.parentNode?.replaceChild(span, el);
+        });
+        const spans = editor.querySelectorAll('span');
+        spans.forEach((s) => {
+          if (s.style.fontSize === '-webkit-xxx-large' || s.style.fontSize === 'xxx-large') {
+            s.style.fontSize = ptStr;
+          }
+        });
+      } else {
+        const target = getEnclosingBlock(selection);
+        if (target) {
+          target.style.fontSize = ptStr;
+          const children = target.querySelectorAll('*');
+          children.forEach((c) => {
+            (c as HTMLElement).style.fontSize = ptStr;
+          });
         }
-        target.style.fontSize = `${fontSize}pt`;
       }
     },
 
-    previewStyle: (_styleName: string) => {
-      // Hover style preview disabled per user instructions
+    previewStyle: (styleName: string) => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+      restoreSavedSelection();
+      if (!previewSnapshotRef.current) {
+        previewSnapshotRef.current = {
+          pageIndex: activePageIndexRef.current,
+          html: editor.innerHTML,
+          range: lastSavedRangeRef.current ? lastSavedRangeRef.current.cloneRange() : null,
+        };
+      }
+      const selection = window.getSelection();
+      const targetBlock = getEnclosingBlock(selection);
+
+      switch (styleName) {
+        case 'Normal':
+          if (targetBlock) {
+            targetBlock.style.fontSize = '';
+            targetBlock.style.fontWeight = '';
+            targetBlock.style.color = '';
+            targetBlock.style.fontStyle = '';
+            targetBlock.style.borderLeft = '';
+            targetBlock.style.paddingLeft = '';
+          }
+          document.execCommand('formatBlock', false, '<p>');
+          break;
+        case 'No Spacing':
+          if (targetBlock) {
+            targetBlock.style.marginBottom = '0px';
+            targetBlock.style.lineHeight = '1.15';
+          }
+          document.execCommand('formatBlock', false, '<p>');
+          break;
+        case 'Heading 1':
+          document.execCommand('formatBlock', false, '<h1>');
+          break;
+        case 'Heading 2':
+          document.execCommand('formatBlock', false, '<h2>');
+          break;
+        case 'Heading 3':
+          document.execCommand('formatBlock', false, '<h3>');
+          break;
+        case 'Title':
+          document.execCommand('formatBlock', false, '<h1>');
+          if (targetBlock) {
+            targetBlock.style.fontSize = '24pt';
+            targetBlock.style.fontWeight = '700';
+            targetBlock.style.color = '#185ABD';
+          }
+          break;
+        case 'Subtitle':
+          document.execCommand('formatBlock', false, '<p>');
+          if (targetBlock) {
+            targetBlock.style.fontSize = '12pt';
+            targetBlock.style.fontStyle = 'italic';
+            targetBlock.style.color = '#64748B';
+          }
+          break;
+        case 'Quote':
+          document.execCommand('formatBlock', false, '<blockquote>');
+          break;
+        case 'Emphasis':
+          document.execCommand('italic', false);
+          document.execCommand('foreColor', false, '#185ABD');
+          break;
+        case 'Strong':
+          document.execCommand('bold', false);
+          break;
+      }
+    },
+
+    previewWordArt: (preset = 'blue_gradient') => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+
+      const styleDef = WORDART_STYLES[preset] || WORDART_STYLES.blue_gradient;
+
+      // 1. If an active preview span exists, update its style immediately
+      const existingSpan = editor.querySelector('#docx-wordart-preview-span') as HTMLElement | null;
+      if (existingSpan) {
+        existingSpan.setAttribute('style', styleDef.style);
+        return;
+      }
+
+      // 2. If an active preview block exists, update its inner span style and text
+      const existingBlock = editor.querySelector('#docx-wordart-preview-block') as HTMLElement | null;
+      if (existingBlock) {
+        const innerSpan = existingBlock.querySelector('.docx-wordart') as HTMLElement | null;
+        if (innerSpan) {
+          innerSpan.setAttribute('style', styleDef.style);
+          innerSpan.textContent = styleDef.label;
+        }
+        return;
+      }
+
+      // 3. No preview active yet. Check current selection
+      restoreSavedSelection();
+      const selection = window.getSelection();
+      const hasSelection =
+        selection &&
+        selection.rangeCount > 0 &&
+        !selection.isCollapsed &&
+        selection.toString().trim().length > 0;
+
+      if (hasSelection && selection) {
+        const range = selection.getRangeAt(0);
+        const selectedText = selection.toString();
+        const span = document.createElement('span');
+        span.id = 'docx-wordart-preview-span';
+        span.className = 'docx-wordart';
+        span.setAttribute('data-original-text', selectedText);
+        span.setAttribute('style', styleDef.style);
+        span.textContent = selectedText;
+
+        range.deleteContents();
+        range.insertNode(span);
+      } else {
+        // Collapsed cursor or no text selected: show clean visual preview block
+        const block = document.createElement('p');
+        block.id = 'docx-wordart-preview-block';
+        block.style.textAlign = 'center';
+        block.style.margin = '16px 0';
+        block.style.pointerEvents = 'none';
+
+        const span = document.createElement('span');
+        span.className = 'docx-wordart';
+        span.setAttribute('style', styleDef.style);
+        span.textContent = styleDef.label;
+        block.appendChild(span);
+
+        if (selection && selection.rangeCount > 0) {
+          const range = selection.getRangeAt(0);
+          range.insertNode(block);
+        } else {
+          editor.appendChild(block);
+        }
+      }
     },
 
     revertPreview: () => {
-      if (previewOriginalStylesRef.current) {
-        const {
-          element,
-          fontFamily,
-          fontSize,
-          fontWeight,
-          color,
-          borderLeft,
-          paddingLeft,
-          fontStyle,
-        } = previewOriginalStylesRef.current;
+      const editor = getActiveEditor();
+      if (!editor) return;
 
-        element.style.fontFamily = fontFamily;
-        element.style.fontSize = fontSize;
-        element.style.fontWeight = fontWeight;
-        element.style.color = color;
-        element.style.borderLeft = borderLeft;
-        element.style.paddingLeft = paddingLeft;
-        element.style.fontStyle = fontStyle;
+      const previewSpan = editor.querySelector('#docx-wordart-preview-span') as HTMLElement | null;
+      if (previewSpan) {
+        const originalText = previewSpan.getAttribute('data-original-text') || previewSpan.textContent || '';
+        const textNode = document.createTextNode(originalText);
+        previewSpan.parentNode?.replaceChild(textNode, previewSpan);
 
-        previewOriginalStylesRef.current = null;
+        // Reselect the text
+        const range = document.createRange();
+        range.selectNode(textNode);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+        lastSavedRangeRef.current = range.cloneRange();
       }
+
+      const previewBlock = editor.querySelector('#docx-wordart-preview-block');
+      if (previewBlock) {
+        previewBlock.remove();
+      }
+    },
+
+    // ================= MULTI-PAGE & INSERT METHODS =================
+    insertBlankPage: () => {
+      const curIdx = activePageIndexRef.current;
+      const newPages = [...pages];
+      newPages.splice(curIdx + 1, 0, '<p><br/></p>');
+      setPages(newPages);
+      const nextIdx = curIdx + 1;
+      activePageIndexRef.current = nextIdx;
+      setCurrentPage(nextIdx + 1);
+      setTotalPages(newPages.length);
+
+      const joined = newPages.join(CANONICAL_PAGE_BREAK);
+      isUpdatingFromStoreRef.current = true;
+      setContent(joined, true);
+      isUpdatingFromStoreRef.current = false;
+
+      setTimeout(() => {
+        const ed = pageEditorRefs.current[nextIdx];
+        if (ed) {
+          ed.focus();
+          const range = document.createRange();
+          range.selectNodeContents(ed);
+          range.collapse(true);
+          const sel = window.getSelection();
+          sel?.removeAllRanges();
+          sel?.addRange(range);
+        }
+      }, 40);
+    },
+
+    insertPageBreak: (style: 'dotted' | 'solid' = 'dotted') => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+      restoreSavedSelection();
+      editor.focus();
+
+      const borderClass =
+        style === 'solid'
+          ? 'border-t-2 border-solid border-slate-400'
+          : 'border-t-2 border-dotted border-slate-400';
+      const label = style === 'solid' ? '———— Page Break ————' : '···· Page Break ····';
+      const dividerHtml = `<div class="docx-page-break-divider my-4 flex items-center gap-3 select-none py-1" contenteditable="false" data-page-break="true"><div class="flex-1 ${borderClass}"></div><span class="text-[10px] font-mono font-bold tracking-widest uppercase text-slate-500 bg-slate-100 px-3 py-0.5 rounded border border-slate-300 shadow-2xs">${label}</span><div class="flex-1 ${borderClass}"></div></div><p><br/></p>`;
+
+      document.execCommand('insertHTML', false, dividerHtml);
+      syncContentFromPages(true);
+    },
+
+    insertTextBox: (style = 'simple') => {
+      let boxHtml = '';
+      switch (style) {
+        case 'sidebar':
+          boxHtml = `
+            <div style="margin: 16px 0; padding: 12px 18px; border-left: 4px solid #185ABD; background-color: #F8FAFC; border-radius: 2px; font-family: Aptos, Calibri, Arial, sans-serif;">
+              <h4 style="margin: 0 0 6px 0; color: #185ABD; font-size: 11pt; font-weight: bold;">Sidebar Callout</h4>
+              <p style="margin: 0; font-size: 10.5pt; color: #334155; line-height: 1.5;">Type your key takeaway, sidebar note, or supporting context here.</p>
+            </div><p><br/></p>
+          `;
+          break;
+        case 'quote':
+          boxHtml = `
+            <div style="margin: 20px auto; max-width: 85%; padding: 16px 24px; border-top: 2px solid #185ABD; border-bottom: 2px solid #185ABD; text-align: center; background-color: #FFFFFF; font-family: Georgia, Cambria, serif;">
+              <p style="margin: 0 0 8px 0; font-size: 13pt; font-style: italic; color: #1E293B; line-height: 1.6;">"Insert an insightful quote, client testimonial, or executive highlight here."</p>
+              <span style="font-size: 9.5pt; font-family: Aptos, Calibri, Arial, sans-serif; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.05em;">— Author Name, Title</span>
+            </div><p><br/></p>
+          `;
+          break;
+        case 'warning':
+          boxHtml = `
+            <div style="margin: 16px 0; padding: 12px 16px; border: 1px solid #FCD34D; background-color: #FFFBEB; border-radius: 6px; font-family: Aptos, Calibri, Arial, sans-serif;">
+              <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                <strong style="color: #92400E; font-size: 11pt;">Important Notice</strong>
+              </div>
+              <p style="margin: 0; font-size: 10pt; color: #78350F; line-height: 1.45;">Enter critical notes, policy warnings, or prerequisites that require reader attention.</p>
+            </div><p><br/></p>
+          `;
+          break;
+        case 'simple':
+        default:
+          boxHtml = `
+            <div style="margin: 16px 0; padding: 14px 18px; border: 1px solid #CBD5E1; background-color: #FFFFFF; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); font-family: Aptos, Calibri, Arial, sans-serif;">
+              <p style="margin: 0; font-size: 11pt; color: #1E293B; line-height: 1.5;">Type your text box content here. You can format text, add lists, or customize borders.</p>
+            </div><p><br/></p>
+          `;
+          break;
+      }
+      const editor = getActiveEditor();
+      if (editor) {
+        editor.focus();
+        document.execCommand('insertHTML', false, boxHtml);
+        syncContentFromPages(true);
+      }
+    },
+
+    insertWordArt: (preset = 'blue_gradient') => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+
+      const styleDef = WORDART_STYLES[preset] || WORDART_STYLES.blue_gradient;
+
+      // 1. If an active preview span exists, commit it
+      const previewSpan = editor.querySelector('#docx-wordart-preview-span') as HTMLElement | null;
+      if (previewSpan) {
+        previewSpan.removeAttribute('id');
+        previewSpan.removeAttribute('data-original-text');
+        previewSpan.setAttribute('style', styleDef.style);
+        syncContentFromPages(true);
+        return;
+      }
+
+      // 2. If an active preview block exists, commit it
+      const previewBlock = editor.querySelector('#docx-wordart-preview-block') as HTMLElement | null;
+      if (previewBlock) {
+        previewBlock.removeAttribute('id');
+        previewBlock.style.pointerEvents = '';
+        const innerSpan = previewBlock.querySelector('.docx-wordart') as HTMLElement | null;
+        if (innerSpan) {
+          innerSpan.setAttribute('style', styleDef.style);
+          innerSpan.setAttribute('contenteditable', 'true');
+          innerSpan.textContent = 'WordArt Style';
+        }
+        syncContentFromPages(true);
+        return;
+      }
+
+      restoreSavedSelection();
+      editor.focus();
+
+      const selection = window.getSelection();
+      const hasSelection = selection && selection.rangeCount > 0 && !selection.isCollapsed;
+      const selectedText = hasSelection ? selection.toString() : '';
+
+      if (hasSelection && selectedText.trim().length > 0) {
+        const span = `<span class="docx-wordart" style="${styleDef.style}">${selectedText}</span>`;
+        document.execCommand('insertHTML', false, span);
+      } else {
+        const defaultText = 'WordArt Style';
+        const wordArtHtml = `<p style="margin: 16px 0; text-align: center;"><span class="docx-wordart" style="${styleDef.style}" contenteditable="true">${defaultText}</span></p><p><br/></p>`;
+        document.execCommand('insertHTML', false, wordArtHtml);
+      }
+      syncContentFromPages(true);
     },
   }));
 
-  // Handle Input Changes in ContentEditable
-  const handleInput = () => {
-    if (editorRef.current && !isUpdatingFromStoreRef.current) {
-      const html = editorRef.current.innerHTML;
-      setContent(html, false);
-      saveCurrentSelection();
+  // Handle Input Changes on specific page editor
+  const handlePageInput = (pageIndex: number) => {
+    const editor = pageEditorRefs.current[pageIndex];
+    if (!editor || isUpdatingFromStoreRef.current) return;
+
+    const html = editor.innerHTML;
+    setPages((prev) => {
+      const next = [...prev];
+      next[pageIndex] = html;
+      return next;
+    });
+
+    const pageHtmls = pages.map((p, idx) => (idx === pageIndex ? html : p));
+    const joined = pageHtmls.join(CANONICAL_PAGE_BREAK);
+    isUpdatingFromStoreRef.current = true;
+    setContent(joined, false);
+    isUpdatingFromStoreRef.current = false;
+
+    saveCurrentSelection();
+    checkAndPaginateOverflow(pageIndex);
+
+    // Debounced history recording: 400ms pause commits an undo snapshot (capped at 25 steps)
+    if (historyDebounceTimerRef.current) {
+      clearTimeout(historyDebounceTimerRef.current);
+    }
+    historyDebounceTimerRef.current = setTimeout(() => {
+      const curJoined = pageEditorRefs.current.map((el) => el?.innerHTML || '<p><br/></p>').join(CANONICAL_PAGE_BREAK);
+      setContent(curJoined, true);
+    }, 400);
+  };
+
+  const handlePageBlur = (pageIndex: number) => {
+    if (historyDebounceTimerRef.current) {
+      clearTimeout(historyDebounceTimerRef.current);
+    }
+    const editor = pageEditorRefs.current[pageIndex];
+    if (editor) {
+      syncContentFromPages(true);
     }
   };
 
-  const handleBlur = () => {
-    if (editorRef.current) {
-      setContent(editorRef.current.innerHTML, true);
-    }
-  };
-
-  // Check if click was on a misspelled word and open quick correction popover
+  // Misspelled word click handler
   const handleEditorClick = (e: React.MouseEvent) => {
     if (isReadMode || !isSpellCheckEnabled || misspelledWords.length === 0) {
       if (spellPopover.isOpen) setSpellPopover((p) => ({ ...p, isOpen: false }));
       return;
     }
 
-    // Get clicked text offset
     const sel = window.getSelection();
     if (sel && sel.anchorNode) {
       const nodeText = sel.anchorNode.nodeValue || '';
       const offset = sel.anchorOffset;
 
-      // Check which word at this position
       const before = nodeText.slice(0, offset);
       const after = nodeText.slice(offset);
       const matchBefore = before.match(/[a-zA-Z0-9']+$/);
@@ -1053,9 +2265,9 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     if (spellPopover.isOpen) {
       setSpellPopover((p) => ({ ...p, isOpen: false }));
     }
+    updateFormattingFromSelection();
   };
 
-  // Context menu on misspelled word opens proofing popover
   const handleContextMenu = (e: React.MouseEvent) => {
     if (isReadMode || !isSpellCheckEnabled) return;
     const sel = window.getSelection();
@@ -1087,7 +2299,8 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
 
   const handleMouseUp = () => {
     updateFormattingFromSelection();
-    if (isFormatPainterActive && copiedStyle && editorRef.current) {
+    const editor = getActiveEditor();
+    if (isFormatPainterActive && copiedStyle && editor) {
       const selection = window.getSelection();
       if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
         const selectedText = selection.toString();
@@ -1105,15 +2318,15 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
 
           const spanHtml = `<span style="${styleStr}">${selectedText}</span>`;
           document.execCommand('insertHTML', false, spanHtml);
-          setContent(editorRef.current.innerHTML);
+          syncContentFromPages(true);
         }
       }
       setFormatPainter(false, null);
     }
   };
 
-  // Keyboard Shortcuts (Ctrl+S, Ctrl+Z, Ctrl+Y, Ctrl+P, Ctrl+F, Ctrl+F1)
-  const handleKeyDown = (e: React.KeyboardEvent) => {
+  // Keyboard shortcuts and empty-page backspace handling
+  const handleKeyDown = (e: React.KeyboardEvent, pageIndex: number) => {
     if (e.key === 'F1' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       useDocumentStore.getState().toggleRibbonCollapsed();
@@ -1137,33 +2350,64 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
         setFindReplaceOpen(true);
       }
     }
+
+    // Backspacing on an empty page deletes the page sheet and focuses the previous page
+    if (e.key === 'Backspace' && pageIndex > 0) {
+      const editor = pageEditorRefs.current[pageIndex];
+      const isDocEmpty =
+        !editor ||
+        editor.innerText.trim() === '' ||
+        editor.innerHTML === '<p><br></p>' ||
+        editor.innerHTML === '<p><br/></p>' ||
+        editor.innerHTML === '';
+
+      if (isDocEmpty) {
+        e.preventDefault();
+        setPages((prev) => {
+          const next = prev.filter((_, idx) => idx !== pageIndex);
+          return next.length > 0 ? next : ['<p><br/></p>'];
+        });
+        const prevIdx = pageIndex - 1;
+        activePageIndexRef.current = prevIdx;
+        setCurrentPage(prevIdx + 1);
+        setTotalPages(Math.max(1, pages.length - 1));
+
+        setTimeout(() => {
+          const prevEd = pageEditorRefs.current[prevIdx];
+          if (prevEd) {
+            prevEd.focus();
+            const range = document.createRange();
+            range.selectNodeContents(prevEd);
+            range.collapse(false);
+            const sel = window.getSelection();
+            sel?.removeAllRanges();
+            sel?.addRange(range);
+          }
+          syncContentFromPages(true);
+        }, 30);
+      }
+    }
   };
 
-  // Dimensions based on page size and orientation
-  const isLandscape = metadata.orientation === 'landscape';
-  const pageWidthPx = metadata.pageSize === 'letter' ? (isLandscape ? 1056 : 816) : isLandscape ? 1123 : 794;
-  const pageMinHeightPx = metadata.pageSize === 'letter' ? (isLandscape ? 816 : 1056) : isLandscape ? 794 : 1123;
-
-  const scale = metadata.zoom / 100;
-  const scaledWidth = pageWidthPx * scale;
-  const scaledHeight = pageMinHeightPx * scale;
+  const totalPagesCount = pages.length;
 
   return (
     <div
-      className={`flex-1 overflow-auto flex justify-center p-8 transition-colors relative ${
+      className={`flex-1 overflow-auto flex flex-col items-center p-8 transition-colors relative ${
         isDarkCanvas ? 'bg-[#201F1E]' : 'bg-[#EAE8E5]'
       } ${isFormatPainterActive ? 'format-painter-active' : ''}`}
       onClick={(e) => {
-        if (e.target === e.currentTarget && editorRef.current) {
-          editorRef.current.focus();
+        if (e.target === e.currentTarget) {
+          const ed = getActiveEditor();
+          ed?.focus();
         }
       }}
     >
-      {/* Zoom transform spacer */}
+      {/* Zoom transform spacer for all multi-page sheets */}
       <div
         style={{
           width: `${Math.max(scaledWidth, pageWidthPx * 0.8)}px`,
-          minHeight: `${scaledHeight + 120}px`,
+          minHeight: `${(scaledHeight + 36) * totalPagesCount + 60}px`,
           position: 'relative',
         }}
         className="flex justify-center"
@@ -1175,68 +2419,149 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
             position: 'absolute',
             top: 0,
           }}
-          className="document-page-container transition-transform duration-75 ease-out"
+          className="document-page-container transition-transform duration-75 ease-out flex flex-col items-center"
         >
-          {/* Authentic White Paper Sheet */}
-          <div
-            className="document-page bg-white border border-[#D2D0CE] relative text-slate-800"
-            style={{
-              width: `${pageWidthPx}px`,
-              minHeight: `${pageMinHeightPx}px`,
-              paddingTop: `${metadata.margins.top}in`,
-              paddingBottom: `${metadata.margins.bottom}in`,
-              paddingLeft: `${metadata.margins.left}in`,
-              paddingRight: `${metadata.margins.right}in`,
-            }}
-          >
-            {/* Header Zone */}
-            <div className="absolute top-4 left-8 right-8 flex items-center justify-between text-[11px] text-slate-400 select-none border-b border-transparent hover:border-slate-200 pb-1 no-print">
-              <span className="italic">{metadata.title}</span>
-              <span className="uppercase text-[9px] tracking-wider text-slate-300">DocuWord Pro Document</span>
-            </div>
+          {/* Render each discrete paper sheet */}
+          {pages.map((pageHtml, pageIndex) => {
+            const pageNum = pageIndex + 1;
+            const isPageActive = activePageIndexRef.current === pageIndex;
 
-            {/* Main Content Area (Editable in Print/Web layout, Locked in Read mode) */}
+            return (
+              <div
+                key={pageIndex}
+                className={`document-page bg-white border border-[#D2D0CE] relative text-slate-800 shadow-md mb-8 transition-shadow duration-150 flex flex-col ${
+                  isPageActive ? 'ring-2 ring-[#185ABD]/40 shadow-lg' : 'hover:shadow-md'
+                }`}
+                style={{
+                  width: `${pageWidthPx}px`,
+                  minHeight: `${pageMinHeightPx}px`,
+                  height: `${pageMinHeightPx}px`,
+                  paddingTop: `${metadata.margins.top}in`,
+                  paddingBottom: `${metadata.margins.bottom}in`,
+                  paddingLeft: `${metadata.margins.left}in`,
+                  paddingRight: `${metadata.margins.right}in`,
+                  overflow: 'hidden',
+                }}
+                onClick={() => {
+                  activePageIndexRef.current = pageIndex;
+                  setCurrentPage(pageNum);
+                }}
+              >
+            {/* Header Zone (Suppressed if blank / disabled / different first page) */}
+            {(() => {
+              const isFirstPage = pageIndex === 0;
+              const isSuppressedOnFirst = metadata.differentFirstPage && isFirstPage;
+              const hasExplicitHeader = Boolean(metadata.headerText && metadata.headerText.trim().length > 0);
+              const shouldRenderHeader = !isSuppressedOnFirst && (metadata.showHeader || hasExplicitHeader);
+
+              if (!shouldRenderHeader) return null;
+
+              const stylePreset = metadata.headerStyle || 'classic';
+              let borderClass = 'border-b border-slate-200/70 pb-1';
+              if (stylePreset === 'accent_bar') borderClass = 'border-b-2 border-[#185ABD] pb-1';
+              else if (stylePreset === 'double_line') borderClass = 'border-b-2 border-double border-slate-300 pb-1';
+              else if (stylePreset === 'banded') borderClass = 'bg-slate-100/80 px-2.5 py-1 rounded';
+              else if (stylePreset === 'minimal') borderClass = 'pb-1';
+
+              const topDistPx = metadata.headerDistanceFromTop ? metadata.headerDistanceFromTop * 96 : 16;
+
+              return (
+                <div
+                  style={{ top: `${topDistPx}px` }}
+                  className={`absolute left-8 right-8 flex items-center justify-between text-[11px] text-slate-400 select-none ${borderClass} no-print`}
+                >
+                  <span className="italic font-medium text-slate-600">
+                    {metadata.headerText || metadata.title}
+                  </span>
+                  <span className="uppercase text-[9px] tracking-wider text-slate-400">
+                    Page {pageNum} of {totalPagesCount}
+                  </span>
+                </div>
+              );
+            })()}
+
+            {/* Main Content Area for this Page */}
             <div
-              ref={editorRef}
+              ref={(el) => {
+                pageEditorRefs.current[pageIndex] = el;
+                if (el && !el.hasAttribute('data-initialized')) {
+                  el.innerHTML = pageHtml;
+                  el.setAttribute('data-initialized', 'true');
+                }
+              }}
               contentEditable={!isReadMode}
               suppressContentEditableWarning
-              onInput={handleInput}
-              onBlur={handleBlur}
-              onClick={handleEditorClick}
+              onFocus={() => {
+                activePageIndexRef.current = pageIndex;
+                setCurrentPage(pageNum);
+              }}
+              onInput={() => handlePageInput(pageIndex)}
+              onBlur={() => handlePageBlur(pageIndex)}
+              onClick={(e) => {
+                activePageIndexRef.current = pageIndex;
+                setCurrentPage(pageNum);
+                handleEditorClick(e);
+              }}
               onContextMenu={handleContextMenu}
               onKeyUp={updateFormattingFromSelection}
               onMouseUp={handleMouseUp}
-              onKeyDown={handleKeyDown}
-              className={`document-editor-content outline-none min-h-[700px] text-slate-800 text-[11pt] leading-relaxed selection:bg-[#B4D5FE] ${
-                isReadMode
-                  ? 'cursor-default select-text read-mode-view'
-                  : 'cursor-text'
+              onKeyDown={(e) => handleKeyDown(e, pageIndex)}
+              className={`document-editor-content flex-1 outline-none text-slate-800 text-[11pt] leading-relaxed selection:bg-[#B4D5FE] ${
+                isReadMode ? 'cursor-default select-text read-mode-view' : 'cursor-text'
               } ${showFormattingMarks && !isReadMode ? 'show-formatting-marks' : ''}`}
               style={{
                 fontFamily: 'Aptos, Calibri, Arial, sans-serif',
+                overflowY: 'hidden',
               }}
             />
 
-            {/* Footer Zone */}
-            <div className="absolute bottom-4 left-8 right-8 flex items-center justify-between text-[11px] text-slate-400 select-none border-t border-transparent hover:border-slate-200 pt-1 no-print">
-              <span className="text-slate-400">DocuWord Native Suite</span>
-              {metadata.pageNumberFormat !== 'none' && (
-                <button
-                  onClick={() => useDocumentStore.getState().setPageNumberModalOpen(true)}
-                  className={`font-mono text-slate-500 hover:text-[#185ABD] hover:bg-slate-100 px-1.5 py-0.5 rounded transition ${
-                    metadata.pageNumberPosition === 'left'
-                      ? 'order-first'
-                      : metadata.pageNumberPosition === 'center'
-                      ? 'mx-auto'
-                      : 'ml-auto'
-                  }`}
-                  title="Click to change page numbering format"
+            {/* Footer Zone with Dynamic Page Numbering (Suppressed if blank / disabled / different first page) */}
+            {(() => {
+              const isFirstPage = pageIndex === 0;
+              const isSuppressedOnFirst = metadata.differentFirstPage && isFirstPage;
+              const hasExplicitFooter = Boolean(metadata.footerText && metadata.footerText.trim().length > 0);
+              const hasPageNumber = metadata.pageNumberFormat && metadata.pageNumberFormat !== 'none';
+              const shouldRenderFooter = !isSuppressedOnFirst && (metadata.showFooter || hasExplicitFooter || hasPageNumber);
+
+              if (!shouldRenderFooter) return null;
+
+              const stylePreset = metadata.footerStyle || 'classic';
+              let borderClass = 'border-t border-slate-200/70 pt-1';
+              if (stylePreset === 'accent_bar') borderClass = 'border-t-2 border-[#185ABD] pt-1';
+              else if (stylePreset === 'banded') borderClass = 'bg-slate-100/80 px-2.5 py-1 rounded';
+              else if (stylePreset === 'minimal') borderClass = 'pt-1';
+
+              const bottomDistPx = metadata.footerDistanceFromBottom ? metadata.footerDistanceFromBottom * 96 : 16;
+
+              return (
+                <div
+                  style={{ bottom: `${bottomDistPx}px` }}
+                  className={`absolute left-8 right-8 flex items-center justify-between text-[11px] text-slate-400 select-none ${borderClass} no-print`}
                 >
-                  {formatPageNumber(metadata.pageNumberFormat, 1, 1)}
-                </button>
-              )}
-            </div>
-          </div>
+                  <span className="text-slate-500 font-medium">
+                    {metadata.footerText || ''}
+                  </span>
+                  {hasPageNumber && (
+                    <button
+                      onClick={() => useDocumentStore.getState().setPageNumberModalOpen(true)}
+                      className={`font-mono text-slate-500 hover:text-[#185ABD] hover:bg-slate-100 px-1.5 py-0.5 rounded transition ${
+                        metadata.pageNumberPosition === 'left'
+                          ? 'order-first'
+                          : metadata.pageNumberPosition === 'center'
+                          ? 'mx-auto'
+                          : 'ml-auto'
+                      }`}
+                      title="Click to change page numbering format"
+                    >
+                      {formatPageNumber(metadata.pageNumberFormat, pageNum, totalPagesCount)}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+              </div>
+            );
+          })}
         </div>
       </div>
 

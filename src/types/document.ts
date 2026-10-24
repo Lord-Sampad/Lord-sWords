@@ -5,7 +5,8 @@ export type RibbonTab =
   | 'layout'
   | 'review'
   | 'view'
-  | 'copilot';
+  | 'copilot'
+  | 'table_design';
 
 export type BackstageSection =
   | 'info'
@@ -56,6 +57,15 @@ export interface DocumentMetadata {
   zoom: number; // percentage, e.g. 100
   pageNumberFormat: PageNumberFormat;
   pageNumberPosition: PageNumberPosition;
+  headerText?: string;
+  footerText?: string;
+  showHeader?: boolean;
+  showFooter?: boolean;
+  headerStyle?: string;
+  footerStyle?: string;
+  differentFirstPage?: boolean;
+  headerDistanceFromTop?: number;
+  footerDistanceFromBottom?: number;
 }
 
 export interface ActiveFormatting {

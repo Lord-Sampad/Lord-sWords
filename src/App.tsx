@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { WindowsTitlebar } from './components/desktop/WindowsTitlebar';
 import { OfficeRibbon } from './components/ribbon/OfficeRibbon';
 import { HorizontalRuler } from './components/canvas/HorizontalRuler';
@@ -20,6 +20,7 @@ import { ParagraphDialog } from './components/dialogs/ParagraphDialog';
 import { ClipboardDialog } from './components/dialogs/ClipboardDialog';
 import { StylesDialog } from './components/dialogs/StylesDialog';
 import { SpellingDialog } from './components/dialogs/SpellingDialog';
+import { LinkModal } from './components/dialogs/LinkModal';
 import { BookOpen } from 'lucide-react';
 import { useDocumentStore } from './store/documentStore';
 import { useAutoSave } from './hooks/useAutoSave';
@@ -29,15 +30,60 @@ export default function App() {
   const canvasRef = useRef<DocumentCanvasHandle>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [selectedText, setSelectedText] = useState('');
+  const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
   const { setContent, content, isReadMode, setReadMode } = useDocumentStore();
+
+  // Listen for Ctrl+K / Cmd+K to open Link Dialog
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsLinkModalOpen(true);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Ribbon Command Handlers
   const handleExecuteCommand = (command: string, value?: string) => {
     canvasRef.current?.executeCommand(command, value);
   };
 
-  const handleInsertTable = (rows: number, cols: number) => {
-    canvasRef.current?.insertTable(rows, cols);
+  const handleInsertTable = (rows: number, cols: number, stylePreset?: string) => {
+    canvasRef.current?.insertTable(rows, cols, stylePreset);
+  };
+
+  const handleFormatTable = (stylePreset: string) => {
+    canvasRef.current?.formatTable(stylePreset);
+  };
+
+  const handleInsertTableRow = (position?: 'above' | 'below') => {
+    canvasRef.current?.insertTableRow(position);
+  };
+
+  const handleInsertTableColumn = (position?: 'left' | 'right') => {
+    canvasRef.current?.insertTableColumn(position);
+  };
+
+  const handleDeleteTableRow = () => {
+    canvasRef.current?.deleteTableRow();
+  };
+
+  const handleDeleteTableColumn = () => {
+    canvasRef.current?.deleteTableColumn();
+  };
+
+  const handleDeleteTable = () => {
+    canvasRef.current?.deleteTable();
+  };
+
+  const handleSetTableCellShading = (color: string) => {
+    canvasRef.current?.setTableCellShading(color);
+  };
+
+  const handlePreviewWordArt = (preset: string) => {
+    canvasRef.current?.previewWordArt(preset);
   };
 
   const handleInsertImageClick = () => {
@@ -59,15 +105,39 @@ export default function App() {
   };
 
   const handleInsertLink = () => {
-    const url = prompt('Enter Hyperlink URL:', 'https://');
-    if (url) {
-      canvasRef.current?.executeCommand('createLink', url);
-    }
+    setIsLinkModalOpen(true);
   };
 
-  const handlePageBreak = () => {
-    const pageBreakHtml = `<div style="page-break-after: always; height: 16px; border-bottom: 2px dashed #B4D5FE; margin: 32px 0;" class="page-break-line"><span style="font-size: 9px; color: #185ABD; display: block; text-align: center; margin-top: -10px;"><span style="background: white; padding: 0 8px;">Page Break</span></span></div><p></p>`;
-    canvasRef.current?.insertHtml(pageBreakHtml);
+  const handlePageBreak = (style?: 'dotted' | 'solid') => {
+    canvasRef.current?.insertPageBreak(style);
+  };
+
+  const handleUpdateTableStyleOptions = (options: any) => {
+    canvasRef.current?.updateTableStyleOptions(options);
+  };
+
+  const handleSetTableThemeColor = (color: string) => {
+    canvasRef.current?.setTableThemeColor(color);
+  };
+
+  const handleSetTableCellAlignment = (align: string) => {
+    canvasRef.current?.setTableCellAlignment(align);
+  };
+
+  const handleSetTableBorders = (borderType: string) => {
+    canvasRef.current?.setTableBorders(borderType);
+  };
+
+  const handleInsertBlankPage = () => {
+    canvasRef.current?.insertBlankPage();
+  };
+
+  const handleInsertTextBox = (style?: string) => {
+    canvasRef.current?.insertTextBox(style);
+  };
+
+  const handleInsertWordArt = (preset?: string) => {
+    canvasRef.current?.insertWordArt(preset);
   };
 
   // Home Tab Advanced Feature Handlers
@@ -168,6 +238,10 @@ export default function App() {
     }
   };
 
+  const handleInsertHtml = (html: string) => {
+    canvasRef.current?.insertHtml(html);
+  };
+
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#F3F2F1] text-slate-800 font-sans">
       {/* Hidden file input for image uploads */}
@@ -187,9 +261,20 @@ export default function App() {
         <OfficeRibbon
           onExecuteCommand={handleExecuteCommand}
           onInsertTable={handleInsertTable}
+          onFormatTable={handleFormatTable}
+          onInsertTableRow={handleInsertTableRow}
+          onInsertTableColumn={handleInsertTableColumn}
+          onDeleteTableRow={handleDeleteTableRow}
+          onDeleteTableColumn={handleDeleteTableColumn}
+          onDeleteTable={handleDeleteTable}
+          onSetTableCellShading={handleSetTableCellShading}
           onInsertImage={handleInsertImageClick}
           onInsertLink={handleInsertLink}
           onPageBreak={handlePageBreak}
+          onInsertBlankPage={handleInsertBlankPage}
+          onInsertTextBox={handleInsertTextBox}
+          onInsertWordArt={handleInsertWordArt}
+          onInsertHtml={handleInsertHtml}
           onChangeCase={handleChangeCase}
           onClearFormatting={handleClearFormatting}
           onSortParagraphs={handleSortParagraphs}
@@ -200,12 +285,17 @@ export default function App() {
           onSetTextEffect={handleSetTextEffect}
           onCopyFormatting={handleCopyFormatting}
           onSelectCurrentBlock={handleSelectCurrentBlock}
+          onUpdateTableStyleOptions={handleUpdateTableStyleOptions}
+          onSetTableThemeColor={handleSetTableThemeColor}
+          onSetTableCellAlignment={handleSetTableCellAlignment}
+          onSetTableBorders={handleSetTableBorders}
           onCut={handleCut}
           onCopy={handleCopy}
           onPaste={handlePaste}
           onPreviewFont={handlePreviewFont}
           onPreviewFontSize={handlePreviewFontSize}
           onPreviewStyle={handlePreviewStyle}
+          onPreviewWordArt={handlePreviewWordArt}
           onRevertPreview={handleRevertPreview}
         />
       ) : (
@@ -259,8 +349,23 @@ export default function App() {
       <FontDialog />
       <ParagraphDialog />
       <ClipboardDialog />
-      <StylesDialog onApplyStyle={handleApplyStyle} />
+      <StylesDialog
+        onApplyStyle={handleApplyStyle}
+        onPreviewStyle={handlePreviewStyle}
+        onRevertPreview={handleRevertPreview}
+      />
       <SpellingDialog />
+      <LinkModal
+        isOpen={isLinkModalOpen}
+        onClose={() => setIsLinkModalOpen(false)}
+        initialText={canvasRef.current?.getSelectedText() || ''}
+        onInsertLink={(url, displayText, openNewTab) => {
+          const targetAttr = openNewTab ? ' target="_blank" rel="noopener noreferrer"' : '';
+          const text = displayText || url;
+          const linkHtml = `<a href="${url}"${targetAttr} style="color: #185ABD; text-decoration: underline;" class="doc-link">${text}</a>&nbsp;`;
+          handleInsertHtml(linkHtml);
+        }}
+      />
     </div>
   );
 }
