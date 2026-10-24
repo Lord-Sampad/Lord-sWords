@@ -60,8 +60,19 @@ export interface DocumentCanvasHandle {
   // Multi-Page & Insert items
   insertBlankPage: () => void;
   insertPageBreak: (style?: 'dotted' | 'solid') => void;
+  insertColumnBreak: () => void;
   insertTextBox: (style?: string) => void;
   insertWordArt: (stylePreset?: string) => void;
+  // Layout & Arrange operations
+  setParagraphIndent: (type: 'left' | 'right', valueInInches: number) => void;
+  setParagraphSpacing: (type: 'before' | 'after', valueInPt: number) => void;
+  rotateElement: (deg: number, flip?: 'x' | 'y') => void;
+  alignElement: (align: string) => void;
+  wrapTextElement: (mode: string) => void;
+  positionElement: (pos: string) => void;
+  bringForwardElement: (sendToFront?: boolean) => void;
+  sendBackwardElement: (sendToBack?: boolean) => void;
+  groupElements: (ungroup?: boolean) => void;
 }
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -866,8 +877,28 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
 
   // Dimensions based on page size and orientation
   const isLandscape = metadata.orientation === 'landscape';
-  const pageWidthPx = metadata.pageSize === 'letter' ? (isLandscape ? 1056 : 816) : isLandscape ? 1123 : 794;
-  const pageMinHeightPx = metadata.pageSize === 'letter' ? (isLandscape ? 816 : 1056) : isLandscape ? 794 : 1123;
+  const getPageDimensions = () => {
+    switch (metadata.pageSize) {
+      case 'letter':
+        return { w: 816, h: 1056 }; // 8.5 x 11 in @ 96dpi
+      case 'legal':
+        return { w: 816, h: 1344 }; // 8.5 x 14 in @ 96dpi
+      case 'executive':
+        return { w: 696, h: 1008 }; // 7.25 x 10.5 in
+      case 'a5':
+        return { w: 559, h: 794 }; // 148 x 210 mm
+      case 'a3':
+        return { w: 1123, h: 1587 }; // 297 x 420 mm
+      case 'b5':
+        return { w: 688, h: 971 }; // 182 x 257 mm
+      case 'a4':
+      default:
+        return { w: 794, h: 1123 }; // 210 x 297 mm
+    }
+  };
+  const dims = getPageDimensions();
+  const pageWidthPx = isLandscape ? dims.h : dims.w;
+  const pageMinHeightPx = isLandscape ? dims.w : dims.h;
   const scale = metadata.zoom / 100;
   const scaledWidth = pageWidthPx * scale;
   const scaledHeight = pageMinHeightPx * scale;
@@ -2185,6 +2216,245 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       }
       syncContentFromPages(true);
     },
+
+    // Layout & Paragraph Indent / Spacing
+    setParagraphIndent: (type: 'left' | 'right', valueInInches: number) => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+      restoreSavedSelection();
+      const sel = window.getSelection();
+      const block = getEnclosingBlock(sel);
+      if (block) {
+        if (type === 'left') {
+          block.style.marginLeft = valueInInches > 0 ? `${valueInInches}in` : '';
+        } else {
+          block.style.marginRight = valueInInches > 0 ? `${valueInInches}in` : '';
+        }
+        syncContentFromPages(true);
+      }
+    },
+
+    setParagraphSpacing: (type: 'before' | 'after', valueInPt: number) => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+      restoreSavedSelection();
+      const sel = window.getSelection();
+      const block = getEnclosingBlock(sel);
+      if (block) {
+        if (type === 'before') {
+          block.style.marginTop = valueInPt > 0 ? `${valueInPt}pt` : '';
+        } else {
+          block.style.marginBottom = `${valueInPt}pt`;
+        }
+        syncContentFromPages(true);
+      }
+    },
+
+    insertColumnBreak: () => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+      restoreSavedSelection();
+      editor.focus();
+
+      // If document is currently single column, auto-enable 2 columns so column break is immediately functional
+      const store = useDocumentStore.getState();
+      if (!store.metadata.columns || store.metadata.columns < 2) {
+        store.setColumns(2);
+      }
+
+      const breakDiv = document.createElement('div');
+      breakDiv.className = 'docx-column-break my-2 flex items-center gap-2 select-none py-1';
+      breakDiv.contentEditable = 'false';
+      breakDiv.setAttribute('data-column-break', 'true');
+      breakDiv.style.cssText =
+        'break-after: column; -webkit-column-break-after: always; page-break-after: column; display: block; width: 100%;';
+      breakDiv.innerHTML =
+        '<div class="flex-1 border-t border-dotted border-blue-400"></div><span class="text-[9px] font-mono font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 shadow-2xs">···· Column Break ····</span><div class="flex-1 border-t border-dotted border-blue-400"></div>';
+
+      const pNext = document.createElement('p');
+      pNext.style.cssText = 'break-before: column; -webkit-column-break-before: always;';
+      pNext.innerHTML = '<br/>';
+
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0) {
+        const range = sel.getRangeAt(0);
+        range.deleteContents();
+        range.insertNode(breakDiv);
+        breakDiv.parentNode?.insertBefore(pNext, breakDiv.nextSibling);
+
+        const newRange = document.createRange();
+        newRange.setStart(pNext, 0);
+        newRange.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(newRange);
+        lastSavedRangeRef.current = newRange.cloneRange();
+      } else {
+        editor.appendChild(breakDiv);
+        editor.appendChild(pNext);
+      }
+
+      syncContentFromPages(true);
+    },
+
+    rotateElement: (deg: number, flip?: 'x' | 'y') => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+      restoreSavedSelection();
+      const sel = window.getSelection();
+      let target: HTMLElement | null = null;
+      if (sel && sel.anchorNode) {
+        const node = sel.anchorNode;
+        target = node instanceof HTMLElement ? node : node.parentElement;
+        while (target && target !== editor && !['IMG', 'TABLE', 'DIV', 'SPAN', 'P'].includes(target.tagName)) {
+          target = target.parentElement;
+        }
+      }
+      if (!target || target === editor) {
+        target = editor.querySelector('img:hover, table:hover, .docx-wordart:hover') as HTMLElement | null;
+      }
+      if (target) {
+        if (flip === 'x') {
+          target.style.transform = target.style.transform.includes('scaleX(-1)') ? '' : 'scaleX(-1)';
+        } else if (flip === 'y') {
+          target.style.transform = target.style.transform.includes('scaleY(-1)') ? '' : 'scaleY(-1)';
+        } else if (deg === 0) {
+          target.style.transform = '';
+        } else {
+          const curDegMatch = target.style.transform.match(/rotate\((-?\d+)deg\)/);
+          const curDeg = curDegMatch ? parseInt(curDegMatch[1], 10) : 0;
+          target.style.transform = `rotate(${curDeg + deg}deg)`;
+          target.style.display = 'inline-block';
+        }
+        syncContentFromPages(true);
+      }
+    },
+
+    alignElement: (align: string) => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+      restoreSavedSelection();
+      const sel = window.getSelection();
+      const block = getEnclosingBlock(sel);
+      if (block) {
+        if (align === 'left' || align === 'center' || align === 'right' || align === 'justify') {
+          block.style.textAlign = align;
+        }
+        syncContentFromPages(true);
+      }
+    },
+
+    wrapTextElement: (mode: string) => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+      restoreSavedSelection();
+      const sel = window.getSelection();
+      let target = sel?.anchorNode instanceof HTMLElement ? sel.anchorNode : sel?.anchorNode?.parentElement;
+      const img = target?.querySelector('img') || (target?.tagName === 'IMG' ? target : null);
+      if (img) {
+        if (mode === 'inline') {
+          img.style.float = 'none';
+          img.style.display = 'inline-block';
+          img.style.margin = '4px';
+        } else if (mode === 'square' || mode === 'left') {
+          img.style.float = 'left';
+          img.style.margin = '8px 16px 8px 0';
+          img.style.display = 'block';
+        } else if (mode === 'tight' || mode === 'right') {
+          img.style.float = 'right';
+          img.style.margin = '8px 0 8px 16px';
+          img.style.display = 'block';
+        } else if (mode === 'top_bottom') {
+          img.style.float = 'none';
+          img.style.display = 'block';
+          img.style.margin = '16px auto';
+          img.style.clear = 'both';
+        } else if (mode === 'behind') {
+          img.style.position = 'relative';
+          img.style.zIndex = '0';
+          img.style.opacity = '0.75';
+        } else if (mode === 'in_front') {
+          img.style.position = 'relative';
+          img.style.zIndex = '10';
+          img.style.opacity = '1';
+        }
+        syncContentFromPages(true);
+      }
+    },
+
+    positionElement: (pos: string) => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+      restoreSavedSelection();
+      const sel = window.getSelection();
+      let target = sel?.anchorNode instanceof HTMLElement ? sel.anchorNode : sel?.anchorNode?.parentElement;
+      const img = target?.querySelector('img') || (target?.tagName === 'IMG' ? target : null);
+      if (img) {
+        if (pos.includes('left')) {
+          img.style.float = 'left';
+          img.style.margin = '8px 16px 8px 0';
+        } else if (pos.includes('right')) {
+          img.style.float = 'right';
+          img.style.margin = '8px 0 8px 16px';
+        } else if (pos.includes('center')) {
+          img.style.float = 'none';
+          img.style.display = 'block';
+          img.style.margin = '12px auto';
+        }
+        syncContentFromPages(true);
+      }
+    },
+
+    bringForwardElement: (sendToFront = false) => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+      restoreSavedSelection();
+      const sel = window.getSelection();
+      const target = getEnclosingBlock(sel) || (sel?.anchorNode instanceof HTMLElement ? sel.anchorNode : null);
+      if (target) {
+        const curZ = parseInt(target.style.zIndex || '1', 10);
+        target.style.position = 'relative';
+        target.style.zIndex = String(sendToFront ? curZ + 10 : curZ + 1);
+        syncContentFromPages(true);
+      }
+    },
+
+    sendBackwardElement: (sendToBack = false) => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+      restoreSavedSelection();
+      const sel = window.getSelection();
+      const target = getEnclosingBlock(sel) || (sel?.anchorNode instanceof HTMLElement ? sel.anchorNode : null);
+      if (target) {
+        const curZ = parseInt(target.style.zIndex || '1', 10);
+        target.style.position = 'relative';
+        target.style.zIndex = String(sendToBack ? Math.max(0, curZ - 10) : Math.max(0, curZ - 1));
+        syncContentFromPages(true);
+      }
+    },
+
+    groupElements: (ungroup = false) => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+      restoreSavedSelection();
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) return;
+      const range = sel.getRangeAt(0);
+      if (!ungroup) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'docx-group border border-dashed border-slate-300 p-2 my-2 rounded';
+        wrapper.appendChild(range.extractContents());
+        range.insertNode(wrapper);
+      } else {
+        const groupEl = (sel.anchorNode instanceof HTMLElement ? sel.anchorNode : sel.anchorNode?.parentElement)?.closest('.docx-group');
+        if (groupEl && groupEl.parentElement) {
+          while (groupEl.firstChild) {
+            groupEl.parentElement.insertBefore(groupEl.firstChild, groupEl);
+          }
+          groupEl.remove();
+        }
+      }
+      syncContentFromPages(true);
+    },
   }));
 
   // Handle Input Changes on specific page editor
@@ -2512,6 +2782,13 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
               style={{
                 fontFamily: 'Aptos, Calibri, Arial, sans-serif',
                 overflowY: 'hidden',
+                height: '100%',
+                minHeight: 0,
+                columnCount: metadata.columns && metadata.columns > 1 ? metadata.columns : undefined,
+                columnGap: metadata.columns && metadata.columns > 1 ? (metadata.columnGap || '0.5in') : undefined,
+                columnRule: metadata.columns && metadata.columns > 1 && metadata.columnLineBetween !== false ? '1px solid #CBD5E1' : undefined,
+                columnFill: metadata.columns && metadata.columns > 1 ? 'auto' : undefined,
+                hyphens: metadata.hyphenation === 'automatic' ? 'auto' : undefined,
               }}
             />
 

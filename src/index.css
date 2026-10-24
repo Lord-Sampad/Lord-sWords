@@ -221,3 +221,25 @@
   transition: font-family 0.05s ease-out, font-size 0.05s ease-out;
 }
 
+/* Authentic Word Column Break Styling */
+.docx-column-break {
+  break-after: column !important;
+  page-break-after: column !important;
+  -webkit-column-break-after: always !important;
+  display: block !important;
+  clear: both !important;
+  width: 100% !important;
+  margin: 0.5rem 0 !important;
+}
+
+@media print {
+  .docx-column-break {
+    visibility: hidden !important;
+    height: 0 !important;
+    margin: 0 !important;
+    break-after: column !important;
+    page-break-after: column !important;
+  }
+}
+
+

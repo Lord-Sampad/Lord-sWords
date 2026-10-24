@@ -68,7 +68,7 @@ interface DocumentState {
   copiedStyle: Record<string, string> | null;
   setFormatPainter: (active: boolean, style?: Record<string, string> | null) => void;
 
-  // Dialog states for corner launchers (Clipboard, Font, Paragraph, Styles)
+  // Dialog states for corner launchers (Clipboard, Font, Paragraph, Styles, PageSetup)
   isClipboardDialogOpen: boolean;
   setClipboardDialogOpen: (open: boolean) => void;
   isFontDialogOpen: boolean;
@@ -77,6 +77,24 @@ interface DocumentState {
   setParagraphDialogOpen: (open: boolean) => void;
   isStylesPaneOpen: boolean;
   setStylesPaneOpen: (open: boolean) => void;
+  isPageSetupDialogOpen: boolean;
+  pageSetupInitialTab: 'margins' | 'paper' | 'layout' | 'columns';
+  setPageSetupDialogOpen: (open: boolean, initialTab?: 'margins' | 'paper' | 'layout' | 'columns') => void;
+  isSelectionPaneOpen: boolean;
+  setSelectionPaneOpen: (open: boolean) => void;
+  toggleSelectionPane: () => void;
+
+  // Layout Tab actions
+  setColumns: (
+    columns: number,
+    gap?: string,
+    lineBetween?: boolean,
+    preset?: 'one' | 'two' | 'three' | 'left' | 'right'
+  ) => void;
+  setLineNumbers: (mode: 'none' | 'continuous' | 'restart_page') => void;
+  setHyphenation: (mode: 'none' | 'automatic' | 'manual') => void;
+  setParagraphIndent: (indent: { left?: number; right?: number }) => void;
+  setParagraphSpacing: (spacing: { before?: number; after?: number }) => void;
 
   // Real-time Spellcheck & Proofing
   isSpellCheckEnabled: boolean;
@@ -259,6 +277,10 @@ const defaultMetadata: DocumentMetadata = {
   showFooter: false,
   headerText: '',
   footerText: '',
+  columns: 1,
+  columnGap: '0.5in',
+  columnLineBetween: true,
+  columnPreset: 'one',
 };
 
 const initialMetadata: DocumentMetadata = savedDoc?.metadata
@@ -278,6 +300,10 @@ const initialMetadata: DocumentMetadata = savedDoc?.metadata
         left: savedDoc.metadata.margins?.left ?? 1,
         right: savedDoc.metadata.margins?.right ?? 1,
       },
+      columns: savedDoc.metadata.columns ?? 1,
+      columnGap: savedDoc.metadata.columnGap ?? '0.5in',
+      columnLineBetween: savedDoc.metadata.columnLineBetween ?? true,
+      columnPreset: savedDoc.metadata.columnPreset ?? 'one',
     }
   : defaultMetadata;
 
@@ -562,6 +588,72 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setFontDialogOpen: (isFontDialogOpen: boolean) => set({ isFontDialogOpen }),
   setParagraphDialogOpen: (isParagraphDialogOpen: boolean) => set({ isParagraphDialogOpen }),
   setStylesPaneOpen: (isStylesPaneOpen: boolean) => set({ isStylesPaneOpen }),
+  isPageSetupDialogOpen: false,
+  pageSetupInitialTab: 'margins',
+  setPageSetupDialogOpen: (isPageSetupDialogOpen: boolean, initialTab: 'margins' | 'paper' | 'layout' | 'columns' = 'margins') =>
+    set({ isPageSetupDialogOpen, pageSetupInitialTab: initialTab }),
+  isSelectionPaneOpen: false,
+  setSelectionPaneOpen: (isSelectionPaneOpen: boolean) => set({ isSelectionPaneOpen }),
+  toggleSelectionPane: () => set((s) => ({ isSelectionPaneOpen: !s.isSelectionPaneOpen })),
+
+  setColumns: (
+    columns: number,
+    gap = '0.5in',
+    lineBetween = true,
+    preset: 'one' | 'two' | 'three' | 'left' | 'right' = columns === 1 ? 'one' : columns === 2 ? 'two' : 'three'
+  ) => {
+    set({
+      metadata: {
+        ...get().metadata,
+        columns,
+        columnGap: gap,
+        columnLineBetween: lineBetween,
+        columnPreset: preset,
+        updatedAt: new Date().toISOString(),
+      },
+      hasUnsavedChanges: true,
+    });
+  },
+
+  setLineNumbers: (lineNumbers: 'none' | 'continuous' | 'restart_page') => {
+    set({
+      metadata: { ...get().metadata, lineNumbers, updatedAt: new Date().toISOString() },
+      hasUnsavedChanges: true,
+    });
+  },
+
+  setHyphenation: (hyphenation: 'none' | 'automatic' | 'manual') => {
+    set({
+      metadata: { ...get().metadata, hyphenation, updatedAt: new Date().toISOString() },
+      hasUnsavedChanges: true,
+    });
+  },
+
+  setParagraphIndent: (indent: { left?: number; right?: number }) => {
+    const cur = get().metadata;
+    set({
+      metadata: {
+        ...cur,
+        leftIndent: indent.left !== undefined ? indent.left : cur.leftIndent ?? 0,
+        rightIndent: indent.right !== undefined ? indent.right : cur.rightIndent ?? 0,
+        updatedAt: new Date().toISOString(),
+      },
+      hasUnsavedChanges: true,
+    });
+  },
+
+  setParagraphSpacing: (spacing: { before?: number; after?: number }) => {
+    const cur = get().metadata;
+    set({
+      metadata: {
+        ...cur,
+        spacingBefore: spacing.before !== undefined ? spacing.before : cur.spacingBefore ?? 0,
+        spacingAfter: spacing.after !== undefined ? spacing.after : cur.spacingAfter ?? 8,
+        updatedAt: new Date().toISOString(),
+      },
+      hasUnsavedChanges: true,
+    });
+  },
 
   setSpellCheckEnabled: (isSpellCheckEnabled: boolean) => set({ isSpellCheckEnabled }),
   toggleSpellCheck: () => set((s) => ({ isSpellCheckEnabled: !s.isSpellCheckEnabled })),

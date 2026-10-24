@@ -21,6 +21,8 @@ import { ClipboardDialog } from './components/dialogs/ClipboardDialog';
 import { StylesDialog } from './components/dialogs/StylesDialog';
 import { SpellingDialog } from './components/dialogs/SpellingDialog';
 import { LinkModal } from './components/dialogs/LinkModal';
+import { PageSetupDialog } from './components/dialogs/PageSetupDialog';
+import { SelectionPane } from './components/dialogs/SelectionPane';
 import { BookOpen } from 'lucide-react';
 import { useDocumentStore } from './store/documentStore';
 import { useAutoSave } from './hooks/useAutoSave';
@@ -242,6 +244,46 @@ export default function App() {
     canvasRef.current?.insertHtml(html);
   };
 
+  const handleSetParagraphIndent = (type: 'left' | 'right', valueInInches: number) => {
+    canvasRef.current?.setParagraphIndent(type, valueInInches);
+  };
+
+  const handleSetParagraphSpacing = (type: 'before' | 'after', valueInPt: number) => {
+    canvasRef.current?.setParagraphSpacing(type, valueInPt);
+  };
+
+  const handleRotateElement = (deg: number, flip?: 'x' | 'y') => {
+    canvasRef.current?.rotateElement(deg, flip);
+  };
+
+  const handleAlignElement = (align: string) => {
+    canvasRef.current?.alignElement(align);
+  };
+
+  const handleWrapTextElement = (mode: string) => {
+    canvasRef.current?.wrapTextElement(mode);
+  };
+
+  const handlePositionElement = (pos: string) => {
+    canvasRef.current?.positionElement(pos);
+  };
+
+  const handleBringForwardElement = (sendToFront?: boolean) => {
+    canvasRef.current?.bringForwardElement(sendToFront);
+  };
+
+  const handleSendBackwardElement = (sendToBack?: boolean) => {
+    canvasRef.current?.sendBackwardElement(sendToBack);
+  };
+
+  const handleGroupElements = (ungroup?: boolean) => {
+    canvasRef.current?.groupElements(ungroup);
+  };
+
+  const handleInsertColumnBreak = () => {
+    canvasRef.current?.insertColumnBreak();
+  };
+
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#F3F2F1] text-slate-800 font-sans">
       {/* Hidden file input for image uploads */}
@@ -297,6 +339,16 @@ export default function App() {
           onPreviewStyle={handlePreviewStyle}
           onPreviewWordArt={handlePreviewWordArt}
           onRevertPreview={handleRevertPreview}
+          onSetParagraphIndent={handleSetParagraphIndent}
+          onSetParagraphSpacing={handleSetParagraphSpacing}
+          onRotateElement={handleRotateElement}
+          onAlignElement={handleAlignElement}
+          onWrapTextElement={handleWrapTextElement}
+          onPositionElement={handlePositionElement}
+          onBringForwardElement={handleBringForwardElement}
+          onSendBackwardElement={handleSendBackwardElement}
+          onGroupElements={handleGroupElements}
+          onInsertColumnBreak={handleInsertColumnBreak}
         />
       ) : (
         /* Top Read Mode Focused Bar */
@@ -325,7 +377,7 @@ export default function App() {
       {/* 3. Horizontal Indent & Margin Ruler (Hidden in Read Mode) */}
       {!isReadMode && <HorizontalRuler />}
 
-      {/* 4. Main Body: Document Canvas + Dockable Copilot Drawer */}
+      {/* 4. Main Body: Document Canvas + Dockable Copilot Drawer + Selection Pane */}
       <div className="flex-1 flex overflow-hidden relative">
         <DocumentCanvas ref={canvasRef} />
 
@@ -333,6 +385,8 @@ export default function App() {
           onInsertHtml={(html) => canvasRef.current?.insertHtml(html)}
           selectedText={selectedText}
         />
+
+        <SelectionPane />
       </div>
 
       {/* 5. Office 365 Status Bar */}
@@ -348,6 +402,7 @@ export default function App() {
       <PageNumberDialog />
       <FontDialog />
       <ParagraphDialog />
+      <PageSetupDialog />
       <ClipboardDialog />
       <StylesDialog
         onApplyStyle={handleApplyStyle}

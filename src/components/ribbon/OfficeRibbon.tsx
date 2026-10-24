@@ -109,6 +109,17 @@ interface RibbonProps {
   onInsertBlankPage?: () => void;
   onInsertTextBox?: (style?: string) => void;
   onInsertWordArt?: (stylePreset?: string) => void;
+  // Layout Tab handlers
+  onSetParagraphIndent?: (type: 'left' | 'right', valueInInches: number) => void;
+  onSetParagraphSpacing?: (type: 'before' | 'after', valueInPt: number) => void;
+  onRotateElement?: (deg: number, flip?: 'x' | 'y') => void;
+  onAlignElement?: (align: string) => void;
+  onWrapTextElement?: (mode: string) => void;
+  onPositionElement?: (pos: string) => void;
+  onBringForwardElement?: (sendToFront?: boolean) => void;
+  onSendBackwardElement?: (sendToBack?: boolean) => void;
+  onGroupElements?: (ungroup?: boolean) => void;
+  onInsertColumnBreak?: () => void;
 }
 
 const TableOptionIcon: React.FC<{
@@ -481,6 +492,182 @@ const INSERT_QUICK_SYMBOLS = [
   '©', '®', '™', '€', '£', '¥', '¢', '§', '¶', '•', '†', '‡', '±', '≠', '≤', '≥', '÷', '×', '∞', '√', '∑', '∫', '≈', '°'
 ];
 
+const MarginsRibbonIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0">
+    <rect x="3.5" y="2.5" width="17" height="19" rx="1" fill="#FFFFFF" stroke="#605E5C" strokeWidth="1.2" />
+    <line x1="7.5" y1="2.5" x2="7.5" y2="21.5" stroke="#185ABD" strokeWidth="1" strokeDasharray="1.5 1" />
+    <line x1="16.5" y1="2.5" x2="16.5" y2="21.5" stroke="#185ABD" strokeWidth="1" strokeDasharray="1.5 1" />
+    <line x1="3.5" y1="6.5" x2="20.5" y2="6.5" stroke="#185ABD" strokeWidth="1" strokeDasharray="1.5 1" />
+    <line x1="3.5" y1="17.5" x2="20.5" y2="17.5" stroke="#185ABD" strokeWidth="1" strokeDasharray="1.5 1" />
+  </svg>
+);
+
+const OrientationRibbonIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0">
+    <rect x="3" y="2.5" width="10" height="13.5" rx="0.8" fill="#FFFFFF" stroke="#605E5C" strokeWidth="1" />
+    <rect x="7" y="7.5" width="13.5" height="10" rx="0.8" fill="#FFFFFF" stroke="#605E5C" strokeWidth="1" />
+    <path d="M13 3.5C16.5 3.5 18 5.5 17.5 7.5" stroke="#185ABD" strokeWidth="1.4" strokeLinecap="round" />
+    <polyline points="15.5,7.5 17.5,7.5 18.5,5.5" stroke="#185ABD" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const SizeRibbonIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0">
+    <rect x="6.5" y="4.5" width="12" height="16" rx="0.8" fill="#FFFFFF" stroke="#605E5C" strokeWidth="1.2" />
+    <path d="M14 4.5V8H18.5" stroke="#605E5C" strokeWidth="0.8" />
+    <line x1="6.5" y1="2" x2="18.5" y2="2" stroke="#185ABD" strokeWidth="1.2" />
+    <line x1="6.5" y1="1" x2="6.5" y2="3" stroke="#185ABD" strokeWidth="1.2" />
+    <line x1="18.5" y1="1" x2="18.5" y2="3" stroke="#185ABD" strokeWidth="1.2" />
+    <line x1="3.5" y1="4.5" x2="3.5" y2="20.5" stroke="#185ABD" strokeWidth="1.2" />
+    <line x1="2.5" y1="4.5" x2="4.5" y2="4.5" stroke="#185ABD" strokeWidth="1.2" />
+    <line x1="2.5" y1="20.5" x2="4.5" y2="20.5" stroke="#185ABD" strokeWidth="1.2" />
+  </svg>
+);
+
+const ColumnsRibbonIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0">
+    <rect x="3.5" y="2.5" width="17" height="19" rx="1" fill="#FFFFFF" stroke="#605E5C" strokeWidth="1.2" />
+    <line x1="6" y1="6" x2="10" y2="6" stroke="#185ABD" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="6" y1="9" x2="10" y2="9" stroke="#185ABD" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="6" y1="12" x2="10" y2="12" stroke="#185ABD" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="6" y1="15" x2="10" y2="15" stroke="#185ABD" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="6" y1="18" x2="9" y2="18" stroke="#185ABD" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="14" y1="6" x2="18" y2="6" stroke="#185ABD" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="14" y1="9" x2="18" y2="9" stroke="#185ABD" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="14" y1="12" x2="18" y2="12" stroke="#185ABD" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="14" y1="15" x2="18" y2="15" stroke="#185ABD" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="14" y1="18" x2="17" y2="18" stroke="#185ABD" strokeWidth="1.2" strokeLinecap="round" />
+  </svg>
+);
+
+const BreaksRibbonIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="shrink-0">
+    <rect x="2.5" y="1.5" width="13" height="6" rx="0.5" fill="#FFFFFF" stroke="#605E5C" strokeWidth="0.8" />
+    <line x1="1" y1="9" x2="17" y2="9" stroke="#185ABD" strokeWidth="1.2" strokeDasharray="2 1.5" />
+    <rect x="2.5" y="10.5" width="13" height="6" rx="0.5" fill="#FFFFFF" stroke="#605E5C" strokeWidth="0.8" />
+  </svg>
+);
+
+const LineNumbersRibbonIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="shrink-0">
+    <text x="1.5" y="6" fontSize="6" fill="#185ABD" fontWeight="bold" fontFamily="sans-serif">1</text>
+    <text x="1.5" y="11" fontSize="6" fill="#185ABD" fontWeight="bold" fontFamily="sans-serif">2</text>
+    <text x="1.5" y="16" fontSize="6" fill="#185ABD" fontWeight="bold" fontFamily="sans-serif">3</text>
+    <line x1="7" y1="5" x2="16" y2="5" stroke="#605E5C" strokeWidth="1" strokeLinecap="round" />
+    <line x1="7" y1="10" x2="16" y2="10" stroke="#605E5C" strokeWidth="1" strokeLinecap="round" />
+    <line x1="7" y1="15" x2="14" y2="15" stroke="#605E5C" strokeWidth="1" strokeLinecap="round" />
+  </svg>
+);
+
+const HyphenationRibbonIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="shrink-0">
+    <line x1="2" y1="5" x2="11" y2="5" stroke="#605E5C" strokeWidth="1" strokeLinecap="round" />
+    <line x1="13" y1="5" x2="15" y2="5" stroke="#185ABD" strokeWidth="1.5" strokeLinecap="round" />
+    <line x1="2" y1="9" x2="14" y2="9" stroke="#605E5C" strokeWidth="1" strokeLinecap="round" />
+    <line x1="2" y1="13" x2="9" y2="13" stroke="#605E5C" strokeWidth="1" strokeLinecap="round" />
+    <line x1="11" y1="13" x2="13" y2="13" stroke="#185ABD" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+const SelectionPaneRibbonIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0">
+    <rect x="4" y="8" width="11" height="11" rx="1" fill="#FFFFFF" stroke="#605E5C" strokeWidth="1.2" />
+    <rect x="9" y="3.5" width="11" height="11" rx="1" fill="#F4B042" stroke="#C27D00" strokeWidth="1.2" />
+    <path d="M15 8L18.5 15.5L16.5 16.5L14 12L12 14.5V7L15 8Z" fill="#FFFFFF" stroke="#1E293B" strokeWidth="0.8" />
+  </svg>
+);
+
+const AlignRibbonIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="shrink-0">
+    <rect x="2" y="2" width="4" height="14" fill="#F4B042" stroke="#C27D00" strokeWidth="0.8" rx="0.5" />
+    <line x1="1" y1="9" x2="17" y2="9" stroke="#185ABD" strokeWidth="1.2" />
+    <polyline points="4,7 2,9 4,11" stroke="#185ABD" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const GroupRibbonIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="shrink-0">
+    <rect x="1.5" y="1.5" width="15" height="15" stroke="#94A3B8" strokeWidth="1" strokeDasharray="2 1.5" rx="1" />
+    <rect x="3.5" y="3.5" width="4.5" height="4.5" fill="#CBD5E1" stroke="#64748B" strokeWidth="0.8" />
+    <rect x="9.5" y="9.5" width="5" height="5" fill="#CBD5E1" stroke="#64748B" strokeWidth="0.8" />
+  </svg>
+);
+
+const RotateRibbonIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="shrink-0">
+    <polygon points="5,14 14,14 14,5" fill="#E2E8F0" stroke="#605E5C" strokeWidth="1" />
+    <path d="M5 5C7.5 2.5 11.5 2.5 14 5" stroke="#185ABD" strokeWidth="1.2" strokeLinecap="round" />
+    <polyline points="12,2.5 14,5 11.5,5.5" stroke="#185ABD" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const PositionRibbonIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="shrink-0">
+    <rect x="2.5" y="1.5" width="13" height="15" rx="0.8" fill="#FFFFFF" stroke="#605E5C" strokeWidth="1" />
+    <rect x="4.5" y="3.5" width="4" height="4" fill="#185ABD" rx="0.5" />
+    <line x1="10" y1="4.5" x2="13.5" y2="4.5" stroke="#94A3B8" strokeWidth="0.8" strokeLinecap="round" />
+    <line x1="10" y1="6.5" x2="13.5" y2="6.5" stroke="#94A3B8" strokeWidth="0.8" strokeLinecap="round" />
+    <line x1="4.5" y1="10" x2="13.5" y2="10" stroke="#94A3B8" strokeWidth="0.8" strokeLinecap="round" />
+    <line x1="4.5" y1="12" x2="13.5" y2="12" stroke="#94A3B8" strokeWidth="0.8" strokeLinecap="round" />
+    <line x1="4.5" y1="14" x2="11.5" y2="14" stroke="#94A3B8" strokeWidth="0.8" strokeLinecap="round" />
+  </svg>
+);
+
+const WrapTextRibbonIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="shrink-0">
+    <rect x="6.5" y="5.5" width="5" height="5" fill="#185ABD" rx="0.5" />
+    <line x1="2" y1="3" x2="16" y2="3" stroke="#605E5C" strokeWidth="1" strokeLinecap="round" />
+    <line x1="2" y1="7" x2="4.5" y2="7" stroke="#605E5C" strokeWidth="1" strokeLinecap="round" />
+    <line x1="13.5" y1="7" x2="16" y2="7" stroke="#605E5C" strokeWidth="1" strokeLinecap="round" />
+    <line x1="2" y1="11" x2="16" y2="11" stroke="#605E5C" strokeWidth="1" strokeLinecap="round" />
+    <line x1="2" y1="15" x2="13" y2="15" stroke="#605E5C" strokeWidth="1" strokeLinecap="round" />
+  </svg>
+);
+
+const IndentLeftIcon = () => (
+  <svg width="16" height="14" viewBox="0 0 16 14" fill="none" className="shrink-0">
+    <line x1="5.5" y1="2" x2="15" y2="2" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="5.5" y1="5.5" x2="15" y2="5.5" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="5.5" y1="9" x2="15" y2="9" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="5.5" y1="12.5" x2="12" y2="12.5" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />
+    <path d="M1 7.25H4.5" stroke="#185ABD" strokeWidth="1.4" strokeLinecap="round" />
+    <polyline points="3,5.5 4.5,7.25 3,9" stroke="#185ABD" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const IndentRightIcon = () => (
+  <svg width="16" height="14" viewBox="0 0 16 14" fill="none" className="shrink-0">
+    <line x1="1" y1="2" x2="10.5" y2="2" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="1" y1="5.5" x2="10.5" y2="5.5" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="1" y1="9" x2="10.5" y2="9" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="1" y1="12.5" x2="8" y2="12.5" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />
+    <path d="M15 7.25H11.5" stroke="#185ABD" strokeWidth="1.4" strokeLinecap="round" />
+    <polyline points="13,5.5 11.5,7.25 13,9" stroke="#185ABD" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const SpacingBeforeIcon = () => (
+  <svg width="16" height="14" viewBox="0 0 16 14" fill="none" className="shrink-0">
+    <line x1="2" y1="3" x2="2" y2="11" stroke="#185ABD" strokeWidth="1.3" strokeLinecap="round" />
+    <polyline points="0.5,5 2,3 3.5,5" stroke="#185ABD" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    <polyline points="0.5,9 2,11 3.5,9" stroke="#185ABD" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    <line x1="6.5" y1="3" x2="15" y2="3" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="6.5" y1="7" x2="15" y2="7" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="6.5" y1="11" x2="15" y2="11" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />
+  </svg>
+);
+
+const SpacingAfterIcon = () => (
+  <svg width="16" height="14" viewBox="0 0 16 14" fill="none" className="shrink-0">
+    <line x1="2" y1="3" x2="2" y2="11" stroke="#185ABD" strokeWidth="1.3" strokeLinecap="round" />
+    <polyline points="0.5,5 2,3 3.5,5" stroke="#185ABD" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    <polyline points="0.5,9 2,11 3.5,9" stroke="#185ABD" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    <line x1="6.5" y1="3" x2="15" y2="3" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="6.5" y1="7" x2="15" y2="7" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="6.5" y1="11" x2="15" y2="11" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />
+  </svg>
+);
+
 export const OfficeRibbon: React.FC<RibbonProps> = ({
   onExecuteCommand,
   onInsertTable,
@@ -520,6 +707,16 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   onInsertBlankPage,
   onInsertTextBox,
   onInsertWordArt,
+  onSetParagraphIndent,
+  onSetParagraphSpacing,
+  onRotateElement,
+  onAlignElement,
+  onWrapTextElement,
+  onPositionElement,
+  onBringForwardElement,
+  onSendBackwardElement,
+  onGroupElements,
+  onInsertColumnBreak,
 }) => {
   const {
     activeTab,
@@ -559,6 +756,15 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
     setFontDialogOpen,
     setParagraphDialogOpen,
     setStylesPaneOpen,
+    isPageSetupDialogOpen,
+    setPageSetupDialogOpen,
+    isSelectionPaneOpen,
+    toggleSelectionPane,
+    setColumns,
+    setLineNumbers,
+    setHyphenation,
+    setParagraphIndent,
+    setParagraphSpacing,
     spellErrorCount,
     setSpellingDialogOpen,
   } = useDocumentStore();
@@ -607,6 +813,22 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   const showTableShadingMenu = activeMenu === 'tableShading';
   const showTableBordersMenu = activeMenu === 'tableBorders';
   const showTableDeleteMenu = activeMenu === 'tableDelete';
+
+  // Layout Tab Dropdown flags
+  const showMarginsMenu = activeMenu === 'layoutMargins';
+  const showOrientationMenu = activeMenu === 'layoutOrientation';
+  const showSizeMenu = activeMenu === 'layoutSize';
+  const showColumnsMenu = activeMenu === 'layoutColumns';
+  const showBreaksMenu = activeMenu === 'layoutBreaks';
+  const showLineNumbersMenu = activeMenu === 'layoutLineNumbers';
+  const showHyphenationMenu = activeMenu === 'layoutHyphenation';
+  const showPositionMenu = activeMenu === 'layoutPosition';
+  const showWrapTextMenu = activeMenu === 'layoutWrapText';
+  const showBringForwardMenu = activeMenu === 'layoutBringForward';
+  const showSendBackwardMenu = activeMenu === 'layoutSendBackward';
+  const showAlignMenu = activeMenu === 'layoutAlign';
+  const showGroupMenu = activeMenu === 'layoutGroup';
+  const showRotateMenu = activeMenu === 'layoutRotate';
 
   // Modals for Insert Tab
   const [isDrawingModalOpen, setIsDrawingModalOpen] = useState(false);
@@ -2528,17 +2750,136 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
               </div>
 
               {/* GROUP 9: HEADER & FOOTER */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0">
-                <button
-                  onClick={() => setIsHeaderFooterModalOpen(true)}
-                  className="flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
-                  title="Configure Document Header and Footer"
-                >
-                  <HeaderFooterIcon />
-                  <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
-                    Header &<br />Footer
-                  </span>
-                </button>
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0 relative">
+                <div className="flex items-center gap-1.5 h-[68px]">
+                  {/* Header & Footer Button */}
+                  <button
+                    onClick={() => setIsHeaderFooterModalOpen(true)}
+                    className="flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                    title="Configure Document Header and Footer"
+                  >
+                    <HeaderFooterIcon />
+                    <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                      Header &<br />Footer
+                    </span>
+                  </button>
+
+                  {/* Page Number Split Button & Absolute Dropdown */}
+                  <div className="relative flex items-center">
+                    <button
+                      onClick={() => {
+                        closeAllMenus();
+                        setPageNumberModalOpen(true);
+                      }}
+                      className="flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded-l hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                      title="Open Page Number Settings Dialog"
+                    >
+                      <PageNumbersIcon />
+                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                        Page<br />Number
+                      </span>
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('pageNumber');
+                      }}
+                      className={`h-[58px] px-1 hover:bg-slate-200 rounded-r border border-l-0 border-transparent transition cursor-pointer text-slate-500 hover:text-slate-800 ${
+                        showPageNumberPicker ? 'bg-slate-200 border-slate-300' : ''
+                      }`}
+                      title="Page Number Placement Options"
+                    >
+                      <ChevronDown className="w-2.5 h-2.5" />
+                    </button>
+
+                    {/* Absolute Page Number Presets Dropdown */}
+                    {showPageNumberPicker && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-16 left-0 bg-white border border-slate-300 rounded-lg shadow-2xl p-1.5 z-50 w-56 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <button
+                          onClick={() => {
+                            closeAllMenus();
+                            setPageNumberModalOpen(true);
+                          }}
+                          className="w-full text-left px-2.5 py-2 hover:bg-blue-50 text-[#185ABD] font-semibold rounded flex items-center gap-2 border-b border-slate-100 mb-1 cursor-pointer transition"
+                        >
+                          <Hash className="w-4 h-4 text-[#185ABD]" />
+                          <span>Page Number Settings...</span>
+                        </button>
+
+                        <span className="text-[10px] font-semibold text-slate-400 px-2 py-0.5 block uppercase tracking-wider">
+                          Quick Placements:
+                        </span>
+                        <button
+                          onClick={() => {
+                            setPageNumberFormat('page_x_of_y');
+                            setPageNumberPosition('right');
+                            closeAllMenus();
+                          }}
+                          className={`w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between ${
+                            metadata.pageNumberFormat === 'page_x_of_y' && metadata.pageNumberPosition === 'right'
+                              ? 'bg-blue-50 text-[#185ABD] font-semibold'
+                              : ''
+                          }`}
+                        >
+                          <span>Bottom Right (Page X of Y)</span>
+                          {metadata.pageNumberFormat === 'page_x_of_y' && metadata.pageNumberPosition === 'right' && (
+                            <Check className="w-3.5 h-3.5 text-[#185ABD]" />
+                          )}
+                        </button>
+                        <button
+                          onClick={() => {
+                            setPageNumberFormat('page_x');
+                            setPageNumberPosition('center');
+                            closeAllMenus();
+                          }}
+                          className={`w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between ${
+                            metadata.pageNumberFormat === 'page_x' && metadata.pageNumberPosition === 'center'
+                              ? 'bg-blue-50 text-[#185ABD] font-semibold'
+                              : ''
+                          }`}
+                        >
+                          <span>Bottom Center (Page X)</span>
+                          {metadata.pageNumberFormat === 'page_x' && metadata.pageNumberPosition === 'center' && (
+                            <Check className="w-3.5 h-3.5 text-[#185ABD]" />
+                          )}
+                        </button>
+                        <button
+                          onClick={() => {
+                            setPageNumberFormat('number_only');
+                            setPageNumberPosition('right');
+                            closeAllMenus();
+                          }}
+                          className={`w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between ${
+                            metadata.pageNumberFormat === 'number_only' && metadata.pageNumberPosition === 'right'
+                              ? 'bg-blue-50 text-[#185ABD] font-semibold'
+                              : ''
+                          }`}
+                        >
+                          <span>Bottom Right (Number Only)</span>
+                          {metadata.pageNumberFormat === 'number_only' && metadata.pageNumberPosition === 'right' && (
+                            <Check className="w-3.5 h-3.5 text-[#185ABD]" />
+                          )}
+                        </button>
+
+                        <div className="border-t border-slate-100 mt-1 pt-1">
+                          <button
+                            onClick={() => {
+                              setPageNumberFormat('none');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 rounded text-xs transition cursor-pointer"
+                          >
+                            Remove Page Numbers
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
                   Header & Footer
                 </span>
@@ -2800,109 +3141,1096 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
             </div>
           )}
 
-          {/* ================= LAYOUT TAB ================= */}
+          {/* ================= LAYOUT TAB (EXACT MS WORD 365 REPLICA) ================= */}
           {activeTab === 'layout' && (
-            <>
-              {/* Margins */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-3 shrink-0">
-                <div className="flex flex-col gap-1">
-                  <span className="text-[11px] font-medium text-slate-700">Margins:</span>
-                  <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2 h-full">
+              {/* GROUP 1: PAGE SETUP (SCREENSHOT 1) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0 relative">
+                <div className="flex items-center gap-1 h-[68px]">
+                  {/* Margins Dropdown Button */}
+                  <div className="relative">
                     <button
-                      onClick={() => setMargins({ top: 1, bottom: 1, left: 1, right: 1 })}
-                      className={`px-2 py-1 rounded text-xs border ${
-                        metadata.margins.left === 1
-                          ? 'bg-[#185ABD] text-white border-[#185ABD]'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('layoutMargins');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showMarginsMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
                       }`}
+                      title="Adjust Page Margins"
                     >
-                      Normal (1")
+                      <MarginsRibbonIcon />
+                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                        <span>Margins</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </span>
                     </button>
+
+                    {/* Margins Dropdown */}
+                    {showMarginsMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-16 left-0 bg-white border border-slate-300 rounded shadow-2xl p-2 z-50 w-72 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <span className="text-[10px] font-semibold text-slate-400 px-2 py-1 block">
+                          Margin Presets
+                        </span>
+
+                        {/* Normal Margin */}
+                        <button
+                          onClick={() => {
+                            setMargins({ top: 1, bottom: 1, left: 1, right: 1 });
+                            closeAllMenus();
+                          }}
+                          className={`w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between ${
+                            metadata.margins.top === 1 && metadata.margins.left === 1 ? 'bg-blue-50 text-[#185ABD]' : ''
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-6 h-7 border border-slate-400 bg-white shadow-xs p-0.5 flex flex-col justify-between">
+                              <div className="w-full h-0.5 bg-blue-300" />
+                              <div className="w-full h-0.5 bg-blue-300" />
+                            </div>
+                            <div>
+                              <span className="font-semibold block text-xs">Normal</span>
+                              <span className="text-[10px] text-slate-500 block">Top: 1" · Bottom: 1" · Left: 1" · Right: 1"</span>
+                            </div>
+                          </div>
+                          {metadata.margins.top === 1 && metadata.margins.left === 1 && (
+                            <Check className="w-4 h-4 text-[#185ABD]" />
+                          )}
+                        </button>
+
+                        {/* Narrow Margin */}
+                        <button
+                          onClick={() => {
+                            setMargins({ top: 0.5, bottom: 0.5, left: 0.5, right: 0.5 });
+                            closeAllMenus();
+                          }}
+                          className={`w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between ${
+                            metadata.margins.top === 0.5 && metadata.margins.left === 0.5 ? 'bg-blue-50 text-[#185ABD]' : ''
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-6 h-7 border border-slate-400 bg-white shadow-xs p-0.5 flex flex-col justify-between">
+                              <div className="w-full h-0.5 bg-blue-400" />
+                              <div className="w-full h-0.5 bg-blue-400" />
+                            </div>
+                            <div>
+                              <span className="font-semibold block text-xs">Narrow</span>
+                              <span className="text-[10px] text-slate-500 block">Top: 0.5" · Bottom: 0.5" · Left: 0.5" · Right: 0.5"</span>
+                            </div>
+                          </div>
+                          {metadata.margins.top === 0.5 && metadata.margins.left === 0.5 && (
+                            <Check className="w-4 h-4 text-[#185ABD]" />
+                          )}
+                        </button>
+
+                        {/* Moderate Margin */}
+                        <button
+                          onClick={() => {
+                            setMargins({ top: 1, bottom: 1, left: 0.75, right: 0.75 });
+                            closeAllMenus();
+                          }}
+                          className={`w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between ${
+                            metadata.margins.top === 1 && metadata.margins.left === 0.75 ? 'bg-blue-50 text-[#185ABD]' : ''
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-6 h-7 border border-slate-400 bg-white shadow-xs p-0.5 flex flex-col justify-between">
+                              <div className="w-full h-0.5 bg-slate-300" />
+                              <div className="w-full h-0.5 bg-slate-300" />
+                            </div>
+                            <div>
+                              <span className="font-semibold block text-xs">Moderate</span>
+                              <span className="text-[10px] text-slate-500 block">Top: 1" · Bottom: 1" · Left: 0.75" · Right: 0.75"</span>
+                            </div>
+                          </div>
+                          {metadata.margins.top === 1 && metadata.margins.left === 0.75 && (
+                            <Check className="w-4 h-4 text-[#185ABD]" />
+                          )}
+                        </button>
+
+                        {/* Wide Margin */}
+                        <button
+                          onClick={() => {
+                            setMargins({ top: 1, bottom: 1, left: 1.5, right: 1.5 });
+                            closeAllMenus();
+                          }}
+                          className={`w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between ${
+                            metadata.margins.top === 1 && metadata.margins.left === 1.5 ? 'bg-blue-50 text-[#185ABD]' : ''
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-6 h-7 border border-slate-400 bg-white shadow-xs p-0.5 flex flex-col justify-between">
+                              <div className="w-full h-0.5 bg-slate-300" />
+                              <div className="w-full h-0.5 bg-slate-300" />
+                            </div>
+                            <div>
+                              <span className="font-semibold block text-xs">Wide</span>
+                              <span className="text-[10px] text-slate-500 block">Top: 1" · Bottom: 1" · Left: 1.5" · Right: 1.5"</span>
+                            </div>
+                          </div>
+                          {metadata.margins.top === 1 && metadata.margins.left === 1.5 && (
+                            <Check className="w-4 h-4 text-[#185ABD]" />
+                          )}
+                        </button>
+
+                        <div className="border-t border-slate-200 mt-1 pt-1">
+                          <button
+                            onClick={() => {
+                              closeAllMenus();
+                              setPageSetupDialogOpen(true);
+                            }}
+                            className="w-full text-left px-2 py-1.5 hover:bg-blue-50 text-[#185ABD] font-semibold rounded text-xs transition"
+                          >
+                            Custom Margins...
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Orientation Dropdown Button */}
+                  <div className="relative">
                     <button
-                      onClick={() => setMargins({ top: 0.5, bottom: 0.5, left: 0.5, right: 0.5 })}
-                      className={`px-2 py-1 rounded text-xs border ${
-                        metadata.margins.left === 0.5
-                          ? 'bg-[#185ABD] text-white border-[#185ABD]'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('layoutOrientation');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showOrientationMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
                       }`}
+                      title="Switch Page Orientation"
                     >
-                      Narrow (0.5")
+                      <OrientationRibbonIcon />
+                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                        <span>Orientation</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </span>
                     </button>
+
+                    {/* Orientation Dropdown */}
+                    {showOrientationMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-16 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-44 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <button
+                          onClick={() => {
+                            setOrientation('portrait');
+                            closeAllMenus();
+                          }}
+                          className={`w-full text-left px-2.5 py-2 hover:bg-slate-100 rounded flex items-center justify-between ${
+                            metadata.orientation === 'portrait' ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-4 h-6 border border-slate-500 bg-white rounded-xs shadow-2xs" />
+                            <span>Portrait</span>
+                          </div>
+                          {metadata.orientation === 'portrait' && <Check className="w-4 h-4 text-[#185ABD]" />}
+                        </button>
+
+                        <button
+                          onClick={() => {
+                            setOrientation('landscape');
+                            closeAllMenus();
+                          }}
+                          className={`w-full text-left px-2.5 py-2 hover:bg-slate-100 rounded flex items-center justify-between ${
+                            metadata.orientation === 'landscape' ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-6 h-4 border border-slate-500 bg-white rounded-xs shadow-2xs" />
+                            <span>Landscape</span>
+                          </div>
+                          {metadata.orientation === 'landscape' && <Check className="w-4 h-4 text-[#185ABD]" />}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Size Dropdown Button */}
+                  <div className="relative">
                     <button
-                      onClick={() => setMargins({ top: 1, bottom: 1, left: 1.5, right: 1.5 })}
-                      className={`px-2 py-1 rounded text-xs border ${
-                        metadata.margins.left === 1.5
-                          ? 'bg-[#185ABD] text-white border-[#185ABD]'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('layoutSize');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showSizeMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
                       }`}
+                      title="Choose Paper Size"
                     >
-                      Wide (1.5")
+                      <SizeRibbonIcon />
+                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                        <span>Size</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </span>
                     </button>
+
+                    {/* Size Dropdown */}
+                    {showSizeMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-16 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-60 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <span className="text-[10px] font-semibold text-slate-400 px-2 py-1 block">Paper Sizes</span>
+                        {[
+                          { id: 'letter', name: 'Letter', dims: '8.5" × 11"' },
+                          { id: 'legal', name: 'Legal', dims: '8.5" × 14"' },
+                          { id: 'executive', name: 'Executive', dims: '7.25" × 10.5"' },
+                          { id: 'a4', name: 'A4', dims: '8.27" × 11.69" (210×297 mm)' },
+                          { id: 'a5', name: 'A5', dims: '5.83" × 8.27" (148×210 mm)' },
+                          { id: 'a3', name: 'A3', dims: '11.69" × 16.54" (297×420 mm)' },
+                          { id: 'b5', name: 'B5', dims: '7.17" × 10.12" (182×257 mm)' },
+                        ].map((sz) => (
+                          <button
+                            key={sz.id}
+                            onClick={() => {
+                              setPageSize(sz.id as any);
+                              closeAllMenus();
+                            }}
+                            className={`w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between ${
+                              metadata.pageSize === sz.id ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                            }`}
+                          >
+                            <div>
+                              <span className="block text-xs">{sz.name}</span>
+                              <span className="text-[10px] text-slate-400 block">{sz.dims}</span>
+                            </div>
+                            {metadata.pageSize === sz.id && <Check className="w-4 h-4 text-[#185ABD]" />}
+                          </button>
+                        ))}
+                        <div className="border-t border-slate-200 mt-1 pt-1">
+                          <button
+                            onClick={() => {
+                              closeAllMenus();
+                              setPageSetupDialogOpen(true);
+                            }}
+                            className="w-full text-left px-2 py-1.5 hover:bg-blue-50 text-[#185ABD] font-semibold rounded text-xs transition"
+                          >
+                            More Paper Sizes...
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Columns Dropdown Button */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('layoutColumns');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showColumnsMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Split Document into Columns"
+                    >
+                      <ColumnsRibbonIcon />
+                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                        <span>Columns</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </span>
+                    </button>
+
+                    {/* Columns Dropdown */}
+                    {showColumnsMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-16 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-56 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        {[
+                          { count: 1, id: 'one', label: 'One', desc: 'Single continuous column' },
+                          { count: 2, id: 'two', label: 'Two', desc: 'Two equal columns' },
+                          { count: 3, id: 'three', label: 'Three', desc: 'Three equal columns' },
+                          { count: 2, id: 'left', label: 'Left', desc: 'Narrow column on left' },
+                          { count: 2, id: 'right', label: 'Right', desc: 'Narrow column on right' },
+                        ].map((col) => {
+                          const isCurrent =
+                            (metadata.columns || 1) === col.count &&
+                            (metadata.columnPreset ? metadata.columnPreset === col.id : (col.count === 1 && col.id === 'one') || (col.count === 2 && col.id === 'two') || (col.count === 3 && col.id === 'three'));
+                          return (
+                            <button
+                              key={col.id}
+                              onClick={() => {
+                                setColumns(
+                                  col.count,
+                                  col.id === 'left' ? '0.35in' : col.id === 'right' ? '0.35in' : '0.5in',
+                                  true,
+                                  col.id as any
+                                );
+                                closeAllMenus();
+                              }}
+                              className={`w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between cursor-pointer ${
+                                isCurrent ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                              }`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <div className="w-4 h-5 border border-slate-400 bg-white p-0.5 flex gap-0.5 justify-between shadow-2xs">
+                                  {col.id === 'one' && <div className="w-full bg-slate-300 h-full" />}
+                                  {col.id === 'two' && (
+                                    <>
+                                      <div className="flex-1 bg-slate-300 h-full" />
+                                      <div className="flex-1 bg-slate-300 h-full" />
+                                    </>
+                                  )}
+                                  {col.id === 'three' && (
+                                    <>
+                                      <div className="flex-1 bg-slate-300 h-full" />
+                                      <div className="flex-1 bg-slate-300 h-full" />
+                                      <div className="flex-1 bg-slate-300 h-full" />
+                                    </>
+                                  )}
+                                  {col.id === 'left' && (
+                                    <>
+                                      <div className="w-1 bg-slate-300 h-full" />
+                                      <div className="flex-1 bg-slate-300 h-full" />
+                                    </>
+                                  )}
+                                  {col.id === 'right' && (
+                                    <>
+                                      <div className="flex-1 bg-slate-300 h-full" />
+                                      <div className="w-1 bg-slate-300 h-full" />
+                                    </>
+                                  )}
+                                </div>
+                                <div>
+                                  <span className="block text-xs">{col.label}</span>
+                                  <span className="text-[10px] text-slate-400 block">{col.desc}</span>
+                                </div>
+                              </div>
+                              {isCurrent && <Check className="w-4 h-4 text-[#185ABD]" />}
+                            </button>
+                          );
+                        })}
+
+                        <div className="border-t border-slate-200 mt-1 pt-1">
+                          <button
+                            onClick={() => {
+                              closeAllMenus();
+                              setPageSetupDialogOpen(true, 'columns');
+                            }}
+                            className="w-full text-left px-2 py-1.5 hover:bg-blue-50 text-[#185ABD] font-semibold rounded text-xs transition cursor-pointer"
+                          >
+                            More Columns...
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Stack: Breaks, Line Numbers, Hyphenation */}
+                  <div className="flex flex-col justify-center gap-0.5 pl-1">
+                    {/* Breaks Dropdown */}
+                    <div className="relative">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleMenu('layoutBreaks');
+                        }}
+                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition hover:bg-slate-200 text-slate-700 ${
+                          showBreaksMenu ? 'bg-slate-200 font-semibold' : ''
+                        }`}
+                        title="Insert Page and Section Breaks"
+                      >
+                        <BreaksRibbonIcon />
+                        <span>Breaks</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </button>
+
+                      {showBreaksMenu && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-52 text-slate-800 text-xs animate-in fade-in duration-100"
+                        >
+                          <span className="text-[10px] font-semibold text-slate-400 px-2 py-0.5 block">Page Breaks</span>
+                          <button
+                            onClick={() => {
+                              closeAllMenus();
+                              if (onPageBreak) onPageBreak('dotted');
+                              else onInsertBlankPage?.();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center gap-2"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-blue-600" />
+                            <span>Page Break</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              closeAllMenus();
+                              onInsertColumnBreak?.();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center gap-2"
+                          >
+                            <ColumnsRibbonIcon />
+                            <span>Column Break</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Line Numbers Dropdown */}
+                    <div className="relative">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleMenu('layoutLineNumbers');
+                        }}
+                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition hover:bg-slate-200 text-slate-700 ${
+                          showLineNumbersMenu ? 'bg-slate-200 font-semibold' : ''
+                        }`}
+                        title="Configure Line Numbers"
+                      >
+                        <LineNumbersRibbonIcon />
+                        <span>Line Numbers</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </button>
+
+                      {showLineNumbersMenu && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-48 text-slate-800 text-xs animate-in fade-in duration-100"
+                        >
+                          {[
+                            { id: 'none', label: 'None' },
+                            { id: 'continuous', label: 'Continuous' },
+                            { id: 'restart_page', label: 'Restart Each Page' },
+                          ].map((ln) => {
+                            const isCur = (metadata.lineNumbers || 'none') === ln.id;
+                            return (
+                              <button
+                                key={ln.id}
+                                onClick={() => {
+                                  setLineNumbers(ln.id as any);
+                                  closeAllMenus();
+                                }}
+                                className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center justify-between ${
+                                  isCur ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                                }`}
+                              >
+                                <span>{ln.label}</span>
+                                {isCur && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Hyphenation Dropdown */}
+                    <div className="relative">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleMenu('layoutHyphenation');
+                        }}
+                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition hover:bg-slate-200 text-slate-700 ${
+                          showHyphenationMenu ? 'bg-slate-200 font-semibold' : ''
+                        }`}
+                        title="Automatic or Manual Word Hyphenation"
+                      >
+                        <HyphenationRibbonIcon />
+                        <span>Hyphenation</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </button>
+
+                      {showHyphenationMenu && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-44 text-slate-800 text-xs animate-in fade-in duration-100"
+                        >
+                          {[
+                            { id: 'none', label: 'None' },
+                            { id: 'automatic', label: 'Automatic' },
+                            { id: 'manual', label: 'Manual' },
+                          ].map((hy) => {
+                            const isCur = (metadata.hyphenation || 'none') === hy.id;
+                            return (
+                              <button
+                                key={hy.id}
+                                onClick={() => {
+                                  setHyphenation(hy.id as any);
+                                  closeAllMenus();
+                                }}
+                                className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center justify-between ${
+                                  isCur ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                                }`}
+                              >
+                                <span>{hy.label}</span>
+                                {isCur && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
-                <span className="text-[10px] text-slate-400 font-medium mt-auto">Page Margins</span>
+
+                {/* Group Footer Label + Corner Dialog Launcher */}
+                <div className="w-full flex items-center justify-between px-0.5 text-[10px] text-slate-400 font-medium">
+                  <span className="mx-auto">Page Setup</span>
+                  <button
+                    onClick={() => setPageSetupDialogOpen(true)}
+                    className="p-0.5 hover:bg-slate-200 rounded text-slate-400 hover:text-slate-700 transition cursor-pointer"
+                    title="Page Setup Dialog"
+                  >
+                    <ArrowUpRight className="w-2.5 h-2.5" />
+                  </button>
+                </div>
               </div>
 
-              {/* Orientation */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-3 shrink-0">
-                <div className="flex flex-col gap-1">
-                  <span className="text-[11px] font-medium text-slate-700">Orientation:</span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => setOrientation('portrait')}
-                      className={`px-2.5 py-1 rounded text-xs border ${
-                        metadata.orientation === 'portrait'
-                          ? 'bg-[#185ABD] text-white border-[#185ABD]'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      Portrait
-                    </button>
-                    <button
-                      onClick={() => setOrientation('landscape')}
-                      className={`px-2.5 py-1 rounded text-xs border ${
-                        metadata.orientation === 'landscape'
-                          ? 'bg-[#185ABD] text-white border-[#185ABD]'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      Landscape
-                    </button>
+              {/* GROUP 2: PARAGRAPH (SCREENSHOT 2) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0 relative">
+                <div className="flex items-center gap-3 h-[68px] px-1">
+                  {/* Sub-column 1: Indent */}
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[11px] font-medium text-slate-600 block pl-0.5">Indent</span>
+
+                    {/* Left Indent Row */}
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <div className="w-4 h-4 flex items-center justify-center">
+                        <IndentLeftIcon />
+                      </div>
+                      <span className="text-[11px] text-slate-600 w-9">Left:</span>
+                      <div className="flex items-center border border-slate-300 rounded bg-white px-1 py-0.5 shadow-2xs w-20 justify-between">
+                        <span className="text-[11px] font-medium text-slate-800">
+                          {metadata.leftIndent ? `${metadata.leftIndent}"` : '0"'}
+                        </span>
+                        <div className="flex flex-col -space-y-0.5">
+                          <button
+                            onClick={() => {
+                              const next = Math.min(5, Math.round(((metadata.leftIndent ?? 0) + 0.1) * 10) / 10);
+                              setParagraphIndent({ left: next });
+                              onSetParagraphIndent?.('left', next);
+                            }}
+                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
+                            title="Increase Left Indent by 0.1 inch"
+                          >
+                            ▲
+                          </button>
+                          <button
+                            onClick={() => {
+                              const next = Math.max(0, Math.round(((metadata.leftIndent ?? 0) - 0.1) * 10) / 10);
+                              setParagraphIndent({ left: next });
+                              onSetParagraphIndent?.('left', next);
+                            }}
+                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
+                            title="Decrease Left Indent by 0.1 inch"
+                          >
+                            ▼
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Right Indent Row */}
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <div className="w-4 h-4 flex items-center justify-center">
+                        <IndentRightIcon />
+                      </div>
+                      <span className="text-[11px] text-slate-600 w-9">Right:</span>
+                      <div className="flex items-center border border-slate-300 rounded bg-white px-1 py-0.5 shadow-2xs w-20 justify-between">
+                        <span className="text-[11px] font-medium text-slate-800">
+                          {metadata.rightIndent ? `${metadata.rightIndent}"` : '0"'}
+                        </span>
+                        <div className="flex flex-col -space-y-0.5">
+                          <button
+                            onClick={() => {
+                              const next = Math.min(5, Math.round(((metadata.rightIndent ?? 0) + 0.1) * 10) / 10);
+                              setParagraphIndent({ right: next });
+                              onSetParagraphIndent?.('right', next);
+                            }}
+                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
+                            title="Increase Right Indent by 0.1 inch"
+                          >
+                            ▲
+                          </button>
+                          <button
+                            onClick={() => {
+                              const next = Math.max(0, Math.round(((metadata.rightIndent ?? 0) - 0.1) * 10) / 10);
+                              setParagraphIndent({ right: next });
+                              onSetParagraphIndent?.('right', next);
+                            }}
+                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
+                            title="Decrease Right Indent by 0.1 inch"
+                          >
+                            ▼
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Sub-column 2: Spacing */}
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[11px] font-medium text-slate-600 block pl-0.5">Spacing</span>
+
+                    {/* Before Spacing Row */}
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <div className="w-4 h-4 flex items-center justify-center">
+                        <SpacingBeforeIcon />
+                      </div>
+                      <span className="text-[11px] text-slate-600 w-11">Before:</span>
+                      <div className="flex items-center border border-slate-300 rounded bg-white px-1 py-0.5 shadow-2xs w-20 justify-between">
+                        <span className="text-[11px] font-medium text-slate-800">
+                          {metadata.spacingBefore ? `${metadata.spacingBefore} pt` : '0 pt'}
+                        </span>
+                        <div className="flex flex-col -space-y-0.5">
+                          <button
+                            onClick={() => {
+                              const next = Math.min(72, (metadata.spacingBefore ?? 0) + 6);
+                              setParagraphSpacing({ before: next });
+                              onSetParagraphSpacing?.('before', next);
+                            }}
+                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
+                            title="Increase Paragraph Spacing Before by 6 pt"
+                          >
+                            ▲
+                          </button>
+                          <button
+                            onClick={() => {
+                              const next = Math.max(0, (metadata.spacingBefore ?? 0) - 6);
+                              setParagraphSpacing({ before: next });
+                              onSetParagraphSpacing?.('before', next);
+                            }}
+                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
+                            title="Decrease Paragraph Spacing Before by 6 pt"
+                          >
+                            ▼
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* After Spacing Row */}
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <div className="w-4 h-4 flex items-center justify-center">
+                        <SpacingAfterIcon />
+                      </div>
+                      <span className="text-[11px] text-slate-600 w-11">After:</span>
+                      <div className="flex items-center border border-slate-300 rounded bg-white px-1 py-0.5 shadow-2xs w-20 justify-between">
+                        <span className="text-[11px] font-medium text-slate-800">
+                          {metadata.spacingAfter !== undefined ? `${metadata.spacingAfter} pt` : '8 pt'}
+                        </span>
+                        <div className="flex flex-col -space-y-0.5">
+                          <button
+                            onClick={() => {
+                              const next = Math.min(72, (metadata.spacingAfter ?? 8) + 6);
+                              setParagraphSpacing({ after: next });
+                              onSetParagraphSpacing?.('after', next);
+                            }}
+                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
+                            title="Increase Paragraph Spacing After by 6 pt"
+                          >
+                            ▲
+                          </button>
+                          <button
+                            onClick={() => {
+                              const next = Math.max(0, (metadata.spacingAfter ?? 8) - 6);
+                              setParagraphSpacing({ after: next });
+                              onSetParagraphSpacing?.('after', next);
+                            }}
+                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
+                            title="Decrease Paragraph Spacing After by 6 pt"
+                          >
+                            ▼
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
-                <span className="text-[10px] text-slate-400 font-medium mt-auto">Orientation</span>
+
+                {/* Group Footer Label + Corner Dialog Launcher */}
+                <div className="w-full flex items-center justify-between px-0.5 text-[10px] text-slate-400 font-medium">
+                  <span className="mx-auto">Paragraph</span>
+                  <button
+                    onClick={() => setParagraphDialogOpen(true)}
+                    className="p-0.5 hover:bg-slate-200 rounded text-slate-400 hover:text-slate-700 transition cursor-pointer"
+                    title="Paragraph Dialog (Indents & Spacing)"
+                  >
+                    <ArrowUpRight className="w-2.5 h-2.5" />
+                  </button>
+                </div>
               </div>
 
-              {/* Paper Size */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-3 shrink-0">
-                <div className="flex flex-col gap-1">
-                  <span className="text-[11px] font-medium text-slate-700">Paper Size:</span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => setPageSize('a4')}
-                      className={`px-3 py-1 rounded text-xs border ${
-                        metadata.pageSize === 'a4'
-                          ? 'bg-[#185ABD] text-white border-[#185ABD]'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      A4 (210×297mm)
-                    </button>
-                    <button
-                      onClick={() => setPageSize('letter')}
-                      className={`px-3 py-1 rounded text-xs border ${
-                        metadata.pageSize === 'letter'
-                          ? 'bg-[#185ABD] text-white border-[#185ABD]'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      US Letter
-                    </button>
+              {/* GROUP 3: ARRANGE (SCREENSHOT 3) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0 relative">
+                <div className="flex items-center gap-1.5 h-[68px]">
+                  {/* Selection Pane Large Button (Screenshot 3) */}
+                  <button
+                    onClick={() => {
+                      closeAllMenus();
+                      toggleSelectionPane();
+                    }}
+                    className={`flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                      isSelectionPaneOpen ? 'bg-blue-50 border-blue-400 ring-1 ring-blue-300' : 'border-transparent'
+                    }`}
+                    title="Toggle Selection Pane"
+                  >
+                    <SelectionPaneRibbonIcon />
+                    <span className="text-[10px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                      Selection<br />Pane
+                    </span>
+                  </button>
+
+                  {/* Stack 1: Align, Group, Rotate (Screenshot 3) */}
+                  <div className="flex flex-col justify-center gap-0.5">
+                    {/* Align Dropdown */}
+                    <div className="relative">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleMenu('layoutAlign');
+                        }}
+                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition hover:bg-slate-200 text-slate-700 ${
+                          showAlignMenu ? 'bg-slate-200 font-semibold' : ''
+                        }`}
+                        title="Align Objects"
+                      >
+                        <AlignRibbonIcon />
+                        <span>Align</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </button>
+
+                      {showAlignMenu && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-48 text-slate-800 text-xs animate-in fade-in duration-100"
+                        >
+                          <button
+                            onClick={() => {
+                              onAlignElement?.('left');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Align Left
+                          </button>
+                          <button
+                            onClick={() => {
+                              onAlignElement?.('center');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Align Center
+                          </button>
+                          <button
+                            onClick={() => {
+                              onAlignElement?.('right');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Align Right
+                          </button>
+                          <button
+                            onClick={() => {
+                              onAlignElement?.('justify');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Align Justify
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Group Dropdown */}
+                    <div className="relative">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleMenu('layoutGroup');
+                        }}
+                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition hover:bg-slate-200 text-slate-700 ${
+                          showGroupMenu ? 'bg-slate-200 font-semibold' : ''
+                        }`}
+                        title="Group Objects"
+                      >
+                        <GroupRibbonIcon />
+                        <span>Group</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </button>
+
+                      {showGroupMenu && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-40 text-slate-800 text-xs animate-in fade-in duration-100"
+                        >
+                          <button
+                            onClick={() => {
+                              onGroupElements?.(false);
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Group
+                          </button>
+                          <button
+                            onClick={() => {
+                              onGroupElements?.(true);
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Ungroup
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Rotate Dropdown */}
+                    <div className="relative">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleMenu('layoutRotate');
+                        }}
+                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition hover:bg-slate-200 text-slate-700 ${
+                          showRotateMenu ? 'bg-slate-200 font-semibold' : ''
+                        }`}
+                        title="Rotate or Flip Selected Element"
+                      >
+                        <RotateRibbonIcon />
+                        <span>Rotate</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </button>
+
+                      {showRotateMenu && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-48 text-slate-800 text-xs animate-in fade-in duration-100"
+                        >
+                          <button
+                            onClick={() => {
+                              onRotateElement?.(90);
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center justify-between"
+                          >
+                            <span>Rotate Right 90°</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              onRotateElement?.(-90);
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center justify-between"
+                          >
+                            <span>Rotate Left 90°</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              onRotateElement?.(0, 'y');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Flip Vertical
+                          </button>
+                          <button
+                            onClick={() => {
+                              onRotateElement?.(0, 'x');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Flip Horizontal
+                          </button>
+                          <div className="border-t border-slate-100 mt-1 pt-1">
+                            <button
+                              onClick={() => {
+                                onRotateElement?.(0);
+                                closeAllMenus();
+                              }}
+                              className="w-full text-left px-2 py-0.5 text-slate-500 hover:bg-slate-100 rounded text-[10.5px]"
+                            >
+                              Reset Rotation
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Stack 2: Position, Wrap Text, Layering */}
+                  <div className="flex flex-col justify-center gap-0.5 pl-1 border-l border-slate-200">
+                    {/* Position Dropdown */}
+                    <div className="relative">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleMenu('layoutPosition');
+                        }}
+                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition hover:bg-slate-200 text-slate-700 ${
+                          showPositionMenu ? 'bg-slate-200 font-semibold' : ''
+                        }`}
+                        title="Position with Text Wrapping"
+                      >
+                        <PositionRibbonIcon />
+                        <span>Position</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </button>
+
+                      {showPositionMenu && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-44 text-slate-800 text-xs animate-in fade-in duration-100"
+                        >
+                          <button
+                            onClick={() => {
+                              onPositionElement?.('inline');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            In Line with Text
+                          </button>
+                          <button
+                            onClick={() => {
+                              onPositionElement?.('top_left');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Position in Top Left
+                          </button>
+                          <button
+                            onClick={() => {
+                              onPositionElement?.('center');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Position in Center
+                          </button>
+                          <button
+                            onClick={() => {
+                              onPositionElement?.('top_right');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Position in Top Right
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Wrap Text Dropdown */}
+                    <div className="relative">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleMenu('layoutWrapText');
+                        }}
+                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition hover:bg-slate-200 text-slate-700 ${
+                          showWrapTextMenu ? 'bg-slate-200 font-semibold' : ''
+                        }`}
+                        title="Wrap Text around Objects"
+                      >
+                        <WrapTextRibbonIcon />
+                        <span>Wrap Text</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </button>
+
+                      {showWrapTextMenu && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-48 text-slate-800 text-xs animate-in fade-in duration-100"
+                        >
+                          <button
+                            onClick={() => {
+                              onWrapTextElement?.('inline');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            In Line with Text
+                          </button>
+                          <button
+                            onClick={() => {
+                              onWrapTextElement?.('square');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Square
+                          </button>
+                          <button
+                            onClick={() => {
+                              onWrapTextElement?.('tight');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Tight
+                          </button>
+                          <button
+                            onClick={() => {
+                              onWrapTextElement?.('top_bottom');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Top and Bottom
+                          </button>
+                          <button
+                            onClick={() => {
+                              onWrapTextElement?.('behind');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            Behind Text
+                          </button>
+                          <button
+                            onClick={() => {
+                              onWrapTextElement?.('in_front');
+                              closeAllMenus();
+                            }}
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                          >
+                            In Front of Text
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Bring Forward / Send Backward buttons */}
+                    <div className="flex items-center gap-1 px-1">
+                      <button
+                        onClick={() => onBringForwardElement?.(false)}
+                        className="px-1 py-0.5 hover:bg-slate-200 rounded text-[10px] text-slate-600 transition"
+                        title="Bring Forward"
+                      >
+                        Forward
+                      </button>
+                      <button
+                        onClick={() => onSendBackwardElement?.(false)}
+                        className="px-1 py-0.5 hover:bg-slate-200 rounded text-[10px] text-slate-600 transition"
+                        title="Send Backward"
+                      >
+                        Backward
+                      </button>
+                    </div>
                   </div>
                 </div>
-                <span className="text-[10px] text-slate-400 font-medium mt-auto">Page Setup</span>
+
+                {/* Group Footer Label */}
+                <div className="w-full flex items-center justify-center px-0.5 text-[10px] text-slate-400 font-medium">
+                  <span>Arrange</span>
+                </div>
               </div>
-            </>
+            </div>
           )}
 
           {/* ================= REVIEW TAB ================= */}

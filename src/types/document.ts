@@ -22,7 +22,7 @@ export type BackstageSection =
   | 'options'
   | 'desktop';
 
-export type PageSize = 'a4' | 'letter';
+export type PageSize = 'a4' | 'letter' | 'legal' | 'executive' | 'a5' | 'a3' | 'b5';
 export type PageOrientation = 'portrait' | 'landscape';
 
 export interface PageMargins {
@@ -66,6 +66,17 @@ export interface DocumentMetadata {
   differentFirstPage?: boolean;
   headerDistanceFromTop?: number;
   footerDistanceFromBottom?: number;
+  // Layout tab metadata
+  columns?: number;
+  columnGap?: string;
+  columnLineBetween?: boolean;
+  columnPreset?: 'one' | 'two' | 'three' | 'left' | 'right';
+  lineNumbers?: 'none' | 'continuous' | 'restart_page';
+  hyphenation?: 'none' | 'automatic' | 'manual';
+  leftIndent?: number; // in inches
+  rightIndent?: number; // in inches
+  spacingBefore?: number; // in pt
+  spacingAfter?: number; // in pt
 }
 
 export interface ActiveFormatting {
