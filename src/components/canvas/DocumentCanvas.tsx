@@ -9,7 +9,13 @@ import React, {
 import { useDocumentStore, formatPageNumber } from '../../store/documentStore';
 import { useSpellCheck } from '../../hooks/useSpellCheck';
 import { Sparkles, Plus, EyeOff, BookOpen, X } from 'lucide-react';
-import { generateSmartArtHtml, generateChartHtml } from '../../lib/graphicsGenerators';
+import {
+  generateSmartArtHtml,
+  generateChartHtml,
+  computeAutoFontSize,
+  DEFAULT_SMARTART_ITEMS,
+} from '../../lib/graphicsGenerators';
+import { SmartArtItem, SmartArtLayoutType } from '../../types/document';
 
 export interface DocumentCanvasHandle {
   executeCommand: (command: string, value?: string) => void;
@@ -83,6 +89,7 @@ export interface DocumentCanvasHandle {
   insertChart: (type?: string) => void;
   insertIcon: (svgHtml: string) => void;
   updateActiveSmartArt: (layout?: string, theme?: string) => void;
+  updateSmartArtItems: (items: SmartArtItem[]) => void;
   updateActiveChart: (
     type?: string,
     title?: string,
@@ -495,6 +502,124 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     }
     return pageEditorRefs.current[0] || null;
   }, []);
+
+  // SmartArt selection overlay and interactive resize state
+  const [smartArtOverlay, setSmartArtOverlay] = useState<{
+    pageIndex: number;
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+  } | null>(null);
+
+  // Recalculates bounding box overlay around active SmartArt object
+  const updateSmartArtOverlay = useCallback(() => {
+    const target = activeSmartArtRef.current;
+    if (!target || !target.isConnected) {
+      setSmartArtOverlay(null);
+      return;
+    }
+    const pageIdx = pageEditorRefs.current.findIndex(
+      (ed) => ed && ed.contains(target)
+    );
+    if (pageIdx === -1) {
+      setSmartArtOverlay(null);
+      return;
+    }
+    const pageEd = pageEditorRefs.current[pageIdx];
+    if (!pageEd) return;
+    const pageContainer = pageEd.closest('.document-page') as HTMLElement | null;
+    if (!pageContainer) return;
+
+    const targetRect = target.getBoundingClientRect();
+    const containerRect = pageContainer.getBoundingClientRect();
+
+    setSmartArtOverlay({
+      pageIndex: pageIdx,
+      top: targetRect.top - containerRect.top,
+      left: targetRect.left - containerRect.left,
+      width: targetRect.width,
+      height: targetRect.height,
+    });
+  }, []);
+
+  // Automatically adjusts text size when content exceeds shape boundaries
+  const adjustSmartArtTextSizes = useCallback((container: HTMLElement) => {
+    const shapes = container.querySelectorAll<HTMLElement>('.smartart-shape');
+    shapes.forEach((shape) => {
+      const textEl = shape.querySelector<HTMLElement>('.smartart-text');
+      if (!textEl) return;
+      const text = textEl.innerText || textEl.textContent || '';
+      const boxW = shape.clientWidth || 120;
+      const boxH = shape.clientHeight || 50;
+
+      // Calculate initial auto-size
+      let fontSizeStr = computeAutoFontSize(text, boxW, boxH, 13, 7.5);
+      textEl.style.fontSize = fontSizeStr;
+
+      // Iterative fine-tuning if text still overflows shape boundaries
+      let size = parseFloat(fontSizeStr) || 12;
+      while (
+        (textEl.scrollHeight > shape.clientHeight - 6 ||
+          textEl.scrollWidth > shape.clientWidth - 6 ||
+          textEl.scrollHeight > textEl.clientHeight + 1) &&
+        size > 7
+      ) {
+        size -= 0.5;
+        textEl.style.fontSize = `${size}px`;
+      }
+    });
+  }, []);
+
+  // Mouse interaction for interactive resize handles on SmartArt
+  const handleSmartArtResizeStart = (e: React.MouseEvent, handle: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const target = activeSmartArtRef.current;
+    if (!target) return;
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startWidth = target.offsetWidth;
+    const startHeight = target.offsetHeight;
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      moveEvent.preventDefault();
+      const deltaX = moveEvent.clientX - startX;
+      const deltaY = moveEvent.clientY - startY;
+
+      let newWidth = startWidth;
+      let newHeight = startHeight;
+
+      if (handle.includes('e')) newWidth = startWidth + deltaX;
+      if (handle.includes('w')) newWidth = startWidth - deltaX;
+      if (handle.includes('s')) newHeight = startHeight + deltaY;
+      if (handle.includes('n')) newHeight = startHeight - deltaY;
+
+      // Bound limits
+      newWidth = Math.max(220, Math.min(740, Math.round(newWidth)));
+      newHeight = Math.max(110, Math.min(560, Math.round(newHeight)));
+
+      target.style.width = `${newWidth}px`;
+      target.style.height = `${newHeight}px`;
+      target.setAttribute('data-width', String(newWidth));
+      target.setAttribute('data-height', String(newHeight));
+
+      // Trigger automatic text size adjustment
+      adjustSmartArtTextSizes(target);
+      updateSmartArtOverlay();
+    };
+
+    const handleMouseUp = () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      syncContentFromPages(true);
+      updateSmartArtOverlay();
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+  };
 
   // Sync pages state when store content updates from outside (e.g. file open, undo, redo)
   // Synchronize multi-page state with content from store
@@ -2540,20 +2665,36 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     },
 
     // SmartArt, Chart & Icons
-    insertSmartArt: (layout = 'process_list', theme = 'colorful') => {
+    insertSmartArt: (layout = 'basic_list', theme = 'colorful') => {
       const editor = getActiveEditor();
       if (!editor) return;
       restoreSavedSelection();
       editor.focus();
-      const smartArtHtml = generateSmartArtHtml(layout as any, theme) + '<p><br/></p>';
+      const store = useDocumentStore.getState();
+      const items =
+        store.smartArtItems && store.smartArtItems.length > 0
+          ? store.smartArtItems
+          : DEFAULT_SMARTART_ITEMS;
+      const smartArtHtml =
+        generateSmartArtHtml(layout as any, theme, items, 540, 240) + '<p><br/></p>';
       document.execCommand('insertHTML', false, smartArtHtml);
       syncContentFromPages(true);
-      const store = useDocumentStore.getState();
       store.setIsSmartArtActive(true);
       store.setIsChartActive(false);
       store.setSmartArtLayout(layout as any);
       store.setSmartArtColorTheme(theme);
       store.setActiveTab('smartart_design');
+
+      setTimeout(() => {
+        const newlyInserted = editor.querySelector(
+          '.docx-smartart-container:last-of-type'
+        ) as HTMLElement | null;
+        if (newlyInserted) {
+          activeSmartArtRef.current = newlyInserted;
+          adjustSmartArtTextSizes(newlyInserted);
+          updateSmartArtOverlay();
+        }
+      }, 50);
     },
 
     insertChart: (type = 'column') => {
@@ -2594,7 +2735,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       const editor = getActiveEditor();
       if (!editor) return;
       const store = useDocumentStore.getState();
-      const chosenLayout = (layout || store.smartArtLayout || 'process_list') as any;
+      const chosenLayout = (layout || store.smartArtLayout || 'basic_list') as any;
       const chosenTheme = theme || store.smartArtColorTheme || 'colorful';
       store.setSmartArtLayout(chosenLayout);
       store.setSmartArtColorTheme(chosenTheme);
@@ -2605,13 +2746,53 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           : (editor.querySelector('.docx-smartart-container') as HTMLElement | null);
 
       if (target) {
+        const curWidth = target.offsetWidth || 540;
+        const curHeight = target.offsetHeight || 240;
+        const items =
+          store.smartArtItems && store.smartArtItems.length > 0
+            ? store.smartArtItems
+            : DEFAULT_SMARTART_ITEMS;
+
         const temp = document.createElement('div');
-        temp.innerHTML = generateSmartArtHtml(chosenLayout, chosenTheme);
+        temp.innerHTML = generateSmartArtHtml(chosenLayout, chosenTheme, items, curWidth, curHeight);
         const newEl = temp.firstElementChild as HTMLElement;
         if (newEl && target.parentNode) {
           target.parentNode.replaceChild(newEl, target);
           activeSmartArtRef.current = newEl;
+          adjustSmartArtTextSizes(newEl);
           syncContentFromPages(true);
+          updateSmartArtOverlay();
+        }
+      }
+    },
+
+    updateSmartArtItems: (items: SmartArtItem[]) => {
+      const editor = getActiveEditor();
+      if (!editor) return;
+      const store = useDocumentStore.getState();
+      const target =
+        activeSmartArtRef.current && activeSmartArtRef.current.isConnected
+          ? activeSmartArtRef.current
+          : (editor.querySelector('.docx-smartart-container') as HTMLElement | null);
+
+      if (target) {
+        const chosenLayout = (target.getAttribute('data-layout') ||
+          store.smartArtLayout ||
+          'basic_list') as any;
+        const chosenTheme =
+          target.getAttribute('data-theme') || store.smartArtColorTheme || 'colorful';
+        const curWidth = target.offsetWidth || 540;
+        const curHeight = target.offsetHeight || 240;
+
+        const temp = document.createElement('div');
+        temp.innerHTML = generateSmartArtHtml(chosenLayout, chosenTheme, items, curWidth, curHeight);
+        const newEl = temp.firstElementChild as HTMLElement;
+        if (newEl && target.parentNode) {
+          target.parentNode.replaceChild(newEl, target);
+          activeSmartArtRef.current = newEl;
+          adjustSmartArtTextSizes(newEl);
+          syncContentFromPages(true);
+          updateSmartArtOverlay();
         }
       }
     },
@@ -2673,6 +2854,17 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     },
 
     addSmartArtShape: () => {
+      const store = useDocumentStore.getState();
+      const newItems: SmartArtItem[] = [
+        ...store.smartArtItems,
+        {
+          id: `sa-item-${Date.now()}`,
+          text: `Item ${store.smartArtItems.length + 1}`,
+          level: 0,
+        },
+      ];
+      store.setSmartArtItems(newItems);
+
       const editor = getActiveEditor();
       if (!editor) return;
       const target =
@@ -2680,29 +2872,29 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           ? activeSmartArtRef.current
           : (editor.querySelector('.docx-smartart-container') as HTMLElement | null);
       if (target) {
-        const innerItems = target.querySelector('.flex.items-center, .grid, .flex-wrap');
-        if (innerItems) {
-          const count = innerItems.children.length + 1;
-          const palette = ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5'];
-          const color = palette[count % palette.length];
-          const newShape = document.createElement('div');
-          newShape.className = 'w-36 p-2 rounded-lg bg-white border border-slate-200 shadow-2xs flex flex-col border-l-4';
-          newShape.style.borderLeftColor = color;
-          newShape.innerHTML = `
-            <span class="text-[10px] font-bold uppercase tracking-wider" style="color: ${color}">Step ${count}</span>
-            <span class="font-semibold text-slate-800 text-xs mt-0.5">New Objective</span>
-            <span class="text-[10px] text-slate-500 mt-0.5">Milestone specifications</span>
-          `;
-          innerItems.appendChild(newShape);
+        const layout = (target.getAttribute('data-layout') || store.smartArtLayout || 'basic_list') as any;
+        const theme = target.getAttribute('data-theme') || store.smartArtColorTheme || 'colorful';
+        const curW = target.offsetWidth || 540;
+        const curH = target.offsetHeight || 240;
+
+        const temp = document.createElement('div');
+        temp.innerHTML = generateSmartArtHtml(layout, theme, newItems, curW, curH);
+        const newEl = temp.firstElementChild as HTMLElement;
+        if (newEl && target.parentNode) {
+          target.parentNode.replaceChild(newEl, target);
+          activeSmartArtRef.current = newEl;
+          adjustSmartArtTextSizes(newEl);
           syncContentFromPages(true);
+          updateSmartArtOverlay();
         }
       }
     },
 
     resetSmartArt: () => {
       const store = useDocumentStore.getState();
-      store.setSmartArtLayout('process_list');
+      store.setSmartArtLayout('basic_list');
       store.setSmartArtColorTheme('colorful');
+      store.setSmartArtItems(DEFAULT_SMARTART_ITEMS);
       const editor = getActiveEditor();
       if (!editor) return;
       const target =
@@ -2711,12 +2903,14 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           : (editor.querySelector('.docx-smartart-container') as HTMLElement | null);
       if (target && target.parentNode) {
         const temp = document.createElement('div');
-        temp.innerHTML = generateSmartArtHtml('process_list', 'colorful');
+        temp.innerHTML = generateSmartArtHtml('basic_list', 'colorful', DEFAULT_SMARTART_ITEMS, 540, 240);
         const newEl = temp.firstElementChild as HTMLElement;
         if (newEl) {
           target.parentNode.replaceChild(newEl, target);
           activeSmartArtRef.current = newEl;
+          adjustSmartArtTextSizes(newEl);
           syncContentFromPages(true);
+          updateSmartArtOverlay();
         }
       }
     },
@@ -2778,10 +2972,28 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       store.setIsTableActive(false);
       const layoutAttr = smartArtContainer.getAttribute('data-layout');
       const themeAttr = smartArtContainer.getAttribute('data-theme');
+      const itemsAttr = smartArtContainer.getAttribute('data-items');
       if (layoutAttr) store.setSmartArtLayout(layoutAttr as any);
       if (themeAttr) store.setSmartArtColorTheme(themeAttr);
+      if (itemsAttr) {
+        try {
+          const parsed = JSON.parse(decodeURIComponent(itemsAttr));
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            store.setSmartArtItems(parsed);
+          }
+        } catch (err) {}
+      }
       store.setActiveTab('smartart_design');
-    } else if (chartContainer) {
+      updateSmartArtOverlay();
+    } else {
+      if (activeSmartArtRef.current) {
+        activeSmartArtRef.current = null;
+        store.setIsSmartArtActive(false);
+        setSmartArtOverlay(null);
+      }
+    }
+
+    if (chartContainer) {
       activeChartRef.current = chartContainer;
       store.setIsChartActive(true);
       store.setIsSmartArtActive(false);
@@ -2789,6 +3001,11 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       const cType = chartContainer.getAttribute('data-chart-type');
       if (cType) store.setChartType(cType as any);
       store.setActiveTab('chart_design');
+    } else if (!smartArtContainer) {
+      if (activeChartRef.current) {
+        activeChartRef.current = null;
+        store.setIsChartActive(false);
+      }
     }
 
     const iconContainer = targetEl?.closest('.docx-inline-icon') as HTMLElement | null;
@@ -3435,6 +3652,80 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
                 hyphens: metadata.hyphenation === 'automatic' ? 'auto' : undefined,
               }}
             />
+
+            {/* Interactive Resize Handles Overlay for SmartArt */}
+            {smartArtOverlay && smartArtOverlay.pageIndex === pageIndex && (
+              <div
+                className="absolute border-2 border-dashed border-[#185ABD] rounded-md pointer-events-none z-30 transition-none"
+                style={{
+                  top: `${smartArtOverlay.top}px`,
+                  left: `${smartArtOverlay.left}px`,
+                  width: `${smartArtOverlay.width}px`,
+                  height: `${smartArtOverlay.height}px`,
+                }}
+              >
+                {/* Floating Quick Action Toolbar */}
+                <div
+                  className="absolute -top-9 left-0 flex items-center gap-2 bg-[#1F2937] text-white px-2.5 py-1 rounded-md shadow-xl pointer-events-auto select-none text-[10.5px] border border-slate-700 whitespace-nowrap"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <span className="font-mono text-slate-300">
+                    {Math.round(smartArtOverlay.width)} × {Math.round(smartArtOverlay.height)} px
+                  </span>
+                  <span className="text-slate-500">|</span>
+                  <button
+                    onClick={() => useDocumentStore.getState().toggleSmartArtTextPane()}
+                    className="flex items-center gap-1 hover:text-blue-300 font-medium transition cursor-pointer"
+                    title="Toggle Text Pane"
+                  >
+                    <span>Text Pane</span>
+                  </button>
+                  <span className="text-slate-500">|</span>
+                  <button
+                    onClick={() => useDocumentStore.getState().setSmartArtGalleryOpen(true)}
+                    className="flex items-center gap-1 hover:text-blue-300 font-medium transition cursor-pointer"
+                    title="Change SmartArt Layout"
+                  >
+                    <span>Layouts</span>
+                  </button>
+                  <span className="text-slate-500">|</span>
+                  <button
+                    onClick={() => {
+                      if (activeSmartArtRef.current?.parentNode) {
+                        activeSmartArtRef.current.parentNode.removeChild(activeSmartArtRef.current);
+                        activeSmartArtRef.current = null;
+                        useDocumentStore.getState().setIsSmartArtActive(false);
+                        setSmartArtOverlay(null);
+                        syncContentFromPages(true);
+                      }
+                    }}
+                    className="text-rose-400 hover:text-rose-300 font-medium transition cursor-pointer"
+                    title="Delete SmartArt"
+                  >
+                    Delete
+                  </button>
+                </div>
+
+                {/* 8 Interactive Resize Handles */}
+                {[
+                  { id: 'nw', cursor: 'nwse-resize', style: { top: -5, left: -5 } },
+                  { id: 'n', cursor: 'ns-resize', style: { top: -5, left: '50%', transform: 'translateX(-50%)' } },
+                  { id: 'ne', cursor: 'nesw-resize', style: { top: -5, right: -5 } },
+                  { id: 'e', cursor: 'ew-resize', style: { top: '50%', right: -5, transform: 'translateY(-50%)' } },
+                  { id: 'se', cursor: 'nwse-resize', style: { bottom: -5, right: -5 } },
+                  { id: 's', cursor: 'ns-resize', style: { bottom: -5, left: '50%', transform: 'translateX(-50%)' } },
+                  { id: 'sw', cursor: 'nesw-resize', style: { bottom: -5, left: -5 } },
+                  { id: 'w', cursor: 'ew-resize', style: { top: '50%', left: -5, transform: 'translateY(-50%)' } },
+                ].map((h) => (
+                  <div
+                    key={h.id}
+                    onMouseDown={(e) => handleSmartArtResizeStart(e, h.id)}
+                    style={{ ...h.style, cursor: h.cursor }}
+                    className="absolute w-2.5 h-2.5 bg-white border-2 border-[#185ABD] rounded-xs shadow-xs hover:bg-[#185ABD] hover:scale-125 transition-transform pointer-events-auto"
+                  />
+                ))}
+              </div>
+            )}
 
             {/* Footer Zone with Dynamic Page Numbering (Suppressed if blank / disabled / different first page) */}
             {(() => {

@@ -26,6 +26,8 @@ import { SelectionPane } from './components/dialogs/SelectionPane';
 import { ColumnsDialog } from './components/dialogs/ColumnsDialog';
 import { IconLibraryModal } from './components/dialogs/IconLibraryModal';
 import { ChartDataModal } from './components/dialogs/ChartDataModal';
+import { SmartArtTextPane } from './components/dialogs/SmartArtTextPane';
+import { SmartArtGalleryModal } from './components/dialogs/SmartArtGalleryModal';
 import { BookOpen } from 'lucide-react';
 import { useDocumentStore } from './store/documentStore';
 import { useAutoSave } from './hooks/useAutoSave';
@@ -292,7 +294,20 @@ export default function App() {
   };
 
   const handleInsertSmartArt = () => {
-    canvasRef.current?.insertSmartArt();
+    useDocumentStore.getState().setSmartArtGalleryOpen(true);
+  };
+
+  const handleUpdateSmartArtItems = (items: any) => {
+    canvasRef.current?.updateSmartArtItems(items);
+  };
+
+  const handleSelectSmartArtLayout = (layout: any) => {
+    const store = useDocumentStore.getState();
+    if (store.isSmartArtActive) {
+      canvasRef.current?.updateActiveSmartArt(layout);
+    } else {
+      canvasRef.current?.insertSmartArt(layout);
+    }
   };
 
   const handleInsertChart = () => {
@@ -507,6 +522,8 @@ export default function App() {
       <ColumnsDialog />
       <IconLibraryModal onInsertIcon={handleInsertIcon} />
       <ChartDataModal onApplyChartData={handleApplyChartData} />
+      <SmartArtTextPane onItemsChange={handleUpdateSmartArtItems} />
+      <SmartArtGalleryModal onSelectLayout={handleSelectSmartArtLayout} />
     </div>
   );
 }

@@ -12,6 +12,8 @@ import {
   BackstageSection,
   PageBorderConfig,
   TabStopItem,
+  SmartArtLayoutType,
+  SmartArtItem,
 } from '../types/document';
 import { DOCUMENT_TEMPLATES } from '../lib/templates';
 
@@ -191,10 +193,17 @@ interface DocumentState {
   // SmartArt Design & State
   isSmartArtActive: boolean;
   setIsSmartArtActive: (active: boolean) => void;
-  smartArtLayout: 'process_list' | 'process_dots' | 'cycle' | 'hierarchy' | 'pyramid' | 'matrix' | 'grid' | 'venn';
-  setSmartArtLayout: (layout: 'process_list' | 'process_dots' | 'cycle' | 'hierarchy' | 'pyramid' | 'matrix' | 'grid' | 'venn') => void;
+  smartArtLayout: SmartArtLayoutType;
+  setSmartArtLayout: (layout: SmartArtLayoutType) => void;
   smartArtColorTheme: string;
   setSmartArtColorTheme: (theme: string) => void;
+  isSmartArtTextPaneOpen: boolean;
+  setSmartArtTextPaneOpen: (open: boolean) => void;
+  toggleSmartArtTextPane: () => void;
+  isSmartArtGalleryOpen: boolean;
+  setSmartArtGalleryOpen: (open: boolean) => void;
+  smartArtItems: SmartArtItem[];
+  setSmartArtItems: (items: SmartArtItem[]) => void;
 
   // Chart Design & State
   isChartActive: boolean;
@@ -688,15 +697,36 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   // SmartArt Design & State
   isSmartArtActive: false,
-  setIsSmartArtActive: (isSmartArtActive: boolean) => set({ isSmartArtActive }),
-  smartArtLayout: 'process_list',
-  setSmartArtLayout: (smartArtLayout) => set({ smartArtLayout }),
+  setIsSmartArtActive: (isSmartArtActive: boolean) =>
+    set((s) => ({
+      isSmartArtActive,
+      activeTab: !isSmartArtActive && s.activeTab === 'smartart_design' ? 'home' : s.activeTab,
+      isSmartArtTextPaneOpen: isSmartArtActive ? s.isSmartArtTextPaneOpen : false,
+    })),
+  smartArtLayout: 'basic_list',
+  setSmartArtLayout: (smartArtLayout: SmartArtLayoutType) => set({ smartArtLayout }),
   smartArtColorTheme: 'colorful',
   setSmartArtColorTheme: (smartArtColorTheme: string) => set({ smartArtColorTheme }),
+  isSmartArtTextPaneOpen: false,
+  setSmartArtTextPaneOpen: (open: boolean) => set({ isSmartArtTextPaneOpen: open }),
+  toggleSmartArtTextPane: () => set((s) => ({ isSmartArtTextPaneOpen: !s.isSmartArtTextPaneOpen })),
+  isSmartArtGalleryOpen: false,
+  setSmartArtGalleryOpen: (open: boolean) => set({ isSmartArtGalleryOpen: open }),
+  smartArtItems: [
+    { id: 'sa-item-1', text: 'Plan', level: 0 },
+    { id: 'sa-item-2', text: 'Build', level: 0 },
+    { id: 'sa-item-3', text: 'Test', level: 0 },
+    { id: 'sa-item-4', text: 'Ship', level: 1 },
+  ],
+  setSmartArtItems: (items: SmartArtItem[]) => set({ smartArtItems: items }),
 
   // Chart Design & State
   isChartActive: false,
-  setIsChartActive: (isChartActive: boolean) => set({ isChartActive }),
+  setIsChartActive: (isChartActive: boolean) =>
+    set((s) => ({
+      isChartActive,
+      activeTab: !isChartActive && s.activeTab === 'chart_design' ? 'home' : s.activeTab,
+    })),
   chartType: 'column',
   setChartType: (chartType) => set({ chartType }),
   chartTitle: 'Sales Performance',

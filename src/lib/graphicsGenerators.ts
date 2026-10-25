@@ -1,165 +1,391 @@
+import { SmartArtLayoutType, SmartArtItem } from '../types/document';
+
+export const DEFAULT_SMARTART_ITEMS: SmartArtItem[] = [
+  { id: 'sa-item-1', text: 'Plan', level: 0 },
+  { id: 'sa-item-2', text: 'Build', level: 0 },
+  { id: 'sa-item-3', text: 'Test', level: 0 },
+  { id: 'sa-item-4', text: 'Ship', level: 1 },
+];
+
 /**
- * Modern Microsoft Office 365 SmartArt and Chart HTML/SVG Generators
+ * Calculates optimal text size in pixels to prevent text overflowing shape boundaries.
+ * Decreases font size dynamically as text length increases or box dimensions decrease.
  */
+export function computeAutoFontSize(
+  text: string,
+  boxWidth: number,
+  boxHeight: number,
+  baseSize = 13,
+  minSize = 7.5
+): string {
+  const len = text ? text.trim().length : 0;
+  if (!len) return `${baseSize}px`;
+
+  // Estimate lines needed
+  const avgCharWidth = baseSize * 0.52;
+  const charsPerLine = Math.max(3, Math.floor((boxWidth * 0.85) / avgCharWidth));
+  const estimatedLines = Math.ceil(len / charsPerLine);
+
+  let size = baseSize;
+  while (size > minSize) {
+    const currentW = size * 0.52;
+    const currentLineH = size * 1.25;
+    const currentCharsPerLine = Math.max(3, Math.floor((boxWidth * 0.88) / currentW));
+    const lines = Math.ceil(len / currentCharsPerLine);
+    const totalHeight = lines * currentLineH;
+
+    if (totalHeight <= boxHeight * 0.82) {
+      return `${Math.round(size * 10) / 10}px`;
+    }
+    size -= 0.5;
+  }
+  return `${minSize}px`;
+}
+
+/**
+ * Normalizes layout string to one of the 8 canonical layout keys:
+ * basic_list, basic_process, basic_cycle, hierarchy, basic_pyramid, basic_radial, basic_matrix, basic_venn
+ */
+export function normalizeSmartArtLayout(layout: string): SmartArtLayoutType {
+  switch (layout) {
+    case 'process_list':
+    case 'basic_list':
+    case 'grid':
+      return 'basic_list';
+    case 'process_dots':
+    case 'basic_process':
+      return 'basic_process';
+    case 'cycle':
+    case 'basic_cycle':
+      return 'basic_cycle';
+    case 'hierarchy':
+      return 'hierarchy';
+    case 'pyramid':
+    case 'basic_pyramid':
+      return 'basic_pyramid';
+    case 'basic_radial':
+      return 'basic_radial';
+    case 'matrix':
+    case 'basic_matrix':
+      return 'basic_matrix';
+    case 'venn':
+    case 'basic_venn':
+      return 'basic_venn';
+    default:
+      return 'basic_list';
+  }
+}
 
 export function generateSmartArtHtml(
-  layout: 'process_list' | 'process_dots' | 'cycle' | 'hierarchy' | 'pyramid' | 'matrix' | 'grid' | 'venn' = 'process_list',
-  colorTheme = 'colorful'
+  layout: SmartArtLayoutType = 'basic_list',
+  colorTheme = 'colorful',
+  rawItems: SmartArtItem[] = DEFAULT_SMARTART_ITEMS,
+  width = 540,
+  height = 240
 ): string {
   const themes: Record<string, string[]> = {
-    colorful: ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5'],
-    accent_blue: ['#185ABD', '#2B78E4', '#5599F5', '#80B5FA', '#ABCEFC'],
-    emerald: ['#107C41', '#1FA65A', '#38C172', '#6EE7B7', '#A7F3D0'],
-    sunset: ['#EA580C', '#F97316', '#FB923C', '#FBBF24', '#FCD34D'],
+    colorful: ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47'],
+    accent_blue: ['#185ABD', '#2B78E4', '#5599F5', '#80B5FA', '#ABCEFC', '#0F6CBD'],
+    emerald: ['#107C41', '#1FA65A', '#38C172', '#6EE7B7', '#A7F3D0', '#047857'],
+    sunset: ['#EA580C', '#F97316', '#FB923C', '#FBBF24', '#FCD34D', '#D97706'],
   };
 
   const palette = themes[colorTheme] || themes.colorful;
+  const canonicalLayout = normalizeSmartArtLayout(layout);
 
-  if (layout === 'process_dots') {
-    return `
-<div class="docx-smartart-container my-4 p-4 bg-slate-50 border border-slate-200 rounded-lg shadow-xs select-none" data-smartart="true" data-layout="process_dots" data-theme="${colorTheme}" contenteditable="false">
-  <div class="flex items-center justify-between relative max-w-xl mx-auto py-3">
-    <div class="absolute left-6 right-6 top-7 h-1 bg-slate-200 -z-0"></div>
-    ${[
-      { step: '01', title: 'Phase 1', desc: 'Planning & Discovery' },
-      { step: '02', title: 'Phase 2', desc: 'Design & Prototype' },
-      { step: '03', title: 'Phase 3', desc: 'Execution & Launch' },
-    ].map((item, idx) => `
-      <div class="flex flex-col items-center relative z-10 text-center w-36">
-        <div class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white text-sm shadow-md mb-2" style="background-color: ${palette[idx % palette.length]}">
-          ${item.step}
+  // Ensure there is at least 1 item
+  const items = rawItems && rawItems.length > 0 ? rawItems : DEFAULT_SMARTART_ITEMS;
+  const encodedItems = encodeURIComponent(JSON.stringify(items));
+
+  let innerHtml = '';
+
+  // 1. BASIC LIST (image_cbc277e9: 3 boxes top, 2 boxes bottom)
+  if (canonicalLayout === 'basic_list') {
+    const cardWidth = Math.max(120, Math.floor((width - 60) / Math.min(3, Math.max(2, items.length))));
+    const cardHeight = Math.max(70, Math.floor((height - 50) / (items.length > 3 ? 2 : 1)));
+
+    innerHtml = `
+      <div class="flex flex-wrap items-stretch justify-center gap-2.5 w-full h-full p-2">
+        ${items
+          .map((item, idx) => {
+            const isSub = item.level > 0;
+            const color = palette[idx % palette.length];
+            const fs = computeAutoFontSize(item.text, cardWidth, cardHeight - 20, isSub ? 11 : 13);
+            return `
+          <div class="smartart-shape flex-1 min-w-[130px] max-w-[210px] p-2.5 rounded-lg border shadow-xs transition-all flex flex-col justify-between ${
+            isSub ? 'bg-slate-50 border-dashed border-slate-300' : 'bg-white border-slate-200'
+          }" style="border-top: 4px solid ${color}; min-height: ${cardHeight}px;">
+            <div class="flex items-center gap-1.5 mb-1">
+              <span class="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white shadow-2xs shrink-0" style="background-color: ${color}">
+                ${idx + 1}
+              </span>
+              <span class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">${isSub ? 'Sub-Item' : 'Item ' + (idx + 1)}</span>
+            </div>
+            <div class="smartart-text flex-1 flex items-center justify-center text-center font-medium text-slate-800 break-words w-full" style="font-size: ${fs}; line-height: 1.25;">
+              ${escapeHtml(item.text)}
+            </div>
+          </div>`;
+          })
+          .join('')}
+      </div>
+    `;
+  }
+
+  // 2. BASIC PROCESS (image_cbc277e9: 3 horizontal blocks connected by arrows)
+  else if (canonicalLayout === 'basic_process') {
+    const cardWidth = Math.max(100, Math.floor((width - 70) / items.length));
+    const cardHeight = Math.max(65, Math.floor(height * 0.55));
+
+    innerHtml = `
+      <div class="flex items-center justify-center gap-2 w-full h-full p-2 overflow-x-auto">
+        ${items
+          .map((item, idx) => {
+            const color = palette[idx % palette.length];
+            const fs = computeAutoFontSize(item.text, cardWidth, cardHeight, 13);
+            return `
+          <div class="flex items-center gap-2 shrink-0">
+            <div class="smartart-shape p-3 rounded-lg text-white font-medium shadow-sm flex flex-col items-center justify-center text-center transition-all" style="background-color: ${color}; width: ${cardWidth}px; min-height: ${cardHeight}px;">
+              <span class="text-[9.5px] opacity-80 uppercase tracking-widest font-mono mb-0.5">0${idx + 1}</span>
+              <div class="smartart-text w-full break-words text-center" style="font-size: ${fs}; line-height: 1.2;">
+                ${escapeHtml(item.text)}
+              </div>
+            </div>
+            ${
+              idx < items.length - 1
+                ? `<div class="text-slate-400 font-bold text-base select-none shrink-0">➔</div>`
+                : ''
+            }
+          </div>`;
+          })
+          .join('')}
+      </div>
+    `;
+  }
+
+  // 3. BASIC CYCLE (image_cbc277e9: 5 circular nodes in a ring)
+  else if (canonicalLayout === 'basic_cycle') {
+    const cx = width / 2;
+    const cy = height / 2;
+    const radius = Math.min(width, height) * 0.35;
+    const nodeRadius = Math.max(26, Math.min(42, Math.floor(radius * 0.42)));
+
+    const nodeSvgs = items.map((item, idx) => {
+      const angle = (idx / items.length) * 2 * Math.PI - Math.PI / 2;
+      const x = cx + radius * Math.cos(angle);
+      const y = cy + radius * Math.sin(angle);
+      const color = palette[idx % palette.length];
+      const fs = computeAutoFontSize(item.text, nodeRadius * 1.8, nodeRadius * 1.8, 11, 7.5);
+
+      return `
+        <g class="smartart-shape cursor-pointer" transform="translate(${x},${y})">
+          <circle r="${nodeRadius}" fill="${color}" stroke="#FFFFFF" stroke-width="2.5" filter="drop-shadow(0 2px 4px rgba(0,0,0,0.12))" />
+          <text text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" font-weight="600" font-size="${fs}" font-family="sans-serif">
+            ${escapeHtml(item.text.slice(0, 18))}
+          </text>
+        </g>
+      `;
+    });
+
+    innerHtml = `
+      <div class="w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 ${width} ${height}" class="w-full h-full select-none" style="max-height: 100%;">
+          <!-- Connecting Ring Path -->
+          <circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="#CBD5E1" stroke-width="3" stroke-dasharray="6,4" />
+          ${nodeSvgs.join('')}
+        </svg>
+      </div>
+    `;
+  }
+
+  // 4. HIERARCHY (image_cbc277e9: top root node branching to 3 children)
+  else if (canonicalLayout === 'hierarchy') {
+    const rootItem = items[0] || { text: 'Leadership', level: 0 };
+    const childItems = items.slice(1).length > 0 ? items.slice(1) : [{ text: 'Operations', level: 0 }, { text: 'Engineering', level: 0 }, { text: 'Marketing', level: 0 }];
+    const rootFs = computeAutoFontSize(rootItem.text, 180, 45, 13);
+
+    innerHtml = `
+      <div class="flex flex-col items-center justify-between w-full h-full p-3">
+        <!-- Root node -->
+        <div class="smartart-shape px-4 py-2 rounded-lg text-white font-semibold shadow-sm text-center max-w-xs transition-all" style="background-color: ${palette[0]}; min-width: 140px;">
+          <div class="smartart-text break-words" style="font-size: ${rootFs};">
+            ${escapeHtml(rootItem.text)}
+          </div>
         </div>
-        <div class="font-semibold text-slate-800 text-xs">${item.title}</div>
-        <div class="text-[10px] text-slate-500 mt-0.5">${item.desc}</div>
-      </div>
-    `).join('')}
-  </div>
-</div>`;
-  }
-
-  if (layout === 'cycle') {
-    return `
-<div class="docx-smartart-container my-4 p-4 bg-slate-50 border border-slate-200 rounded-lg shadow-xs select-none" data-smartart="true" data-layout="cycle" data-theme="${colorTheme}" contenteditable="false">
-  <div class="flex flex-wrap items-center justify-center gap-3 py-2 max-w-md mx-auto">
-    ${['Step 1: Input', 'Step 2: Process', 'Step 3: Analyze', 'Step 4: Output'].map((title, idx) => `
-      <div class="flex items-center gap-2">
-        <div class="w-28 py-3 px-2 rounded-lg text-white font-medium text-xs text-center shadow-sm" style="background-color: ${palette[idx % palette.length]}">
-          ${title}
+        <!-- Stem & horizontal tree connector -->
+        <div class="w-0.5 h-3.5 bg-slate-300"></div>
+        <div class="w-4/5 h-0.5 bg-slate-300"></div>
+        <div class="flex justify-between w-full gap-2 pt-2">
+          ${childItems
+            .map((item, idx) => {
+              const color = palette[(idx + 1) % palette.length];
+              const fs = computeAutoFontSize(item.text, 120, 42, 11);
+              return `
+            <div class="smartart-shape flex-1 px-2.5 py-2 rounded-md text-white font-medium shadow-xs text-center flex flex-col justify-center transition-all" style="background-color: ${color}; min-height: 44px;">
+              <div class="smartart-text break-words" style="font-size: ${fs}; line-height: 1.2;">
+                ${escapeHtml(item.text)}
+              </div>
+            </div>`;
+            })
+            .join('')}
         </div>
-        ${idx < 3 ? '<div class="text-slate-400 font-bold text-base">➔</div>' : '<div class="text-slate-400 font-bold text-base">↺</div>'}
       </div>
-    `).join('')}
-  </div>
-</div>`;
+    `;
   }
 
-  if (layout === 'hierarchy') {
-    return `
-<div class="docx-smartart-container my-4 p-4 bg-slate-50 border border-slate-200 rounded-lg shadow-xs select-none" data-smartart="true" data-layout="hierarchy" data-theme="${colorTheme}" contenteditable="false">
-  <div class="flex flex-col items-center max-w-md mx-auto">
-    <div class="px-5 py-2.5 rounded text-white font-semibold text-xs shadow-sm mb-3" style="background-color: ${palette[0]}">
-      Executive Leadership
-    </div>
-    <div class="w-0.5 h-4 bg-slate-300"></div>
-    <div class="w-3/4 h-0.5 bg-slate-300"></div>
-    <div class="flex justify-between w-full pt-3 gap-2">
-      ${['Operations', 'Engineering', 'Marketing'].map((team, idx) => `
-        <div class="flex-1 py-2 px-1 text-center rounded text-white font-medium text-xs shadow-xs" style="background-color: ${palette[(idx + 1) % palette.length]}">
-          ${team}
-        </div>
-      `).join('')}
-    </div>
-  </div>
-</div>`;
-  }
+  // 5. BASIC PYRAMID (image_cbc277e9: triangle divided into 3 horizontal slices)
+  else if (canonicalLayout === 'basic_pyramid') {
+    const tierCount = Math.max(3, Math.min(5, items.length));
+    const tiers = items.slice(0, tierCount);
+    const tierHeight = Math.max(32, Math.floor((height - 30) / tierCount));
 
-  if (layout === 'pyramid') {
-    return `
-<div class="docx-smartart-container my-4 p-4 bg-slate-50 border border-slate-200 rounded-lg shadow-xs select-none" data-smartart="true" data-layout="pyramid" data-theme="${colorTheme}" contenteditable="false">
-  <div class="flex flex-col items-center max-w-xs mx-auto gap-1.5">
-    <div class="w-24 py-2 text-center rounded text-white font-semibold text-xs shadow-xs" style="background-color: ${palette[0]}">
-      Top Strategy
-    </div>
-    <div class="w-48 py-2 text-center rounded text-white font-medium text-xs shadow-xs" style="background-color: ${palette[1]}">
-      Management & Tactics
-    </div>
-    <div class="w-72 py-2 text-center rounded text-white font-medium text-xs shadow-xs" style="background-color: ${palette[2]}">
-      Foundation & Operations
-    </div>
-  </div>
-</div>`;
-  }
-
-  if (layout === 'matrix') {
-    return `
-<div class="docx-smartart-container my-4 p-4 bg-slate-50 border border-slate-200 rounded-lg shadow-xs select-none" data-smartart="true" data-layout="matrix" data-theme="${colorTheme}" contenteditable="false">
-  <div class="grid grid-cols-2 gap-2 max-w-sm mx-auto">
-    ${[
-      { label: 'Q1: Urgent & Important', color: palette[0] },
-      { label: 'Q2: Strategic Planning', color: palette[1] },
-      { label: 'Q3: Routine & Delegation', color: palette[2] },
-      { label: 'Q4: Optimization & Review', color: palette[3] || palette[0] },
-    ].map((quad) => `
-      <div class="p-3 rounded text-white font-medium text-xs text-center shadow-xs flex items-center justify-center h-20" style="background-color: ${quad.color}">
-        ${quad.label}
+    innerHtml = `
+      <div class="flex flex-col items-center justify-center gap-1.5 w-full h-full p-2">
+        ${tiers
+          .map((item, idx) => {
+            const widthPct = Math.round(35 + (idx / (tierCount - 1 || 1)) * 55);
+            const color = palette[idx % palette.length];
+            const fs = computeAutoFontSize(item.text, (width * widthPct) / 100, tierHeight, 12);
+            return `
+          <div class="smartart-shape rounded-md text-white font-medium text-center shadow-xs flex items-center justify-center px-4 transition-all" style="background-color: ${color}; width: ${widthPct}%; min-height: ${tierHeight}px;">
+            <div class="smartart-text break-words" style="font-size: ${fs}; line-height: 1.2;">
+              ${escapeHtml(item.text)}
+            </div>
+          </div>`;
+          })
+          .join('')}
       </div>
-    `).join('')}
-  </div>
-</div>`;
+    `;
   }
 
-  if (layout === 'grid') {
-    return `
-<div class="docx-smartart-container my-4 p-4 bg-slate-50 border border-slate-200 rounded-lg shadow-xs select-none" data-smartart="true" data-layout="grid" data-theme="${colorTheme}" contenteditable="false">
-  <div class="grid grid-cols-3 gap-2.5 max-w-lg mx-auto">
-    ${['Feature Alpha', 'Feature Beta', 'Feature Gamma'].map((feat, idx) => `
-      <div class="p-3 rounded-lg bg-white border-t-4 border-slate-200 shadow-xs flex flex-col items-center text-center" style="border-top-color: ${palette[idx % palette.length]}">
-        <div class="w-6 h-6 rounded-full flex items-center justify-center text-white text-[11px] font-bold mb-1.5" style="background-color: ${palette[idx % palette.length]}">${idx + 1}</div>
-        <div class="font-semibold text-slate-800 text-xs">${feat}</div>
-        <div class="text-[10px] text-slate-500 mt-1">High capability component</div>
+  // 6. BASIC RADIAL (image_cbc277e9: center circle with 4 surrounding connected circles)
+  else if (canonicalLayout === 'basic_radial') {
+    const centerItem = items[0] || { text: 'Hub', level: 0 };
+    const radialItems = items.length > 1 ? items.slice(1) : [{ text: 'Node A', level: 0 }, { text: 'Node B', level: 0 }, { text: 'Node C', level: 0 }, { text: 'Node D', level: 0 }];
+
+    const cx = width / 2;
+    const cy = height / 2;
+    const centerRadius = Math.max(28, Math.min(42, Math.floor(height * 0.2)));
+    const satelliteRadius = Math.max(20, Math.min(32, Math.floor(centerRadius * 0.75)));
+    const orbitRadius = Math.min(width, height) * 0.36;
+
+    const centerFs = computeAutoFontSize(centerItem.text, centerRadius * 1.8, centerRadius * 1.8, 12);
+
+    const satelliteSvgs = radialItems.map((item, idx) => {
+      const angle = (idx / radialItems.length) * 2 * Math.PI - Math.PI / 2;
+      const x = cx + orbitRadius * Math.cos(angle);
+      const y = cy + orbitRadius * Math.sin(angle);
+      const color = palette[(idx + 1) % palette.length];
+      const fs = computeAutoFontSize(item.text, satelliteRadius * 1.8, satelliteRadius * 1.8, 10, 7.5);
+
+      return `
+        <!-- Connector line to hub -->
+        <line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" />
+        <!-- Satellite node -->
+        <g class="smartart-shape cursor-pointer" transform="translate(${x},${y})">
+          <circle r="${satelliteRadius}" fill="${color}" stroke="#FFFFFF" stroke-width="2" filter="drop-shadow(0 2px 3px rgba(0,0,0,0.12))" />
+          <text text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" font-weight="600" font-size="${fs}" font-family="sans-serif">
+            ${escapeHtml(item.text.slice(0, 16))}
+          </text>
+        </g>
+      `;
+    });
+
+    innerHtml = `
+      <div class="w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 ${width} ${height}" class="w-full h-full select-none" style="max-height: 100%;">
+          ${satelliteSvgs.join('')}
+          <!-- Central Hub -->
+          <g class="smartart-shape cursor-pointer" transform="translate(${cx},${cy})">
+            <circle r="${centerRadius}" fill="${palette[0]}" stroke="#FFFFFF" stroke-width="3" filter="drop-shadow(0 3px 6px rgba(0,0,0,0.18))" />
+            <text text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" font-bold font-size="${centerFs}" font-family="sans-serif">
+              ${escapeHtml(centerItem.text.slice(0, 18))}
+            </text>
+          </g>
+        </svg>
       </div>
-    `).join('')}
-  </div>
-</div>`;
+    `;
   }
 
-  if (layout === 'venn') {
-    return `
-<div class="docx-smartart-container my-4 p-4 bg-slate-50 border border-slate-200 rounded-lg shadow-xs select-none" data-smartart="true" data-layout="venn" data-theme="${colorTheme}" contenteditable="false">
-  <div class="flex items-center justify-center -space-x-8 max-w-sm mx-auto py-2">
-    <div class="w-32 h-32 rounded-full flex items-center justify-center text-white font-semibold text-xs shadow-md opacity-85" style="background-color: ${palette[0]}">
-      Innovation
-    </div>
-    <div class="w-32 h-32 rounded-full flex items-center justify-center text-white font-semibold text-xs shadow-md opacity-85" style="background-color: ${palette[1]}">
-      Feasibility
-    </div>
-    <div class="w-32 h-32 rounded-full flex items-center justify-center text-white font-semibold text-xs shadow-md opacity-85" style="background-color: ${palette[2]}">
-      Value
-    </div>
-  </div>
-</div>`;
+  // 7. BASIC MATRIX (image_cbc277e9: 2x2 grid of 4 rounded squares)
+  else if (canonicalLayout === 'basic_matrix') {
+    const quadItems = items.slice(0, 4);
+    while (quadItems.length < 4) {
+      quadItems.push({ id: `sa-pad-${quadItems.length + 1}`, text: `Quadrant ${quadItems.length + 1}`, level: 0 });
+    }
+    const boxW = Math.max(100, Math.floor((width - 60) / 2));
+    const boxH = Math.max(55, Math.floor((height - 50) / 2));
+
+    innerHtml = `
+      <div class="grid grid-cols-2 gap-2.5 w-full h-full p-2 max-w-md mx-auto">
+        ${quadItems
+          .map((item, idx) => {
+            const color = palette[idx % palette.length];
+            const fs = computeAutoFontSize(item.text, boxW, boxH, 12);
+            return `
+          <div class="smartart-shape p-2.5 rounded-lg text-white font-medium text-center shadow-xs flex items-center justify-center transition-all" style="background-color: ${color}; min-height: ${boxH}px;">
+            <div class="smartart-text break-words w-full" style="font-size: ${fs}; line-height: 1.25;">
+              ${escapeHtml(item.text)}
+            </div>
+          </div>`;
+          })
+          .join('')}
+      </div>
+    `;
   }
 
-  // Default: process_list
+  // 8. BASIC VENN (image_cbc277e9: 3 overlapping semi-transparent circles)
+  else if (canonicalLayout === 'basic_venn') {
+    const vennItems = items.slice(0, 3);
+    while (vennItems.length < 3) {
+      vennItems.push({ id: `sa-venn-${vennItems.length + 1}`, text: `Set ${String.fromCharCode(65 + vennItems.length)}`, level: 0 });
+    }
+    const circleRadius = Math.max(38, Math.min(65, Math.floor(Math.min(width, height) * 0.28)));
+    const offset = circleRadius * 0.7;
+    const cx = width / 2;
+    const cy = height / 2;
+
+    const positions = [
+      { x: cx - offset, y: cy + offset * 0.35, color: palette[0] },
+      { x: cx + offset, y: cy + offset * 0.35, color: palette[1] },
+      { x: cx, y: cy - offset * 0.65, color: palette[2] || palette[0] },
+    ];
+
+    innerHtml = `
+      <div class="w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 ${width} ${height}" class="w-full h-full select-none" style="max-height: 100%;">
+          ${positions
+            .map((pos, idx) => {
+              const item = vennItems[idx];
+              const fs = computeAutoFontSize(item.text, circleRadius * 1.5, circleRadius * 1.5, 11, 7.5);
+              return `
+            <g class="smartart-shape cursor-pointer" transform="translate(${pos.x},${pos.y})">
+              <circle r="${circleRadius}" fill="${pos.color}" opacity="0.65" stroke="#FFFFFF" stroke-width="2" />
+              <text text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" font-weight="700" font-size="${fs}" font-family="sans-serif">
+                ${escapeHtml(item.text.slice(0, 16))}
+              </text>
+            </g>
+          `;
+            })
+            .join('')}
+        </svg>
+      </div>
+    `;
+  }
+
   return `
-<div class="docx-smartart-container my-4 p-4 bg-slate-50 border border-slate-200 rounded-lg shadow-xs select-none" data-smartart="true" data-layout="process_list" data-theme="${colorTheme}" contenteditable="false">
-  <div class="flex items-center justify-center gap-3 py-1 overflow-x-auto">
-    ${[
-      { step: 'Step 1', title: 'Initiation', desc: 'Scope definition and baseline metrics' },
-      { step: 'Step 2', title: 'Development', desc: 'Iterative construction and unit validation' },
-      { step: 'Step 3', title: 'Delivery', desc: 'Production rollout and user telemetry' },
-    ].map((item, idx) => `
-      <div class="flex items-center gap-2">
-        <div class="w-40 p-2.5 rounded-lg bg-white border border-slate-200 shadow-2xs flex flex-col border-l-4" style="border-left-color: ${palette[idx % palette.length]}">
-          <span class="text-[10px] font-bold uppercase tracking-wider" style="color: ${palette[idx % palette.length]}">${item.step}</span>
-          <span class="font-semibold text-slate-800 text-xs mt-0.5">${item.title}</span>
-          <span class="text-[10px] text-slate-500 mt-1">${item.desc}</span>
-        </div>
-        ${idx < 2 ? '<span class="text-slate-400 font-bold text-base">➔</span>' : ''}
-      </div>
-    `).join('')}
-  </div>
+<div class="docx-smartart-container my-4 p-3 bg-slate-50 border border-slate-200 rounded-lg shadow-xs select-none relative group transition-all" data-smartart="true" data-layout="${canonicalLayout}" data-theme="${colorTheme}" data-items="${encodedItems}" data-width="${width}" data-height="${height}" style="width: ${width}px; height: ${height}px; max-width: 100%; box-sizing: border-box;" contenteditable="false">
+  ${innerHtml}
 </div>`;
+}
+
+function escapeHtml(text: string): string {
+  if (!text) return '';
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
 }
 
 export function generateChartHtml(

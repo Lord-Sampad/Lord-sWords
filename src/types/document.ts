@@ -10,6 +10,30 @@ export type RibbonTab =
   | 'smartart_design'
   | 'chart_design';
 
+export type SmartArtLayoutType =
+  | 'basic_list'
+  | 'basic_process'
+  | 'basic_cycle'
+  | 'hierarchy'
+  | 'basic_pyramid'
+  | 'basic_radial'
+  | 'basic_matrix'
+  | 'basic_venn'
+  | 'process_list'
+  | 'process_dots'
+  | 'cycle'
+  | 'pyramid'
+  | 'matrix'
+  | 'grid'
+  | 'venn';
+
+export interface SmartArtItem {
+  id: string;
+  text: string;
+  level: number; // 0 = main item, 1 = sub-bullet
+  subtext?: string;
+}
+
 export type BackstageSection =
   | 'info'
   | 'new'

@@ -817,6 +817,9 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
     setSmartArtLayout,
     smartArtColorTheme,
     setSmartArtColorTheme,
+    isSmartArtTextPaneOpen,
+    toggleSmartArtTextPane,
+    setSmartArtGalleryOpen,
     // Chart state
     isChartActive,
     setIsChartActive,
@@ -1116,7 +1119,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
           )}
 
           {/* Contextual Tab: SmartArt Design */}
-          {(isSmartArtActive || activeTab === 'smartart_design') && (
+          {isSmartArtActive && (
             <div className="flex items-center ml-1 pl-1 border-l border-slate-300">
               <button
                 onClick={() => {
@@ -1138,7 +1141,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
           )}
 
           {/* Contextual Tab: Chart Design */}
-          {(isChartActive || activeTab === 'chart_design') && (
+          {isChartActive && (
             <div className="flex items-center ml-1 pl-1 border-l border-slate-300">
               <button
                 onClick={() => {
@@ -2949,10 +2952,10 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                     <button
                       onClick={() => {
                         closeAllMenus();
-                        if (onInsertSmartArt) onInsertSmartArt();
+                        setSmartArtGalleryOpen(true);
                       }}
                       className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
-                      title="Insert SmartArt Graphic and Open SmartArt Design Tab"
+                      title="Choose and Insert SmartArt Graphic"
                     >
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" className="shrink-0">
                         <rect x="7" y="2" width="10" height="5" rx="1" fill="#185ABD" />
@@ -5645,8 +5648,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                     <button
                       onClick={() => {
                         closeAllMenus();
+                        toggleSmartArtTextPane();
                       }}
-                      className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 transition cursor-pointer"
+                      className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-sans transition cursor-pointer ${
+                        isSmartArtTextPaneOpen
+                          ? 'bg-blue-100 border border-[#185ABD] text-[#185ABD] font-semibold'
+                          : 'hover:bg-slate-200/80 text-slate-700'
+                      }`}
                       title="Toggle Text Pane"
                     >
                       <List className="w-3.5 h-3.5 text-slate-600" />
@@ -5659,38 +5667,48 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 </span>
               </div>
 
-              {/* GROUP 2: LAYOUTS (8 DISTINCT THUMBNAIL CARDS) */}
+              {/* GROUP 2: LAYOUTS (8 DISTINCT THUMBNAIL CARDS MATCHING SCREENSHOT) */}
               <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2.5 shrink-0">
-                <div className="grid grid-rows-2 grid-flow-col gap-1.5 h-[68px] items-center">
-                  {[
-                    { id: 'process_list', label: 'Process List', icon: '➔ ➔ ➔' },
-                    { id: 'process_dots', label: 'Process Dots', icon: '●—●—●' },
-                    { id: 'cycle', label: 'Basic Cycle', icon: '↺ Cycle' },
-                    { id: 'hierarchy', label: 'Hierarchy', icon: '┬ Tree' },
-                    { id: 'pyramid', label: 'Pyramid', icon: '▲ Layer' },
-                    { id: 'matrix', label: 'Matrix', icon: '⊞ Matrix' },
-                    { id: 'grid', label: 'Grouped Grid', icon: '▦ Grid' },
-                    { id: 'venn', label: 'Venn Diagram', icon: '◯◯ Venn' },
-                  ].map((lo) => {
-                    const isSelected = smartArtLayout === lo.id;
-                    return (
-                      <button
-                        key={lo.id}
-                        onClick={() => {
-                          onUpdateSmartArtLayout?.(lo.id);
-                        }}
-                        className={`px-2 py-1 h-[28px] rounded border text-[10px] font-sans flex items-center gap-1.5 transition cursor-pointer ${
-                          isSelected
-                            ? 'bg-blue-100 border-[#185ABD] text-[#185ABD] font-bold shadow-2xs ring-1 ring-blue-300'
-                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300'
-                        }`}
-                        title={lo.label}
-                      >
-                        <span className="font-mono text-slate-500 font-semibold">{lo.icon}</span>
-                        <span className="truncate max-w-[80px]">{lo.label}</span>
-                      </button>
-                    );
-                  })}
+                <div className="flex items-center gap-1.5">
+                  <div className="grid grid-rows-2 grid-flow-col gap-1.5 h-[68px] items-center">
+                    {[
+                      { id: 'basic_list', label: 'Basic List', icon: '▤' },
+                      { id: 'basic_process', label: 'Basic Process', icon: '➔' },
+                      { id: 'basic_cycle', label: 'Basic Cycle', icon: '↺' },
+                      { id: 'hierarchy', label: 'Hierarchy', icon: '┬' },
+                      { id: 'basic_pyramid', label: 'Basic Pyramid', icon: '▲' },
+                      { id: 'basic_radial', label: 'Basic Radial', icon: '✱' },
+                      { id: 'basic_matrix', label: 'Basic Matrix', icon: '⊞' },
+                      { id: 'basic_venn', label: 'Basic Venn', icon: '◯' },
+                    ].map((lo) => {
+                      const isSelected = smartArtLayout === lo.id;
+                      return (
+                        <button
+                          key={lo.id}
+                          onClick={() => {
+                            onUpdateSmartArtLayout?.(lo.id);
+                          }}
+                          className={`px-2 py-1 h-[28px] rounded border text-[10px] font-sans flex items-center gap-1.5 transition cursor-pointer ${
+                            isSelected
+                              ? 'bg-blue-100 border-[#185ABD] text-[#185ABD] font-bold shadow-2xs ring-1 ring-blue-300'
+                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300'
+                          }`}
+                          title={lo.label}
+                        >
+                          <span className="font-mono text-slate-500 font-semibold">{lo.icon}</span>
+                          <span className="truncate max-w-[80px]">{lo.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    onClick={() => setSmartArtGalleryOpen(true)}
+                    className="h-[58px] px-2 flex flex-col items-center justify-center rounded border border-dashed border-slate-300 hover:border-[#185ABD] hover:bg-blue-50/50 text-[10px] text-slate-600 hover:text-[#185ABD] transition cursor-pointer"
+                    title="Open Full SmartArt Layout Gallery (Different Smart Arts)"
+                  >
+                    <span className="text-base font-bold leading-none mb-0.5">▦</span>
+                    <span>More</span>
+                  </button>
                 </div>
                 <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
                   Layouts
