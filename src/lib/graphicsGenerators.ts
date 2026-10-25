@@ -101,25 +101,25 @@ export function generateSmartArtHtml(
 
   // 1. BASIC LIST (image_cbc277e9: 3 boxes top, 2 boxes bottom)
   if (canonicalLayout === 'basic_list') {
-    const cardWidth = Math.max(120, Math.floor((width - 60) / Math.min(3, Math.max(2, items.length))));
-    const cardHeight = Math.max(70, Math.floor((height - 50) / (items.length > 3 ? 2 : 1)));
+    const cardWidth = Math.max(120, Math.floor((width - 40) / Math.min(3, Math.max(2, items.length))));
+    const cardHeight = Math.max(65, Math.floor((height - 30) / (items.length > 3 ? 2 : 1)));
 
     innerHtml = `
-      <div class="flex flex-wrap items-stretch justify-center gap-2.5 w-full h-full p-2">
+      <div class="flex flex-wrap items-stretch justify-center gap-1.5 w-full h-full p-0.5">
         ${items
           .map((item, idx) => {
             const isSub = item.level > 0;
             const color = palette[idx % palette.length];
-            const fs = computeAutoFontSize(item.text, cardWidth, cardHeight - 20, isSub ? 11 : 13);
+            const fs = computeAutoFontSize(item.text, cardWidth, cardHeight - 16, isSub ? 11 : 13);
             return `
-          <div class="smartart-shape flex-1 min-w-[130px] max-w-[210px] p-2.5 rounded-lg border shadow-xs transition-all flex flex-col justify-between ${
+          <div class="smartart-shape flex-1 min-w-[120px] p-2 rounded-md border shadow-xs transition-all flex flex-col justify-between ${
             isSub ? 'bg-slate-50 border-dashed border-slate-300' : 'bg-white border-slate-200'
-          }" style="border-top: 4px solid ${color}; min-height: ${cardHeight}px;">
-            <div class="flex items-center gap-1.5 mb-1">
-              <span class="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white shadow-2xs shrink-0" style="background-color: ${color}">
+          }" style="border-top: 3.5px solid ${color}; min-height: ${cardHeight}px;">
+            <div class="flex items-center gap-1 mb-0.5">
+              <span class="w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold text-white shadow-2xs shrink-0" style="background-color: ${color}">
                 ${idx + 1}
               </span>
-              <span class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">${isSub ? 'Sub-Item' : 'Item ' + (idx + 1)}</span>
+              <span class="text-[9.5px] font-semibold text-slate-400 uppercase tracking-wider">${isSub ? 'Sub-Item' : 'Item ' + (idx + 1)}</span>
             </div>
             <div class="smartart-text flex-1 flex items-center justify-center text-center font-medium text-slate-800 break-words w-full" style="font-size: ${fs}; line-height: 1.25;">
               ${escapeHtml(item.text)}
@@ -133,26 +133,26 @@ export function generateSmartArtHtml(
 
   // 2. BASIC PROCESS (image_cbc277e9: 3 horizontal blocks connected by arrows)
   else if (canonicalLayout === 'basic_process') {
-    const cardWidth = Math.max(100, Math.floor((width - 70) / items.length));
-    const cardHeight = Math.max(65, Math.floor(height * 0.55));
+    const cardWidth = Math.max(90, Math.floor((width - 50) / items.length));
+    const cardHeight = Math.max(65, Math.floor(height * 0.75));
 
     innerHtml = `
-      <div class="flex items-center justify-center gap-2 w-full h-full p-2 overflow-x-auto">
+      <div class="flex items-center justify-center gap-1.5 w-full h-full p-0.5 overflow-x-auto">
         ${items
           .map((item, idx) => {
             const color = palette[idx % palette.length];
             const fs = computeAutoFontSize(item.text, cardWidth, cardHeight, 13);
             return `
-          <div class="flex items-center gap-2 shrink-0">
-            <div class="smartart-shape p-3 rounded-lg text-white font-medium shadow-sm flex flex-col items-center justify-center text-center transition-all" style="background-color: ${color}; width: ${cardWidth}px; min-height: ${cardHeight}px;">
-              <span class="text-[9.5px] opacity-80 uppercase tracking-widest font-mono mb-0.5">0${idx + 1}</span>
+          <div class="flex items-center gap-1.5 shrink-0 flex-1 h-full">
+            <div class="smartart-shape p-2.5 rounded-md text-white font-medium shadow-2xs flex flex-col items-center justify-center text-center transition-all flex-1 h-full" style="background-color: ${color}; min-width: ${cardWidth}px; min-height: ${cardHeight}px;">
+              <span class="text-[9px] opacity-80 uppercase tracking-widest font-mono mb-0.5">0${idx + 1}</span>
               <div class="smartart-text w-full break-words text-center" style="font-size: ${fs}; line-height: 1.2;">
                 ${escapeHtml(item.text)}
               </div>
             </div>
             ${
               idx < items.length - 1
-                ? `<div class="text-slate-400 font-bold text-base select-none shrink-0">➔</div>`
+                ? `<div class="text-slate-400 font-bold text-sm select-none shrink-0">➔</div>`
                 : ''
             }
           </div>`;
@@ -166,8 +166,8 @@ export function generateSmartArtHtml(
   else if (canonicalLayout === 'basic_cycle') {
     const cx = width / 2;
     const cy = height / 2;
-    const radius = Math.min(width, height) * 0.35;
-    const nodeRadius = Math.max(26, Math.min(42, Math.floor(radius * 0.42)));
+    const radius = Math.min(width, height) * 0.38;
+    const nodeRadius = Math.max(28, Math.min(48, Math.floor(radius * 0.44)));
 
     const nodeSvgs = items.map((item, idx) => {
       const angle = (idx / items.length) * 2 * Math.PI - Math.PI / 2;
@@ -201,26 +201,26 @@ export function generateSmartArtHtml(
   else if (canonicalLayout === 'hierarchy') {
     const rootItem = items[0] || { text: 'Leadership', level: 0 };
     const childItems = items.slice(1).length > 0 ? items.slice(1) : [{ text: 'Operations', level: 0 }, { text: 'Engineering', level: 0 }, { text: 'Marketing', level: 0 }];
-    const rootFs = computeAutoFontSize(rootItem.text, 180, 45, 13);
+    const rootFs = computeAutoFontSize(rootItem.text, 180, 42, 13);
 
     innerHtml = `
-      <div class="flex flex-col items-center justify-between w-full h-full p-3">
+      <div class="flex flex-col items-center justify-between w-full h-full p-1">
         <!-- Root node -->
-        <div class="smartart-shape px-4 py-2 rounded-lg text-white font-semibold shadow-sm text-center max-w-xs transition-all" style="background-color: ${palette[0]}; min-width: 140px;">
+        <div class="smartart-shape px-4 py-2 rounded-md text-white font-semibold shadow-xs text-center max-w-xs transition-all" style="background-color: ${palette[0]}; min-width: 140px;">
           <div class="smartart-text break-words" style="font-size: ${rootFs};">
             ${escapeHtml(rootItem.text)}
           </div>
         </div>
         <!-- Stem & horizontal tree connector -->
-        <div class="w-0.5 h-3.5 bg-slate-300"></div>
+        <div class="w-0.5 h-2.5 bg-slate-300"></div>
         <div class="w-4/5 h-0.5 bg-slate-300"></div>
-        <div class="flex justify-between w-full gap-2 pt-2">
+        <div class="flex justify-between w-full gap-1.5 pt-1 flex-1 items-stretch">
           ${childItems
             .map((item, idx) => {
               const color = palette[(idx + 1) % palette.length];
               const fs = computeAutoFontSize(item.text, 120, 42, 11);
               return `
-            <div class="smartart-shape flex-1 px-2.5 py-2 rounded-md text-white font-medium shadow-xs text-center flex flex-col justify-center transition-all" style="background-color: ${color}; min-height: 44px;">
+            <div class="smartart-shape flex-1 px-2 py-1.5 rounded-md text-white font-medium shadow-2xs text-center flex flex-col justify-center transition-all" style="background-color: ${color}; min-height: 40px;">
               <div class="smartart-text break-words" style="font-size: ${fs}; line-height: 1.2;">
                 ${escapeHtml(item.text)}
               </div>
@@ -236,17 +236,17 @@ export function generateSmartArtHtml(
   else if (canonicalLayout === 'basic_pyramid') {
     const tierCount = Math.max(3, Math.min(5, items.length));
     const tiers = items.slice(0, tierCount);
-    const tierHeight = Math.max(32, Math.floor((height - 30) / tierCount));
+    const tierHeight = Math.max(30, Math.floor((height - 16) / tierCount));
 
     innerHtml = `
-      <div class="flex flex-col items-center justify-center gap-1.5 w-full h-full p-2">
+      <div class="flex flex-col items-center justify-center gap-1 w-full h-full p-0.5">
         ${tiers
           .map((item, idx) => {
-            const widthPct = Math.round(35 + (idx / (tierCount - 1 || 1)) * 55);
+            const widthPct = Math.round(36 + (idx / (tierCount - 1 || 1)) * 58);
             const color = palette[idx % palette.length];
             const fs = computeAutoFontSize(item.text, (width * widthPct) / 100, tierHeight, 12);
             return `
-          <div class="smartart-shape rounded-md text-white font-medium text-center shadow-xs flex items-center justify-center px-4 transition-all" style="background-color: ${color}; width: ${widthPct}%; min-height: ${tierHeight}px;">
+          <div class="smartart-shape rounded-md text-white font-medium text-center shadow-2xs flex items-center justify-center px-3 transition-all" style="background-color: ${color}; width: ${widthPct}%; min-height: ${tierHeight}px;">
             <div class="smartart-text break-words" style="font-size: ${fs}; line-height: 1.2;">
               ${escapeHtml(item.text)}
             </div>
@@ -264,9 +264,9 @@ export function generateSmartArtHtml(
 
     const cx = width / 2;
     const cy = height / 2;
-    const centerRadius = Math.max(28, Math.min(42, Math.floor(height * 0.2)));
-    const satelliteRadius = Math.max(20, Math.min(32, Math.floor(centerRadius * 0.75)));
-    const orbitRadius = Math.min(width, height) * 0.36;
+    const centerRadius = Math.max(30, Math.min(46, Math.floor(height * 0.22)));
+    const satelliteRadius = Math.max(22, Math.min(36, Math.floor(centerRadius * 0.78)));
+    const orbitRadius = Math.min(width, height) * 0.40;
 
     const centerFs = computeAutoFontSize(centerItem.text, centerRadius * 1.8, centerRadius * 1.8, 12);
 
@@ -279,7 +279,7 @@ export function generateSmartArtHtml(
 
       return `
         <!-- Connector line to hub -->
-        <line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" />
+        <line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#CBD5E1" stroke-width="2" stroke-linecap="round" />
         <!-- Satellite node -->
         <g class="smartart-shape cursor-pointer" transform="translate(${x},${y})">
           <circle r="${satelliteRadius}" fill="${color}" stroke="#FFFFFF" stroke-width="2" filter="drop-shadow(0 2px 3px rgba(0,0,0,0.12))" />
@@ -312,17 +312,17 @@ export function generateSmartArtHtml(
     while (quadItems.length < 4) {
       quadItems.push({ id: `sa-pad-${quadItems.length + 1}`, text: `Quadrant ${quadItems.length + 1}`, level: 0 });
     }
-    const boxW = Math.max(100, Math.floor((width - 60) / 2));
-    const boxH = Math.max(55, Math.floor((height - 50) / 2));
+    const boxW = Math.max(100, Math.floor((width - 24) / 2));
+    const boxH = Math.max(55, Math.floor((height - 24) / 2));
 
     innerHtml = `
-      <div class="grid grid-cols-2 gap-2.5 w-full h-full p-2 max-w-md mx-auto">
+      <div class="grid grid-cols-2 gap-2 w-full h-full p-1">
         ${quadItems
           .map((item, idx) => {
             const color = palette[idx % palette.length];
             const fs = computeAutoFontSize(item.text, boxW, boxH, 12);
             return `
-          <div class="smartart-shape p-2.5 rounded-lg text-white font-medium text-center shadow-xs flex items-center justify-center transition-all" style="background-color: ${color}; min-height: ${boxH}px;">
+          <div class="smartart-shape p-2.5 rounded-md text-white font-medium text-center shadow-2xs flex items-center justify-center transition-all" style="background-color: ${color}; min-height: ${boxH}px;">
             <div class="smartart-text break-words w-full" style="font-size: ${fs}; line-height: 1.25;">
               ${escapeHtml(item.text)}
             </div>
@@ -339,8 +339,8 @@ export function generateSmartArtHtml(
     while (vennItems.length < 3) {
       vennItems.push({ id: `sa-venn-${vennItems.length + 1}`, text: `Set ${String.fromCharCode(65 + vennItems.length)}`, level: 0 });
     }
-    const circleRadius = Math.max(38, Math.min(65, Math.floor(Math.min(width, height) * 0.28)));
-    const offset = circleRadius * 0.7;
+    const circleRadius = Math.max(42, Math.min(75, Math.floor(Math.min(width, height) * 0.33)));
+    const offset = circleRadius * 0.65;
     const cx = width / 2;
     const cy = height / 2;
 
@@ -359,7 +359,7 @@ export function generateSmartArtHtml(
               const fs = computeAutoFontSize(item.text, circleRadius * 1.5, circleRadius * 1.5, 11, 7.5);
               return `
             <g class="smartart-shape cursor-pointer" transform="translate(${pos.x},${pos.y})">
-              <circle r="${circleRadius}" fill="${pos.color}" opacity="0.65" stroke="#FFFFFF" stroke-width="2" />
+              <circle r="${circleRadius}" fill="${pos.color}" opacity="0.75" stroke="#FFFFFF" stroke-width="2" />
               <text text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" font-weight="700" font-size="${fs}" font-family="sans-serif">
                 ${escapeHtml(item.text.slice(0, 16))}
               </text>
@@ -373,7 +373,7 @@ export function generateSmartArtHtml(
   }
 
   return `
-<div class="docx-smartart-container my-4 p-3 bg-slate-50 border border-slate-200 rounded-lg shadow-xs select-none relative group transition-all" data-smartart="true" data-layout="${canonicalLayout}" data-theme="${colorTheme}" data-items="${encodedItems}" data-width="${width}" data-height="${height}" style="width: ${width}px; height: ${height}px; max-width: 100%; box-sizing: border-box;" contenteditable="false">
+<div class="docx-smartart-container my-2 p-1 bg-transparent select-none relative group transition-all" data-smartart="true" data-layout="${canonicalLayout}" data-theme="${colorTheme}" data-items="${encodedItems}" data-width="${width}" data-height="${height}" style="width: ${width}px; height: ${height}px; max-width: 100%; box-sizing: border-box; display: block;" contenteditable="false">
   ${innerHtml}
 </div>`;
 }

@@ -33,6 +33,8 @@ export const StatusBar: React.FC = () => {
     spellErrorCount,
     isSpellCheckEnabled,
     setSpellingDialogOpen,
+    viewMode,
+    setViewMode,
     isReadMode,
     setReadMode,
     toggleReadMode,
@@ -184,16 +186,27 @@ export const StatusBar: React.FC = () => {
 
       {/* Left: Page count with toggle, word count, proofing, language */}
       <div className="flex items-center gap-3">
-        {/* Page status button - Opens Page Numbering Menu */}
-        <button
-          onClick={() => setShowPageMenu(!showPageMenu)}
-          className="hover:bg-white/20 px-2 py-0.5 rounded cursor-pointer transition flex items-center gap-1 text-white font-medium bg-white/10"
-          title="Click to toggle 'Page X of Y' and change page numbering style"
-        >
-          <Hash className="w-3 h-3 text-cyan-200" />
-          <span>{currentDisplayStr}</span>
-          <span className="text-[9px] text-white/70">▾</span>
-        </button>
+        {/* Page status button - Opens Page Numbering Menu, or switches back if in Web Layout */}
+        {viewMode === 'web' ? (
+          <button
+            onClick={() => setViewMode('print')}
+            className="hover:bg-white/20 px-2 py-0.5 rounded cursor-pointer transition flex items-center gap-1.5 text-white font-medium bg-white/15"
+            title="Currently in Web Layout (Webview). Click to switch back to multi-page Print Layout."
+          >
+            <Layout className="w-3 h-3 text-cyan-200" />
+            <span>Web Layout (Continuous)</span>
+          </button>
+        ) : (
+          <button
+            onClick={() => setShowPageMenu(!showPageMenu)}
+            className="hover:bg-white/20 px-2 py-0.5 rounded cursor-pointer transition flex items-center gap-1 text-white font-medium bg-white/10"
+            title="Click to toggle 'Page X of Y' and change page numbering style"
+          >
+            <Hash className="w-3 h-3 text-cyan-200" />
+            <span>{currentDisplayStr}</span>
+            <span className="text-[9px] text-white/70">▾</span>
+          </button>
+        )}
 
         {/* Word count - Clickable to open Word Statistics dialog */}
         <button
@@ -289,46 +302,56 @@ export const StatusBar: React.FC = () => {
 
       {/* Right: Layout modes & Zoom controls */}
       <div className="flex items-center gap-2">
-        {/* View Mode icons with Read Mode Toggle */}
+        {/* View Mode icons with Read, Print, and Webview Toggle */}
         <div className="flex items-center gap-1 border-r border-white/20 pr-2 mr-1">
           {/* Read Mode Toggle */}
           <button
-            onClick={() => toggleReadMode()}
+            onClick={() => setViewMode(viewMode === 'read' ? 'print' : 'read')}
             className={`p-1 rounded transition cursor-pointer flex items-center gap-1 ${
-              isReadMode
+              viewMode === 'read'
                 ? 'bg-white text-[#185ABD] font-semibold shadow-xs'
                 : 'text-white/80 hover:bg-white/15 hover:text-white'
             }`}
             title={
-              isReadMode
+              viewMode === 'read'
                 ? 'Exit Read Mode (Esc)'
                 : 'Read Mode (Hides ribbon and rulers, maximizes reading space, and disables editing)'
             }
           >
             <BookOpen className="w-3 h-3" />
-            <span className="text-[10px] hidden sm:inline">{isReadMode ? 'Exit Read' : 'Read Mode'}</span>
+            <span className="text-[10px] hidden sm:inline">{viewMode === 'read' ? 'Exit Read' : 'Read'}</span>
           </button>
 
-          {/* Print Layout (Default Editing Mode) */}
+          {/* Print Layout (Standard Multi-Page Editing Mode) */}
           <button
-            onClick={() => setReadMode(false)}
-            className={`p-1 rounded transition cursor-pointer ${
-              !isReadMode
-                ? 'bg-white/25 text-white font-medium'
+            onClick={() => setViewMode('print')}
+            className={`p-1 rounded transition cursor-pointer flex items-center gap-1 ${
+              viewMode === 'print'
+                ? 'bg-white text-[#185ABD] font-semibold shadow-xs'
                 : 'text-white/70 hover:bg-white/15 hover:text-white'
             }`}
-            title="Print Layout (Standard Editing View)"
+            title="Print Layout (Standard Multi-Page Document View)"
           >
             <FileText className="w-3 h-3" />
+            <span className="text-[10px] hidden sm:inline">{viewMode === 'print' ? 'Print' : ''}</span>
           </button>
 
-          {/* Web Layout View */}
+          {/* Web Layout / Webview (Seamless Continuous Responsive View) */}
           <button
-            onClick={() => setReadMode(false)}
-            className="p-1 hover:bg-white/15 rounded text-white/70 hover:text-white cursor-pointer"
-            title="Web Layout View"
+            onClick={() => setViewMode(viewMode === 'web' ? 'print' : 'web')}
+            className={`p-1 rounded transition cursor-pointer flex items-center gap-1 ${
+              viewMode === 'web'
+                ? 'bg-white text-[#185ABD] font-semibold shadow-xs'
+                : 'text-white/70 hover:bg-white/15 hover:text-white'
+            }`}
+            title={
+              viewMode === 'web'
+                ? 'Web Layout Active (Click to switch back to Print Layout)'
+                : 'Web Layout (Seamless continuous webpage view without artificial page breaks)'
+            }
           >
             <Layout className="w-3 h-3" />
+            <span className="text-[10px] hidden sm:inline">{viewMode === 'web' ? 'Webview' : ''}</span>
           </button>
         </div>
 

@@ -10,6 +10,8 @@ export type RibbonTab =
   | 'smartart_design'
   | 'chart_design';
 
+export type ViewMode = 'print' | 'web' | 'read';
+
 export type SmartArtLayoutType =
   | 'basic_list'
   | 'basic_process'

@@ -1,5 +1,14 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { X, Plus, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
+import {
+  X,
+  Plus,
+  ArrowLeft,
+  ArrowRight,
+  Trash2,
+  ListTree,
+  CornerDownLeft,
+  HelpCircle,
+} from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 import { SmartArtItem } from '../../types/document';
 
@@ -14,6 +23,7 @@ export const SmartArtTextPane: React.FC<SmartArtTextPaneProps> = ({ onItemsChang
     setSmartArtTextPaneOpen,
     smartArtItems,
     setSmartArtItems,
+    smartArtLayout,
   } = useDocumentStore();
 
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -148,96 +158,160 @@ export const SmartArtTextPane: React.FC<SmartArtTextPaneProps> = ({ onItemsChang
   };
 
   return (
-    <div
-      className="fixed left-6 top-36 z-50 w-72 bg-[#202020] text-zinc-100 rounded-lg shadow-2xl border border-[#333333] flex flex-col font-sans select-none animate-in fade-in slide-in-from-left-2 duration-150"
-      style={{ boxShadow: '0 12px 36px rgba(0,0,0,0.45)' }}
-    >
-      {/* Title Bar */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[#303030]">
-        <span className="font-bold text-sm text-zinc-100 tracking-tight">Text Pane</span>
-        <button
-          onClick={() => setSmartArtTextPaneOpen(false)}
-          className="text-zinc-400 hover:text-white p-1 rounded hover:bg-zinc-700/60 transition cursor-pointer"
-          title="Close Text Pane"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {/* Subtitle / Instructions */}
-      <div className="px-3.5 pt-2.5 pb-1 text-[11px] text-zinc-400">
-        One line per item. Enter adds an item.
-      </div>
-
-      {/* Item List with Indented Inputs */}
-      <div className="px-3 py-1 space-y-1.5 max-h-[320px] overflow-y-auto">
-        {smartArtItems.map((item, idx) => {
-          const isFocused = focusedId === item.id;
-          const indentPx = item.level * 20;
-
-          return (
-            <div
-              key={item.id}
-              className="flex items-center gap-1.5 transition-all"
-              style={{ paddingLeft: `${indentPx}px` }}
-            >
-              <span className="text-zinc-400 text-xs select-none leading-none shrink-0">•</span>
-              <input
-                ref={(el) => {
-                  inputRefs.current[item.id] = el;
-                }}
-                type="text"
-                value={item.text}
-                onChange={(e) => handleUpdateText(item.id, e.target.value)}
-                onFocus={() => setFocusedId(item.id)}
-                onKeyDown={(e) => handleKeyDown(e, item.id, idx)}
-                placeholder="Type item text..."
-                className={`flex-1 bg-[#181818] border rounded px-2 py-1 text-xs text-zinc-100 placeholder:text-zinc-600 transition outline-none ${
-                  isFocused
-                    ? 'border-blue-500 ring-1 ring-blue-500/30'
-                    : 'border-[#383838] hover:border-[#4A4A4A]'
-                }`}
-              />
+    <>
+      {/* Light sheet overlay docking seamlessly on the left of the workspace */}
+      <aside
+        aria-label="SmartArt Text Pane"
+        className="fixed left-0 top-[138px] bottom-6 z-40 w-80 sm:w-88 bg-white border-r border-slate-200/90 shadow-2xl flex flex-col font-sans select-none animate-in fade-in slide-in-from-left duration-200 ease-out"
+        style={{
+          boxShadow: '8px 0 28px -6px rgba(0, 0, 0, 0.15)',
+        }}
+      >
+        {/* Sheet Header in pristine White Mode */}
+        <div className="flex items-center justify-between px-4 py-3 bg-[#F8FAFC] border-b border-slate-200">
+          <div className="flex items-center gap-2">
+            <div className="w-6 h-6 rounded-md bg-[#185ABD]/10 flex items-center justify-center text-[#185ABD]">
+              <ListTree className="w-3.5 h-3.5" />
             </div>
-          );
-        })}
-      </div>
+            <div>
+              <h3 className="font-bold text-xs text-slate-800 tracking-tight flex items-center gap-1.5">
+                <span>SmartArt Text Pane</span>
+                <span className="text-[10px] text-slate-400 font-normal">({smartArtItems.length})</span>
+              </h3>
+              <p className="text-[10.5px] text-slate-500 leading-tight">
+                Type text to populate graphic shapes
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => setSmartArtTextPaneOpen(false)}
+            className="text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 p-1 rounded-md transition cursor-pointer"
+            title="Close Text Pane (Esc)"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
-      {/* Action Buttons (Add, Promote, Demote, Remove) */}
-      <div className="px-3.5 py-3 border-t border-[#303030] flex flex-col gap-2 mt-1">
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => handleAddItem(focusedId || undefined)}
-            className="flex-1 py-1 px-2.5 text-xs font-medium bg-[#2B2B2B] hover:bg-[#383838] active:bg-[#404040] border border-[#404040] rounded text-zinc-200 transition cursor-pointer text-center"
-            title="Add new bullet item"
-          >
-            Add
-          </button>
-          <button
-            onClick={() => handlePromote()}
-            className="flex-1 py-1 px-2.5 text-xs font-medium bg-[#2B2B2B] hover:bg-[#383838] active:bg-[#404040] border border-[#404040] rounded text-zinc-200 transition cursor-pointer text-center"
-            title="Promote item (Shift+Tab)"
-          >
-            Promote
-          </button>
-          <button
-            onClick={() => handleDemote()}
-            className="flex-1 py-1 px-2.5 text-xs font-medium bg-[#2B2B2B] hover:bg-[#383838] active:bg-[#404040] border border-[#404040] rounded text-zinc-200 transition cursor-pointer text-center"
-            title="Demote item (Tab)"
-          >
-            Demote
-          </button>
+        {/* Quick Keyboard Shortcuts Hint Bar */}
+        <div className="px-3.5 py-1.5 bg-blue-50/70 border-b border-blue-100 flex items-center justify-between text-[10.5px] text-[#185ABD]">
+          <span className="flex items-center gap-1">
+            <CornerDownLeft className="w-3 h-3 text-[#185ABD]" />
+            <span>Enter = New shape</span>
+          </span>
+          <span className="text-slate-400">|</span>
+          <span>Tab = Demote</span>
+          <span className="text-slate-400">|</span>
+          <span>Shift+Tab = Promote</span>
         </div>
-        <div>
-          <button
-            onClick={() => handleRemoveItem()}
-            className="w-24 py-1 px-2.5 text-xs font-medium bg-[#2B2B2B] hover:bg-[#383838] active:bg-[#404040] border border-[#404040] rounded text-zinc-200 transition cursor-pointer text-center"
-            title="Remove selected item"
-          >
-            Remove
-          </button>
+
+        {/* Item List with Indented Bullet Inputs */}
+        <div className="px-3.5 py-3 space-y-2 flex-1 overflow-y-auto bg-white">
+          {smartArtItems.map((item, idx) => {
+            const isFocused = focusedId === item.id;
+            const indentPx = item.level * 18;
+
+            return (
+              <div
+                key={item.id}
+                className="flex items-center gap-2 transition-all group"
+                style={{ paddingLeft: `${indentPx}px` }}
+              >
+                {/* Visual Bullet / Level Indicator */}
+                <div className="flex items-center justify-center w-4 h-4 shrink-0">
+                  {item.level === 0 ? (
+                    <span className="w-2 h-2 rounded-full bg-[#185ABD] shadow-2xs" />
+                  ) : item.level === 1 ? (
+                    <span className="w-1.5 h-1.5 rounded-full border-2 border-[#185ABD] bg-white" />
+                  ) : (
+                    <span className="w-1.5 h-1.5 bg-slate-400 rotate-45" />
+                  )}
+                </div>
+
+                {/* Input Text Box */}
+                <div className="flex-1 relative">
+                  <input
+                    ref={(el) => {
+                      inputRefs.current[item.id] = el;
+                    }}
+                    type="text"
+                    value={item.text}
+                    onChange={(e) => handleUpdateText(item.id, e.target.value)}
+                    onFocus={() => setFocusedId(item.id)}
+                    onKeyDown={(e) => handleKeyDown(e, item.id, idx)}
+                    placeholder={item.level === 0 ? `Shape ${idx + 1} text...` : `Sub-bullet text...`}
+                    className={`w-full bg-[#FAFAFA] hover:bg-white border rounded-md px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 transition-all outline-none ${
+                      isFocused
+                        ? 'bg-white border-[#185ABD] ring-2 ring-[#185ABD]/20 shadow-xs'
+                        : 'border-slate-200'
+                    }`}
+                  />
+                </div>
+
+                {/* Item-level delete button on hover */}
+                {smartArtItems.length > 1 && (
+                  <button
+                    onClick={() => handleRemoveItem(item.id)}
+                    className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition cursor-pointer shrink-0"
+                    title="Delete item"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
-      </div>
-    </div>
+
+        {/* Action Buttons Toolbar in Crisp White Mode */}
+        <div className="p-3 border-t border-slate-200 bg-[#F8FAFC] flex flex-col gap-2 shrink-0">
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => handleAddItem(focusedId || undefined)}
+              className="flex-1 py-1.5 px-3 text-xs font-semibold bg-[#185ABD] hover:bg-[#104A9B] text-white rounded-md transition cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+              title="Add a new shape at the current position (Enter)"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Shape</span>
+            </button>
+            <button
+              onClick={() => handlePromote()}
+              className="py-1.5 px-2.5 text-xs font-medium bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-md transition cursor-pointer flex items-center gap-1 shadow-2xs hover:border-slate-300"
+              title="Promote item level (Shift+Tab)"
+            >
+              <ArrowLeft className="w-3 h-3 text-slate-500" />
+              <span>Promote</span>
+            </button>
+            <button
+              onClick={() => handleDemote()}
+              className="py-1.5 px-2.5 text-xs font-medium bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-md transition cursor-pointer flex items-center gap-1 shadow-2xs hover:border-slate-300"
+              title="Demote item level (Tab)"
+            >
+              <span>Demote</span>
+              <ArrowRight className="w-3 h-3 text-slate-500" />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
+            <span className="flex items-center gap-1 text-[10px] text-slate-400">
+              <HelpCircle className="w-3 h-3 text-slate-400" />
+              <span>Changes sync automatically to SmartArt</span>
+            </span>
+            <button
+              onClick={() => handleRemoveItem()}
+              disabled={smartArtItems.length <= 1}
+              className={`text-[11px] font-medium transition cursor-pointer flex items-center gap-1 ${
+                smartArtItems.length <= 1
+                  ? 'text-slate-300 cursor-not-allowed'
+                  : 'text-rose-600 hover:text-rose-700 hover:underline'
+              }`}
+              title="Delete currently focused shape"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>Remove</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+    </>
   );
 };

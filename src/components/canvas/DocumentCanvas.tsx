@@ -8,7 +8,22 @@ import React, {
 } from 'react';
 import { useDocumentStore, formatPageNumber } from '../../store/documentStore';
 import { useSpellCheck } from '../../hooks/useSpellCheck';
-import { Sparkles, Plus, EyeOff, BookOpen, X } from 'lucide-react';
+import {
+  Sparkles,
+  Plus,
+  EyeOff,
+  BookOpen,
+  X,
+  ListTree,
+  LayoutGrid,
+  Trash2,
+  Monitor,
+  Tablet,
+  Smartphone,
+  Maximize2,
+  Globe,
+  FileText,
+} from 'lucide-react';
 import {
   generateSmartArtHtml,
   generateChartHtml,
@@ -463,10 +478,15 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     setReadMode,
     setCurrentPage,
     setTotalPages,
+    viewMode,
+    setViewMode,
+    webViewport,
+    setWebViewport,
   } = useDocumentStore();
 
   const [pages, setPages] = useState<string[]>(() => splitContentIntoPages(content));
   const pageEditorRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const webEditorRef = useRef<HTMLDivElement | null>(null);
   const activePageIndexRef = useRef<number>(0);
   const isUpdatingFromStoreRef = useRef(false);
   const lastSavedRangeRef = useRef<Range | null>(null);
@@ -484,6 +504,19 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
   // Debounced history snapshot timer for typing
   const historyDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Web Layout input sync handler
+  const handleWebInput = useCallback(() => {
+    if (!webEditorRef.current) return;
+    const newHtml = webEditorRef.current.innerHTML;
+    setContent(newHtml, false);
+    if (historyDebounceTimerRef.current) {
+      clearTimeout(historyDebounceTimerRef.current);
+    }
+    historyDebounceTimerRef.current = setTimeout(() => {
+      setContent(newHtml, true);
+    }, 750);
+  }, [setContent]);
+
   // Spellcheck Popover state
   const [spellPopover, setSpellPopover] = useState<SpellPopoverState>({
     isOpen: false,
@@ -494,14 +527,17 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
   });
   const spellPopoverRef = useRef<HTMLDivElement>(null);
 
-  // Helper to obtain active editor
+  // Helper to obtain active editor across Print and Web Layout modes
   const getActiveEditor = useCallback((): HTMLDivElement | null => {
+    if (viewMode === 'web') {
+      return webEditorRef.current || pageEditorRefs.current[0] || null;
+    }
     const idx = activePageIndexRef.current;
     if (pageEditorRefs.current[idx]) {
       return pageEditorRefs.current[idx];
     }
     return pageEditorRefs.current[0] || null;
-  }, []);
+  }, [viewMode]);
 
   // SmartArt selection overlay and interactive resize state
   const [smartArtOverlay, setSmartArtOverlay] = useState<{
@@ -512,13 +548,32 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     height: number;
   } | null>(null);
 
-  // Recalculates bounding box overlay around active SmartArt object
+  // Recalculates bounding box overlay around active SmartArt object with snug bounds
   const updateSmartArtOverlay = useCallback(() => {
     const target = activeSmartArtRef.current;
     if (!target || !target.isConnected) {
       setSmartArtOverlay(null);
       return;
     }
+
+    if (viewMode === 'web') {
+      const webEd = webEditorRef.current;
+      if (!webEd || !webEd.contains(target)) {
+        setSmartArtOverlay(null);
+        return;
+      }
+      const targetRect = target.getBoundingClientRect();
+      const containerRect = webEd.getBoundingClientRect();
+      setSmartArtOverlay({
+        pageIndex: -1,
+        top: targetRect.top - containerRect.top,
+        left: targetRect.left - containerRect.left,
+        width: targetRect.width,
+        height: targetRect.height,
+      });
+      return;
+    }
+
     const pageIdx = pageEditorRefs.current.findIndex(
       (ed) => ed && ed.contains(target)
     );
@@ -541,7 +596,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       width: targetRect.width,
       height: targetRect.height,
     });
-  }, []);
+  }, [viewMode]);
 
   // Automatically adjusts text size when content exceeds shape boundaries
   const adjustSmartArtTextSizes = useCallback((container: HTMLElement) => {
@@ -3481,6 +3536,214 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
 
   const totalPagesCount = pages.length;
 
+  // Web Layout View Mode Render: Continuous responsive document view without paper breaks
+  if (viewMode === 'web') {
+    const viewportMaxWidth =
+      webViewport === 'tablet'
+        ? 'max-w-3xl'
+        : webViewport === 'mobile'
+        ? 'max-w-md'
+        : webViewport === 'fluid'
+        ? 'w-full max-w-full'
+        : 'max-w-5xl';
+
+    return (
+      <div
+        className={`flex-1 overflow-auto flex flex-col items-center transition-colors relative ${
+          isDarkCanvas ? 'bg-[#1E1E1E]' : 'bg-[#EAE8E5]'
+        }`}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            webEditorRef.current?.focus();
+          }
+        }}
+      >
+        {/* Sticky Web Layout Toolbar in White Mode */}
+        <div className="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 py-2 flex items-center justify-between text-xs text-slate-700 shadow-2xs select-none">
+          <div className="flex items-center gap-2">
+            <div className="w-5 h-5 rounded bg-blue-50 text-[#185ABD] flex items-center justify-center">
+              <Globe className="w-3.5 h-3.5" />
+            </div>
+            <span className="font-semibold text-slate-800">Web Layout View</span>
+            <span className="text-[11px] text-slate-400 hidden sm:inline">
+              (Continuous responsive editing, no page breaks)
+            </span>
+          </div>
+
+          {/* Viewport Width Selector */}
+          <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+            <button
+              onClick={() => setWebViewport('desktop')}
+              className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer ${
+                webViewport === 'desktop'
+                  ? 'bg-white text-[#185ABD] shadow-2xs font-semibold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title="Desktop Viewport (~960px)"
+            >
+              <Monitor className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Desktop</span>
+            </button>
+            <button
+              onClick={() => setWebViewport('tablet')}
+              className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer ${
+                webViewport === 'tablet'
+                  ? 'bg-white text-[#185ABD] shadow-2xs font-semibold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title="Tablet Viewport (~740px)"
+            >
+              <Tablet className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Tablet</span>
+            </button>
+            <button
+              onClick={() => setWebViewport('mobile')}
+              className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer ${
+                webViewport === 'mobile'
+                  ? 'bg-white text-[#185ABD] shadow-2xs font-semibold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title="Mobile Viewport (~390px)"
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Mobile</span>
+            </button>
+            <button
+              onClick={() => setWebViewport('fluid')}
+              className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer ${
+                webViewport === 'fluid'
+                  ? 'bg-white text-[#185ABD] shadow-2xs font-semibold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+              title="Fluid Full-Width (100%)"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Fluid</span>
+            </button>
+          </div>
+
+          {/* Quick Return to Print View */}
+          <button
+            onClick={() => setViewMode('print')}
+            className="flex items-center gap-1.5 px-2.5 py-1 text-slate-700 hover:text-[#185ABD] hover:bg-slate-100 rounded-md transition font-medium cursor-pointer border border-slate-200 shadow-2xs"
+            title="Switch back to standard Print Layout"
+          >
+            <FileText className="w-3.5 h-3.5 text-slate-500" />
+            <span>Print Layout</span>
+          </button>
+        </div>
+
+        {/* Continuous Web Page Area */}
+        <div className={`w-full flex-1 flex justify-center p-6 sm:p-10 ${viewportMaxWidth} transition-all duration-200`}>
+          <div
+            className={`w-full bg-white rounded-xl shadow-md border border-slate-200/80 p-8 sm:p-12 min-h-[85vh] relative text-slate-800 ${
+              isDarkCanvas ? 'bg-[#252526] text-zinc-100 border-zinc-700' : 'bg-white text-slate-800'
+            }`}
+          >
+            <div
+              ref={(el) => {
+                webEditorRef.current = el;
+                if (el && !el.hasAttribute('data-initialized')) {
+                  el.innerHTML = content.replace(PAGE_BREAK_REGEX, '');
+                  el.setAttribute('data-initialized', 'true');
+                }
+              }}
+              contentEditable={!isReadMode}
+              suppressContentEditableWarning
+              onInput={handleWebInput}
+              onClick={handleEditorClick}
+              onContextMenu={handleContextMenu}
+              onKeyUp={updateFormattingFromSelection}
+              onMouseUp={handleMouseUp}
+              onKeyDown={(e) => handleKeyDown(e, 0)}
+              className="document-editor-content outline-none text-[11pt] leading-relaxed selection:bg-[#B4D5FE] min-h-[600px]"
+              style={{
+                fontFamily: 'Aptos, Calibri, Arial, sans-serif',
+              }}
+            />
+
+            {/* SmartArt overlay in Web layout */}
+            {smartArtOverlay && (
+              <div
+                className="absolute border-2 border-dashed border-[#185ABD] rounded-md pointer-events-none z-30 transition-none"
+                style={{
+                  top: `${smartArtOverlay.top}px`,
+                  left: `${smartArtOverlay.left}px`,
+                  width: `${smartArtOverlay.width}px`,
+                  height: `${smartArtOverlay.height}px`,
+                }}
+              >
+                {/* Floating Quick Action Toolbar in Crisp White Mode */}
+                <div
+                  className="absolute -top-10 left-0 flex items-center gap-1.5 bg-white text-slate-700 px-2.5 py-1 rounded-md shadow-lg pointer-events-auto select-none text-[11px] border border-slate-200/90 whitespace-nowrap z-40"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <span className="font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded text-[10px] font-medium">
+                    {Math.round(smartArtOverlay.width)} × {Math.round(smartArtOverlay.height)} px
+                  </span>
+                  <span className="text-slate-300">|</span>
+                  <button
+                    onClick={() => useDocumentStore.getState().toggleSmartArtTextPane()}
+                    className="flex items-center gap-1.5 text-slate-700 hover:text-[#185ABD] hover:bg-blue-50 px-2 py-0.5 rounded font-medium transition cursor-pointer"
+                    title="Toggle Text Pane"
+                  >
+                    <ListTree className="w-3.5 h-3.5 text-[#185ABD]" />
+                    <span>Text Pane</span>
+                  </button>
+                  <span className="text-slate-300">|</span>
+                  <button
+                    onClick={() => useDocumentStore.getState().setSmartArtGalleryOpen(true)}
+                    className="flex items-center gap-1.5 text-slate-700 hover:text-[#185ABD] hover:bg-blue-50 px-2 py-0.5 rounded font-medium transition cursor-pointer"
+                    title="Change SmartArt Layout"
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Layouts</span>
+                  </button>
+                  <span className="text-slate-300">|</span>
+                  <button
+                    onClick={() => {
+                      if (activeSmartArtRef.current?.parentNode) {
+                        activeSmartArtRef.current.parentNode.removeChild(activeSmartArtRef.current);
+                        activeSmartArtRef.current = null;
+                        useDocumentStore.getState().setIsSmartArtActive(false);
+                        setSmartArtOverlay(null);
+                        handleWebInput();
+                      }
+                    }}
+                    className="flex items-center gap-1 text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2 py-0.5 rounded font-medium transition cursor-pointer"
+                    title="Delete SmartArt"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </div>
+
+                {/* 8 Interactive Resize Handles */}
+                {[
+                  { id: 'nw', cursor: 'nwse-resize', style: { top: -5, left: -5 } },
+                  { id: 'n', cursor: 'ns-resize', style: { top: -5, left: '50%', transform: 'translateX(-50%)' } },
+                  { id: 'ne', cursor: 'nesw-resize', style: { top: -5, right: -5 } },
+                  { id: 'e', cursor: 'ew-resize', style: { top: '50%', right: -5, transform: 'translateY(-50%)' } },
+                  { id: 'se', cursor: 'nwse-resize', style: { bottom: -5, right: -5 } },
+                  { id: 's', cursor: 'ns-resize', style: { bottom: -5, left: '50%', transform: 'translateX(-50%)' } },
+                  { id: 'sw', cursor: 'nesw-resize', style: { bottom: -5, left: -5 } },
+                  { id: 'w', cursor: 'ew-resize', style: { top: '50%', left: -5, transform: 'translateY(-50%)' } },
+                ].map((h) => (
+                  <div
+                    key={h.id}
+                    onMouseDown={(e) => handleSmartArtResizeStart(e, h.id)}
+                    style={{ ...h.style, cursor: h.cursor }}
+                    className="absolute w-2.5 h-2.5 bg-white border-2 border-[#185ABD] rounded-xs shadow-xs hover:bg-[#185ABD] hover:scale-125 transition-transform pointer-events-auto"
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={`flex-1 overflow-auto flex flex-col items-center p-8 transition-colors relative ${
@@ -3664,31 +3927,33 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
                   height: `${smartArtOverlay.height}px`,
                 }}
               >
-                {/* Floating Quick Action Toolbar */}
+                {/* Floating Quick Action Toolbar in Crisp White Mode */}
                 <div
-                  className="absolute -top-9 left-0 flex items-center gap-2 bg-[#1F2937] text-white px-2.5 py-1 rounded-md shadow-xl pointer-events-auto select-none text-[10.5px] border border-slate-700 whitespace-nowrap"
+                  className="absolute -top-10 left-0 flex items-center gap-1.5 bg-white text-slate-700 px-2.5 py-1 rounded-md shadow-lg pointer-events-auto select-none text-[11px] border border-slate-200/90 whitespace-nowrap z-40"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <span className="font-mono text-slate-300">
+                  <span className="font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded text-[10px] font-medium">
                     {Math.round(smartArtOverlay.width)} × {Math.round(smartArtOverlay.height)} px
                   </span>
-                  <span className="text-slate-500">|</span>
+                  <span className="text-slate-300">|</span>
                   <button
                     onClick={() => useDocumentStore.getState().toggleSmartArtTextPane()}
-                    className="flex items-center gap-1 hover:text-blue-300 font-medium transition cursor-pointer"
+                    className="flex items-center gap-1.5 text-slate-700 hover:text-[#185ABD] hover:bg-blue-50 px-2 py-0.5 rounded font-medium transition cursor-pointer"
                     title="Toggle Text Pane"
                   >
+                    <ListTree className="w-3.5 h-3.5 text-[#185ABD]" />
                     <span>Text Pane</span>
                   </button>
-                  <span className="text-slate-500">|</span>
+                  <span className="text-slate-300">|</span>
                   <button
                     onClick={() => useDocumentStore.getState().setSmartArtGalleryOpen(true)}
-                    className="flex items-center gap-1 hover:text-blue-300 font-medium transition cursor-pointer"
+                    className="flex items-center gap-1.5 text-slate-700 hover:text-[#185ABD] hover:bg-blue-50 px-2 py-0.5 rounded font-medium transition cursor-pointer"
                     title="Change SmartArt Layout"
                   >
+                    <LayoutGrid className="w-3.5 h-3.5 text-blue-600" />
                     <span>Layouts</span>
                   </button>
-                  <span className="text-slate-500">|</span>
+                  <span className="text-slate-300">|</span>
                   <button
                     onClick={() => {
                       if (activeSmartArtRef.current?.parentNode) {
@@ -3699,10 +3964,11 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
                         syncContentFromPages(true);
                       }
                     }}
-                    className="text-rose-400 hover:text-rose-300 font-medium transition cursor-pointer"
+                    className="flex items-center gap-1 text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2 py-0.5 rounded font-medium transition cursor-pointer"
                     title="Delete SmartArt"
                   >
-                    Delete
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
                   </button>
                 </div>
 

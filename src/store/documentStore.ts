@@ -14,6 +14,7 @@ import {
   TabStopItem,
   SmartArtLayoutType,
   SmartArtItem,
+  ViewMode,
 } from '../types/document';
 import { DOCUMENT_TEMPLATES } from '../lib/templates';
 
@@ -39,6 +40,10 @@ interface DocumentState {
   isDesktopModalOpen: boolean;
   isRulerVisible: boolean;
   isDarkCanvas: boolean;
+  viewMode: ViewMode;
+  setViewMode: (mode: ViewMode) => void;
+  webViewport: 'desktop' | 'tablet' | 'mobile' | 'fluid';
+  setWebViewport: (viewport: 'desktop' | 'tablet' | 'mobile' | 'fluid') => void;
   isReadMode: boolean;
   setReadMode: (enabled: boolean) => void;
   toggleReadMode: () => void;
@@ -664,8 +669,28 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   toggleDarkCanvas: () => set((s) => ({ isDarkCanvas: !s.isDarkCanvas })),
 
-  setReadMode: (isReadMode: boolean) => set({ isReadMode }),
-  toggleReadMode: () => set((s) => ({ isReadMode: !s.isReadMode })),
+  viewMode: 'print',
+  webViewport: 'desktop',
+  setWebViewport: (webViewport: 'desktop' | 'tablet' | 'mobile' | 'fluid') => set({ webViewport }),
+  setViewMode: (viewMode: ViewMode) =>
+    set({
+      viewMode,
+      isReadMode: viewMode === 'read',
+    }),
+
+  setReadMode: (isReadMode: boolean) =>
+    set({
+      isReadMode,
+      viewMode: isReadMode ? 'read' : 'print',
+    }),
+  toggleReadMode: () =>
+    set((s) => {
+      const nextRead = !s.isReadMode;
+      return {
+        isReadMode: nextRead,
+        viewMode: nextRead ? 'read' : 'print',
+      };
+    }),
 
   toggleRibbonCollapsed: () => set((s) => ({ isRibbonCollapsed: !s.isRibbonCollapsed })),
   setRibbonCollapsed: (isRibbonCollapsed: boolean) => set({ isRibbonCollapsed }),
