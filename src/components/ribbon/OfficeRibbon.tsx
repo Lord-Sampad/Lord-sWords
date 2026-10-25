@@ -47,6 +47,7 @@ import {
   Bookmark,
   MessageSquare,
   Video,
+  Tag,
 } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 import { RibbonTab, PageNumberFormat, PageNumberPosition } from '../../types/document';
@@ -119,7 +120,25 @@ interface RibbonProps {
   onBringForwardElement?: (sendToFront?: boolean) => void;
   onSendBackwardElement?: (sendToBack?: boolean) => void;
   onGroupElements?: (ungroup?: boolean) => void;
-  onInsertColumnBreak?: () => void;
+  onInsertColumnBreak?: (options?: {
+    style?: 'dotted' | 'solid' | 'dashed' | 'clean';
+    spacing?: 'compact' | 'normal' | 'generous';
+    label?: string;
+  }) => void;
+  // SmartArt, Chart & Icons
+  onInsertSmartArt?: () => void;
+  onInsertChart?: () => void;
+  onInsertIcon?: () => void;
+  onUpdateSmartArtLayout?: (layout: string) => void;
+  onUpdateSmartArtColorTheme?: (theme: string) => void;
+  onAddSmartArtShape?: () => void;
+  onResetSmartArt?: () => void;
+  onUpdateChartType?: (type: string) => void;
+  onUpdateChartTitle?: (title: string) => void;
+  onUpdateChartLegend?: (pos: string) => void;
+  onUpdateChartDataLabels?: (show: boolean) => void;
+  onUpdateChartDimensions?: (w: number, h: number) => void;
+  onOpenChartDataEditor?: () => void;
 }
 
 const TableOptionIcon: React.FC<{
@@ -548,6 +567,30 @@ const BreaksRibbonIcon = () => (
   </svg>
 );
 
+const ColumnBreakRibbonIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" className="shrink-0">
+    <rect x="3" y="3" width="8" height="18" rx="0.8" fill="#FFFFFF" stroke="#605E5C" strokeWidth="1" />
+    <rect x="13" y="3" width="8" height="18" rx="0.8" fill="#FFFFFF" stroke="#605E5C" strokeWidth="1" />
+    <line x1="5" y1="6" x2="9" y2="6" stroke="#94A3B8" strokeWidth="0.8" />
+    <line x1="5" y1="9" x2="9" y2="9" stroke="#94A3B8" strokeWidth="0.8" />
+    <line x1="5" y1="12" x2="9" y2="12" stroke="#185ABD" strokeWidth="1.2" />
+    <polyline points="7.5,14 10.5,14 10.5,11" stroke="#185ABD" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <line x1="15" y1="6" x2="19" y2="6" stroke="#94A3B8" strokeWidth="0.8" />
+    <line x1="15" y1="9" x2="19" y2="9" stroke="#94A3B8" strokeWidth="0.8" />
+    <line x1="15" y1="12" x2="19" y2="12" stroke="#94A3B8" strokeWidth="0.8" />
+  </svg>
+);
+
+const PageBordersRibbonIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0">
+    <rect x="3.5" y="2.5" width="17" height="19" rx="1.5" fill="#FFFFFF" stroke="#185ABD" strokeWidth="1.6" strokeDasharray="3 1.5" />
+    <rect x="6.5" y="5.5" width="11" height="13" rx="0.5" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="0.8" />
+    <line x1="8.5" y1="8" x2="15.5" y2="8" stroke="#CBD5E1" strokeWidth="1" strokeLinecap="round" />
+    <line x1="8.5" y1="10.5" x2="15.5" y2="10.5" stroke="#CBD5E1" strokeWidth="1" strokeLinecap="round" />
+    <line x1="8.5" y1="13" x2="13.5" y2="13" stroke="#CBD5E1" strokeWidth="1" strokeLinecap="round" />
+  </svg>
+);
+
 const LineNumbersRibbonIcon = () => (
   <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className="shrink-0">
     <text x="1.5" y="6" fontSize="6" fill="#185ABD" fontWeight="bold" fontFamily="sans-serif">1</text>
@@ -717,6 +760,19 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   onSendBackwardElement,
   onGroupElements,
   onInsertColumnBreak,
+  onInsertSmartArt,
+  onInsertChart,
+  onInsertIcon,
+  onUpdateSmartArtLayout,
+  onUpdateSmartArtColorTheme,
+  onAddSmartArtShape,
+  onResetSmartArt,
+  onUpdateChartType,
+  onUpdateChartTitle,
+  onUpdateChartLegend,
+  onUpdateChartDataLabels,
+  onUpdateChartDimensions,
+  onOpenChartDataEditor,
 }) => {
   const {
     activeTab,
@@ -751,6 +807,36 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
     setTableStyleOptions,
     tableThemeColor,
     setTableThemeColor,
+    // Columns & Icons Dialogs
+    setColumnsDialogOpen,
+    setIconLibraryOpen,
+    // SmartArt state
+    isSmartArtActive,
+    setIsSmartArtActive,
+    smartArtLayout,
+    setSmartArtLayout,
+    smartArtColorTheme,
+    setSmartArtColorTheme,
+    // Chart state
+    isChartActive,
+    setIsChartActive,
+    chartType,
+    setChartType,
+    chartTitle,
+    setChartTitle,
+    chartShowLegend,
+    setChartShowLegend,
+    chartLegendPosition,
+    setChartLegendPosition,
+    chartShowDataLabels,
+    setChartShowDataLabels,
+    chartWidthPt,
+    chartHeightPt,
+    setChartDimensions,
+    isChartDataEditorOpen,
+    setChartDataEditorOpen,
+    chartData,
+    setChartData,
     // Dialog launchers
     setClipboardDialogOpen,
     setFontDialogOpen,
@@ -765,6 +851,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
     setHyphenation,
     setParagraphIndent,
     setParagraphSpacing,
+    setPageBorder,
     spellErrorCount,
     setSpellingDialogOpen,
   } = useDocumentStore();
@@ -807,6 +894,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   const showTextBoxMenu = activeMenu === 'textBox';
   const showWordArtMenu = activeMenu === 'wordArt';
   const showPageBreakMenu = activeMenu === 'pageBreak';
+  const showColumnBreakMenu = activeMenu === 'columnBreak';
   const showTableStylesMenu = activeMenu === 'tableStyles';
   const showTableStylesMoreMenu = activeMenu === 'tableStylesMore';
   const showTableColorsMenu = activeMenu === 'tableColors';
@@ -814,14 +902,20 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   const showTableBordersMenu = activeMenu === 'tableBorders';
   const showTableDeleteMenu = activeMenu === 'tableDelete';
 
+  // SmartArt & Chart Dropdown flags
+  const showSmartArtColorsMenu = activeMenu === 'smartArtColors';
+  const showChartTitleMenu = activeMenu === 'chartTitle';
+  const showChartLegendMenu = activeMenu === 'chartLegend';
+  const showChartDataLabelsMenu = activeMenu === 'chartDataLabels';
+  const showChartTypeMenu = activeMenu === 'chartType';
+
   // Layout Tab Dropdown flags
   const showMarginsMenu = activeMenu === 'layoutMargins';
   const showOrientationMenu = activeMenu === 'layoutOrientation';
   const showSizeMenu = activeMenu === 'layoutSize';
   const showColumnsMenu = activeMenu === 'layoutColumns';
   const showBreaksMenu = activeMenu === 'layoutBreaks';
-  const showLineNumbersMenu = activeMenu === 'layoutLineNumbers';
-  const showHyphenationMenu = activeMenu === 'layoutHyphenation';
+  const showPageBordersMenu = activeMenu === 'layoutPageBorders';
   const showPositionMenu = activeMenu === 'layoutPosition';
   const showWrapTextMenu = activeMenu === 'layoutWrapText';
   const showBringForwardMenu = activeMenu === 'layoutBringForward';
@@ -829,6 +923,11 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   const showAlignMenu = activeMenu === 'layoutAlign';
   const showGroupMenu = activeMenu === 'layoutGroup';
   const showRotateMenu = activeMenu === 'layoutRotate';
+
+  // Column Break Customization State (Insert Tab)
+  const [columnBreakStyle, setColumnBreakStyle] = useState<'dotted' | 'solid' | 'dashed' | 'clean'>('dotted');
+  const [columnBreakSpacing, setColumnBreakSpacing] = useState<'compact' | 'normal' | 'generous'>('normal');
+  const [columnBreakLabel, setColumnBreakLabel] = useState<string>('');
 
   // Modals for Insert Tab
   const [isDrawingModalOpen, setIsDrawingModalOpen] = useState(false);
@@ -1010,6 +1109,50 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
               >
                 <span>Table Design</span>
                 {activeTab === 'table_design' && (
+                  <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#185ABD] rounded-full" />
+                )}
+              </button>
+            </div>
+          )}
+
+          {/* Contextual Tab: SmartArt Design */}
+          {(isSmartArtActive || activeTab === 'smartart_design') && (
+            <div className="flex items-center ml-1 pl-1 border-l border-slate-300">
+              <button
+                onClick={() => {
+                  setActiveTab('smartart_design');
+                  closeAllMenus();
+                }}
+                className={`relative px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                  activeTab === 'smartart_design'
+                    ? 'text-[#185ABD] font-semibold bg-[#F3F2F1] rounded-t'
+                    : 'text-blue-700 hover:text-blue-900 hover:bg-blue-50/60'
+                }`}
+              >
+                <span>SmartArt Design</span>
+                {activeTab === 'smartart_design' && (
+                  <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#185ABD] rounded-full" />
+                )}
+              </button>
+            </div>
+          )}
+
+          {/* Contextual Tab: Chart Design */}
+          {(isChartActive || activeTab === 'chart_design') && (
+            <div className="flex items-center ml-1 pl-1 border-l border-slate-300">
+              <button
+                onClick={() => {
+                  setActiveTab('chart_design');
+                  closeAllMenus();
+                }}
+                className={`relative px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                  activeTab === 'chart_design'
+                    ? 'text-[#185ABD] font-semibold bg-[#F3F2F1] rounded-t'
+                    : 'text-blue-700 hover:text-blue-900 hover:bg-blue-50/60'
+                }`}
+              >
+                <span>Chart Design</span>
+                {activeTab === 'chart_design' && (
                   <div className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#185ABD] rounded-full" />
                 )}
               </button>
@@ -2432,7 +2575,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                         e.stopPropagation();
                         toggleMenu('pageBreak');
                       }}
-                      className="h-[58px] px-1 hover:bg-slate-100 rounded-r border-l border-transparent hover:border-slate-300 text-slate-500"
+                      className="h-[58px] px-1 hover:bg-slate-100 rounded-r border-l border-transparent hover:border-slate-300 text-slate-500 cursor-pointer"
                       title="Choose Page Break Divider Style"
                     >
                       <ChevronDown className="w-2.5 h-2.5" />
@@ -2463,6 +2606,145 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                           <span className="font-semibold text-xs text-slate-800">Solid Page Break</span>
                           <span className="text-[10px] text-slate-400 font-mono">———— Page Break ————</span>
                         </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Column Break Split Button (Moved from Layout Tab & Fully Customizable) */}
+                  <div className="relative flex items-center">
+                    <button
+                      onClick={() => {
+                        closeAllMenus();
+                        onInsertColumnBreak?.({
+                          style: columnBreakStyle,
+                          spacing: columnBreakSpacing,
+                          label: columnBreakLabel.trim() || undefined,
+                        });
+                      }}
+                      className="flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded-l hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                      title="Insert Column Break (Text following break begins in next column)"
+                    >
+                      <ColumnBreakRibbonIcon />
+                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                        Column<br />Break
+                      </span>
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('columnBreak');
+                      }}
+                      className="h-[58px] px-1 hover:bg-slate-100 rounded-r border-l border-transparent hover:border-slate-300 text-slate-500 cursor-pointer"
+                      title="Choose & Customize Column Break Style and Spacing"
+                    >
+                      <ChevronDown className="w-2.5 h-2.5" />
+                    </button>
+
+                    {showColumnBreakMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-14 left-0 bg-white border border-slate-300 rounded-lg shadow-2xl p-3 z-50 w-72 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 mb-2">
+                          <span className="font-semibold text-slate-800 text-xs flex items-center gap-1.5">
+                            <ColumnBreakRibbonIcon />
+                            <span>Column Break Options</span>
+                          </span>
+                          <span className="text-[10px] text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded font-medium">Page Breaks</span>
+                        </div>
+
+                        {/* Break Style Options */}
+                        <div className="space-y-1 mb-2.5">
+                          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
+                            Break Visual Style
+                          </span>
+                          {[
+                            { id: 'dotted', label: 'Dotted Line Divider', sample: '···· Column Break ····' },
+                            { id: 'solid', label: 'Solid Line Divider', sample: '———— Column Break ————' },
+                            { id: 'dashed', label: 'Dashed Line Divider', sample: '- - - Column Break - - -' },
+                            { id: 'clean', label: 'Clean (Invisible Break)', sample: 'Seamless column flow' },
+                          ].map((st) => (
+                            <button
+                              key={st.id}
+                              onClick={() => setColumnBreakStyle(st.id as any)}
+                              className={`w-full text-left px-2 py-1.5 rounded text-xs flex items-center justify-between transition cursor-pointer ${
+                                columnBreakStyle === st.id ? 'bg-blue-50 text-[#185ABD] font-semibold ring-1 ring-blue-200' : 'hover:bg-slate-100'
+                              }`}
+                            >
+                              <div>
+                                <span className="block font-medium">{st.label}</span>
+                                <span className="text-[10px] text-slate-400 font-mono">{st.sample}</span>
+                              </div>
+                              {columnBreakStyle === st.id && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Spacing Selector */}
+                        <div className="mb-2.5">
+                          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block mb-1">
+                            Break Spacing
+                          </span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {[
+                              { id: 'compact', label: 'Compact', pt: '6 pt' },
+                              { id: 'normal', label: 'Normal', pt: '14 pt' },
+                              { id: 'generous', label: 'Generous', pt: '24 pt' },
+                            ].map((sp) => (
+                              <button
+                                key={sp.id}
+                                onClick={() => setColumnBreakSpacing(sp.id as any)}
+                                className={`px-1.5 py-1 text-center rounded border text-[11px] transition cursor-pointer ${
+                                  columnBreakSpacing === sp.id
+                                    ? 'bg-blue-50 border-[#185ABD] text-[#185ABD] font-semibold'
+                                    : 'border-slate-200 hover:bg-slate-50 text-slate-600'
+                                }`}
+                              >
+                                <div>{sp.label}</div>
+                                <div className="text-[9px] text-slate-400">{sp.pt}</div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Optional Custom Label */}
+                        <div className="mb-2.5">
+                          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block mb-1">
+                            Break Label Note (Optional)
+                          </span>
+                          <input
+                            type="text"
+                            value={columnBreakLabel}
+                            onChange={(e) => setColumnBreakLabel(e.target.value)}
+                            placeholder="e.g. Column Break"
+                            className="w-full px-2 py-1 border border-slate-300 rounded text-xs outline-none focus:border-[#185ABD] focus:ring-1 focus:ring-blue-200"
+                          />
+                        </div>
+
+                        {/* Single Column Helper Notice */}
+                        {(metadata.columns || 1) < 2 && (
+                          <div className="p-2 mb-2.5 bg-blue-50/80 border border-blue-200/90 rounded text-[11px] text-blue-900 leading-tight">
+                            <span className="font-semibold block mb-0.5">Single-column layout detected</span>
+                            Inserting this break will automatically set your document to 2 columns so text flows immediately across columns.
+                          </div>
+                        )}
+
+                        {/* Actions */}
+                        <div className="flex items-center gap-1.5 pt-1.5 border-t border-slate-200">
+                          <button
+                            onClick={() => {
+                              onInsertColumnBreak?.({
+                                style: columnBreakStyle,
+                                spacing: columnBreakSpacing,
+                                label: columnBreakLabel.trim() || undefined,
+                              });
+                              closeAllMenus();
+                            }}
+                            className="w-full bg-[#185ABD] hover:bg-[#104A9B] text-white py-1.5 rounded font-medium text-xs shadow-xs transition cursor-pointer"
+                          >
+                            Insert Column Break
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -2628,18 +2910,83 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 </span>
               </div>
 
-              {/* GROUP 4: ILLUSTRATIONS (DRAWING) */}
+              {/* GROUP 4: ILLUSTRATIONS (DRAWING, ICONS, SMARTART, CHART) */}
               <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0">
-                <button
-                  onClick={() => setIsDrawingModalOpen(true)}
-                  className="flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
-                  title="Drawing Canvas and Custom Shapes"
-                >
-                  <DrawingIcon />
-                  <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
-                    Drawing
-                  </span>
-                </button>
+                <div className="flex items-center gap-1.5 h-[68px]">
+                  {/* Drawing large button */}
+                  <button
+                    onClick={() => setIsDrawingModalOpen(true)}
+                    className="flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                    title="Drawing Canvas and Custom Shapes"
+                  >
+                    <DrawingIcon />
+                    <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                      Drawing
+                    </span>
+                  </button>
+
+                  {/* Vertical 3-button stack: Icons, SmartArt, Chart matching image_ca12f64a.png */}
+                  <div className="flex flex-col justify-between h-[58px] py-0.5">
+                    {/* Icons Button */}
+                    <button
+                      onClick={() => {
+                        closeAllMenus();
+                        setIconLibraryOpen(true);
+                      }}
+                      className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
+                      title="Insert Icons from Stock Icon Library"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-blue-600">
+                        <circle cx="12" cy="12" r="10" />
+                        <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+                        <line x1="9" y1="9" x2="9.01" y2="9" />
+                        <line x1="15" y1="9" x2="15.01" y2="9" />
+                      </svg>
+                      <span className="font-medium">Icons</span>
+                    </button>
+
+                    {/* SmartArt Button */}
+                    <button
+                      onClick={() => {
+                        closeAllMenus();
+                        if (onInsertSmartArt) onInsertSmartArt();
+                      }}
+                      className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
+                      title="Insert SmartArt Graphic and Open SmartArt Design Tab"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" className="shrink-0">
+                        <rect x="7" y="2" width="10" height="5" rx="1" fill="#185ABD" />
+                        <line x1="12" y1="7" x2="12" y2="12" stroke="#94A3B8" strokeWidth="1.5" />
+                        <line x1="4" y1="12" x2="20" y2="12" stroke="#94A3B8" strokeWidth="1.5" />
+                        <line x1="4" y1="12" x2="4" y2="15" stroke="#94A3B8" strokeWidth="1.5" />
+                        <line x1="12" y1="12" x2="12" y2="15" stroke="#94A3B8" strokeWidth="1.5" />
+                        <line x1="20" y1="12" x2="20" y2="15" stroke="#94A3B8" strokeWidth="1.5" />
+                        <rect x="1" y="15" width="6" height="5" rx="1" fill="#3B82F6" />
+                        <rect x="9" y="15" width="6" height="5" rx="1" fill="#3B82F6" />
+                        <rect x="17" y="15" width="6" height="5" rx="1" fill="#3B82F6" />
+                      </svg>
+                      <span className="font-medium">SmartArt</span>
+                    </button>
+
+                    {/* Chart Button */}
+                    <button
+                      onClick={() => {
+                        closeAllMenus();
+                        if (onInsertChart) onInsertChart();
+                      }}
+                      className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
+                      title="Insert Chart and Open Chart Design Tab"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" className="shrink-0">
+                        <rect x="2.5" y="9" width="4.5" height="12" rx="1" fill="#4472C4" />
+                        <rect x="9.5" y="4" width="4.5" height="17" rx="1" fill="#ED7D31" />
+                        <rect x="16.5" y="7" width="4.5" height="14" rx="1" fill="#70AD47" />
+                        <line x1="1" y1="21.5" x2="23" y2="21.5" stroke="#94A3B8" strokeWidth="1.5" strokeLinecap="round" />
+                      </svg>
+                      <span className="font-medium">Chart</span>
+                    </button>
+                  </div>
+                </div>
                 <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
                   Illustrations
                 </span>
@@ -3512,7 +3859,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                           <button
                             onClick={() => {
                               closeAllMenus();
-                              setPageSetupDialogOpen(true, 'columns');
+                              setColumnsDialogOpen(true);
                             }}
                             className="w-full text-left px-2 py-1.5 hover:bg-blue-50 text-[#185ABD] font-semibold rounded text-xs transition cursor-pointer"
                           >
@@ -3523,151 +3870,425 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                     )}
                   </div>
 
-                  {/* Stack: Breaks, Line Numbers, Hyphenation */}
-                  <div className="flex flex-col justify-center gap-0.5 pl-1">
-                    {/* Breaks Dropdown */}
-                    <div className="relative">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleMenu('layoutBreaks');
-                        }}
-                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition hover:bg-slate-200 text-slate-700 ${
-                          showBreaksMenu ? 'bg-slate-200 font-semibold' : ''
-                        }`}
-                        title="Insert Page and Section Breaks"
-                      >
-                        <BreaksRibbonIcon />
+                  {/* Breaks Dropdown */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('layoutBreaks');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[48px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showBreaksMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Insert Page and Section Breaks"
+                    >
+                      <BreaksRibbonIcon />
+                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
                         <span>Breaks</span>
                         <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
-                      </button>
+                      </span>
+                    </button>
 
-                      {showBreaksMenu && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-52 text-slate-800 text-xs animate-in fade-in duration-100"
+                    {showBreaksMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-16 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-56 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <span className="text-[10px] font-semibold text-slate-400 px-2 py-0.5 block">Page Breaks</span>
+                        <button
+                          onClick={() => {
+                            closeAllMenus();
+                            if (onPageBreak) onPageBreak('dotted');
+                            else onInsertBlankPage?.();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded flex items-center gap-2 cursor-pointer"
                         >
-                          <span className="text-[10px] font-semibold text-slate-400 px-2 py-0.5 block">Page Breaks</span>
+                          <FileText className="w-3.5 h-3.5 text-blue-600" />
+                          <div>
+                            <span className="block font-medium">Page Break</span>
+                            <span className="text-[10px] text-slate-400 block">Mark the point where one page ends and next begins</span>
+                          </div>
+                        </button>
+                        <button
+                          onClick={() => {
+                            closeAllMenus();
+                            if (onPageBreak) onPageBreak('solid');
+                            else onInsertBlankPage?.();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded flex items-center gap-2 border-t border-slate-100 mt-1 pt-1 cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5 text-slate-600" />
+                          <div>
+                            <span className="block font-medium">Solid Page Break</span>
+                            <span className="text-[10px] text-slate-400 block">Insert clean solid page divider</span>
+                          </div>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Page Borders Button & Comprehensive Options Panel */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('layoutPageBorders');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[52px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showPageBordersMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Page Borders: Add, customize, or remove borders around pages in your document"
+                    >
+                      <PageBordersRibbonIcon />
+                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                        <span>Page<br />Borders</span>
+                      </span>
+                    </button>
+
+                    {showPageBordersMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-16 left-0 bg-white border border-slate-300 rounded-lg shadow-2xl p-3.5 z-50 w-[420px] text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        {/* Titlebar */}
+                        <div className="flex items-center justify-between pb-2 border-b border-slate-200 mb-2.5">
+                          <div className="flex items-center gap-1.5 font-semibold text-slate-800 text-sm">
+                            <PageBordersRibbonIcon />
+                            <span>Borders and Shading - Page Border</span>
+                          </div>
+                          <span className="text-[10px] text-slate-400 font-mono">Word 365 Page Setup</span>
+                        </div>
+
+                        {/* Top Row: Presets & Preview */}
+                        <div className="grid grid-cols-12 gap-3 mb-3">
+                          {/* Left Column: Setting Presets */}
+                          <div className="col-span-4 flex flex-col gap-1 border-r border-slate-200 pr-2.5">
+                            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">
+                              Setting Presets
+                            </span>
+                            {[
+                              { id: 'none', label: 'None', desc: 'No border', enabled: false },
+                              { id: 'box', label: 'Box', desc: 'Standard 4 sides', enabled: true },
+                              { id: 'shadow', label: 'Shadow', desc: 'Right & bottom shadow', enabled: true },
+                              { id: '3d', label: '3-D', desc: 'Deep bevel inset', enabled: true },
+                              { id: 'custom', label: 'Custom', desc: 'Individual edges', enabled: true },
+                              { id: 'art', label: 'Art', desc: 'Decorative frame', enabled: true },
+                            ].map((preset) => {
+                              const currentBorder = metadata.pageBorder;
+                              const isCurrent =
+                                preset.id === 'none'
+                                  ? !currentBorder?.enabled || currentBorder.style === 'none'
+                                  : Boolean(currentBorder?.enabled && currentBorder.style === preset.id);
+
+                              return (
+                                <button
+                                  key={preset.id}
+                                  onClick={() => {
+                                    if (preset.id === 'none') {
+                                      setPageBorder({ enabled: false, style: 'none' });
+                                    } else {
+                                      setPageBorder({
+                                        enabled: true,
+                                        style: preset.id as any,
+                                        edges: { top: true, bottom: true, left: true, right: true },
+                                        ...(preset.id === 'art' && { artStyle: 'gold_frame' }),
+                                      });
+                                    }
+                                  }}
+                                  className={`w-full text-left px-2 py-1 rounded text-xs transition cursor-pointer border flex flex-col ${
+                                    isCurrent
+                                      ? 'bg-blue-50 border-[#185ABD] text-[#185ABD] font-semibold'
+                                      : 'border-transparent hover:bg-slate-100 text-slate-700'
+                                  }`}
+                                >
+                                  <span>{preset.label}</span>
+                                  <span className="text-[9px] text-slate-400 font-normal">{preset.desc}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Middle & Right: Style, Width, Color, and Interactive Edge Preview */}
+                          <div className="col-span-8 space-y-2.5">
+                            {/* Line Style Selector */}
+                            <div>
+                              <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+                                Line Style
+                              </span>
+                              <div className="grid grid-cols-2 gap-1 max-h-24 overflow-y-auto pr-1">
+                                {[
+                                  { id: 'solid', label: 'Solid', borderStyle: 'solid' },
+                                  { id: 'dashed', label: 'Dashed', borderStyle: 'dashed' },
+                                  { id: 'dotted', label: 'Dotted', borderStyle: 'dotted' },
+                                  { id: 'double', label: 'Double', borderStyle: 'double' },
+                                  { id: 'triple', label: 'Triple', borderStyle: 'double' },
+                                  { id: 'groove', label: 'Groove', borderStyle: 'groove' },
+                                  { id: 'ridge', label: 'Ridge', borderStyle: 'ridge' },
+                                  { id: 'inset', label: 'Inset', borderStyle: 'inset' },
+                                ].map((ls) => {
+                                  const isSel = (metadata.pageBorder?.lineStyle || 'solid') === ls.id;
+                                  return (
+                                    <button
+                                      key={ls.id}
+                                      onClick={() => setPageBorder({ enabled: true, lineStyle: ls.id as any })}
+                                      className={`flex items-center justify-between px-2 py-1 border rounded text-[11px] transition cursor-pointer ${
+                                        isSel
+                                          ? 'bg-blue-50 border-[#185ABD] text-[#185ABD] font-semibold'
+                                          : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                                      }`}
+                                    >
+                                      <span>{ls.label}</span>
+                                      <div
+                                        className="w-10 h-0"
+                                        style={{ borderTop: `2px ${ls.borderStyle} ${metadata.pageBorder?.color || '#000000'}` }}
+                                      />
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            {/* Width and Color row */}
+                            <div className="grid grid-cols-2 gap-2">
+                              {/* Border Width */}
+                              <div>
+                                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+                                  Width: {metadata.pageBorder?.widthPt || 1.5} pt
+                                </span>
+                                <select
+                                  value={metadata.pageBorder?.widthPt || 1.5}
+                                  onChange={(e) => setPageBorder({ enabled: true, widthPt: parseFloat(e.target.value) })}
+                                  className="w-full px-2 py-1 border border-slate-300 rounded text-xs outline-none bg-white focus:border-[#185ABD]"
+                                >
+                                  {[0.5, 1, 1.5, 2.25, 3, 4.5, 6].map((w) => (
+                                    <option key={w} value={w}>{w} pt</option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              {/* Border Color */}
+                              <div>
+                                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+                                  Color
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="color"
+                                    value={metadata.pageBorder?.color || '#000000'}
+                                    onChange={(e) => setPageBorder({ enabled: true, color: e.target.value })}
+                                    className="w-7 h-7 p-0.5 border border-slate-300 rounded cursor-pointer bg-white"
+                                    title="Pick Custom Color"
+                                  />
+                                  <div className="flex gap-1">
+                                    {['#000000', '#185ABD', '#C00000', '#2E7D32', '#7030A0', '#D97706'].map((c) => (
+                                      <button
+                                        key={c}
+                                        onClick={() => setPageBorder({ enabled: true, color: c })}
+                                        className="w-4 h-6 rounded-xs border border-slate-300 hover:scale-110 transition"
+                                        style={{ backgroundColor: c }}
+                                        title={c}
+                                      />
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Interactive Edge Toggles with Mini Page Preview */}
+                            <div>
+                              <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+                                Preview & Edge Toggles (Click to toggle edge)
+                              </span>
+                              <div className="flex items-center gap-3 bg-slate-50 p-2 rounded border border-slate-200">
+                                {/* Diagram Page */}
+                                <div className="relative w-16 h-20 bg-white border border-slate-300 shadow-xs flex items-center justify-center p-1 shrink-0">
+                                  {/* Top Edge indicator */}
+                                  <button
+                                    onClick={() => {
+                                      const cur = metadata.pageBorder?.edges?.top ?? true;
+                                      setPageBorder({
+                                        enabled: true,
+                                        edges: { ...(metadata.pageBorder?.edges || { top: true, bottom: true, left: true, right: true }), top: !cur },
+                                      });
+                                    }}
+                                    className={`absolute top-0 left-0 right-0 h-1.5 transition cursor-pointer ${
+                                      (metadata.pageBorder?.edges?.top ?? true) ? 'bg-[#185ABD]' : 'bg-slate-200 hover:bg-slate-300'
+                                    }`}
+                                    title="Toggle Top Border"
+                                  />
+                                  {/* Bottom Edge indicator */}
+                                  <button
+                                    onClick={() => {
+                                      const cur = metadata.pageBorder?.edges?.bottom ?? true;
+                                      setPageBorder({
+                                        enabled: true,
+                                        edges: { ...(metadata.pageBorder?.edges || { top: true, bottom: true, left: true, right: true }), bottom: !cur },
+                                      });
+                                    }}
+                                    className={`absolute bottom-0 left-0 right-0 h-1.5 transition cursor-pointer ${
+                                      (metadata.pageBorder?.edges?.bottom ?? true) ? 'bg-[#185ABD]' : 'bg-slate-200 hover:bg-slate-300'
+                                    }`}
+                                    title="Toggle Bottom Border"
+                                  />
+                                  {/* Left Edge indicator */}
+                                  <button
+                                    onClick={() => {
+                                      const cur = metadata.pageBorder?.edges?.left ?? true;
+                                      setPageBorder({
+                                        enabled: true,
+                                        edges: { ...(metadata.pageBorder?.edges || { top: true, bottom: true, left: true, right: true }), left: !cur },
+                                      });
+                                    }}
+                                    className={`absolute top-0 bottom-0 left-0 w-1.5 transition cursor-pointer ${
+                                      (metadata.pageBorder?.edges?.left ?? true) ? 'bg-[#185ABD]' : 'bg-slate-200 hover:bg-slate-300'
+                                    }`}
+                                    title="Toggle Left Border"
+                                  />
+                                  {/* Right Edge indicator */}
+                                  <button
+                                    onClick={() => {
+                                      const cur = metadata.pageBorder?.edges?.right ?? true;
+                                      setPageBorder({
+                                        enabled: true,
+                                        edges: { ...(metadata.pageBorder?.edges || { top: true, bottom: true, left: true, right: true }), right: !cur },
+                                      });
+                                    }}
+                                    className={`absolute top-0 bottom-0 right-0 w-1.5 transition cursor-pointer ${
+                                      (metadata.pageBorder?.edges?.right ?? true) ? 'bg-[#185ABD]' : 'bg-slate-200 hover:bg-slate-300'
+                                    }`}
+                                    title="Toggle Right Border"
+                                  />
+                                  <span className="text-[8px] text-slate-300 select-none">PAGE</span>
+                                </div>
+
+                                {/* Buttons for explicit edge toggling */}
+                                <div className="grid grid-cols-2 gap-1 flex-1">
+                                  {(['top', 'bottom', 'left', 'right'] as const).map((edge) => {
+                                    const active = metadata.pageBorder?.edges?.[edge] ?? true;
+                                    return (
+                                      <button
+                                        key={edge}
+                                        onClick={() => {
+                                          setPageBorder({
+                                            enabled: true,
+                                            edges: {
+                                              ...(metadata.pageBorder?.edges || { top: true, bottom: true, left: true, right: true }),
+                                              [edge]: !active,
+                                            },
+                                          });
+                                        }}
+                                        className={`px-2 py-1 rounded text-[11px] border capitalize flex items-center justify-between cursor-pointer transition ${
+                                          active
+                                            ? 'bg-blue-50 border-[#185ABD] text-[#185ABD] font-semibold'
+                                            : 'bg-white border-slate-300 text-slate-500 hover:bg-slate-100'
+                                        }`}
+                                      >
+                                        <span>{edge}</span>
+                                        {active ? <Check className="w-3 h-3 text-[#185ABD]" /> : <span className="text-[9px] text-slate-400">Off</span>}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Margin distance and Apply To row */}
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 mb-3">
+                          <div>
+                            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+                              Distance from Margin
+                            </span>
+                            <div className="flex gap-1">
+                              {[12, 18, 24, 31].map((dist) => (
+                                <button
+                                  key={dist}
+                                  onClick={() => setPageBorder({ enabled: true, distancePt: dist })}
+                                  className={`flex-1 py-1 text-center rounded border text-[11px] transition cursor-pointer ${
+                                    (metadata.pageBorder?.distancePt || 18) === dist
+                                      ? 'bg-blue-50 border-[#185ABD] text-[#185ABD] font-semibold'
+                                      : 'border-slate-200 hover:bg-slate-50 text-slate-600'
+                                  }`}
+                                >
+                                  {dist} pt
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div>
+                            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+                              Apply To
+                            </span>
+                            <select
+                              value={metadata.pageBorder?.applyTo || 'all_pages'}
+                              onChange={(e) => setPageBorder({ enabled: true, applyTo: e.target.value as any })}
+                              className="w-full px-2 py-1 border border-slate-300 rounded text-xs outline-none bg-white focus:border-[#185ABD]"
+                            >
+                              <option value="all_pages">Whole document</option>
+                              <option value="first_page">This section - First page only</option>
+                              <option value="except_first">This section - All except first page</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        {/* Art Styles (if Art preset selected) */}
+                        {metadata.pageBorder?.style === 'art' && (
+                          <div className="mb-3 p-2 bg-amber-50/70 border border-amber-200/80 rounded">
+                            <span className="text-[10px] font-semibold text-amber-800 uppercase tracking-wider block mb-1">
+                              Art Frame Pattern
+                            </span>
+                            <div className="grid grid-cols-3 gap-1">
+                              {[
+                                { id: 'gold_frame', label: 'Gold Frame' },
+                                { id: 'stars', label: 'Stars' },
+                                { id: 'classic_certificate', label: 'Certificate' },
+                                { id: 'modern_ribbon', label: 'Modern Ribbon' },
+                                { id: 'deco_lines', label: 'Deco Lines' },
+                                { id: 'vintage_filigree', label: 'Filigree' },
+                              ].map((art) => (
+                                <button
+                                  key={art.id}
+                                  onClick={() => setPageBorder({ enabled: true, style: 'art', artStyle: art.id as any })}
+                                  className={`px-1.5 py-1 text-center rounded text-[11px] border transition cursor-pointer ${
+                                    (metadata.pageBorder?.artStyle || 'gold_frame') === art.id
+                                      ? 'bg-amber-100 border-amber-600 text-amber-900 font-semibold'
+                                      : 'border-amber-200/60 bg-white hover:bg-amber-50 text-slate-700'
+                                  }`}
+                                >
+                                  {art.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Action Buttons */}
+                        <div className="flex items-center justify-between pt-2 border-t border-slate-200">
                           <button
                             onClick={() => {
+                              setPageBorder({ enabled: false, style: 'none' });
                               closeAllMenus();
-                              if (onPageBreak) onPageBreak('dotted');
-                              else onInsertBlankPage?.();
                             }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center gap-2"
+                            className="px-3 py-1.5 border border-slate-300 text-slate-700 hover:bg-slate-100 rounded text-xs transition cursor-pointer"
                           >
-                            <FileText className="w-3.5 h-3.5 text-blue-600" />
-                            <span>Page Break</span>
+                            Remove Borders
                           </button>
                           <button
                             onClick={() => {
+                              if (!metadata.pageBorder?.enabled) {
+                                setPageBorder({ enabled: true, style: 'box' });
+                              }
                               closeAllMenus();
-                              onInsertColumnBreak?.();
                             }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center gap-2"
+                            className="px-4 py-1.5 bg-[#185ABD] hover:bg-[#104A9B] text-white font-medium rounded text-xs shadow-xs transition cursor-pointer"
                           >
-                            <ColumnsRibbonIcon />
-                            <span>Column Break</span>
+                            Apply
                           </button>
                         </div>
-                      )}
-                    </div>
-
-                    {/* Line Numbers Dropdown */}
-                    <div className="relative">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleMenu('layoutLineNumbers');
-                        }}
-                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition hover:bg-slate-200 text-slate-700 ${
-                          showLineNumbersMenu ? 'bg-slate-200 font-semibold' : ''
-                        }`}
-                        title="Configure Line Numbers"
-                      >
-                        <LineNumbersRibbonIcon />
-                        <span>Line Numbers</span>
-                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
-                      </button>
-
-                      {showLineNumbersMenu && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-48 text-slate-800 text-xs animate-in fade-in duration-100"
-                        >
-                          {[
-                            { id: 'none', label: 'None' },
-                            { id: 'continuous', label: 'Continuous' },
-                            { id: 'restart_page', label: 'Restart Each Page' },
-                          ].map((ln) => {
-                            const isCur = (metadata.lineNumbers || 'none') === ln.id;
-                            return (
-                              <button
-                                key={ln.id}
-                                onClick={() => {
-                                  setLineNumbers(ln.id as any);
-                                  closeAllMenus();
-                                }}
-                                className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center justify-between ${
-                                  isCur ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
-                                }`}
-                              >
-                                <span>{ln.label}</span>
-                                {isCur && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Hyphenation Dropdown */}
-                    <div className="relative">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleMenu('layoutHyphenation');
-                        }}
-                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition hover:bg-slate-200 text-slate-700 ${
-                          showHyphenationMenu ? 'bg-slate-200 font-semibold' : ''
-                        }`}
-                        title="Automatic or Manual Word Hyphenation"
-                      >
-                        <HyphenationRibbonIcon />
-                        <span>Hyphenation</span>
-                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
-                      </button>
-
-                      {showHyphenationMenu && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-44 text-slate-800 text-xs animate-in fade-in duration-100"
-                        >
-                          {[
-                            { id: 'none', label: 'None' },
-                            { id: 'automatic', label: 'Automatic' },
-                            { id: 'manual', label: 'Manual' },
-                          ].map((hy) => {
-                            const isCur = (metadata.hyphenation || 'none') === hy.id;
-                            return (
-                              <button
-                                key={hy.id}
-                                onClick={() => {
-                                  setHyphenation(hy.id as any);
-                                  closeAllMenus();
-                                }}
-                                className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center justify-between ${
-                                  isCur ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
-                                }`}
-                              >
-                                <span>{hy.label}</span>
-                                {isCur && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -4978,6 +5599,495 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 </div>
                 <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
                   Borders
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* ================= SMARTART DESIGN TAB (MATCHING IMAGE 2) ================= */}
+          {activeTab === 'smartart_design' && (
+            <div className="flex items-center gap-2 h-full">
+              {/* GROUP 1: CREATE GRAPHIC */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0">
+                <div className="flex items-center gap-2 h-[68px]">
+                  {/* Add Shape Large Button with Green Plus */}
+                  <button
+                    onClick={() => onAddSmartArtShape?.()}
+                    className="flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                    title="Add Shape to SmartArt Graphic"
+                  >
+                    <div className="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition">
+                      <span className="text-base font-bold leading-none">+</span>
+                    </div>
+                    <span className="text-[10.5px] leading-tight text-center mt-1 font-sans group-hover:text-[#185ABD]">
+                      Add Shape
+                    </span>
+                  </button>
+
+                  {/* Promote, Demote, Text Pane Stack */}
+                  <div className="flex flex-col justify-between h-[58px] py-0.5 border-l border-slate-200 pl-2">
+                    <button
+                      onClick={() => onAddSmartArtShape?.()}
+                      className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 transition cursor-pointer"
+                      title="Promote selected item level"
+                    >
+                      <span className="font-mono text-xs font-bold text-blue-600">&lt;≡</span>
+                      <span>Promote</span>
+                    </button>
+                    <button
+                      onClick={() => onAddSmartArtShape?.()}
+                      className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 transition cursor-pointer"
+                      title="Demote selected item level"
+                    >
+                      <span className="font-mono text-xs font-bold text-blue-600">&gt;≡</span>
+                      <span>Demote</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        closeAllMenus();
+                      }}
+                      className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 transition cursor-pointer"
+                      title="Toggle Text Pane"
+                    >
+                      <List className="w-3.5 h-3.5 text-slate-600" />
+                      <span>Text Pane</span>
+                    </button>
+                  </div>
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Create Graphic
+                </span>
+              </div>
+
+              {/* GROUP 2: LAYOUTS (8 DISTINCT THUMBNAIL CARDS) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2.5 shrink-0">
+                <div className="grid grid-rows-2 grid-flow-col gap-1.5 h-[68px] items-center">
+                  {[
+                    { id: 'process_list', label: 'Process List', icon: '➔ ➔ ➔' },
+                    { id: 'process_dots', label: 'Process Dots', icon: '●—●—●' },
+                    { id: 'cycle', label: 'Basic Cycle', icon: '↺ Cycle' },
+                    { id: 'hierarchy', label: 'Hierarchy', icon: '┬ Tree' },
+                    { id: 'pyramid', label: 'Pyramid', icon: '▲ Layer' },
+                    { id: 'matrix', label: 'Matrix', icon: '⊞ Matrix' },
+                    { id: 'grid', label: 'Grouped Grid', icon: '▦ Grid' },
+                    { id: 'venn', label: 'Venn Diagram', icon: '◯◯ Venn' },
+                  ].map((lo) => {
+                    const isSelected = smartArtLayout === lo.id;
+                    return (
+                      <button
+                        key={lo.id}
+                        onClick={() => {
+                          onUpdateSmartArtLayout?.(lo.id);
+                        }}
+                        className={`px-2 py-1 h-[28px] rounded border text-[10px] font-sans flex items-center gap-1.5 transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-blue-100 border-[#185ABD] text-[#185ABD] font-bold shadow-2xs ring-1 ring-blue-300'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300'
+                        }`}
+                        title={lo.label}
+                      >
+                        <span className="font-mono text-slate-500 font-semibold">{lo.icon}</span>
+                        <span className="truncate max-w-[80px]">{lo.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Layouts
+                </span>
+              </div>
+
+              {/* GROUP 3: SMARTART STYLES (CHANGE COLORS) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2.5 shrink-0 relative">
+                <div className="relative">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleMenu('smartArtColors');
+                    }}
+                    className={`flex flex-col items-center justify-center min-w-[60px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                      showSmartArtColorsMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                    }`}
+                    title="Change SmartArt Graphic Color Theme"
+                  >
+                    <div className="flex items-center -space-x-1 mb-0.5">
+                      <div className="w-3.5 h-3.5 rounded-full bg-blue-500 border border-white" />
+                      <div className="w-3.5 h-3.5 rounded-full bg-amber-500 border border-white" />
+                      <div className="w-3.5 h-3.5 rounded-full bg-emerald-500 border border-white" />
+                    </div>
+                    <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                      <span>Change Colors</span>
+                      <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                    </span>
+                  </button>
+
+                  {/* Change Colors Dropdown */}
+                  {showSmartArtColorsMenu && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-2 z-50 w-64 text-slate-800 text-xs animate-in fade-in duration-100"
+                    >
+                      <span className="text-[10px] font-semibold text-slate-400 px-1.5 py-1 block uppercase tracking-wider">
+                        Color Palettes
+                      </span>
+                      {[
+                        { id: 'colorful', label: 'Colorful Accent', colors: ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5'] },
+                        { id: 'accent_blue', label: 'Primary Blues', colors: ['#185ABD', '#2B78E4', '#5599F5', '#80B5FA', '#ABCEFC'] },
+                        { id: 'emerald', label: 'Forest & Emerald', colors: ['#107C41', '#1FA65A', '#38C172', '#6EE7B7', '#A7F3D0'] },
+                        { id: 'sunset', label: 'Sunset Warm', colors: ['#EA580C', '#F97316', '#FB923C', '#FBBF24', '#FCD34D'] },
+                      ].map((th) => {
+                        const isCurrent = (smartArtColorTheme || 'colorful') === th.id;
+                        return (
+                          <button
+                            key={th.id}
+                            onClick={() => {
+                              onUpdateSmartArtColorTheme?.(th.id);
+                              closeAllMenus();
+                            }}
+                            className={`w-full text-left p-1.5 hover:bg-slate-100 rounded flex items-center justify-between cursor-pointer transition mb-1 ${
+                              isCurrent ? 'bg-blue-50 ring-1 ring-blue-300' : ''
+                            }`}
+                          >
+                            <div>
+                              <span className="font-medium text-xs block mb-1">{th.label}</span>
+                              <div className="flex items-center gap-1">
+                                {th.colors.map((c, i) => (
+                                  <div
+                                    key={i}
+                                    className="w-5 h-3 rounded-xs border border-black/10"
+                                    style={{ backgroundColor: c }}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                            {isCurrent && <Check className="w-4 h-4 text-[#185ABD]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  SmartArt Styles
+                </span>
+              </div>
+
+              {/* GROUP 4: RESET */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2.5 shrink-0">
+                <button
+                  onClick={() => onResetSmartArt?.()}
+                  className="flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                  title="Reset SmartArt Graphic to Default Styling"
+                >
+                  <RotateCcw className="w-5 h-5 text-slate-600 group-hover:text-[#185ABD] transition" />
+                  <span className="text-[10.5px] leading-tight text-center mt-1 font-sans group-hover:text-[#185ABD]">
+                    Reset Graphic
+                  </span>
+                </button>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Reset
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* ================= CHART DESIGN TAB (MATCHING IMAGE 3) ================= */}
+          {activeTab === 'chart_design' && (
+            <div className="flex items-center gap-2 h-full">
+              {/* GROUP 1: CHART LAYOUTS (Chart Title ▾, Legend ▾, Data Labels ▾) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0">
+                <div className="flex flex-col justify-between h-[68px] py-0.5">
+                  {/* Chart Title Dropdown */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('chartTitle');
+                      }}
+                      className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-sans text-slate-700 hover:bg-slate-200/80 transition cursor-pointer ${
+                        showChartTitleMenu ? 'bg-slate-200 font-semibold' : ''
+                      }`}
+                      title="Chart Title Options"
+                    >
+                      <Type className="w-3.5 h-3.5 text-blue-600" />
+                      <span>Chart Title</span>
+                      <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                    </button>
+
+                    {showChartTitleMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-44 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <button
+                          onClick={() => {
+                            onUpdateChartTitle?.('');
+                            closeAllMenus();
+                          }}
+                          className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                            !chartTitle ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                          }`}
+                        >
+                          None
+                        </button>
+                        <button
+                          onClick={() => {
+                            onUpdateChartTitle?.('Sales Performance');
+                            closeAllMenus();
+                          }}
+                          className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                            chartTitle === 'Sales Performance' ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                          }`}
+                        >
+                          Above Chart
+                        </button>
+                        <button
+                          onClick={() => {
+                            onUpdateChartTitle?.('Executive Overview');
+                            closeAllMenus();
+                          }}
+                          className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                            chartTitle === 'Executive Overview' ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                          }`}
+                        >
+                          Centered Overlay
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Legend Dropdown */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('chartLegend');
+                      }}
+                      className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-sans text-slate-700 hover:bg-slate-200/80 transition cursor-pointer ${
+                        showChartLegendMenu ? 'bg-slate-200 font-semibold' : ''
+                      }`}
+                      title="Chart Legend Placement"
+                    >
+                      <List className="w-3.5 h-3.5 text-amber-600" />
+                      <span>Legend</span>
+                      <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                    </button>
+
+                    {showChartLegendMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-40 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        {[
+                          { id: 'none', label: 'None' },
+                          { id: 'right', label: 'Right' },
+                          { id: 'top', label: 'Top' },
+                          { id: 'left', label: 'Left' },
+                          { id: 'bottom', label: 'Bottom' },
+                        ].map((lg) => (
+                          <button
+                            key={lg.id}
+                            onClick={() => {
+                              onUpdateChartLegend?.(lg.id);
+                              closeAllMenus();
+                            }}
+                            className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                              (chartLegendPosition === lg.id && chartShowLegend) || (!chartShowLegend && lg.id === 'none')
+                                ? 'bg-blue-50 text-[#185ABD] font-semibold'
+                                : ''
+                            }`}
+                          >
+                            {lg.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Data Labels Dropdown */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('chartDataLabels');
+                      }}
+                      className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-sans text-slate-700 hover:bg-slate-200/80 transition cursor-pointer ${
+                        showChartDataLabelsMenu ? 'bg-slate-200 font-semibold' : ''
+                      }`}
+                      title="Display Data Labels on Bars/Points"
+                    >
+                      <Tag className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Data Labels</span>
+                      <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                    </button>
+
+                    {showChartDataLabelsMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-40 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <button
+                          onClick={() => {
+                            onUpdateChartDataLabels?.(false);
+                            closeAllMenus();
+                          }}
+                          className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                            !chartShowDataLabels ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                          }`}
+                        >
+                          None
+                        </button>
+                        <button
+                          onClick={() => {
+                            onUpdateChartDataLabels?.(true);
+                            closeAllMenus();
+                          }}
+                          className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                            chartShowDataLabels ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                          }`}
+                        >
+                          Show Values
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Chart Layouts
+                </span>
+              </div>
+
+              {/* GROUP 2: DATA (EDIT DATA) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2.5 shrink-0">
+                <button
+                  onClick={() => {
+                    closeAllMenus();
+                    if (onOpenChartDataEditor) onOpenChartDataEditor();
+                    else setChartDataEditorOpen(true);
+                  }}
+                  className="flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                  title="Edit Chart Categories and Values in Spreadsheet Grid"
+                >
+                  <div className="w-6 h-6 rounded bg-emerald-700 text-white flex items-center justify-center shadow-xs">
+                    <TableIcon className="w-4 h-4 text-white" />
+                  </div>
+                  <span className="text-[10.5px] leading-tight text-center mt-1 font-sans group-hover:text-[#185ABD]">
+                    Edit Data
+                  </span>
+                </button>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Data
+                </span>
+              </div>
+
+              {/* GROUP 3: TYPE (CHANGE CHART TYPE) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2.5 shrink-0 relative">
+                <div className="relative">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleMenu('chartType');
+                    }}
+                    className={`flex flex-col items-center justify-center min-w-[58px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                      showChartTypeMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                    }`}
+                    title="Change Chart Type (Column, Bar, Line, Pie, Doughnut, Area)"
+                  >
+                    <div className="flex items-end gap-0.5 h-6">
+                      <div className="w-1.5 h-3 bg-blue-500 rounded-t-xs" />
+                      <div className="w-1.5 h-5 bg-amber-500 rounded-t-xs" />
+                      <div className="w-1.5 h-4 bg-emerald-500 rounded-t-xs" />
+                    </div>
+                    <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                      <span>Change Type</span>
+                      <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                    </span>
+                  </button>
+
+                  {/* Chart Type Dropdown */}
+                  {showChartTypeMenu && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-2 z-50 w-56 text-slate-800 text-xs animate-in fade-in duration-100"
+                    >
+                      <span className="text-[10px] font-semibold text-slate-400 px-1 py-0.5 block uppercase tracking-wider">
+                        Chart Types
+                      </span>
+                      {[
+                        { id: 'column', label: 'Clustered Column', icon: '📊' },
+                        { id: 'bar', label: 'Clustered Bar', icon: '📶' },
+                        { id: 'line', label: 'Line with Markers', icon: '📈' },
+                        { id: 'pie', label: 'Pie Chart', icon: '🥧' },
+                        { id: 'doughnut', label: 'Doughnut Chart', icon: '🍩' },
+                        { id: 'area', label: 'Area Chart', icon: '📉' },
+                      ].map((ct) => {
+                        const isCurrent = (chartType || 'column') === ct.id;
+                        return (
+                          <button
+                            key={ct.id}
+                            onClick={() => {
+                              onUpdateChartType?.(ct.id);
+                              closeAllMenus();
+                            }}
+                            className={`w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between cursor-pointer transition ${
+                              isCurrent ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <span>{ct.icon}</span>
+                              <span>{ct.label}</span>
+                            </div>
+                            {isCurrent && <Check className="w-4 h-4 text-[#185ABD]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Type
+                </span>
+              </div>
+
+              {/* GROUP 4: SIZE (H & W INPUTS MATCHING IMAGE 3) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2.5 shrink-0">
+                <div className="flex flex-col justify-center gap-1.5 h-[68px]">
+                  <div className="flex items-center gap-1 text-[11px] font-sans">
+                    <span className="font-semibold text-slate-600 w-4">H:</span>
+                    <input
+                      type="number"
+                      step="10"
+                      min="100"
+                      max="800"
+                      value={chartHeightPt || 212.6}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 212.6;
+                        onUpdateChartDimensions?.(chartWidthPt, val);
+                      }}
+                      className="w-16 px-1.5 py-0.5 border border-slate-300 rounded text-[11px] font-mono text-right bg-white outline-none focus:border-[#185ABD]"
+                    />
+                    <span className="text-slate-400 text-[10px]">pt</span>
+                  </div>
+
+                  <div className="flex items-center gap-1 text-[11px] font-sans">
+                    <span className="font-semibold text-slate-600 w-4">W:</span>
+                    <input
+                      type="number"
+                      step="10"
+                      min="150"
+                      max="1000"
+                      value={chartWidthPt || 425.2}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 425.2;
+                        onUpdateChartDimensions?.(val, chartHeightPt);
+                      }}
+                      className="w-16 px-1.5 py-0.5 border border-slate-300 rounded text-[11px] font-mono text-right bg-white outline-none focus:border-[#185ABD]"
+                    />
+                    <span className="text-slate-400 text-[10px]">pt</span>
+                  </div>
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Size
                 </span>
               </div>
             </div>

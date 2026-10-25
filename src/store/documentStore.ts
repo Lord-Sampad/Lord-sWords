@@ -10,6 +10,8 @@ import {
   PageNumberFormat,
   PageNumberPosition,
   BackstageSection,
+  PageBorderConfig,
+  TabStopItem,
 } from '../types/document';
 import { DOCUMENT_TEMPLATES } from '../lib/templates';
 
@@ -144,6 +146,11 @@ interface DocumentState {
   toggleRuler: () => void;
   toggleDarkCanvas: () => void;
 
+  // Scale Tab Stops (functional on ruler scale and text cursor)
+  tabStops: TabStopItem[];
+  setTabStops: (tabs: TabStopItem[]) => void;
+  setPageBorder: (border: Partial<PageBorderConfig>) => void;
+
   setFindQuery: (q: string) => void;
   setReplaceQuery: (q: string) => void;
 
@@ -172,6 +179,43 @@ interface DocumentState {
   ) => void;
   tableThemeColor: string;
   setTableThemeColor: (color: string) => void;
+
+  // Custom Columns Dialog
+  isColumnsDialogOpen: boolean;
+  setColumnsDialogOpen: (open: boolean) => void;
+
+  // Icon Library Dialog
+  isIconLibraryOpen: boolean;
+  setIconLibraryOpen: (open: boolean) => void;
+
+  // SmartArt Design & State
+  isSmartArtActive: boolean;
+  setIsSmartArtActive: (active: boolean) => void;
+  smartArtLayout: 'process_list' | 'process_dots' | 'cycle' | 'hierarchy' | 'pyramid' | 'matrix' | 'grid' | 'venn';
+  setSmartArtLayout: (layout: 'process_list' | 'process_dots' | 'cycle' | 'hierarchy' | 'pyramid' | 'matrix' | 'grid' | 'venn') => void;
+  smartArtColorTheme: string;
+  setSmartArtColorTheme: (theme: string) => void;
+
+  // Chart Design & State
+  isChartActive: boolean;
+  setIsChartActive: (active: boolean) => void;
+  chartType: 'column' | 'bar' | 'line' | 'pie' | 'doughnut' | 'area';
+  setChartType: (type: 'column' | 'bar' | 'line' | 'pie' | 'doughnut' | 'area') => void;
+  chartTitle: string;
+  setChartTitle: (title: string) => void;
+  chartShowLegend: boolean;
+  setChartShowLegend: (show: boolean) => void;
+  chartLegendPosition: 'right' | 'top' | 'left' | 'bottom';
+  setChartLegendPosition: (pos: 'right' | 'top' | 'left' | 'bottom') => void;
+  chartShowDataLabels: boolean;
+  setChartShowDataLabels: (show: boolean) => void;
+  chartWidthPt: number;
+  chartHeightPt: number;
+  setChartDimensions: (w: number, h: number) => void;
+  isChartDataEditorOpen: boolean;
+  setChartDataEditorOpen: (open: boolean) => void;
+  chartData: { categories: string[]; series: { name: string; values: number[]; color: string }[] };
+  setChartData: (data: { categories: string[]; series: { name: string; values: number[]; color: string }[] }) => void;
 
   // Auto-Save Configuration & State
   isAutoSaveEnabled: boolean;
@@ -281,6 +325,17 @@ const defaultMetadata: DocumentMetadata = {
   columnGap: '0.5in',
   columnLineBetween: true,
   columnPreset: 'one',
+  pageBorder: {
+    enabled: false,
+    style: 'none',
+    lineStyle: 'solid',
+    color: '#000000',
+    widthPt: 1.5,
+    edges: { top: true, bottom: true, left: true, right: true },
+    artStyle: 'none',
+    distancePt: 18,
+    applyTo: 'all_pages',
+  },
 };
 
 const initialMetadata: DocumentMetadata = savedDoc?.metadata
@@ -359,6 +414,33 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isSpellingDialogOpen: false,
   findQuery: '',
   replaceQuery: '',
+
+  tabStops: [
+    { id: 'tab-default-1', positionInches: 0.5, type: 'left' },
+    { id: 'tab-default-2', positionInches: 3.0, type: 'center' },
+  ],
+  setTabStops: (tabs: TabStopItem[]) => set({ tabStops: tabs }),
+  setPageBorder: (border: Partial<PageBorderConfig>) => {
+    const cur = get().metadata.pageBorder || {
+      enabled: false,
+      style: 'none',
+      lineStyle: 'solid',
+      color: '#000000',
+      widthPt: 1.5,
+      edges: { top: true, bottom: true, left: true, right: true },
+      artStyle: 'none',
+      distancePt: 18,
+      applyTo: 'all_pages',
+    };
+    set({
+      metadata: {
+        ...get().metadata,
+        pageBorder: { ...cur, ...border },
+        updatedAt: new Date().toISOString(),
+      },
+      hasUnsavedChanges: true,
+    });
+  },
 
   activeFormatting: {
     fontName: 'Calibri',
@@ -596,6 +678,50 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setSelectionPaneOpen: (isSelectionPaneOpen: boolean) => set({ isSelectionPaneOpen }),
   toggleSelectionPane: () => set((s) => ({ isSelectionPaneOpen: !s.isSelectionPaneOpen })),
 
+  // Custom Columns Dialog
+  isColumnsDialogOpen: false,
+  setColumnsDialogOpen: (isColumnsDialogOpen: boolean) => set({ isColumnsDialogOpen }),
+
+  // Icon Library Dialog
+  isIconLibraryOpen: false,
+  setIconLibraryOpen: (isIconLibraryOpen: boolean) => set({ isIconLibraryOpen }),
+
+  // SmartArt Design & State
+  isSmartArtActive: false,
+  setIsSmartArtActive: (isSmartArtActive: boolean) => set({ isSmartArtActive }),
+  smartArtLayout: 'process_list',
+  setSmartArtLayout: (smartArtLayout) => set({ smartArtLayout }),
+  smartArtColorTheme: 'colorful',
+  setSmartArtColorTheme: (smartArtColorTheme: string) => set({ smartArtColorTheme }),
+
+  // Chart Design & State
+  isChartActive: false,
+  setIsChartActive: (isChartActive: boolean) => set({ isChartActive }),
+  chartType: 'column',
+  setChartType: (chartType) => set({ chartType }),
+  chartTitle: 'Sales Performance',
+  setChartTitle: (chartTitle: string) => set({ chartTitle }),
+  chartShowLegend: true,
+  setChartShowLegend: (chartShowLegend: boolean) => set({ chartShowLegend }),
+  chartLegendPosition: 'right',
+  setChartLegendPosition: (chartLegendPosition) => set({ chartLegendPosition }),
+  chartShowDataLabels: false,
+  setChartShowDataLabels: (chartShowDataLabels: boolean) => set({ chartShowDataLabels }),
+  chartWidthPt: 425.2,
+  chartHeightPt: 212.6,
+  setChartDimensions: (chartWidthPt: number, chartHeightPt: number) => set({ chartWidthPt, chartHeightPt }),
+  isChartDataEditorOpen: false,
+  setChartDataEditorOpen: (isChartDataEditorOpen: boolean) => set({ isChartDataEditorOpen }),
+  chartData: {
+    categories: ['Q1', 'Q2', 'Q3', 'Q4'],
+    series: [
+      { name: 'Series 1', values: [4.3, 2.5, 3.5, 4.5], color: '#4472C4' },
+      { name: 'Series 2', values: [2.4, 4.4, 1.8, 2.8], color: '#ED7D31' },
+      { name: 'Series 3', values: [2.0, 2.0, 3.0, 5.0], color: '#A5A5A5' },
+    ],
+  },
+  setChartData: (chartData) => set({ chartData }),
+
   setColumns: (
     columns: number,
     gap = '0.5in',
@@ -679,31 +805,123 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   loadTemplate: (templateId: string) => {
     const template = DOCUMENT_TEMPLATES.find((t) => t.id === templateId) || DOCUMENT_TEMPLATES[0];
     const isBlank = template.id === 'blank';
-    const stats = computeStats(template.htmlContent);
+    const cleanContent = isBlank ? '<p><br/></p>' : template.htmlContent;
+    const stats = computeStats(cleanContent);
+    const newDocId = `doc-${Date.now()}`;
 
-    set({
-      content: template.htmlContent,
-      history: [template.htmlContent],
-      historyIndex: 0,
-      hasUnsavedChanges: false,
-      isBackstageOpen: false,
-      currentPage: 1,
-      totalPages: 1,
-      metadata: {
-        ...get().metadata,
-        id: `doc-${Date.now()}`,
-        title: isBlank ? 'Document 1' : template.name,
-        updatedAt: new Date().toISOString(),
-        wordCount: stats.wordCount,
-        charCount: stats.charCount,
-        readingTimeMinutes: stats.readingTimeMinutes,
-        showHeader: isBlank ? false : get().metadata.showHeader,
-        showFooter: isBlank ? false : get().metadata.showFooter,
-        headerText: isBlank ? '' : get().metadata.headerText,
-        footerText: isBlank ? '' : get().metadata.footerText,
-        pageNumberFormat: isBlank ? 'none' : get().metadata.pageNumberFormat,
-      },
-    });
+    if (isBlank) {
+      set({
+        content: cleanContent,
+        history: [cleanContent],
+        historyIndex: 0,
+        hasUnsavedChanges: false,
+        isBackstageOpen: false,
+        currentPage: 1,
+        totalPages: 1,
+        activeTab: 'home',
+        isSmartArtActive: false,
+        isChartActive: false,
+        isTableActive: false,
+        tabStops: [],
+        activeFormatting: {
+          fontName: 'Calibri',
+          fontSize: '11pt',
+          bold: false,
+          italic: false,
+          underline: false,
+          strikethrough: false,
+          subscript: false,
+          superscript: false,
+          color: '#000000',
+          highlight: 'transparent',
+          align: 'left',
+          isBulletList: false,
+          isOrderedList: false,
+          lineSpacing: '1.15',
+          heading: 'Normal',
+        },
+        metadata: {
+          id: newDocId,
+          title: 'Document 1',
+          author: 'User',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          wordCount: 0,
+          charCount: 0,
+          readingTimeMinutes: 1,
+          pageSize: 'a4',
+          orientation: 'portrait',
+          margins: { top: 1, bottom: 1, left: 1, right: 1 },
+          zoom: 100,
+          pageNumberFormat: 'none',
+          pageNumberPosition: 'right',
+          showHeader: false,
+          showFooter: false,
+          headerText: '',
+          footerText: '',
+          columns: 1,
+          columnGap: '0.5in',
+          columnLineBetween: true,
+          columnPreset: 'one',
+          pageBorder: {
+            enabled: false,
+            style: 'none',
+            lineStyle: 'solid',
+            color: '#000000',
+            widthPt: 1.5,
+            edges: { top: true, bottom: true, left: true, right: true },
+            artStyle: 'none',
+            distancePt: 18,
+            applyTo: 'all_pages',
+          },
+          lineNumbers: 'none',
+          hyphenation: 'none',
+          leftIndent: 0,
+          rightIndent: 0,
+          spacingBefore: 0,
+          spacingAfter: 8,
+          differentFirstPage: false,
+          headerStyle: 'classic',
+          footerStyle: 'classic',
+          headerDistanceFromTop: 0.5,
+          footerDistanceFromBottom: 0.5,
+        },
+      });
+      // Clear previous local storage session so page refresh starts clean
+      try {
+        localStorage.setItem(
+          STORAGE_KEY_CURRENT,
+          JSON.stringify({
+            metadata: get().metadata,
+            content: cleanContent,
+            savedAt: new Date().toISOString(),
+          })
+        );
+      } catch (e) {}
+    } else {
+      set({
+        content: template.htmlContent,
+        history: [template.htmlContent],
+        historyIndex: 0,
+        hasUnsavedChanges: false,
+        isBackstageOpen: false,
+        currentPage: 1,
+        totalPages: 1,
+        activeTab: 'home',
+        isSmartArtActive: false,
+        isChartActive: false,
+        isTableActive: false,
+        metadata: {
+          ...defaultMetadata,
+          id: newDocId,
+          title: template.name,
+          updatedAt: new Date().toISOString(),
+          wordCount: stats.wordCount,
+          charCount: stats.charCount,
+          readingTimeMinutes: stats.readingTimeMinutes,
+        },
+      });
+    }
   },
 
   loadDocument: (title: string, htmlContent: string) => {

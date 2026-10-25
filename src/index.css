@@ -242,4 +242,29 @@
   }
 }
 
+/* Authentic Word Tab Character & Ruler Tab Stop Styling */
+.docx-tab {
+  display: inline-block !important;
+  white-space: pre !important;
+  user-select: all !important;
+  position: relative !important;
+  vertical-align: baseline !important;
+  font-family: inherit;
+}
+
+/* Authentic Word Tab Arrow in Formatting Marks Mode (→) */
+.show-formatting-marks .docx-tab::after {
+  content: "→";
+  color: #94A3B8;
+  font-size: 0.85em;
+  font-family: system-ui, -apple-system, sans-serif;
+  position: absolute;
+  left: 20%;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  opacity: 0.8;
+}
+
+
 

@@ -6,7 +6,9 @@ export type RibbonTab =
   | 'review'
   | 'view'
   | 'copilot'
-  | 'table_design';
+  | 'table_design'
+  | 'smartart_design'
+  | 'chart_design';
 
 export type BackstageSection =
   | 'info'
@@ -77,6 +79,30 @@ export interface DocumentMetadata {
   rightIndent?: number; // in inches
   spacingBefore?: number; // in pt
   spacingAfter?: number; // in pt
+  pageBorder?: PageBorderConfig;
+}
+
+export interface TabStopItem {
+  id: string;
+  positionInches: number; // inches from left margin
+  type: 'left' | 'center' | 'right' | 'decimal';
+}
+
+export interface PageBorderConfig {
+  enabled: boolean;
+  style: 'none' | 'box' | 'shadow' | '3d' | 'custom' | 'art';
+  lineStyle: 'solid' | 'dashed' | 'dotted' | 'double' | 'triple' | 'wave' | 'inset' | 'groove';
+  color: string;
+  widthPt: number; // 0.5, 1, 1.5, 2.25, 3, 4.5, 6
+  edges: {
+    top: boolean;
+    bottom: boolean;
+    left: boolean;
+    right: boolean;
+  };
+  artStyle?: 'none' | 'gold_frame' | 'stars' | 'classic_certificate' | 'modern_ribbon' | 'deco_lines' | 'vintage_filigree';
+  distancePt: number; // margin distance: 12, 18, 24, 31
+  applyTo: 'all_pages' | 'first_page' | 'except_first';
 }
 
 export interface ActiveFormatting {

@@ -23,6 +23,9 @@ import { SpellingDialog } from './components/dialogs/SpellingDialog';
 import { LinkModal } from './components/dialogs/LinkModal';
 import { PageSetupDialog } from './components/dialogs/PageSetupDialog';
 import { SelectionPane } from './components/dialogs/SelectionPane';
+import { ColumnsDialog } from './components/dialogs/ColumnsDialog';
+import { IconLibraryModal } from './components/dialogs/IconLibraryModal';
+import { ChartDataModal } from './components/dialogs/ChartDataModal';
 import { BookOpen } from 'lucide-react';
 import { useDocumentStore } from './store/documentStore';
 import { useAutoSave } from './hooks/useAutoSave';
@@ -280,8 +283,73 @@ export default function App() {
     canvasRef.current?.groupElements(ungroup);
   };
 
-  const handleInsertColumnBreak = () => {
-    canvasRef.current?.insertColumnBreak();
+  const handleInsertColumnBreak = (options?: {
+    style?: 'dotted' | 'solid' | 'dashed' | 'clean';
+    spacing?: 'compact' | 'normal' | 'generous';
+    label?: string;
+  }) => {
+    canvasRef.current?.insertColumnBreak(options);
+  };
+
+  const handleInsertSmartArt = () => {
+    canvasRef.current?.insertSmartArt();
+  };
+
+  const handleInsertChart = () => {
+    canvasRef.current?.insertChart();
+  };
+
+  const handleInsertIcon = (svgHtml: string) => {
+    canvasRef.current?.insertIcon(svgHtml);
+  };
+
+  const handleUpdateSmartArtLayout = (layout: string) => {
+    canvasRef.current?.updateActiveSmartArt(layout);
+  };
+
+  const handleUpdateSmartArtColorTheme = (theme: string) => {
+    canvasRef.current?.updateActiveSmartArt(undefined, theme);
+  };
+
+  const handleAddSmartArtShape = () => {
+    canvasRef.current?.addSmartArtShape();
+  };
+
+  const handleResetSmartArt = () => {
+    canvasRef.current?.resetSmartArt();
+  };
+
+  const handleUpdateChartType = (type: string) => {
+    canvasRef.current?.updateActiveChart(type);
+  };
+
+  const handleUpdateChartTitle = (title: string) => {
+    canvasRef.current?.updateActiveChart(undefined, title);
+  };
+
+  const handleUpdateChartLegend = (pos: string) => {
+    canvasRef.current?.updateActiveChart(undefined, undefined, pos !== 'none', pos);
+  };
+
+  const handleUpdateChartDataLabels = (show: boolean) => {
+    canvasRef.current?.updateActiveChart(undefined, undefined, undefined, undefined, show);
+  };
+
+  const handleUpdateChartDimensions = (w: number, h: number) => {
+    canvasRef.current?.updateActiveChart(undefined, undefined, undefined, undefined, undefined, w, h);
+  };
+
+  const handleApplyChartData = (categories: string[], series: any[]) => {
+    canvasRef.current?.updateActiveChart(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { categories, series }
+    );
   };
 
   return (
@@ -349,6 +417,21 @@ export default function App() {
           onSendBackwardElement={handleSendBackwardElement}
           onGroupElements={handleGroupElements}
           onInsertColumnBreak={handleInsertColumnBreak}
+          onInsertSmartArt={handleInsertSmartArt}
+          onInsertChart={handleInsertChart}
+          onInsertIcon={() => {}}
+          onUpdateSmartArtLayout={handleUpdateSmartArtLayout}
+          onUpdateSmartArtColorTheme={handleUpdateSmartArtColorTheme}
+          onAddSmartArtShape={handleAddSmartArtShape}
+          onResetSmartArt={handleResetSmartArt}
+          onUpdateChartType={handleUpdateChartType}
+          onUpdateChartTitle={handleUpdateChartTitle}
+          onUpdateChartLegend={handleUpdateChartLegend}
+          onUpdateChartDataLabels={handleUpdateChartDataLabels}
+          onUpdateChartDimensions={handleUpdateChartDimensions}
+          onOpenChartDataEditor={() => {
+            useDocumentStore.getState().setChartDataEditorOpen(true);
+          }}
         />
       ) : (
         /* Top Read Mode Focused Bar */
@@ -421,6 +504,9 @@ export default function App() {
           handleInsertHtml(linkHtml);
         }}
       />
+      <ColumnsDialog />
+      <IconLibraryModal onInsertIcon={handleInsertIcon} />
+      <ChartDataModal onApplyChartData={handleApplyChartData} />
     </div>
   );
 }
