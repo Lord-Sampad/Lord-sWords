@@ -23,6 +23,7 @@ import {
   Maximize2,
   Globe,
   FileText,
+  Image as ImageIcon,
 } from 'lucide-react';
 import {
   generateSmartArtHtml,
@@ -31,429 +32,41 @@ import {
   DEFAULT_SMARTART_ITEMS,
 } from '../../lib/graphicsGenerators';
 import { SmartArtItem, SmartArtLayoutType } from '../../types/document';
+import {
+  OFFICE_THEMES,
+  COLOR_PALETTES,
+  PARAGRAPH_SPACING_PRESETS,
+} from '../../lib/designThemes';
 
-export interface DocumentCanvasHandle {
-  executeCommand: (command: string, value?: string) => void;
-  insertHtml: (html: string) => void;
-  insertTable: (rows: number, cols: number, stylePreset?: string) => void;
-  formatTable: (styleName: string, themeColor?: string) => void;
-  updateTableStyleOptions: (
-    options: {
-      headerRow?: boolean;
-      totalRow?: boolean;
-      bandedRows?: boolean;
-      firstColumn?: boolean;
-      lastColumn?: boolean;
-      bandedColumns?: boolean;
-    },
-    themeColor?: string
-  ) => void;
-  setTableThemeColor: (color: string) => void;
-  insertTableRow: (position?: 'above' | 'below') => void;
-  insertTableColumn: (position?: 'left' | 'right') => void;
-  deleteTableRow: () => void;
-  deleteTableColumn: () => void;
-  deleteTable: () => void;
-  setTableCellShading: (color: string) => void;
-  setTableCellAlignment: (align: string) => void;
-  setTableBorders: (borderType: string) => void;
-  insertImage: (src: string) => void;
-  getSelectedText: () => string;
-  changeCase: (type: 'sentence' | 'lowercase' | 'uppercase' | 'capitalize' | 'toggle') => void;
-  clearFormatting: () => void;
-  sortParagraphs: (ascending?: boolean) => void;
-  applyStyle: (styleName: string) => void;
-  setUnderlineStyle: (style: string, color?: string) => void;
-  setParagraphShading: (color: string) => void;
-  setParagraphBorder: (borderType: string) => void;
-  setTextEffect: (effectType: string) => void;
-  copyFormatting: () => void;
-  selectCurrentBlock: () => void;
-  // Clipboard Operations
-  cut: () => void;
-  copy: () => void;
-  paste: (mode?: 'source' | 'merge' | 'text') => void;
-  // Live Preview Operations
-  previewFont: (fontFamily: string) => void;
-  previewFontSize: (fontSize: string) => void;
-  previewStyle: (styleName: string) => void;
-  previewWordArt: (preset: string) => void;
-  revertPreview: () => void;
-  // Multi-Page & Insert items
-  insertBlankPage: () => void;
-  insertPageBreak: (style?: 'dotted' | 'solid') => void;
-  insertColumnBreak: (options?: {
-    style?: 'dotted' | 'solid' | 'dashed' | 'clean';
-    spacing?: 'compact' | 'normal' | 'generous';
-    label?: string;
-  }) => void;
-  insertTextBox: (style?: string) => void;
-  insertWordArt: (stylePreset?: string) => void;
-  // Layout & Arrange operations
-  setParagraphIndent: (type: 'left' | 'right', valueInInches: number) => void;
-  setParagraphSpacing: (type: 'before' | 'after', valueInPt: number) => void;
-  rotateElement: (deg: number, flip?: 'x' | 'y') => void;
-  alignElement: (align: string) => void;
-  wrapTextElement: (mode: string) => void;
-  positionElement: (pos: string) => void;
-  bringForwardElement: (sendToFront?: boolean) => void;
-  sendBackwardElement: (sendToBack?: boolean) => void;
-  groupElements: (ungroup?: boolean) => void;
-  // SmartArt, Chart & Icons
-  insertSmartArt: (layout?: string, theme?: string) => void;
-  insertChart: (type?: string) => void;
-  insertIcon: (svgHtml: string) => void;
-  updateActiveSmartArt: (layout?: string, theme?: string) => void;
-  updateSmartArtItems: (items: SmartArtItem[]) => void;
-  updateActiveChart: (
-    type?: string,
-    title?: string,
-    showLegend?: boolean,
-    legendPos?: string,
-    showDataLabels?: boolean,
-    widthPt?: number,
-    heightPt?: number,
-    data?: any
-  ) => void;
-  addSmartArtShape: () => void;
-  resetSmartArt: () => void;
-}
 
-function hexToRgb(hex: string): { r: number; g: number; b: number } {
-  let c = hex.replace('#', '').trim();
-  if (c.length === 3) c = c.split('').map((x) => x + x).join('');
-  if (c.length !== 6) return { r: 24, g: 90, b: 189 };
-  return {
-    r: parseInt(c.substring(0, 2), 16),
-    g: parseInt(c.substring(2, 4), 16),
-    b: parseInt(c.substring(4, 6), 16),
-  };
-}
+import {
+  DocumentCanvasHandle,
+  SpellPopoverState,
+  applyTableStylingToElement,
+  hexToRgb,
+  hexToRgba,
+  WORDART_STYLES,
+  CANONICAL_PAGE_BREAK,
+  PAGE_BREAK_REGEX,
+  splitContentIntoPages,
+} from './canvasUtils';
+import { PageHeader } from './PageHeader';
+import { PageFooter } from './PageFooter';
+import { WebLayoutToolbar } from './WebLayoutToolbar';
+import { ImageOverlay } from './overlays/ImageOverlay';
+import { SmartArtOverlay } from './overlays/SmartArtOverlay';
+import { SpellingPopover } from './SpellingPopover';
 
-function hexToRgba(hex: string, alpha: number): string {
-  const { r, g, b } = hexToRgb(hex);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-export function applyTableStylingToElement(
-  table: HTMLTableElement,
-  stylePreset: string,
-  options: {
-    headerRow?: boolean;
-    totalRow?: boolean;
-    bandedRows?: boolean;
-    firstColumn?: boolean;
-    lastColumn?: boolean;
-    bandedColumns?: boolean;
-  },
-  themeColor = '#185ABD'
-) {
-  const {
-    headerRow = true,
-    totalRow = false,
-    bandedRows = true,
-    firstColumn = false,
-    lastColumn = false,
-    bandedColumns = false,
-  } = options;
-
-  table.setAttribute('data-header-row', String(headerRow));
-  table.setAttribute('data-total-row', String(totalRow));
-  table.setAttribute('data-banded-rows', String(bandedRows));
-  table.setAttribute('data-first-col', String(firstColumn));
-  table.setAttribute('data-last-col', String(lastColumn));
-  table.setAttribute('data-banded-cols', String(bandedColumns));
-  table.setAttribute('data-style-preset', stylePreset);
-  table.setAttribute('data-theme-color', themeColor);
-
-  table.className = `docx-table docx-table-${stylePreset}`;
-  let tableStyle = 'width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 11pt;';
-  let defaultBorder = '1px solid #CBD5E1';
-  let headerBg = '#F1F5F9';
-  let headerTextColor = '#0F172A';
-  let headerBottomBorder = `2px solid ${themeColor || '#1E293B'}`;
-  let altRowBg = '#F1F5F9';
-  let altColBg = '#F1F5F9';
-  let crossBandingBg = '#E2E8F0';
-  let totalBg = '#F8FAFC';
-  let totalTopBorder = `1.5px solid ${themeColor || '#1E293B'}`;
-  let totalBottomBorder = `3px double ${themeColor || '#1E293B'}`;
-
-  if (stylePreset === 'plain_grid') {
-    defaultBorder = '1px solid #1E293B';
-    headerBg = '#F1F5F9';
-    headerTextColor = '#0F172A';
-    headerBottomBorder = '2px solid #1E293B';
-    altRowBg = '#F1F5F9';
-    altColBg = '#F1F5F9';
-    crossBandingBg = '#E2E8F0';
-    totalBg = '#F8FAFC';
-    totalTopBorder = '1.5px solid #1E293B';
-    totalBottomBorder = '3px double #1E293B';
-  } else if (stylePreset === 'light_shading') {
-    defaultBorder = '1px solid #E2E8F0';
-    headerBg = hexToRgba(themeColor, 0.14);
-    headerTextColor = themeColor;
-    headerBottomBorder = `2px solid ${themeColor}`;
-    altRowBg = hexToRgba(themeColor, 0.07);
-    altColBg = hexToRgba(themeColor, 0.07);
-    crossBandingBg = hexToRgba(themeColor, 0.13);
-    totalBg = hexToRgba(themeColor, 0.06);
-    totalTopBorder = `1.5px solid ${themeColor}`;
-    totalBottomBorder = `3px double ${themeColor}`;
-  } else if (stylePreset === 'light_grid') {
-    defaultBorder = '1px solid #CBD5E1';
-    headerBg = '#F8FAFC';
-    headerTextColor = '#334155';
-    headerBottomBorder = '2px solid #94A3B8';
-    altRowBg = '#F1F5F9';
-    altColBg = '#F1F5F9';
-    crossBandingBg = '#E2E8F0';
-    totalBg = '#F8FAFC';
-    totalTopBorder = '1.5px solid #94A3B8';
-    totalBottomBorder = '3px double #94A3B8';
-  } else if (stylePreset === 'list_table') {
-    defaultBorder = 'none';
-    headerBg = 'transparent';
-    headerTextColor = '#0F172A';
-    headerBottomBorder = '2px solid #0F172A';
-    altRowBg = '#F1F5F9';
-    altColBg = '#F1F5F9';
-    crossBandingBg = '#E2E8F0';
-    totalBg = 'transparent';
-    totalTopBorder = '1.5px solid #0F172A';
-    totalBottomBorder = '3px double #0F172A';
-    tableStyle += ' border-top: 1.5px solid #0F172A; border-bottom: 1.5px solid #0F172A;';
-  } else if (stylePreset === 'first_col_header') {
-    defaultBorder = '1px solid #CBD5E1';
-    headerBg = '#F1F5F9';
-    headerTextColor = '#0F172A';
-    headerBottomBorder = `2px solid ${themeColor}`;
-    altRowBg = '#F1F5F9';
-    altColBg = hexToRgba(themeColor, 0.08);
-    crossBandingBg = hexToRgba(themeColor, 0.13);
-    totalBg = '#F8FAFC';
-    totalTopBorder = `1.5px solid ${themeColor}`;
-    totalBottomBorder = `3px double ${themeColor}`;
-  } else if (stylePreset === 'accent_header') {
-    defaultBorder = '1px solid #CBD5E1';
-    headerBg = themeColor;
-    headerTextColor = '#FFFFFF';
-    headerBottomBorder = `2px solid ${themeColor}`;
-    altRowBg = hexToRgba(themeColor, 0.09);
-    altColBg = hexToRgba(themeColor, 0.09);
-    crossBandingBg = hexToRgba(themeColor, 0.16);
-    totalBg = hexToRgba(themeColor, 0.07);
-    totalTopBorder = `1.5px solid ${themeColor}`;
-    totalBottomBorder = `3px double ${themeColor}`;
-  } else if (stylePreset === 'accent_banded') {
-    defaultBorder = '1px solid #CBD5E1';
-    headerBg = themeColor;
-    headerTextColor = '#FFFFFF';
-    headerBottomBorder = `2px solid ${themeColor}`;
-    altRowBg = hexToRgba(themeColor, 0.14);
-    altColBg = hexToRgba(themeColor, 0.14);
-    crossBandingBg = hexToRgba(themeColor, 0.22);
-    totalBg = hexToRgba(themeColor, 0.08);
-    totalTopBorder = `1.5px solid ${themeColor}`;
-    totalBottomBorder = `3px double ${themeColor}`;
-  } else if (stylePreset === 'dark_slate') {
-    defaultBorder = '1px solid #475569';
-    headerBg = '#1E293B';
-    headerTextColor = '#FFFFFF';
-    headerBottomBorder = '2px solid #0F172A';
-    altRowBg = '#F1F5F9';
-    altColBg = '#F1F5F9';
-    crossBandingBg = '#E2E8F0';
-    totalBg = '#F1F5F9';
-    totalTopBorder = '1.5px solid #1E293B';
-    totalBottomBorder = '3px double #1E293B';
-  } else if (stylePreset === 'borderless') {
-    defaultBorder = 'none';
-    headerBg = 'transparent';
-    headerTextColor = '#0F172A';
-    headerBottomBorder = '1.5px solid #CBD5E1';
-    altRowBg = '#F1F5F9';
-    altColBg = '#F1F5F9';
-    crossBandingBg = '#E2E8F0';
-    totalBg = 'transparent';
-    totalTopBorder = '1.5px solid #CBD5E1';
-    totalBottomBorder = '3px double #CBD5E1';
-  }
-
-  table.setAttribute('style', tableStyle);
-
-  const allRows = Array.from(table.querySelectorAll('tr'));
-  if (allRows.length === 0) return;
-  const totalRowCount = allRows.length;
-
-  allRows.forEach((row, rIdx) => {
-    const isFirstRow = rIdx === 0;
-    const isLastRow = rIdx === totalRowCount - 1 && totalRowCount > 1;
-
-    const isHeaderActive = isFirstRow && headerRow;
-    const isTotalActive = isLastRow && totalRow;
-    const isBodyRow = !isHeaderActive && !isTotalActive;
-
-    // Body row index (0-indexed across body rows)
-    const bodyRowIndex = headerRow ? rIdx - 1 : rIdx;
-    const isBandedRow = isBodyRow && bandedRows && (bodyRowIndex % 2 === 1);
-
-    row.style.backgroundColor = '';
-    row.style.fontWeight = '';
-
-    const cells = Array.from(row.children) as HTMLElement[];
-    const cellCount = cells.length;
-
-    cells.forEach((cell, cIdx) => {
-      const isFirstCol = cIdx === 0;
-      const isLastCol = cIdx === cellCount - 1;
-
-      // Body column index (0-indexed across body columns)
-      const bodyColIndex = firstColumn ? cIdx - 1 : cIdx;
-      const isBandedCol = isBodyRow && bandedColumns && (bodyColIndex >= 0 && bodyColIndex % 2 === 1);
-
-      // 1. Pristine baseline reset for every cell
-      cell.style.padding = '8px 12px';
-      cell.style.minHeight = '28px';
-      cell.style.color = '#1E293B';
-      cell.style.fontWeight = 'normal';
-      cell.style.backgroundColor = '';
-      cell.style.border = defaultBorder;
-      cell.style.borderTop = '';
-      cell.style.borderBottom = '';
-      cell.style.borderLeft = '';
-      cell.style.borderRight = '';
-
-      if (stylePreset === 'list_table') {
-        cell.style.borderLeft = 'none';
-        cell.style.borderRight = 'none';
-        cell.style.borderTop = '1px solid #CBD5E1';
-        cell.style.borderBottom = '1px solid #CBD5E1';
-      } else if (stylePreset === 'borderless') {
-        cell.style.border = 'none';
-      } else if (stylePreset === 'first_col_header') {
-        cell.style.border = '1px solid #CBD5E1';
-        if (isFirstCol) {
-          cell.style.borderRight = `2.5px solid ${themeColor}`;
-        }
-      }
-
-      // 2. Banded Rows and Banded Columns shading
-      if (isBandedRow && isBandedCol) {
-        cell.style.backgroundColor = crossBandingBg;
-      } else if (isBandedRow) {
-        cell.style.backgroundColor = altRowBg;
-      } else if (isBandedCol) {
-        cell.style.backgroundColor = altColBg;
-      }
-
-      // 3. First Column formatting
-      if (firstColumn && isFirstCol && !isHeaderActive && !isTotalActive) {
-        cell.style.fontWeight = '700';
-        if (stylePreset === 'first_col_header' || stylePreset === 'plain_grid' || stylePreset === 'dark_slate') {
-          if (!cell.style.backgroundColor) {
-            cell.style.backgroundColor = '#F8FAFC';
-          }
-        }
-      }
-
-      // 4. Last Column formatting
-      if (lastColumn && isLastCol && !isHeaderActive && !isTotalActive) {
-        cell.style.fontWeight = '700';
-      }
-
-      // 5. Header Row (takes precedence on header row)
-      if (isHeaderActive) {
-        cell.style.backgroundColor = headerBg;
-        cell.style.color = headerTextColor;
-        cell.style.fontWeight = '700';
-        if (stylePreset === 'list_table') {
-          cell.style.borderTop = '2px solid #0F172A';
-          cell.style.borderBottom = '2px solid #0F172A';
-        } else {
-          cell.style.borderBottom = headerBottomBorder;
-        }
-      }
-
-      // 6. Total Row (takes precedence on total row)
-      if (isTotalActive) {
-        cell.style.fontWeight = '700';
-        cell.style.backgroundColor = totalBg;
-        cell.style.borderTop = totalTopBorder;
-        cell.style.borderBottom = totalBottomBorder;
-      }
-    });
-  });
-}
-
-export const WORDART_STYLES: Record<string, { label: string; style: string; sample: string }> = {
-  blue_gradient: {
-    label: 'Office Vibrant Blue',
-    style: 'font-family: "Segoe UI", Arial, sans-serif; font-size: 26pt; font-weight: 800; background: linear-gradient(135deg, #185ABD 0%, #2563EB 50%, #4338CA 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: 0 2px 6px rgba(24, 90, 189, 0.25); display: inline-block;',
-    sample: 'WordArt',
-  },
-  gold_3d: {
-    label: 'Warm Amber 3D',
-    style: 'font-family: Impact, "Arial Black", sans-serif; font-size: 26pt; font-weight: 900; background: linear-gradient(180deg, #F59E0B 0%, #D97706 50%, #78350F 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: 2px 2px 0px rgba(180, 83, 9, 0.4); letter-spacing: 0.05em; display: inline-block;',
-    sample: 'WordArt',
-  },
-  neon_cyan: {
-    label: 'Electric Teal',
-    style: 'font-family: Arial, sans-serif; font-size: 24pt; font-weight: 800; color: #0891B2; text-shadow: 0 0 8px rgba(6, 182, 212, 0.4), 0 0 16px rgba(6, 182, 212, 0.2); letter-spacing: 0.08em; display: inline-block;',
-    sample: 'WordArt',
-  },
-  crimson: {
-    label: 'Crimson Elegance',
-    style: 'font-family: Georgia, serif; font-size: 24pt; font-weight: 800; background: linear-gradient(135deg, #E11D48 0%, #9F1239 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: 1px 1px 2px rgba(0,0,0,0.2); display: inline-block;',
-    sample: 'WordArt',
-  },
-  emerald: {
-    label: 'Emerald Modern',
-    style: 'font-family: "Segoe UI", sans-serif; font-size: 24pt; font-weight: 800; background: linear-gradient(135deg, #059669 0%, #065F46 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: 1px 1px 2px rgba(0,0,0,0.15); display: inline-block;',
-    sample: 'WordArt',
-  },
-  stencil: {
-    label: 'Navy Outline',
-    style: 'font-family: "Arial Black", sans-serif; font-size: 24pt; font-weight: 900; color: #FFFFFF; -webkit-text-stroke: 2px #185ABD; text-shadow: 2px 2px 0 #185ABD; letter-spacing: 0.05em; display: inline-block;',
-    sample: 'WordArt',
-  },
-  classic_serif: {
-    label: 'Formal Slate Serif',
-    style: 'font-family: Garamond, Georgia, serif; font-size: 26pt; font-weight: bold; font-style: italic; color: #334155; text-shadow: 1px 1px 0 #CBD5E1; letter-spacing: 0.02em; display: inline-block;',
-    sample: 'WordArt',
-  },
-  purple_glow: {
-    label: 'Purple Sunset',
-    style: 'font-family: "Segoe UI", Arial, sans-serif; font-size: 24pt; font-weight: 800; background: linear-gradient(135deg, #8B5CF6 0%, #EC4899 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: 0 2px 10px rgba(139, 92, 246, 0.35); display: inline-block;',
-    sample: 'WordArt',
-  },
-};
-
-export const CANONICAL_PAGE_BREAK =
-  '<div class="docx-page-break" data-page-break="true" style="page-break-after: always; display: none;"></div>';
-
-export const PAGE_BREAK_REGEX =
-  /<div[^>]*class="[^"]*\bdocx-page-break\b[^"]*"[^>]*>[\s\S]*?<\/div>/gi;
-
-export function splitContentIntoPages(html: string): string[] {
-  if (!html || !html.trim()) return ['<p><br/></p>'];
-  const regex = /<div[^>]*class="[^"]*\bdocx-page-break\b[^"]*"[^>]*>[\s\S]*?<\/div>/gi;
-  const raw = html.split(regex);
-  if (raw.length > 1) {
-    const filtered = raw.map((p) => p.trim()).filter((p, idx) => p.length > 0 || idx === 0);
-    return filtered.length > 0 ? filtered : ['<p><br/></p>'];
-  }
-  return [html];
-}
-
-interface SpellPopoverState {
-  isOpen: boolean;
-  x: number;
-  y: number;
-  word: string;
-  suggestions: string[];
-}
+export type { DocumentCanvasHandle } from './canvasUtils';
+export {
+  WORDART_STYLES,
+  CANONICAL_PAGE_BREAK,
+  PAGE_BREAK_REGEX,
+  splitContentIntoPages,
+  applyTableStylingToElement,
+  hexToRgb,
+  hexToRgba,
+} from './canvasUtils';
 
 export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
   const {
@@ -482,6 +95,10 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     setViewMode,
     webViewport,
     setWebViewport,
+    isPreviewResultsActive,
+    isMergeFieldHighlighted,
+    recipients,
+    currentRecipientIndex,
   } = useDocumentStore();
 
   const [pages, setPages] = useState<string[]>(() => splitContentIntoPages(content));
@@ -493,6 +110,8 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
   const activeTableRef = useRef<HTMLTableElement | null>(null);
   const activeSmartArtRef = useRef<HTMLElement | null>(null);
   const activeChartRef = useRef<HTMLElement | null>(null);
+  const activeImageRef = useRef<HTMLImageElement | null>(null);
+  const rawTemplateHtmlRef = useRef<string | null>(null);
 
   // Live preview snapshot memory
   const previewSnapshotRef = useRef<{
@@ -504,16 +123,29 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
   // Debounced history snapshot timer for typing
   const historyDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
+  const webInputDebounceTimerRef = useRef<any>(null);
+  const pageInputDebounceTimerRef = useRef<any>(null);
+
   // Web Layout input sync handler
   const handleWebInput = useCallback(() => {
     if (!webEditorRef.current) return;
-    const newHtml = webEditorRef.current.innerHTML;
-    setContent(newHtml, false);
+
+    if (webInputDebounceTimerRef.current) {
+      clearTimeout(webInputDebounceTimerRef.current);
+    }
+    webInputDebounceTimerRef.current = setTimeout(() => {
+      if (webEditorRef.current) {
+        setContent(webEditorRef.current.innerHTML, false);
+      }
+    }, 150);
+
     if (historyDebounceTimerRef.current) {
       clearTimeout(historyDebounceTimerRef.current);
     }
     historyDebounceTimerRef.current = setTimeout(() => {
-      setContent(newHtml, true);
+      if (webEditorRef.current) {
+        setContent(webEditorRef.current.innerHTML, true);
+      }
     }, 750);
   }, [setContent]);
 
@@ -676,6 +308,244 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     window.addEventListener('mouseup', handleMouseUp);
   };
 
+  // Image selection overlay and interactive resize state
+  const [imageOverlay, setImageOverlay] = useState<{
+    pageIndex: number;
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+  } | null>(null);
+
+  // Recalculates bounding box overlay around active Image with snug bounds
+  const updateImageOverlay = useCallback(() => {
+    const target = activeImageRef.current;
+    if (!target || !target.isConnected) {
+      setImageOverlay(null);
+      return;
+    }
+
+    if (viewMode === 'web') {
+      const webEd = webEditorRef.current;
+      if (!webEd || !webEd.contains(target)) {
+        setImageOverlay(null);
+        return;
+      }
+      const targetRect = target.getBoundingClientRect();
+      const containerRect = webEd.getBoundingClientRect();
+      setImageOverlay({
+        pageIndex: -1,
+        top: targetRect.top - containerRect.top,
+        left: targetRect.left - containerRect.left,
+        width: targetRect.width,
+        height: targetRect.height,
+      });
+      return;
+    }
+
+    const pageIdx = pageEditorRefs.current.findIndex(
+      (ed) => ed && ed.contains(target)
+    );
+    if (pageIdx === -1) {
+      setImageOverlay(null);
+      return;
+    }
+    const pageEd = pageEditorRefs.current[pageIdx];
+    if (!pageEd) return;
+    const pageContainer = pageEd.closest('.document-page') as HTMLElement | null;
+    if (!pageContainer) return;
+
+    const targetRect = target.getBoundingClientRect();
+    const containerRect = pageContainer.getBoundingClientRect();
+
+    setImageOverlay({
+      pageIndex: pageIdx,
+      top: targetRect.top - containerRect.top,
+      left: targetRect.left - containerRect.left,
+      width: targetRect.width,
+      height: targetRect.height,
+    });
+  }, [viewMode]);
+
+  // Drag to move image freely anywhere on the canvas
+  const handleImageDragStart = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const target = activeImageRef.current;
+    if (!target) return;
+
+    target.style.position = 'relative';
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const initialLeft = parseFloat(target.style.left) || 0;
+    const initialTop = parseFloat(target.style.top) || 0;
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      moveEvent.preventDefault();
+      const deltaX = moveEvent.clientX - startX;
+      const deltaY = moveEvent.clientY - startY;
+
+      target.style.left = `${Math.round(initialLeft + deltaX)}px`;
+      target.style.top = `${Math.round(initialTop + deltaY)}px`;
+      updateImageOverlay();
+    };
+
+    const handleMouseUp = () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      syncContentFromPages(true);
+      updateImageOverlay();
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+  };
+
+  // Mouse interaction for interactive resize handles on selected Image in ANY direction
+  const handleImageResizeStart = (e: React.MouseEvent, handle: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const target = activeImageRef.current;
+    if (!target) return;
+
+    target.style.position = 'relative';
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startWidth = target.offsetWidth || target.clientWidth || 100;
+    const startHeight = target.offsetHeight || target.clientHeight || 100;
+    const startLeft = parseFloat(target.style.left) || 0;
+    const startTop = parseFloat(target.style.top) || 0;
+    const aspectRatio = startWidth / (startHeight || 1);
+    const isLocked = useDocumentStore.getState().isPictureAspectRatioLocked;
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      moveEvent.preventDefault();
+      const deltaX = moveEvent.clientX - startX;
+      const deltaY = moveEvent.clientY - startY;
+
+      let newWidth = startWidth;
+      let newHeight = startHeight;
+      let newLeft = startLeft;
+      let newTop = startTop;
+
+      if (isLocked) {
+        // Locked Aspect Ratio: maintain proportions across all handles
+        switch (handle) {
+          case 'se':
+            newWidth = Math.max(30, startWidth + deltaX);
+            newHeight = Math.round(newWidth / aspectRatio);
+            break;
+          case 'nw':
+            newWidth = Math.max(30, startWidth - deltaX);
+            newHeight = Math.round(newWidth / aspectRatio);
+            newLeft = startLeft + (startWidth - newWidth);
+            newTop = startTop + (startHeight - newHeight);
+            break;
+          case 'ne':
+            newWidth = Math.max(30, startWidth + deltaX);
+            newHeight = Math.round(newWidth / aspectRatio);
+            newTop = startTop + (startHeight - newHeight);
+            break;
+          case 'sw':
+            newWidth = Math.max(30, startWidth - deltaX);
+            newHeight = Math.round(newWidth / aspectRatio);
+            newLeft = startLeft + (startWidth - newWidth);
+            break;
+          case 'n':
+            newHeight = Math.max(25, startHeight - deltaY);
+            newTop = startTop + (startHeight - newHeight);
+            newWidth = Math.round(newHeight * aspectRatio);
+            newLeft = startLeft + (startWidth - newWidth) / 2;
+            break;
+          case 's':
+            newHeight = Math.max(25, startHeight + deltaY);
+            newWidth = Math.round(newHeight * aspectRatio);
+            newLeft = startLeft + (startWidth - newWidth) / 2;
+            break;
+          case 'w':
+            newWidth = Math.max(30, startWidth - deltaX);
+            newLeft = startLeft + (startWidth - newWidth);
+            newHeight = Math.round(newWidth / aspectRatio);
+            newTop = startTop + (startHeight - newHeight) / 2;
+            break;
+          case 'e':
+            newWidth = Math.max(30, startWidth + deltaX);
+            newHeight = Math.round(newWidth / aspectRatio);
+            newTop = startTop + (startHeight - newHeight) / 2;
+            break;
+        }
+      } else {
+        // Unlocked / Free Aspect Ratio
+        switch (handle) {
+          case 'se':
+            newWidth = Math.max(30, startWidth + deltaX);
+            newHeight = Math.max(25, startHeight + deltaY);
+            break;
+          case 'nw':
+            newWidth = Math.max(30, startWidth - deltaX);
+            newHeight = Math.max(25, startHeight - deltaY);
+            newLeft = startLeft + (startWidth - newWidth);
+            newTop = startTop + (startHeight - newHeight);
+            break;
+          case 'ne':
+            newWidth = Math.max(30, startWidth + deltaX);
+            newHeight = Math.max(25, startHeight - deltaY);
+            newTop = startTop + (startHeight - newHeight);
+            break;
+          case 'sw':
+            newWidth = Math.max(30, startWidth - deltaX);
+            newHeight = Math.max(25, startHeight + deltaY);
+            newLeft = startLeft + (startWidth - newWidth);
+            break;
+          case 'n':
+            newHeight = Math.max(25, startHeight - deltaY);
+            newTop = startTop + (startHeight - newHeight);
+            break;
+          case 's':
+            newHeight = Math.max(25, startHeight + deltaY);
+            break;
+          case 'w':
+            newWidth = Math.max(30, startWidth - deltaX);
+            newLeft = startLeft + (startWidth - newWidth);
+            break;
+          case 'e':
+            newWidth = Math.max(30, startWidth + deltaX);
+            break;
+        }
+
+        if (moveEvent.shiftKey && ['nw', 'ne', 'se', 'sw'].includes(handle)) {
+          newHeight = Math.round(newWidth / aspectRatio);
+          if (handle === 'nw' || handle === 'ne') {
+            newTop = startTop + (startHeight - newHeight);
+          }
+        }
+      }
+
+      target.style.width = `${Math.round(newWidth)}px`;
+      target.style.height = `${Math.round(newHeight)}px`;
+      target.style.left = `${Math.round(newLeft)}px`;
+      target.style.top = `${Math.round(newTop)}px`;
+      target.style.maxWidth = 'none';
+
+      useDocumentStore.getState().setPictureDimensions({
+        width: Math.round(newWidth),
+        height: Math.round(newHeight),
+      });
+
+      updateImageOverlay();
+    };
+
+    const handleMouseUp = () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      syncContentFromPages(true);
+      updateSmartArtOverlay();
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+  };
+
   // Sync pages state when store content updates from outside (e.g. file open, undo, redo)
   // Synchronize multi-page state with content from store
   useEffect(() => {
@@ -708,6 +578,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
   // Sync content back to store
   const syncContentFromPages = useCallback(
     (saveHistory = false) => {
+      if (isPreviewResultsActive) return;
       const pageHtmls = pages.map((p, idx) => {
         const ed = pageEditorRefs.current[idx];
         return ed ? ed.innerHTML : p;
@@ -717,7 +588,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       setContent(joined, saveHistory);
       isUpdatingFromStoreRef.current = false;
     },
-    [pages, setContent]
+    [pages, setContent, isPreviewResultsActive]
   );
 
   // Close dictionary popover on outside click
@@ -752,12 +623,132 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     errorCount,
     getSuggestions,
     addToDictionary,
+    ignoreOnce,
     ignoreAll,
   } = useSpellCheck(content, { enabled: isSpellCheckEnabled });
 
   useEffect(() => {
     setSpellErrorCount(errorCount);
   }, [errorCount, setSpellErrorCount]);
+
+  // Mailings field interpolation helper
+  const formatMailMergeContent = useCallback((templateHtml: string, recipient: any): string => {
+    if (!recipient) return templateHtml;
+    let result = templateHtml;
+
+    if (result.includes('«AddressBlock»') || result.includes('&laquo;AddressBlock&raquo;')) {
+      const lines = [
+        `${recipient.title ? recipient.title + ' ' : ''}${recipient.firstName || ''} ${recipient.lastName || ''}`.trim(),
+        recipient.company,
+        recipient.address1,
+        `${recipient.city || ''}${recipient.city && recipient.state ? ', ' : ''}${recipient.state || ''} ${recipient.zipCode || ''}`.trim(),
+        recipient.country,
+      ].filter(Boolean);
+      const addrHtml = lines.join('<br/>');
+      result = result.replace(/(«AddressBlock»|&laquo;AddressBlock&raquo;)/g, addrHtml || '«AddressBlock»');
+    }
+
+    if (result.includes('«GreetingLine»') || result.includes('&laquo;GreetingLine&raquo;')) {
+      const greeting = `Dear ${recipient.title ? recipient.title + ' ' : ''}${recipient.firstName || recipient.lastName || 'Sir/Madam'},`;
+      result = result.replace(/(«GreetingLine»|&laquo;GreetingLine&raquo;)/g, greeting);
+    }
+
+    result = result.replace(/(?:«|&laquo;)([^»&]+)(?:»|&raquo;)/g, (match, fieldName) => {
+      const cleanKey = fieldName.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const foundKey = Object.keys(recipient).find(
+        (k) => k.toLowerCase().replace(/[^a-z0-9]/g, '') === cleanKey
+      );
+      if (foundKey && recipient[foundKey] !== undefined && recipient[foundKey] !== '') {
+        return String(recipient[foundKey]);
+      }
+      return match;
+    });
+
+    return result;
+  }, []);
+
+  // Mailings Preview Results Effect
+  useEffect(() => {
+    if (isPreviewResultsActive) {
+      if (rawTemplateHtmlRef.current === null) {
+        rawTemplateHtmlRef.current = content;
+      }
+      const currentRec = recipients[currentRecipientIndex] || recipients[0];
+      const mergedHtml = formatMailMergeContent(rawTemplateHtmlRef.current, currentRec);
+      const newPages = splitContentIntoPages(mergedHtml);
+      setPages(newPages);
+      setTotalPages(newPages.length);
+      newPages.forEach((pageHtml, idx) => {
+        const ed = pageEditorRefs.current[idx];
+        if (ed && ed.innerHTML !== pageHtml) {
+          ed.innerHTML = pageHtml;
+        }
+      });
+    } else {
+      if (rawTemplateHtmlRef.current !== null) {
+        const restored = rawTemplateHtmlRef.current;
+        rawTemplateHtmlRef.current = null;
+        const newPages = splitContentIntoPages(restored);
+        setPages(newPages);
+        setTotalPages(newPages.length);
+        newPages.forEach((pageHtml, idx) => {
+          const ed = pageEditorRefs.current[idx];
+          if (ed && ed.innerHTML !== pageHtml) {
+            ed.innerHTML = pageHtml;
+          }
+        });
+      }
+    }
+  }, [isPreviewResultsActive, currentRecipientIndex, recipients, content, formatMailMergeContent, setTotalPages]);
+
+  // Mailings Merge Field Highlighting Effect (CSS Highlight API)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    // @ts-ignore
+    const hasHighlightApi = typeof CSS !== 'undefined' && 'highlights' in CSS;
+    if (!hasHighlightApi) return;
+
+    if (!isMergeFieldHighlighted) {
+      // @ts-ignore
+      CSS.highlights.delete('docx-merge-field');
+      return;
+    }
+
+    try {
+      const ranges: Range[] = [];
+      pageEditorRefs.current.forEach((editor) => {
+        if (!editor) return;
+        const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+        let textNode: Text | null = walker.nextNode() as Text | null;
+
+        while (textNode) {
+          const text = textNode.nodeValue || '';
+          const mergeRegex = /«[^»]+»/g;
+          let match: RegExpExecArray | null;
+          while ((match = mergeRegex.exec(text)) !== null) {
+            const range = document.createRange();
+            range.setStart(textNode, match.index);
+            range.setEnd(textNode, match.index + match[0].length);
+            ranges.push(range);
+          }
+          textNode = walker.nextNode() as Text | null;
+        }
+      });
+
+      if (ranges.length > 0) {
+        // @ts-ignore
+        const highlight = new Highlight(...ranges);
+        // @ts-ignore
+        CSS.highlights.set('docx-merge-field', highlight);
+      } else {
+        // @ts-ignore
+        CSS.highlights.delete('docx-merge-field');
+      }
+    } catch (err) {
+      console.warn('Merge field highlight error:', err);
+    }
+  }, [isMergeFieldHighlighted, pages, isPreviewResultsActive, currentRecipientIndex]);
+
 
   // Selection preservation
   const saveCurrentSelection = useCallback(() => {
@@ -1240,6 +1231,20 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           justifyFull: 'justify',
         };
         setActiveFormatting({ align: alignMap[command] || 'left' });
+      } else if (command === 'insertText') {
+        const selection = window.getSelection();
+        if (selection && selection.rangeCount > 0 && editor.contains(selection.anchorNode)) {
+          const range = selection.getRangeAt(0);
+          range.deleteContents();
+          const textNode = document.createTextNode(value);
+          range.insertNode(textNode);
+          range.setStartAfter(textNode);
+          range.collapse(true);
+          selection.removeAllRanges();
+          selection.addRange(range);
+        } else {
+          editor.appendChild(document.createTextNode(value));
+        }
       } else {
         document.execCommand(command, false, value);
       }
@@ -1627,7 +1632,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       if (!editor) return;
       restoreSavedSelection();
       editor.focus();
-      const imgHtml = `<p><img src="${src}" style="max-width: 100%; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);" alt="Inserted Graphic" /></p><p></p>`;
+      const imgHtml = `<p><img src="${src}" style="position: relative; display: inline-block; max-width: 100%; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);" alt="Inserted Graphic" /></p><p></p>`;
       document.execCommand('insertHTML', false, imgHtml);
       syncContentFromPages(true);
     },
@@ -2564,8 +2569,8 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       if (!editor) return;
       restoreSavedSelection();
       const sel = window.getSelection();
-      let target: HTMLElement | null = null;
-      if (sel && sel.anchorNode) {
+      let target: HTMLElement | null = activeImageRef.current || null;
+      if (!target && sel && sel.anchorNode) {
         const node = sel.anchorNode;
         target = node instanceof HTMLElement ? node : node.parentElement;
         while (target && target !== editor && !['IMG', 'TABLE', 'DIV', 'SPAN', 'P'].includes(target.tagName)) {
@@ -2589,10 +2594,20 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           target.style.display = 'inline-block';
         }
         syncContentFromPages(true);
+        updateImageOverlay();
       }
     },
 
     alignElement: (align: string) => {
+      if (activeImageRef.current) {
+        const block = activeImageRef.current.closest('p, div') as HTMLElement | null;
+        if (block) {
+          block.style.textAlign = align;
+          syncContentFromPages(true);
+          updateImageOverlay();
+          return;
+        }
+      }
       const editor = getActiveEditor();
       if (!editor) return;
       restoreSavedSelection();
@@ -2612,7 +2627,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       restoreSavedSelection();
       const sel = window.getSelection();
       let target = sel?.anchorNode instanceof HTMLElement ? sel.anchorNode : sel?.anchorNode?.parentElement;
-      const img = target?.querySelector('img') || (target?.tagName === 'IMG' ? target : null);
+      const img = activeImageRef.current || target?.querySelector('img') || (target?.tagName === 'IMG' ? target : null);
       if (img) {
         if (mode === 'inline') {
           img.style.float = 'none';
@@ -2641,6 +2656,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           img.style.opacity = '1';
         }
         syncContentFromPages(true);
+        updateImageOverlay();
       }
     },
 
@@ -2650,7 +2666,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       restoreSavedSelection();
       const sel = window.getSelection();
       let target = sel?.anchorNode instanceof HTMLElement ? sel.anchorNode : sel?.anchorNode?.parentElement;
-      const img = target?.querySelector('img') || (target?.tagName === 'IMG' ? target : null);
+      const img = activeImageRef.current || target?.querySelector('img') || (target?.tagName === 'IMG' ? target : null);
       if (img) {
         if (pos.includes('left')) {
           img.style.float = 'left';
@@ -2664,10 +2680,19 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           img.style.margin = '12px auto';
         }
         syncContentFromPages(true);
+        updateImageOverlay();
       }
     },
 
     bringForwardElement: (sendToFront = false) => {
+      if (activeImageRef.current) {
+        const curZ = parseInt(activeImageRef.current.style.zIndex || '1', 10);
+        activeImageRef.current.style.position = 'relative';
+        activeImageRef.current.style.zIndex = String(sendToFront ? curZ + 10 : curZ + 1);
+        syncContentFromPages(true);
+        updateImageOverlay();
+        return;
+      }
       const editor = getActiveEditor();
       if (!editor) return;
       restoreSavedSelection();
@@ -2682,6 +2707,14 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     },
 
     sendBackwardElement: (sendToBack = false) => {
+      if (activeImageRef.current) {
+        const curZ = parseInt(activeImageRef.current.style.zIndex || '1', 10);
+        activeImageRef.current.style.position = 'relative';
+        activeImageRef.current.style.zIndex = String(sendToBack ? Math.max(0, curZ - 10) : Math.max(0, curZ - 1));
+        syncContentFromPages(true);
+        updateImageOverlay();
+        return;
+      }
       const editor = getActiveEditor();
       if (!editor) return;
       restoreSavedSelection();
@@ -2945,6 +2978,103 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       }
     },
 
+    promoteSmartArtItem: () => {
+      const store = useDocumentStore.getState();
+      const items = store.smartArtItems;
+      if (!items || items.length === 0) return;
+
+      const targetId = store.selectedSmartArtItemId || (items.length > 0 ? items[items.length - 1].id : null);
+      if (!targetId) return;
+
+      const targetIndex = items.findIndex((it) => it.id === targetId);
+      if (targetIndex < 0) return;
+
+      if (items[targetIndex].level <= 0) return;
+
+      const newItems = items.map((item, idx) => {
+        if (idx === targetIndex && item.level > 0) {
+          return { ...item, level: item.level - 1 };
+        }
+        return item;
+      });
+
+      store.setSmartArtItems(newItems);
+
+      const editor = getActiveEditor();
+      if (!editor) return;
+      const target =
+        activeSmartArtRef.current && activeSmartArtRef.current.isConnected
+          ? activeSmartArtRef.current
+          : (editor.querySelector('.docx-smartart-container') as HTMLElement | null);
+      if (target) {
+        const layout = (target.getAttribute('data-layout') || store.smartArtLayout || 'basic_list') as any;
+        const theme = target.getAttribute('data-theme') || store.smartArtColorTheme || 'colorful';
+        const curW = target.offsetWidth || 540;
+        const curH = target.offsetHeight || 240;
+
+        const temp = document.createElement('div');
+        temp.innerHTML = generateSmartArtHtml(layout, theme, newItems, curW, curH);
+        const newEl = temp.firstElementChild as HTMLElement;
+        if (newEl && target.parentNode) {
+          target.parentNode.replaceChild(newEl, target);
+          activeSmartArtRef.current = newEl;
+          adjustSmartArtTextSizes(newEl);
+          syncContentFromPages(true);
+          updateSmartArtOverlay();
+        }
+      }
+    },
+
+    demoteSmartArtItem: () => {
+      const store = useDocumentStore.getState();
+      const items = store.smartArtItems;
+      if (!items || items.length === 0) return;
+
+      const targetId = store.selectedSmartArtItemId || (items.length > 0 ? items[items.length - 1].id : null);
+      if (!targetId) return;
+
+      const targetIndex = items.findIndex((it) => it.id === targetId);
+      if (targetIndex <= 0) {
+        // First item cannot be demoted (must remain primary level 0)
+        return;
+      }
+
+      if (items[targetIndex].level >= 2) return;
+
+      const newItems = items.map((item, idx) => {
+        if (idx === targetIndex && item.level < 2) {
+          return { ...item, level: item.level + 1 };
+        }
+        return item;
+      });
+
+      store.setSmartArtItems(newItems);
+
+      const editor = getActiveEditor();
+      if (!editor) return;
+      const target =
+        activeSmartArtRef.current && activeSmartArtRef.current.isConnected
+          ? activeSmartArtRef.current
+          : (editor.querySelector('.docx-smartart-container') as HTMLElement | null);
+      if (target) {
+        const layout = (target.getAttribute('data-layout') || store.smartArtLayout || 'basic_list') as any;
+        const theme = target.getAttribute('data-theme') || store.smartArtColorTheme || 'colorful';
+        const curW = target.offsetWidth || 540;
+        const curH = target.offsetHeight || 240;
+
+        const temp = document.createElement('div');
+        temp.innerHTML = generateSmartArtHtml(layout, theme, newItems, curW, curH);
+        const newEl = temp.firstElementChild as HTMLElement;
+        if (newEl && target.parentNode) {
+          target.parentNode.replaceChild(newEl, target);
+          activeSmartArtRef.current = newEl;
+          adjustSmartArtTextSizes(newEl);
+          syncContentFromPages(true);
+          updateSmartArtOverlay();
+        }
+      }
+    },
+
     resetSmartArt: () => {
       const store = useDocumentStore.getState();
       store.setSmartArtLayout('basic_list');
@@ -2969,6 +3099,303 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
         }
       }
     },
+
+    // Picture Format implementations
+    applyPictureStyle: (styleId: string) => {
+      const img = activeImageRef.current;
+      if (!img) return;
+
+      img.style.border = '';
+      img.style.borderRadius = '';
+      img.style.boxShadow = '';
+      (img.style as any).webkitBoxReflect = '';
+      img.style.transform = '';
+
+      switch (styleId) {
+        case 'simple_white':
+          img.style.border = '4px solid #FFFFFF';
+          img.style.boxShadow = '0 4px 14px rgba(0,0,0,0.18)';
+          img.style.borderRadius = '2px';
+          break;
+        case 'matte_frame':
+          img.style.border = '8px solid #F8FAFC';
+          img.style.boxShadow = '0 6px 18px rgba(0,0,0,0.16)';
+          img.style.borderRadius = '4px';
+          break;
+        case 'compound_black':
+          img.style.border = '5px solid #0F172A';
+          img.style.boxShadow = '0 4px 12px rgba(0,0,0,0.25)';
+          img.style.borderRadius = '2px';
+          break;
+        case 'drop_shadow_rect':
+          img.style.boxShadow = '0 14px 28px -4px rgba(0,0,0,0.28), 0 6px 12px -2px rgba(0,0,0,0.15)';
+          img.style.borderRadius = '4px';
+          img.style.border = '1px solid rgba(0,0,0,0.08)';
+          break;
+        case 'soft_edge_rect':
+          img.style.borderRadius = '16px';
+          img.style.boxShadow = '0 8px 24px rgba(0,0,0,0.15)';
+          break;
+        case 'rounded_diagonal':
+          img.style.borderRadius = '24px 4px 24px 4px';
+          img.style.border = '2px solid #CBD5E1';
+          img.style.boxShadow = '0 4px 12px rgba(0,0,0,0.12)';
+          break;
+        case 'reflected_rounded':
+          img.style.borderRadius = '8px';
+          img.style.boxShadow = '0 4px 12px rgba(0,0,0,0.14)';
+          (img.style as any).webkitBoxReflect = 'below 2px linear-gradient(transparent 70%, rgba(255,255,255,0.25))';
+          break;
+        case 'beveled_oval':
+          img.style.borderRadius = '50%';
+          img.style.border = '4px solid #FFFFFF';
+          img.style.boxShadow = '0 6px 18px rgba(0,0,0,0.2)';
+          break;
+        case 'metal_frame':
+          img.style.border = '6px solid #94A3B8';
+          img.style.borderRadius = '3px';
+          img.style.boxShadow = '0 6px 16px rgba(0,0,0,0.25)';
+          break;
+        case 'rotated_perspective':
+          img.style.transform = 'perspective(600px) rotateY(-8deg) rotateX(4deg)';
+          img.style.boxShadow = '0 16px 28px rgba(0,0,0,0.25)';
+          img.style.borderRadius = '4px';
+          img.style.display = 'inline-block';
+          break;
+      }
+      syncContentFromPages(true);
+      updateImageOverlay();
+    },
+
+    applyPictureBorder: (color: string, width = 2, style = 'solid') => {
+      const img = activeImageRef.current;
+      if (!img) return;
+      if (color === 'none' || color === 'transparent') {
+        img.style.border = 'none';
+      } else {
+        img.style.border = `${width}px ${style} ${color}`;
+      }
+      syncContentFromPages(true);
+      updateImageOverlay();
+    },
+
+    applyPictureEffect: (effectId: string) => {
+      const img = activeImageRef.current;
+      if (!img) return;
+
+      switch (effectId) {
+        case 'shadow_soft':
+          img.style.boxShadow = '0 10px 25px -3px rgba(0,0,0,0.2), 0 4px 6px -2px rgba(0,0,0,0.05)';
+          break;
+        case 'shadow_hard':
+          img.style.boxShadow = '6px 6px 0px rgba(15,23,42,0.85)';
+          break;
+        case 'glow_blue':
+          img.style.boxShadow = '0 0 16px 3px rgba(24,90,189,0.55)';
+          break;
+        case 'glow_amber':
+          img.style.boxShadow = '0 0 16px 3px rgba(245,158,11,0.55)';
+          break;
+        case 'glow_emerald':
+          img.style.boxShadow = '0 0 16px 3px rgba(16,124,65,0.55)';
+          break;
+        case 'reflection':
+          (img.style as any).webkitBoxReflect = 'below 2px linear-gradient(transparent 65%, rgba(255,255,255,0.3))';
+          break;
+        case 'rounded_lg':
+          img.style.borderRadius = '16px';
+          break;
+        case 'rounded_full':
+          img.style.borderRadius = '9999px';
+          break;
+        case 'none':
+          img.style.boxShadow = 'none';
+          (img.style as any).webkitBoxReflect = '';
+          break;
+      }
+      syncContentFromPages(true);
+      updateImageOverlay();
+    },
+
+    applyPictureCorrection: (brightness: number, contrast: number) => {
+      const img = activeImageRef.current;
+      if (!img) return;
+      img.style.filter = `brightness(${brightness}%) contrast(${contrast}%)`;
+      syncContentFromPages(true);
+    },
+
+    applyPictureColor: (colorPreset: string) => {
+      const img = activeImageRef.current;
+      if (!img) return;
+      switch (colorPreset) {
+        case 'grayscale':
+          img.style.filter = 'grayscale(100%)';
+          break;
+        case 'sepia':
+          img.style.filter = 'sepia(100%)';
+          break;
+        case 'warm':
+          img.style.filter = 'sepia(35%) saturate(140%)';
+          break;
+        case 'cool':
+          img.style.filter = 'hue-rotate(180deg) saturate(90%)';
+          break;
+        case 'saturated':
+          img.style.filter = 'saturate(200%)';
+          break;
+        case 'desaturated':
+          img.style.filter = 'saturate(40%)';
+          break;
+        case 'invert':
+          img.style.filter = 'invert(100%)';
+          break;
+        case 'none':
+        default:
+          img.style.filter = 'none';
+          break;
+      }
+      syncContentFromPages(true);
+    },
+
+    applyPictureArtisticEffect: (effectId: string) => {
+      const img = activeImageRef.current;
+      if (!img) return;
+      switch (effectId) {
+        case 'blur':
+          img.style.filter = 'blur(3px)';
+          break;
+        case 'sharpen':
+          img.style.filter = 'contrast(170%) brightness(105%)';
+          break;
+        case 'pencil':
+          img.style.filter = 'grayscale(100%) contrast(300%) brightness(110%)';
+          break;
+        case 'vintage':
+          img.style.filter = 'sepia(70%) contrast(120%) brightness(90%)';
+          break;
+        case 'xray':
+          img.style.filter = 'invert(100%) grayscale(100%) contrast(150%)';
+          break;
+        case 'none':
+        default:
+          img.style.filter = 'none';
+          break;
+      }
+      syncContentFromPages(true);
+    },
+
+    resetPicture: () => {
+      const img = activeImageRef.current;
+      if (!img) return;
+      img.style.border = '';
+      img.style.borderRadius = '4px';
+      img.style.boxShadow = '0 2px 8px rgba(0,0,0,0.1)';
+      (img.style as any).webkitBoxReflect = '';
+      img.style.filter = 'none';
+      img.style.transform = '';
+      img.style.width = '';
+      img.style.height = '';
+      img.style.maxWidth = '100%';
+      syncContentFromPages(true);
+      updateImageOverlay();
+    },
+
+    changePicture: (newSrc: string) => {
+      const img = activeImageRef.current;
+      if (!img) return;
+      img.src = newSrc;
+      syncContentFromPages(true);
+      setTimeout(updateImageOverlay, 60);
+    },
+
+    setPictureAltText: (alt: string) => {
+      const img = activeImageRef.current;
+      if (!img) return;
+      img.alt = alt;
+      syncContentFromPages(true);
+    },
+
+    setPictureDimensions: (width?: number, height?: number) => {
+      const img = activeImageRef.current;
+      if (!img) return;
+      if (width) {
+        img.style.width = `${Math.round(width)}px`;
+        img.style.maxWidth = 'none';
+      }
+      if (height) {
+        img.style.height = `${Math.round(height)}px`;
+      }
+      syncContentFromPages(true);
+      updateImageOverlay();
+    },
+
+    applyPictureCrop: (type: string, value?: any) => {
+      const img = activeImageRef.current;
+      if (!img) return;
+
+      switch (type) {
+        case 'ratio_1_1':
+          img.style.aspectRatio = '1 / 1';
+          img.style.objectFit = 'cover';
+          img.style.clipPath = 'none';
+          break;
+        case 'ratio_4_3':
+          img.style.aspectRatio = '4 / 3';
+          img.style.objectFit = 'cover';
+          img.style.clipPath = 'none';
+          break;
+        case 'ratio_16_9':
+          img.style.aspectRatio = '16 / 9';
+          img.style.objectFit = 'cover';
+          img.style.clipPath = 'none';
+          break;
+        case 'ratio_3_2':
+          img.style.aspectRatio = '3 / 2';
+          img.style.objectFit = 'cover';
+          img.style.clipPath = 'none';
+          break;
+        case 'ratio_2_3':
+          img.style.aspectRatio = '2 / 3';
+          img.style.objectFit = 'cover';
+          img.style.clipPath = 'none';
+          break;
+        case 'shape_circle':
+          img.style.borderRadius = '50%';
+          img.style.aspectRatio = '1 / 1';
+          img.style.objectFit = 'cover';
+          img.style.clipPath = 'circle(50% at 50% 50%)';
+          break;
+        case 'shape_rounded':
+          img.style.borderRadius = '20px';
+          img.style.clipPath = 'inset(0 round 20px)';
+          break;
+        case 'shape_diamond':
+          img.style.clipPath = 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)';
+          img.style.objectFit = 'cover';
+          break;
+        case 'shape_hexagon':
+          img.style.clipPath = 'polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)';
+          img.style.objectFit = 'cover';
+          break;
+        case 'shape_oval':
+          img.style.borderRadius = '50%';
+          img.style.clipPath = 'ellipse(50% 40% at 50% 50%)';
+          break;
+        case 'inset':
+          if (value) {
+            const { top = 0, right = 0, bottom = 0, left = 0 } = value;
+            img.style.clipPath = `inset(${top}% ${right}% ${bottom}% ${left}%)`;
+          }
+          break;
+        case 'reset':
+          img.style.clipPath = 'none';
+          img.style.aspectRatio = 'auto';
+          img.style.objectFit = 'fill';
+          break;
+      }
+      syncContentFromPages(true);
+      updateImageOverlay();
+    },
   }));
 
   // Handle Input Changes on specific page editor
@@ -2976,21 +3403,27 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     const editor = pageEditorRefs.current[pageIndex];
     if (!editor || isUpdatingFromStoreRef.current) return;
 
-    const html = editor.innerHTML;
-    setPages((prev) => {
-      const next = [...prev];
-      next[pageIndex] = html;
-      return next;
-    });
-
-    const pageHtmls = pages.map((p, idx) => (idx === pageIndex ? html : p));
-    const joined = pageHtmls.join(CANONICAL_PAGE_BREAK);
-    isUpdatingFromStoreRef.current = true;
-    setContent(joined, false);
-    isUpdatingFromStoreRef.current = false;
-
     saveCurrentSelection();
     checkAndPaginateOverflow(pageIndex);
+
+    // Debounce store synchronization (150ms) to ensure smooth 120 FPS typing
+    if (pageInputDebounceTimerRef.current) {
+      clearTimeout(pageInputDebounceTimerRef.current);
+    }
+    pageInputDebounceTimerRef.current = setTimeout(() => {
+      const html = editor.innerHTML;
+      setPages((prev) => {
+        const next = [...prev];
+        next[pageIndex] = html;
+        return next;
+      });
+
+      const pageHtmls = pageEditorRefs.current.map((el, idx) => el?.innerHTML || pages[idx] || '');
+      const joined = pageHtmls.join(CANONICAL_PAGE_BREAK);
+      isUpdatingFromStoreRef.current = true;
+      setContent(joined, false);
+      isUpdatingFromStoreRef.current = false;
+    }, 150);
 
     // Debounced history recording: 400ms pause commits an undo snapshot (capped at 25 steps)
     if (historyDebounceTimerRef.current) {
@@ -3021,6 +3454,9 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     const store = useDocumentStore.getState();
 
     if (smartArtContainer) {
+      activeImageRef.current = null;
+      setImageOverlay(null);
+      store.setIsPictureActive(false);
       activeSmartArtRef.current = smartArtContainer;
       store.setIsSmartArtActive(true);
       store.setIsChartActive(false);
@@ -3038,6 +3474,13 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           }
         } catch (err) {}
       }
+      const shapeEl = targetEl?.closest('.smartart-shape') as HTMLElement | null;
+      if (shapeEl) {
+        const itemId = shapeEl.getAttribute('data-item-id');
+        if (itemId) {
+          store.setSelectedSmartArtItemId(itemId);
+        }
+      }
       store.setActiveTab('smartart_design');
       updateSmartArtOverlay();
     } else {
@@ -3049,6 +3492,9 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     }
 
     if (chartContainer) {
+      activeImageRef.current = null;
+      setImageOverlay(null);
+      store.setIsPictureActive(false);
       activeChartRef.current = chartContainer;
       store.setIsChartActive(true);
       store.setIsSmartArtActive(false);
@@ -3060,6 +3506,36 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       if (activeChartRef.current) {
         activeChartRef.current = null;
         store.setIsChartActive(false);
+      }
+    }
+
+    // Contextual Image selection and Picture Format handling
+    const imgElement = (targetEl?.tagName === 'IMG' ? targetEl : targetEl?.closest('img')) as HTMLImageElement | null;
+    const isInsideSpecial = imgElement?.closest('.docx-smartart-container') || imgElement?.closest('.docx-chart-container');
+
+    if (imgElement && !isInsideSpecial) {
+      activeImageRef.current = imgElement;
+      store.setIsPictureActive(true);
+      store.setActivePictureSrc(imgElement.src);
+      store.setPictureDimensions({
+        width: Math.round(imgElement.offsetWidth || imgElement.clientWidth || 300),
+        height: Math.round(imgElement.offsetHeight || imgElement.clientHeight || 200),
+      });
+      store.setIsSmartArtActive(false);
+      store.setIsChartActive(false);
+      store.setIsTableActive(false);
+      setSmartArtOverlay(null);
+      store.setActiveTab('picture_format');
+      updateImageOverlay();
+    } else if (!targetEl?.closest('.docx-image-overlay-toolbar') && !targetEl?.closest('.docx-image-handle') && !smartArtContainer && !chartContainer) {
+      if (activeImageRef.current) {
+        activeImageRef.current = null;
+        store.setIsPictureActive(false);
+        store.setActivePictureSrc(null);
+        setImageOverlay(null);
+        if (store.activeTab === 'picture_format') {
+          store.setActiveTab('home');
+        }
       }
     }
 
@@ -3558,80 +4034,12 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           }
         }}
       >
-        {/* Sticky Web Layout Toolbar in White Mode */}
-        <div className="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 py-2 flex items-center justify-between text-xs text-slate-700 shadow-2xs select-none">
-          <div className="flex items-center gap-2">
-            <div className="w-5 h-5 rounded bg-blue-50 text-[#185ABD] flex items-center justify-center">
-              <Globe className="w-3.5 h-3.5" />
-            </div>
-            <span className="font-semibold text-slate-800">Web Layout View</span>
-            <span className="text-[11px] text-slate-400 hidden sm:inline">
-              (Continuous responsive editing, no page breaks)
-            </span>
-          </div>
-
-          {/* Viewport Width Selector */}
-          <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-            <button
-              onClick={() => setWebViewport('desktop')}
-              className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer ${
-                webViewport === 'desktop'
-                  ? 'bg-white text-[#185ABD] shadow-2xs font-semibold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              title="Desktop Viewport (~960px)"
-            >
-              <Monitor className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Desktop</span>
-            </button>
-            <button
-              onClick={() => setWebViewport('tablet')}
-              className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer ${
-                webViewport === 'tablet'
-                  ? 'bg-white text-[#185ABD] shadow-2xs font-semibold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              title="Tablet Viewport (~740px)"
-            >
-              <Tablet className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Tablet</span>
-            </button>
-            <button
-              onClick={() => setWebViewport('mobile')}
-              className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer ${
-                webViewport === 'mobile'
-                  ? 'bg-white text-[#185ABD] shadow-2xs font-semibold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              title="Mobile Viewport (~390px)"
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Mobile</span>
-            </button>
-            <button
-              onClick={() => setWebViewport('fluid')}
-              className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer ${
-                webViewport === 'fluid'
-                  ? 'bg-white text-[#185ABD] shadow-2xs font-semibold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              title="Fluid Full-Width (100%)"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Fluid</span>
-            </button>
-          </div>
-
-          {/* Quick Return to Print View */}
-          <button
-            onClick={() => setViewMode('print')}
-            className="flex items-center gap-1.5 px-2.5 py-1 text-slate-700 hover:text-[#185ABD] hover:bg-slate-100 rounded-md transition font-medium cursor-pointer border border-slate-200 shadow-2xs"
-            title="Switch back to standard Print Layout"
-          >
-            <FileText className="w-3.5 h-3.5 text-slate-500" />
-            <span>Print Layout</span>
-          </button>
-        </div>
+        {/* Sticky Web Layout Toolbar */}
+        <WebLayoutToolbar
+          webViewport={webViewport}
+          setWebViewport={setWebViewport}
+          onReturnToPrintView={() => setViewMode('print')}
+        />
 
         {/* Continuous Web Page Area */}
         <div className={`w-full flex-1 flex justify-center p-6 sm:p-10 ${viewportMaxWidth} transition-all duration-200`}>
@@ -3651,6 +4059,14 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
               contentEditable={!isReadMode}
               suppressContentEditableWarning
               onInput={handleWebInput}
+              onBlur={() => {
+                if (webInputDebounceTimerRef.current) {
+                  clearTimeout(webInputDebounceTimerRef.current);
+                }
+                if (webEditorRef.current) {
+                  setContent(webEditorRef.current.innerHTML, false);
+                }
+              }}
               onClick={handleEditorClick}
               onContextMenu={handleContextMenu}
               onKeyUp={updateFormattingFromSelection}
@@ -3664,79 +4080,41 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
 
             {/* SmartArt overlay in Web layout */}
             {smartArtOverlay && (
-              <div
-                className="absolute border-2 border-dashed border-[#185ABD] rounded-md pointer-events-none z-30 transition-none"
-                style={{
-                  top: `${smartArtOverlay.top}px`,
-                  left: `${smartArtOverlay.left}px`,
-                  width: `${smartArtOverlay.width}px`,
-                  height: `${smartArtOverlay.height}px`,
+              <SmartArtOverlay
+                overlay={smartArtOverlay}
+                onResizeStart={handleSmartArtResizeStart}
+                onToggleTextPane={() => useDocumentStore.getState().toggleSmartArtTextPane()}
+                onOpenLayoutsGallery={() => useDocumentStore.getState().setSmartArtGalleryOpen(true)}
+                onDelete={() => {
+                  if (activeSmartArtRef.current?.parentNode) {
+                    activeSmartArtRef.current.parentNode.removeChild(activeSmartArtRef.current);
+                    activeSmartArtRef.current = null;
+                    useDocumentStore.getState().setIsSmartArtActive(false);
+                    setSmartArtOverlay(null);
+                    handleWebInput();
+                  }
                 }}
-              >
-                {/* Floating Quick Action Toolbar in Crisp White Mode */}
-                <div
-                  className="absolute -top-10 left-0 flex items-center gap-1.5 bg-white text-slate-700 px-2.5 py-1 rounded-md shadow-lg pointer-events-auto select-none text-[11px] border border-slate-200/90 whitespace-nowrap z-40"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <span className="font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded text-[10px] font-medium">
-                    {Math.round(smartArtOverlay.width)} × {Math.round(smartArtOverlay.height)} px
-                  </span>
-                  <span className="text-slate-300">|</span>
-                  <button
-                    onClick={() => useDocumentStore.getState().toggleSmartArtTextPane()}
-                    className="flex items-center gap-1.5 text-slate-700 hover:text-[#185ABD] hover:bg-blue-50 px-2 py-0.5 rounded font-medium transition cursor-pointer"
-                    title="Toggle Text Pane"
-                  >
-                    <ListTree className="w-3.5 h-3.5 text-[#185ABD]" />
-                    <span>Text Pane</span>
-                  </button>
-                  <span className="text-slate-300">|</span>
-                  <button
-                    onClick={() => useDocumentStore.getState().setSmartArtGalleryOpen(true)}
-                    className="flex items-center gap-1.5 text-slate-700 hover:text-[#185ABD] hover:bg-blue-50 px-2 py-0.5 rounded font-medium transition cursor-pointer"
-                    title="Change SmartArt Layout"
-                  >
-                    <LayoutGrid className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Layouts</span>
-                  </button>
-                  <span className="text-slate-300">|</span>
-                  <button
-                    onClick={() => {
-                      if (activeSmartArtRef.current?.parentNode) {
-                        activeSmartArtRef.current.parentNode.removeChild(activeSmartArtRef.current);
-                        activeSmartArtRef.current = null;
-                        useDocumentStore.getState().setIsSmartArtActive(false);
-                        setSmartArtOverlay(null);
-                        handleWebInput();
-                      }
-                    }}
-                    className="flex items-center gap-1 text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2 py-0.5 rounded font-medium transition cursor-pointer"
-                    title="Delete SmartArt"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Delete</span>
-                  </button>
-                </div>
+              />
+            )}
 
-                {/* 8 Interactive Resize Handles */}
-                {[
-                  { id: 'nw', cursor: 'nwse-resize', style: { top: -5, left: -5 } },
-                  { id: 'n', cursor: 'ns-resize', style: { top: -5, left: '50%', transform: 'translateX(-50%)' } },
-                  { id: 'ne', cursor: 'nesw-resize', style: { top: -5, right: -5 } },
-                  { id: 'e', cursor: 'ew-resize', style: { top: '50%', right: -5, transform: 'translateY(-50%)' } },
-                  { id: 'se', cursor: 'nwse-resize', style: { bottom: -5, right: -5 } },
-                  { id: 's', cursor: 'ns-resize', style: { bottom: -5, left: '50%', transform: 'translateX(-50%)' } },
-                  { id: 'sw', cursor: 'nesw-resize', style: { bottom: -5, left: -5 } },
-                  { id: 'w', cursor: 'ew-resize', style: { top: '50%', left: -5, transform: 'translateY(-50%)' } },
-                ].map((h) => (
-                  <div
-                    key={h.id}
-                    onMouseDown={(e) => handleSmartArtResizeStart(e, h.id)}
-                    style={{ ...h.style, cursor: h.cursor }}
-                    className="absolute w-2.5 h-2.5 bg-white border-2 border-[#185ABD] rounded-xs shadow-xs hover:bg-[#185ABD] hover:scale-125 transition-transform pointer-events-auto"
-                  />
-                ))}
-              </div>
+            {/* Interactive Resize Handles Overlay for Image in Web layout */}
+            {imageOverlay && (
+              <ImageOverlay
+                overlay={imageOverlay}
+                onResizeStart={handleImageResizeStart}
+                onDragStart={handleImageDragStart}
+                onOpenCrop={() => useDocumentStore.getState().setCropDialogOpen(true)}
+                onOpenPictureFormat={() => useDocumentStore.getState().setActiveTab('picture_format')}
+                onDelete={() => {
+                  if (activeImageRef.current?.parentNode) {
+                    activeImageRef.current.parentNode.removeChild(activeImageRef.current);
+                    activeImageRef.current = null;
+                    useDocumentStore.getState().setIsPictureActive(false);
+                    setImageOverlay(null);
+                    handleWebInput();
+                  }
+                }}
+              />
             )}
           </div>
         </div>
@@ -3774,6 +4152,36 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           }}
           className="document-page-container transition-transform duration-75 ease-out flex flex-col items-center"
         >
+          {/* Dynamic Theme & Document Formatting CSS */}
+          {(() => {
+            const activeTheme = OFFICE_THEMES.find((t) => t.id === metadata.theme) || OFFICE_THEMES[0];
+            const activePalette = COLOR_PALETTES.find((p) => p.id === metadata.colorPalette);
+            const themePrimaryColor = activePalette ? activePalette.colors[0] : activeTheme.primaryColor;
+            const themeHeadingFont = activeTheme.headingFont;
+            const activeSpacing = PARAGRAPH_SPACING_PRESETS.find((s) => s.id === metadata.paragraphSpacing) || PARAGRAPH_SPACING_PRESETS[3];
+            return (
+              <style>{`
+                .document-editor-content h1 {
+                  color: ${themePrimaryColor} !important;
+                  font-family: ${themeHeadingFont} !important;
+                }
+                .document-editor-content h2 {
+                  color: ${themePrimaryColor} !important;
+                  font-family: ${themeHeadingFont} !important;
+                }
+                .document-editor-content h3 {
+                  color: ${themePrimaryColor} !important;
+                  font-family: ${themeHeadingFont} !important;
+                }
+                .document-editor-content p {
+                  margin-top: ${activeSpacing.beforePt}pt;
+                  margin-bottom: ${activeSpacing.afterPt}pt;
+                  line-height: ${activeSpacing.lineHeight};
+                }
+              `}</style>
+            );
+          })()}
+
           {/* Render each discrete paper sheet */}
           {pages.map((pageHtml, pageIndex) => {
             const pageNum = pageIndex + 1;
@@ -3782,18 +4190,21 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
             return (
               <div
                 key={pageIndex}
-                className={`document-page bg-white border border-[#D2D0CE] relative text-slate-800 shadow-md mb-8 transition-shadow duration-150 flex flex-col ${
+                className={`document-page border border-[#D2D0CE] relative text-slate-800 shadow-md mb-8 transition-shadow duration-150 flex flex-col ${
                   isPageActive ? 'ring-2 ring-[#185ABD]/40 shadow-lg' : 'hover:shadow-md'
                 }`}
                 style={{
                   width: `${pageWidthPx}px`,
                   minHeight: `${pageMinHeightPx}px`,
                   height: `${pageMinHeightPx}px`,
+                  backgroundColor: metadata.pageColor || '#FFFFFF',
                   paddingTop: `${metadata.margins.top}in`,
                   paddingBottom: `${metadata.margins.bottom}in`,
                   paddingLeft: `${metadata.margins.left}in`,
                   paddingRight: `${metadata.margins.right}in`,
                   overflow: 'hidden',
+                  contentVisibility: isPageActive ? 'visible' : 'auto',
+                  containIntrinsicSize: `${pageWidthPx}px ${pageMinHeightPx}px`,
                 }}
                 onClick={() => {
                   activePageIndexRef.current = pageIndex;
@@ -3841,38 +4252,36 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
                 );
               })()}
 
-            {/* Header Zone (Suppressed if blank / disabled / different first page) */}
-            {(() => {
-              const isFirstPage = pageIndex === 0;
-              const isSuppressedOnFirst = metadata.differentFirstPage && isFirstPage;
-              const hasExplicitHeader = Boolean(metadata.headerText && metadata.headerText.trim().length > 0);
-              const shouldRenderHeader = !isSuppressedOnFirst && (metadata.showHeader || hasExplicitHeader);
-
-              if (!shouldRenderHeader) return null;
-
-              const stylePreset = metadata.headerStyle || 'classic';
-              let borderClass = 'border-b border-slate-200/70 pb-1';
-              if (stylePreset === 'accent_bar') borderClass = 'border-b-2 border-[#185ABD] pb-1';
-              else if (stylePreset === 'double_line') borderClass = 'border-b-2 border-double border-slate-300 pb-1';
-              else if (stylePreset === 'banded') borderClass = 'bg-slate-100/80 px-2.5 py-1 rounded';
-              else if (stylePreset === 'minimal') borderClass = 'pb-1';
-
-              const topDistPx = metadata.headerDistanceFromTop ? metadata.headerDistanceFromTop * 96 : 16;
-
-              return (
+            {/* Page Watermark Layer */}
+              {metadata.watermark && metadata.watermark.enabled && metadata.watermark.text && (
                 <div
-                  style={{ top: `${topDistPx}px` }}
-                  className={`absolute left-8 right-8 flex items-center justify-between text-[11px] text-slate-400 select-none ${borderClass} no-print`}
+                  className="page-watermark-overlay pointer-events-none absolute inset-0 flex items-center justify-center select-none overflow-hidden z-1"
+                  style={{ opacity: metadata.watermark.opacity ?? 0.15 }}
                 >
-                  <span className="italic font-medium text-slate-600">
-                    {metadata.headerText || metadata.title}
-                  </span>
-                  <span className="uppercase text-[9px] tracking-wider text-slate-400">
-                    Page {pageNum} of {totalPagesCount}
+                  <span
+                    style={{
+                      fontSize: `${metadata.watermark.fontSize || 72}pt`,
+                      fontFamily: metadata.watermark.font || 'Calibri, Arial, sans-serif',
+                      color: metadata.watermark.color || '#94A3B8',
+                      fontWeight: 700,
+                      transform: `rotate(${metadata.watermark.layout === 'horizontal' ? 0 : -45}deg)`,
+                      whiteSpace: 'nowrap',
+                      letterSpacing: '0.15em',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    {metadata.watermark.text}
                   </span>
                 </div>
-              );
-            })()}
+              )}
+
+            {/* Header Zone */}
+            <PageHeader
+              pageIndex={pageIndex}
+              pageNum={pageNum}
+              totalPagesCount={totalPagesCount}
+              metadata={metadata}
+            />
 
             {/* Main Content Area for this Page */}
             <div
@@ -3917,226 +4326,84 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
             />
 
             {/* Interactive Resize Handles Overlay for SmartArt */}
-            {smartArtOverlay && smartArtOverlay.pageIndex === pageIndex && (
-              <div
-                className="absolute border-2 border-dashed border-[#185ABD] rounded-md pointer-events-none z-30 transition-none"
-                style={{
-                  top: `${smartArtOverlay.top}px`,
-                  left: `${smartArtOverlay.left}px`,
-                  width: `${smartArtOverlay.width}px`,
-                  height: `${smartArtOverlay.height}px`,
+            {smartArtOverlay && (
+              <SmartArtOverlay
+                overlay={smartArtOverlay}
+                onResizeStart={handleSmartArtResizeStart}
+                onToggleTextPane={() => useDocumentStore.getState().toggleSmartArtTextPane()}
+                onOpenLayoutsGallery={() => useDocumentStore.getState().setSmartArtGalleryOpen(true)}
+                onDelete={() => {
+                  if (activeSmartArtRef.current?.parentNode) {
+                    activeSmartArtRef.current.parentNode.removeChild(activeSmartArtRef.current);
+                    activeSmartArtRef.current = null;
+                    useDocumentStore.getState().setIsSmartArtActive(false);
+                    setSmartArtOverlay(null);
+                    syncContentFromPages(true);
+                  }
                 }}
-              >
-                {/* Floating Quick Action Toolbar in Crisp White Mode */}
-                <div
-                  className="absolute -top-10 left-0 flex items-center gap-1.5 bg-white text-slate-700 px-2.5 py-1 rounded-md shadow-lg pointer-events-auto select-none text-[11px] border border-slate-200/90 whitespace-nowrap z-40"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <span className="font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded text-[10px] font-medium">
-                    {Math.round(smartArtOverlay.width)} × {Math.round(smartArtOverlay.height)} px
-                  </span>
-                  <span className="text-slate-300">|</span>
-                  <button
-                    onClick={() => useDocumentStore.getState().toggleSmartArtTextPane()}
-                    className="flex items-center gap-1.5 text-slate-700 hover:text-[#185ABD] hover:bg-blue-50 px-2 py-0.5 rounded font-medium transition cursor-pointer"
-                    title="Toggle Text Pane"
-                  >
-                    <ListTree className="w-3.5 h-3.5 text-[#185ABD]" />
-                    <span>Text Pane</span>
-                  </button>
-                  <span className="text-slate-300">|</span>
-                  <button
-                    onClick={() => useDocumentStore.getState().setSmartArtGalleryOpen(true)}
-                    className="flex items-center gap-1.5 text-slate-700 hover:text-[#185ABD] hover:bg-blue-50 px-2 py-0.5 rounded font-medium transition cursor-pointer"
-                    title="Change SmartArt Layout"
-                  >
-                    <LayoutGrid className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Layouts</span>
-                  </button>
-                  <span className="text-slate-300">|</span>
-                  <button
-                    onClick={() => {
-                      if (activeSmartArtRef.current?.parentNode) {
-                        activeSmartArtRef.current.parentNode.removeChild(activeSmartArtRef.current);
-                        activeSmartArtRef.current = null;
-                        useDocumentStore.getState().setIsSmartArtActive(false);
-                        setSmartArtOverlay(null);
-                        syncContentFromPages(true);
-                      }
-                    }}
-                    className="flex items-center gap-1 text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2 py-0.5 rounded font-medium transition cursor-pointer"
-                    title="Delete SmartArt"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Delete</span>
-                  </button>
-                </div>
-
-                {/* 8 Interactive Resize Handles */}
-                {[
-                  { id: 'nw', cursor: 'nwse-resize', style: { top: -5, left: -5 } },
-                  { id: 'n', cursor: 'ns-resize', style: { top: -5, left: '50%', transform: 'translateX(-50%)' } },
-                  { id: 'ne', cursor: 'nesw-resize', style: { top: -5, right: -5 } },
-                  { id: 'e', cursor: 'ew-resize', style: { top: '50%', right: -5, transform: 'translateY(-50%)' } },
-                  { id: 'se', cursor: 'nwse-resize', style: { bottom: -5, right: -5 } },
-                  { id: 's', cursor: 'ns-resize', style: { bottom: -5, left: '50%', transform: 'translateX(-50%)' } },
-                  { id: 'sw', cursor: 'nesw-resize', style: { bottom: -5, left: -5 } },
-                  { id: 'w', cursor: 'ew-resize', style: { top: '50%', left: -5, transform: 'translateY(-50%)' } },
-                ].map((h) => (
-                  <div
-                    key={h.id}
-                    onMouseDown={(e) => handleSmartArtResizeStart(e, h.id)}
-                    style={{ ...h.style, cursor: h.cursor }}
-                    className="absolute w-2.5 h-2.5 bg-white border-2 border-[#185ABD] rounded-xs shadow-xs hover:bg-[#185ABD] hover:scale-125 transition-transform pointer-events-auto"
-                  />
-                ))}
-              </div>
+              />
             )}
 
-            {/* Footer Zone with Dynamic Page Numbering (Suppressed if blank / disabled / different first page) */}
-            {(() => {
-              const isFirstPage = pageIndex === 0;
-              const isSuppressedOnFirst = metadata.differentFirstPage && isFirstPage;
-              const hasExplicitFooter = Boolean(metadata.footerText && metadata.footerText.trim().length > 0);
-              const hasPageNumber = metadata.pageNumberFormat && metadata.pageNumberFormat !== 'none';
-              const shouldRenderFooter = !isSuppressedOnFirst && (metadata.showFooter || hasExplicitFooter || hasPageNumber);
+            {/* Interactive Resize Handles Overlay for Image in Page layout */}
+            {imageOverlay && (
+              <ImageOverlay
+                overlay={imageOverlay}
+                onResizeStart={handleImageResizeStart}
+                onDragStart={handleImageDragStart}
+                onOpenCrop={() => useDocumentStore.getState().setCropDialogOpen(true)}
+                onOpenPictureFormat={() => useDocumentStore.getState().setActiveTab('picture_format')}
+                onDelete={() => {
+                  if (activeImageRef.current?.parentNode) {
+                    activeImageRef.current.parentNode.removeChild(activeImageRef.current);
+                    activeImageRef.current = null;
+                    useDocumentStore.getState().setIsPictureActive(false);
+                    setImageOverlay(null);
+                    syncContentFromPages(true);
+                  }
+                }}
+              />
+            )}
 
-              if (!shouldRenderFooter) return null;
-
-              const stylePreset = metadata.footerStyle || 'classic';
-              let borderClass = 'border-t border-slate-200/70 pt-1';
-              if (stylePreset === 'accent_bar') borderClass = 'border-t-2 border-[#185ABD] pt-1';
-              else if (stylePreset === 'banded') borderClass = 'bg-slate-100/80 px-2.5 py-1 rounded';
-              else if (stylePreset === 'minimal') borderClass = 'pt-1';
-
-              const bottomDistPx = metadata.footerDistanceFromBottom ? metadata.footerDistanceFromBottom * 96 : 16;
-
-              return (
-                <div
-                  style={{ bottom: `${bottomDistPx}px` }}
-                  className={`absolute left-8 right-8 flex items-center justify-between text-[11px] text-slate-400 select-none ${borderClass} no-print`}
-                >
-                  <span className="text-slate-500 font-medium">
-                    {metadata.footerText || ''}
-                  </span>
-                  {hasPageNumber && (
-                    <button
-                      onClick={() => useDocumentStore.getState().setPageNumberModalOpen(true)}
-                      className={`font-mono text-slate-500 hover:text-[#185ABD] hover:bg-slate-100 px-1.5 py-0.5 rounded transition ${
-                        metadata.pageNumberPosition === 'left'
-                          ? 'order-first'
-                          : metadata.pageNumberPosition === 'center'
-                          ? 'mx-auto'
-                          : 'ml-auto'
-                      }`}
-                      title="Click to change page numbering format"
-                    >
-                      {formatPageNumber(metadata.pageNumberFormat, pageNum, totalPagesCount)}
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
-              </div>
+            {/* Footer Zone with Dynamic Page Numbering */}
+            <PageFooter
+              pageIndex={pageIndex}
+              pageNum={pageNum}
+              totalPagesCount={totalPagesCount}
+              metadata={metadata}
+              onOpenPageNumberModal={() => useDocumentStore.getState().setPageNumberModalOpen(true)}
+            />
+          </div>
             );
           })}
         </div>
       </div>
 
       {/* Fixed Word-style Proofing & Dictionary Panel */}
-      {spellPopover.isOpen && (
-        <div
-          ref={spellPopoverRef}
-          className="fixed bottom-12 right-8 z-50 bg-white border border-slate-300 rounded-xl shadow-2xl p-3.5 w-72 text-slate-800 text-xs animate-in fade-in slide-in-from-bottom-2 duration-150"
-          onClick={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}
-        >
-          <div className="flex items-center justify-between pb-2 border-b border-slate-200 mb-2">
-            <div className="flex items-center gap-1.5">
-              <BookOpen className="w-4 h-4 text-[#185ABD]" />
-              <span className="font-semibold text-slate-800 text-xs">Proofing & Lexicon</span>
-            </div>
-            <button
-              onClick={() => setSpellPopover((p) => ({ ...p, isOpen: false }))}
-              className="text-slate-400 hover:text-slate-600 p-0.5 rounded hover:bg-slate-100 transition"
-              title="Close"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="mb-2.5 p-2 bg-rose-50/70 border border-rose-200/80 rounded-md">
-            <span className="text-[10px] text-slate-500 font-medium block">Spelling Issue:</span>
-            <span className="font-mono font-bold text-rose-700 text-sm underline decoration-wavy decoration-rose-500">
-              {spellPopover.word}
-            </span>
-          </div>
-
-          {/* Suggestions List */}
-          <div className="space-y-1 mb-2.5">
-            <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
-              Suggestions:
-            </span>
-            {spellPopover.suggestions.length > 0 ? (
-              <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
-                {spellPopover.suggestions.map((sug) => (
-                  <button
-                    key={sug}
-                    onClick={() => {
-                      replaceDocumentWord(spellPopover.word, sug, false);
-                      setSpellPopover((p) => ({ ...p, isOpen: false }));
-                    }}
-                    className="w-full text-left px-2 py-1.5 hover:bg-blue-50 hover:text-[#185ABD] rounded-md font-semibold text-slate-700 flex items-center justify-between transition group border border-slate-100 shadow-2xs"
-                  >
-                    <span className="flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-blue-500" />
-                      <span>{sug}</span>
-                    </span>
-                    <span className="text-[10px] text-slate-400 group-hover:text-blue-600 font-normal">Change</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <span className="text-slate-400 italic text-[11px] block px-1 py-1">
-                No direct suggestions found
-              </span>
-            )}
-          </div>
-
-          {/* Actions */}
-          <div className="border-t border-slate-100 pt-1.5 space-y-1">
-            <button
-              onClick={() => {
-                ignoreAll(spellPopover.word);
-                setSpellPopover((p) => ({ ...p, isOpen: false }));
-              }}
-              className="w-full text-left px-2 py-1 text-slate-600 hover:bg-slate-100 rounded text-[11px] flex items-center gap-1.5 transition"
-            >
-              <EyeOff className="w-3 h-3 text-slate-400" />
-              <span>Ignore All Occurrences</span>
-            </button>
-            <button
-              onClick={() => {
-                addToDictionary(spellPopover.word);
-                setSpellPopover((p) => ({ ...p, isOpen: false }));
-              }}
-              className="w-full text-left px-2 py-1 text-[#185ABD] hover:bg-blue-50 rounded text-[11px] font-medium flex items-center gap-1.5 transition"
-            >
-              <Plus className="w-3 h-3" />
-              <span>Add to Custom Dictionary</span>
-            </button>
-            <button
-              onClick={() => {
-                setSpellPopover((p) => ({ ...p, isOpen: false }));
-                useDocumentStore.getState().setSpellingDialogOpen(true);
-              }}
-              className="w-full text-center mt-1 pt-1.5 border-t border-slate-100 text-[10px] text-slate-500 hover:text-[#185ABD] font-medium"
-            >
-              Open Proofing & Spellcheck Editor...
-            </button>
-          </div>
-        </div>
-      )}
+      <SpellingPopover
+        spellPopover={spellPopover}
+        spellPopoverRef={spellPopoverRef}
+        onClose={() => setSpellPopover((p) => ({ ...p, isOpen: false }))}
+        onReplaceWord={(word, replacement, all) => {
+          replaceDocumentWord(word, replacement, all);
+          setSpellPopover((p) => ({ ...p, isOpen: false }));
+        }}
+        onIgnoreOnce={(word) => {
+          ignoreOnce(word);
+          setSpellPopover((p) => ({ ...p, isOpen: false }));
+        }}
+        onIgnoreAll={(word) => {
+          ignoreAll(word);
+          setSpellPopover((p) => ({ ...p, isOpen: false }));
+        }}
+        onAddToDictionary={(word) => {
+          addToDictionary(word);
+          setSpellPopover((p) => ({ ...p, isOpen: false }));
+        }}
+        onOpenSpellingDialog={() => {
+          setSpellPopover((p) => ({ ...p, isOpen: false }));
+          useDocumentStore.getState().setSpellingDialogOpen(true);
+        }}
+      />
     </div>
   );
 });

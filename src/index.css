@@ -209,6 +209,12 @@
   cursor: pointer;
 }
 
+/* Mailings Merge Field Shading (Native CSS Highlight API) */
+::highlight(docx-merge-field) {
+  background-color: rgba(199, 224, 244, 0.75);
+  color: #1e3a8a;
+}
+
 /* Class fallback for spell error highlighting */
 .spellcheck-error-underlined {
   text-decoration: underline wavy #DC2626 1.8px !important;

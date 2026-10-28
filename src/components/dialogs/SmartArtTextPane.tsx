@@ -32,6 +32,7 @@ export const SmartArtTextPane: React.FC<SmartArtTextPaneProps> = ({ onItemsChang
   useEffect(() => {
     if (isSmartArtTextPaneOpen && smartArtItems.length > 0 && !focusedId) {
       setFocusedId(smartArtItems[0].id);
+      useDocumentStore.getState().setSelectedSmartArtItemId(smartArtItems[0].id);
     }
   }, [isSmartArtTextPaneOpen, smartArtItems, focusedId]);
 
@@ -69,6 +70,7 @@ export const SmartArtTextPane: React.FC<SmartArtTextPaneProps> = ({ onItemsChang
 
     setSmartArtItems(updated);
     setFocusedId(newId);
+    useDocumentStore.getState().setSelectedSmartArtItemId(newId);
     onItemsChange?.(updated);
 
     setTimeout(() => {
@@ -88,6 +90,7 @@ export const SmartArtTextPane: React.FC<SmartArtTextPaneProps> = ({ onItemsChang
     const nextIndex = Math.max(0, targetIndex - 1);
     if (updated[nextIndex]) {
       setFocusedId(updated[nextIndex].id);
+      useDocumentStore.getState().setSelectedSmartArtItemId(updated[nextIndex].id);
       setTimeout(() => {
         inputRefs.current[updated[nextIndex].id]?.focus();
       }, 20);
@@ -98,8 +101,11 @@ export const SmartArtTextPane: React.FC<SmartArtTextPaneProps> = ({ onItemsChang
     const targetId = idToPromote || focusedId;
     if (!targetId) return;
 
-    const updated = smartArtItems.map((item) => {
-      if (item.id === targetId && item.level > 0) {
+    const targetIndex = smartArtItems.findIndex((it) => it.id === targetId);
+    if (targetIndex < 0) return;
+
+    const updated = smartArtItems.map((item, idx) => {
+      if (idx === targetIndex && item.level > 0) {
         return { ...item, level: item.level - 1 };
       }
       return item;
@@ -113,8 +119,14 @@ export const SmartArtTextPane: React.FC<SmartArtTextPaneProps> = ({ onItemsChang
     const targetId = idToDemote || focusedId;
     if (!targetId) return;
 
-    const updated = smartArtItems.map((item) => {
-      if (item.id === targetId && item.level < 2) {
+    const targetIndex = smartArtItems.findIndex((it) => it.id === targetId);
+    if (targetIndex <= 0) {
+      // First item cannot be demoted (must remain primary root level 0)
+      return;
+    }
+
+    const updated = smartArtItems.map((item, idx) => {
+      if (idx === targetIndex && item.level < 2) {
         return { ...item, level: item.level + 1 };
       }
       return item;
@@ -236,7 +248,10 @@ export const SmartArtTextPane: React.FC<SmartArtTextPaneProps> = ({ onItemsChang
                     type="text"
                     value={item.text}
                     onChange={(e) => handleUpdateText(item.id, e.target.value)}
-                    onFocus={() => setFocusedId(item.id)}
+                    onFocus={() => {
+                      setFocusedId(item.id);
+                      useDocumentStore.getState().setSelectedSmartArtItemId(item.id);
+                    }}
                     onKeyDown={(e) => handleKeyDown(e, item.id, idx)}
                     placeholder={item.level === 0 ? `Shape ${idx + 1} text...` : `Sub-bullet text...`}
                     className={`w-full bg-[#FAFAFA] hover:bg-white border rounded-md px-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 transition-all outline-none ${

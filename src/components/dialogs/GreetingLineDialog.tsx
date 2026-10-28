@@ -1,0 +1,218 @@
+import React, { useState } from 'react';
+import { X, ChevronLeft, ChevronRight, MessageSquareQuote } from 'lucide-react';
+import { useDocumentStore } from '../../store/documentStore';
+
+interface GreetingLineDialogProps {
+  onInsertText?: (text: string) => void;
+}
+
+export const GreetingLineDialog: React.FC<GreetingLineDialogProps> = ({ onInsertText }) => {
+  const {
+    isGreetingLineDialogOpen,
+    setGreetingLineDialogOpen,
+    setMatchFieldsDialogOpen,
+    recipients,
+    currentRecipientIndex,
+    setCurrentRecipientIndex,
+  } = useDocumentStore();
+
+  const [salutation, setSalutation] = useState<'Dear' | 'To' | 'none'>('Dear');
+  const [nameStyle, setNameStyle] = useState<'titleLastName' | 'titleFullName' | 'fullName' | 'firstName'>('fullName');
+  const [punctuation, setPunctuation] = useState<',' | ':' | 'none'>(',');
+  const [fallbackGreeting, setFallbackGreeting] = useState('Dear Sir or Madam,');
+  const [previewIndex, setPreviewIndex] = useState(currentRecipientIndex || 0);
+
+  if (!isGreetingLineDialogOpen) return null;
+
+  const validIndex = Math.min(Math.max(0, previewIndex), Math.max(0, recipients.length - 1));
+  const rec = recipients[validIndex];
+
+  // Render greeting preview
+  const previewGreeting = (() => {
+    if (!rec || (!rec.firstName && !rec.lastName)) {
+      return fallbackGreeting;
+    }
+
+    const prefix = salutation === 'none' ? '' : `${salutation} `;
+    const punct = punctuation === 'none' ? '' : punctuation;
+
+    let namePart = '';
+    switch (nameStyle) {
+      case 'titleLastName':
+        namePart = `${rec.title ? rec.title + ' ' : ''}${rec.lastName || rec.firstName}`;
+        break;
+      case 'titleFullName':
+        namePart = `${rec.title ? rec.title + ' ' : ''}${rec.firstName} ${rec.lastName}`;
+        break;
+      case 'fullName':
+        namePart = `${rec.firstName} ${rec.lastName}`.trim();
+        break;
+      case 'firstName':
+        namePart = rec.firstName || 'Friend';
+        break;
+    }
+
+    return `${prefix}${namePart}${punct}`.trim();
+  })();
+
+  const handleInsert = () => {
+    if (onInsertText) {
+      onInsertText('«GreetingLine»');
+    }
+    setGreetingLineDialogOpen(false);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
+      <div className="bg-[#FAF9F8] border border-slate-300 rounded-lg shadow-2xl w-full max-w-lg flex flex-col font-sans animate-in fade-in zoom-in-95 duration-100 overflow-hidden">
+        {/* Title Bar */}
+        <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200">
+          <div className="flex items-center gap-2">
+            <div className="w-5 h-5 rounded bg-[#185ABD] text-white flex items-center justify-center shadow-2xs">
+              <MessageSquareQuote className="w-3.5 h-3.5" />
+            </div>
+            <h3 className="text-sm font-semibold text-slate-800">Insert Greeting Line</h3>
+          </div>
+          <button
+            onClick={() => setGreetingLineDialogOpen(false)}
+            className="text-slate-400 hover:text-slate-600 p-1 rounded hover:bg-slate-100 transition"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-4 space-y-4 max-h-[75vh] overflow-y-auto text-xs text-slate-700">
+          {/* Format Settings */}
+          <fieldset className="border border-slate-200 rounded p-3 bg-white space-y-3">
+            <legend className="px-1 text-[11px] font-semibold text-slate-600">Greeting line format</legend>
+
+            <div className="grid grid-cols-12 gap-2 items-center">
+              {/* Prefix */}
+              <div className="col-span-3">
+                <select
+                  value={salutation}
+                  onChange={(e) => setSalutation(e.target.value as any)}
+                  className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#185ABD]"
+                >
+                  <option value="Dear">Dear</option>
+                  <option value="To">To</option>
+                  <option value="none">(none)</option>
+                </select>
+              </div>
+
+              {/* Name Format */}
+              <div className="col-span-6">
+                <select
+                  value={nameStyle}
+                  onChange={(e) => setNameStyle(e.target.value as any)}
+                  className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#185ABD]"
+                >
+                  <option value="fullName">Joshua Randall</option>
+                  <option value="titleLastName">Mr. Randall</option>
+                  <option value="titleFullName">Mr. Joshua Randall</option>
+                  <option value="firstName">Joshua</option>
+                </select>
+              </div>
+
+              {/* Punctuation */}
+              <div className="col-span-3">
+                <select
+                  value={punctuation}
+                  onChange={(e) => setPunctuation(e.target.value as any)}
+                  className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#185ABD]"
+                >
+                  <option value=",">, (comma)</option>
+                  <option value=":">: (colon)</option>
+                  <option value="none">(none)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Invalid Recipient Fallback */}
+            <div className="pt-2">
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Greeting line for invalid recipient names:
+              </label>
+              <select
+                value={fallbackGreeting}
+                onChange={(e) => setFallbackGreeting(e.target.value)}
+                className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#185ABD]"
+              >
+                <option value="Dear Sir or Madam,">Dear Sir or Madam,</option>
+                <option value="To whom it may concern,">To whom it may concern,</option>
+                <option value="Hello,">Hello,</option>
+                <option value="Dear Valued Customer,">Dear Valued Customer,</option>
+              </select>
+            </div>
+          </fieldset>
+
+          {/* Preview */}
+          <fieldset className="border border-slate-200 rounded p-3 bg-white">
+            <div className="flex items-center justify-between mb-2">
+              <legend className="px-1 text-[11px] font-semibold text-slate-600">Preview</legend>
+              {recipients.length > 0 && (
+                <div className="flex items-center gap-1.5 text-slate-600 text-[11px]">
+                  <button
+                    onClick={() => {
+                      const newIdx = Math.max(0, validIndex - 1);
+                      setPreviewIndex(newIdx);
+                      setCurrentRecipientIndex(newIdx);
+                    }}
+                    disabled={validIndex === 0}
+                    className="p-1 hover:bg-slate-100 rounded disabled:opacity-30 cursor-pointer"
+                    title="Previous recipient"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="font-mono text-[10px]">
+                    Recipient {validIndex + 1} of {recipients.length}
+                  </span>
+                  <button
+                    onClick={() => {
+                      const newIdx = Math.min(recipients.length - 1, validIndex + 1);
+                      setPreviewIndex(newIdx);
+                      setCurrentRecipientIndex(newIdx);
+                    }}
+                    disabled={validIndex >= recipients.length - 1}
+                    className="p-1 hover:bg-slate-100 rounded disabled:opacity-30 cursor-pointer"
+                    title="Next recipient"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="bg-[#FAF9F8] border border-slate-200 rounded p-4 font-sans text-sm font-medium text-slate-800 min-h-[50px] flex items-center">
+              <span>{previewGreeting}</span>
+            </div>
+          </fieldset>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="flex items-center justify-between px-4 py-2.5 bg-slate-100 border-t border-slate-200">
+          <button
+            onClick={() => setMatchFieldsDialogOpen(true)}
+            className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs"
+          >
+            Match Fields...
+          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleInsert}
+              className="px-4 py-1.5 bg-[#185ABD] text-white hover:bg-[#114A9B] rounded text-xs font-medium transition cursor-pointer shadow-2xs"
+            >
+              OK
+            </button>
+            <button
+              onClick={() => setGreetingLineDialogOpen(false)}
+              className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

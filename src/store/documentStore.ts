@@ -11,10 +11,15 @@ import {
   PageNumberPosition,
   BackstageSection,
   PageBorderConfig,
+  WatermarkConfig,
   TabStopItem,
   SmartArtLayoutType,
   SmartArtItem,
   ViewMode,
+  RecipientItem,
+  MailMergeType,
+  AddressBlockConfig,
+  GreetingLineConfig,
 } from '../types/document';
 import { DOCUMENT_TEMPLATES } from '../lib/templates';
 
@@ -93,6 +98,18 @@ interface DocumentState {
   setSelectionPaneOpen: (open: boolean) => void;
   toggleSelectionPane: () => void;
 
+  // Design Tab actions
+  isWatermarkDialogOpen: boolean;
+  setWatermarkDialogOpen: (open: boolean) => void;
+  setDocumentTheme: (themeId: string) => void;
+  setStyleSet: (styleSetId: string) => void;
+  setColorPalette: (paletteId: string) => void;
+  setFontPairing: (fontPairingId: string) => void;
+  setDocParagraphSpacing: (spacing: 'none' | 'compact' | 'tight' | 'open' | 'relaxed' | 'double') => void;
+  setEffectsTheme: (effectsId: string) => void;
+  setPageColor: (color: string) => void;
+  setWatermark: (watermark: Partial<WatermarkConfig> | null) => void;
+
   // Layout Tab actions
   setColumns: (
     columns: number,
@@ -109,11 +126,56 @@ interface DocumentState {
   isSpellCheckEnabled: boolean;
   spellErrorCount: number;
   isSpellingDialogOpen: boolean;
+  isCropDialogOpen: boolean;
   setSpellCheckEnabled: (enabled: boolean) => void;
+  setCropDialogOpen: (open: boolean) => void;
   toggleSpellCheck: () => void;
   setSpellErrorCount: (count: number) => void;
   setSpellingDialogOpen: (open: boolean) => void;
   replaceDocumentWord: (oldWord: string, newWord: string, replaceAll?: boolean) => void;
+
+  // Mailings & Mail Merge State
+  mailMergeType: MailMergeType;
+  setMailMergeType: (type: MailMergeType) => void;
+  recipients: RecipientItem[];
+  setRecipients: (recipients: RecipientItem[]) => void;
+  addRecipient: (recipient: RecipientItem) => void;
+  updateRecipient: (id: string, updates: Partial<RecipientItem>) => void;
+  deleteRecipient: (id: string) => void;
+  currentRecipientIndex: number;
+  setCurrentRecipientIndex: (index: number) => void;
+  nextRecipient: () => void;
+  prevRecipient: () => void;
+  firstRecipient: () => void;
+  lastRecipient: () => void;
+  isPreviewResultsActive: boolean;
+  togglePreviewResults: () => void;
+  isMergeFieldHighlighted: boolean;
+  toggleMergeFieldHighlight: () => void;
+  fieldMappings: Record<string, string>;
+  setFieldMappings: (mappings: Record<string, string>) => void;
+
+  // Mailings Dialogs
+  isEnvelopesLabelsOpen: boolean;
+  envelopesLabelsInitialTab: 'envelopes' | 'labels';
+  setEnvelopesLabelsOpen: (open: boolean, tab?: 'envelopes' | 'labels') => void;
+  isRecipientListOpen: boolean;
+  setRecipientListOpen: (open: boolean) => void;
+  isInsertMergeFieldDialogOpen: boolean;
+  setInsertMergeFieldDialogOpen: (open: boolean) => void;
+  isAddressBlockDialogOpen: boolean;
+  setAddressBlockDialogOpen: (open: boolean) => void;
+  isGreetingLineDialogOpen: boolean;
+  setGreetingLineDialogOpen: (open: boolean) => void;
+  isMatchFieldsDialogOpen: boolean;
+  setMatchFieldsDialogOpen: (open: boolean) => void;
+  isFindRecipientDialogOpen: boolean;
+  setFindRecipientDialogOpen: (open: boolean) => void;
+  isCheckErrorsDialogOpen: boolean;
+  setCheckErrorsDialogOpen: (open: boolean) => void;
+  isFinishMergeDialogOpen: boolean;
+  finishMergeAction: 'edit' | 'print' | 'email';
+  setFinishMergeDialogOpen: (open: boolean, action?: 'edit' | 'print' | 'email') => void;
 
   // Actions
   setContent: (content: string, addToHistory?: boolean) => void;
@@ -209,6 +271,19 @@ interface DocumentState {
   setSmartArtGalleryOpen: (open: boolean) => void;
   smartArtItems: SmartArtItem[];
   setSmartArtItems: (items: SmartArtItem[]) => void;
+  selectedSmartArtItemId: string | null;
+  setSelectedSmartArtItemId: (id: string | null) => void;
+
+  // Picture Format & State
+  isPictureActive: boolean;
+  setIsPictureActive: (active: boolean) => void;
+  activePictureSrc: string | null;
+  setActivePictureSrc: (src: string | null) => void;
+  isPictureAspectRatioLocked: boolean;
+  setIsPictureAspectRatioLocked: (locked: boolean) => void;
+  togglePictureAspectRatioLocked: () => void;
+  pictureDimensions: { width: number; height: number };
+  setPictureDimensions: (dims: { width: number; height: number }) => void;
 
   // Chart Design & State
   isChartActive: boolean;
@@ -339,6 +414,22 @@ const defaultMetadata: DocumentMetadata = {
   columnGap: '0.5in',
   columnLineBetween: true,
   columnPreset: 'one',
+  theme: 'office',
+  styleSet: 'default',
+  colorPalette: 'office',
+  fontPairing: 'office',
+  paragraphSpacing: 'open',
+  effectsTheme: 'office',
+  pageColor: '#FFFFFF',
+  watermark: {
+    enabled: false,
+    text: '',
+    font: 'Calibri',
+    fontSize: 72,
+    color: '#CBD5E1',
+    layout: 'diagonal',
+    opacity: 0.15,
+  },
   pageBorder: {
     enabled: false,
     style: 'none',
@@ -375,6 +466,8 @@ const initialMetadata: DocumentMetadata = savedDoc?.metadata
       columnPreset: savedDoc.metadata.columnPreset ?? 'one',
     }
   : defaultMetadata;
+
+export const DEFAULT_RECIPIENTS: RecipientItem[] = [];
 
 export const useDocumentStore = create<DocumentState>((set, get) => ({
   metadata: initialMetadata,
@@ -426,6 +519,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isSpellCheckEnabled: true,
   spellErrorCount: 0,
   isSpellingDialogOpen: false,
+  isCropDialogOpen: false,
   findQuery: '',
   replaceQuery: '',
 
@@ -581,6 +675,70 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     const clamped = Math.min(200, Math.max(50, zoom));
     set({
       metadata: { ...get().metadata, zoom: clamped },
+    });
+  },
+
+  // Design Tab actions
+  isWatermarkDialogOpen: false,
+  setWatermarkDialogOpen: (open) => set({ isWatermarkDialogOpen: open }),
+  setDocumentTheme: (themeId) => {
+    set((s) => ({
+      metadata: { ...s.metadata, theme: themeId, colorPalette: themeId, updatedAt: new Date().toISOString() },
+      hasUnsavedChanges: true,
+    }));
+  },
+  setStyleSet: (styleSetId) => {
+    set((s) => ({
+      metadata: { ...s.metadata, styleSet: styleSetId, updatedAt: new Date().toISOString() },
+      hasUnsavedChanges: true,
+    }));
+  },
+  setColorPalette: (paletteId) => {
+    set((s) => ({
+      metadata: { ...s.metadata, colorPalette: paletteId, updatedAt: new Date().toISOString() },
+      hasUnsavedChanges: true,
+    }));
+  },
+  setFontPairing: (fontPairingId) => {
+    set((s) => ({
+      metadata: { ...s.metadata, fontPairing: fontPairingId, updatedAt: new Date().toISOString() },
+      hasUnsavedChanges: true,
+    }));
+  },
+  setDocParagraphSpacing: (spacing) => {
+    set((s) => ({
+      metadata: { ...s.metadata, paragraphSpacing: spacing, updatedAt: new Date().toISOString() },
+      hasUnsavedChanges: true,
+    }));
+  },
+  setEffectsTheme: (effectsId) => {
+    set((s) => ({
+      metadata: { ...s.metadata, effectsTheme: effectsId, updatedAt: new Date().toISOString() },
+      hasUnsavedChanges: true,
+    }));
+  },
+  setPageColor: (color) => {
+    set((s) => ({
+      metadata: { ...s.metadata, pageColor: color, updatedAt: new Date().toISOString() },
+      hasUnsavedChanges: true,
+    }));
+  },
+  setWatermark: (watermark) => {
+    set((s) => {
+      const cur = s.metadata.watermark || {
+        enabled: false,
+        text: '',
+        font: 'Calibri',
+        fontSize: 72,
+        color: '#CBD5E1',
+        layout: 'diagonal',
+        opacity: 0.15,
+      };
+      const updated = watermark === null ? { ...cur, enabled: false, text: '' } : { ...cur, ...watermark };
+      return {
+        metadata: { ...s.metadata, watermark: updated, updatedAt: new Date().toISOString() },
+        hasUnsavedChanges: true,
+      };
     });
   },
 
@@ -744,6 +902,23 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     { id: 'sa-item-4', text: 'Ship', level: 1 },
   ],
   setSmartArtItems: (items: SmartArtItem[]) => set({ smartArtItems: items }),
+  selectedSmartArtItemId: 'sa-item-4',
+  setSelectedSmartArtItemId: (selectedSmartArtItemId: string | null) => set({ selectedSmartArtItemId }),
+
+  // Picture Format & State
+  isPictureActive: false,
+  setIsPictureActive: (isPictureActive: boolean) =>
+    set((s) => ({
+      isPictureActive,
+      activeTab: !isPictureActive && s.activeTab === 'picture_format' ? 'home' : s.activeTab,
+    })),
+  activePictureSrc: null,
+  setActivePictureSrc: (activePictureSrc) => set({ activePictureSrc }),
+  isPictureAspectRatioLocked: true,
+  setIsPictureAspectRatioLocked: (isPictureAspectRatioLocked) => set({ isPictureAspectRatioLocked }),
+  togglePictureAspectRatioLocked: () => set((s) => ({ isPictureAspectRatioLocked: !s.isPictureAspectRatioLocked })),
+  pictureDimensions: { width: 360, height: 240 },
+  setPictureDimensions: (pictureDimensions) => set({ pictureDimensions }),
 
   // Chart Design & State
   isChartActive: false,
@@ -840,6 +1015,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   toggleSpellCheck: () => set((s) => ({ isSpellCheckEnabled: !s.isSpellCheckEnabled })),
   setSpellErrorCount: (spellErrorCount: number) => set({ spellErrorCount }),
   setSpellingDialogOpen: (isSpellingDialogOpen: boolean) => set({ isSpellingDialogOpen }),
+  setCropDialogOpen: (isCropDialogOpen: boolean) => set({ isCropDialogOpen }),
 
   replaceDocumentWord: (oldWord: string, newWord: string, replaceAll = false) => {
     const state = get();
@@ -876,6 +1052,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         activeTab: 'home',
         isSmartArtActive: false,
         isChartActive: false,
+        isPictureActive: false,
         isTableActive: false,
         tabStops: [],
         activeFormatting: {
@@ -965,6 +1142,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         activeTab: 'home',
         isSmartArtActive: false,
         isChartActive: false,
+        isPictureActive: false,
         isTableActive: false,
         metadata: {
           ...defaultMetadata,
@@ -1070,6 +1248,71 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       recentDocuments: newRecents,
     });
   },
+
+  // Mailings & Mail Merge State
+  mailMergeType: 'letters',
+  setMailMergeType: (mailMergeType) => set({ mailMergeType }),
+  recipients: [],
+  setRecipients: (recipients) => set({ recipients }),
+  addRecipient: (recipient) => set((s) => ({ recipients: [...s.recipients, recipient] })),
+  updateRecipient: (id, updates) =>
+    set((s) => ({
+      recipients: s.recipients.map((r) => (r.id === id ? { ...r, ...updates } : r)),
+    })),
+  deleteRecipient: (id) =>
+    set((s) => ({
+      recipients: s.recipients.filter((r) => r.id !== id),
+      currentRecipientIndex: Math.min(s.currentRecipientIndex, Math.max(0, s.recipients.length - 2)),
+    })),
+  currentRecipientIndex: 0,
+  setCurrentRecipientIndex: (currentRecipientIndex) => set({ currentRecipientIndex }),
+  nextRecipient: () =>
+    set((s) => ({ currentRecipientIndex: Math.min(s.recipients.length - 1, s.currentRecipientIndex + 1) })),
+  prevRecipient: () =>
+    set((s) => ({ currentRecipientIndex: Math.max(0, s.currentRecipientIndex - 1) })),
+  firstRecipient: () => set({ currentRecipientIndex: 0 }),
+  lastRecipient: () => set((s) => ({ currentRecipientIndex: Math.max(0, s.recipients.length - 1) })),
+  isPreviewResultsActive: false,
+  togglePreviewResults: () => set((s) => ({ isPreviewResultsActive: !s.isPreviewResultsActive })),
+  isMergeFieldHighlighted: false,
+  toggleMergeFieldHighlight: () => set((s) => ({ isMergeFieldHighlighted: !s.isMergeFieldHighlighted })),
+  fieldMappings: {
+    FirstName: 'First Name',
+    LastName: 'Last Name',
+    Company: 'Company',
+    Address1: 'Address Line 1',
+    City: 'City',
+    State: 'State',
+    ZipCode: 'ZIP Code',
+    Country: 'Country',
+    Email: 'Email Address',
+    Phone: 'Phone Number',
+  },
+  setFieldMappings: (fieldMappings) => set({ fieldMappings }),
+
+  // Mailings Dialogs
+  isEnvelopesLabelsOpen: false,
+  envelopesLabelsInitialTab: 'envelopes',
+  setEnvelopesLabelsOpen: (isEnvelopesLabelsOpen, tab = 'envelopes') =>
+    set({ isEnvelopesLabelsOpen, envelopesLabelsInitialTab: tab }),
+  isRecipientListOpen: false,
+  setRecipientListOpen: (isRecipientListOpen) => set({ isRecipientListOpen }),
+  isInsertMergeFieldDialogOpen: false,
+  setInsertMergeFieldDialogOpen: (isInsertMergeFieldDialogOpen) => set({ isInsertMergeFieldDialogOpen }),
+  isAddressBlockDialogOpen: false,
+  setAddressBlockDialogOpen: (isAddressBlockDialogOpen) => set({ isAddressBlockDialogOpen }),
+  isGreetingLineDialogOpen: false,
+  setGreetingLineDialogOpen: (isGreetingLineDialogOpen) => set({ isGreetingLineDialogOpen }),
+  isMatchFieldsDialogOpen: false,
+  setMatchFieldsDialogOpen: (isMatchFieldsDialogOpen) => set({ isMatchFieldsDialogOpen }),
+  isFindRecipientDialogOpen: false,
+  setFindRecipientDialogOpen: (isFindRecipientDialogOpen) => set({ isFindRecipientDialogOpen }),
+  isCheckErrorsDialogOpen: false,
+  setCheckErrorsDialogOpen: (isCheckErrorsDialogOpen) => set({ isCheckErrorsDialogOpen }),
+  isFinishMergeDialogOpen: false,
+  finishMergeAction: 'edit',
+  setFinishMergeDialogOpen: (isFinishMergeDialogOpen, action = 'edit') =>
+    set({ isFinishMergeDialogOpen, finishMergeAction: action }),
 
   deleteRecentDocument: (id: string) => {
     const updated = get().recentDocuments.filter((d) => d.id !== id);

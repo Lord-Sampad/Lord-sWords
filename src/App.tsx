@@ -26,8 +26,19 @@ import { SelectionPane } from './components/dialogs/SelectionPane';
 import { ColumnsDialog } from './components/dialogs/ColumnsDialog';
 import { IconLibraryModal } from './components/dialogs/IconLibraryModal';
 import { ChartDataModal } from './components/dialogs/ChartDataModal';
+import { PictureCropDialog } from './components/dialogs/PictureCropDialog';
+import { WatermarkDialog } from './components/dialogs/WatermarkDialog';
 import { SmartArtTextPane } from './components/dialogs/SmartArtTextPane';
 import { SmartArtGalleryModal } from './components/dialogs/SmartArtGalleryModal';
+import { EnvelopesLabelsDialog } from './components/dialogs/EnvelopesLabelsDialog';
+import { MailMergeRecipientsDialog } from './components/dialogs/MailMergeRecipientsDialog';
+import { AddressBlockDialog } from './components/dialogs/AddressBlockDialog';
+import { GreetingLineDialog } from './components/dialogs/GreetingLineDialog';
+import { InsertMergeFieldDialog } from './components/dialogs/InsertMergeFieldDialog';
+import { MatchFieldsDialog } from './components/dialogs/MatchFieldsDialog';
+import { FindRecipientDialog } from './components/dialogs/FindRecipientDialog';
+import { CheckErrorsDialog } from './components/dialogs/CheckErrorsDialog';
+import { FinishMergeDialog } from './components/dialogs/FinishMergeDialog';
 import { BookOpen } from 'lucide-react';
 import { useDocumentStore } from './store/documentStore';
 import { useAutoSave } from './hooks/useAutoSave';
@@ -38,7 +49,9 @@ export default function App() {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [selectedText, setSelectedText] = useState('');
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
-  const { setContent, content, isReadMode, setReadMode } = useDocumentStore();
+  const isReadMode = useDocumentStore((state) => state.isReadMode);
+  const setReadMode = useDocumentStore((state) => state.setReadMode);
+  const setContent = useDocumentStore((state) => state.setContent);
 
   // Listen for Ctrl+K / Cmd+K to open Link Dialog
   useEffect(() => {
@@ -55,6 +68,10 @@ export default function App() {
   // Ribbon Command Handlers
   const handleExecuteCommand = (command: string, value?: string) => {
     canvasRef.current?.executeCommand(command, value);
+  };
+
+  const handleInsertMergeField = (fieldName: string) => {
+    canvasRef.current?.executeCommand('insertText', fieldName);
   };
 
   const handleInsertTable = (rows: number, cols: number, stylePreset?: string) => {
@@ -233,14 +250,16 @@ export default function App() {
       const flags = matchCase ? 'g' : 'gi';
       const escaped = findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const regex = new RegExp(escaped, flags);
-      const newContent = content.replace(regex, replaceText);
+      const docContent = useDocumentStore.getState().content;
+      const newContent = docContent.replace(regex, replaceText);
       setContent(newContent);
     } else {
       // Replace single instance
       const flags = matchCase ? '' : 'i';
       const escaped = findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const regex = new RegExp(escaped, flags);
-      const newContent = content.replace(regex, replaceText);
+      const docContent = useDocumentStore.getState().content;
+      const newContent = docContent.replace(regex, replaceText);
       setContent(newContent);
     }
   };
@@ -330,6 +349,14 @@ export default function App() {
     canvasRef.current?.addSmartArtShape();
   };
 
+  const handlePromoteSmartArtItem = () => {
+    canvasRef.current?.promoteSmartArtItem();
+  };
+
+  const handleDemoteSmartArtItem = () => {
+    canvasRef.current?.demoteSmartArtItem();
+  };
+
   const handleResetSmartArt = () => {
     canvasRef.current?.resetSmartArt();
   };
@@ -365,6 +392,41 @@ export default function App() {
       undefined,
       { categories, series }
     );
+  };
+
+  // Contextual Picture Format handlers
+  const handleApplyPictureStyle = (styleId: string) => {
+    canvasRef.current?.applyPictureStyle(styleId);
+  };
+  const handleApplyPictureBorder = (color: string, width?: number, style?: string) => {
+    canvasRef.current?.applyPictureBorder(color, width, style);
+  };
+  const handleApplyPictureEffect = (effectId: string) => {
+    canvasRef.current?.applyPictureEffect(effectId);
+  };
+  const handleApplyPictureCorrection = (brightness: number, contrast: number) => {
+    canvasRef.current?.applyPictureCorrection(brightness, contrast);
+  };
+  const handleApplyPictureColor = (preset: string) => {
+    canvasRef.current?.applyPictureColor(preset);
+  };
+  const handleApplyPictureArtisticEffect = (effectId: string) => {
+    canvasRef.current?.applyPictureArtisticEffect(effectId);
+  };
+  const handleResetPicture = () => {
+    canvasRef.current?.resetPicture();
+  };
+  const handleChangePicture = (newSrc: string) => {
+    canvasRef.current?.changePicture(newSrc);
+  };
+  const handleSetPictureAltText = (alt: string) => {
+    canvasRef.current?.setPictureAltText(alt);
+  };
+  const handleSetPictureDimensions = (width?: number, height?: number) => {
+    canvasRef.current?.setPictureDimensions(width, height);
+  };
+  const handleApplyPictureCrop = (type: string, value?: any) => {
+    canvasRef.current?.applyPictureCrop(type, value);
   };
 
   return (
@@ -438,6 +500,8 @@ export default function App() {
           onUpdateSmartArtLayout={handleUpdateSmartArtLayout}
           onUpdateSmartArtColorTheme={handleUpdateSmartArtColorTheme}
           onAddSmartArtShape={handleAddSmartArtShape}
+          onPromoteSmartArtItem={handlePromoteSmartArtItem}
+          onDemoteSmartArtItem={handleDemoteSmartArtItem}
           onResetSmartArt={handleResetSmartArt}
           onUpdateChartType={handleUpdateChartType}
           onUpdateChartTitle={handleUpdateChartTitle}
@@ -447,6 +511,18 @@ export default function App() {
           onOpenChartDataEditor={() => {
             useDocumentStore.getState().setChartDataEditorOpen(true);
           }}
+          onApplyPictureStyle={handleApplyPictureStyle}
+          onApplyPictureBorder={handleApplyPictureBorder}
+          onApplyPictureEffect={handleApplyPictureEffect}
+          onApplyPictureCorrection={handleApplyPictureCorrection}
+          onApplyPictureColor={handleApplyPictureColor}
+          onApplyPictureArtisticEffect={handleApplyPictureArtisticEffect}
+          onResetPicture={handleResetPicture}
+          onChangePicture={handleChangePicture}
+          onSetPictureAltText={handleSetPictureAltText}
+          onSetPictureDimensions={handleSetPictureDimensions}
+          onApplyPictureCrop={handleApplyPictureCrop}
+          onInsertMergeField={handleInsertMergeField}
         />
       ) : (
         /* Top Read Mode Focused Bar */
@@ -498,8 +574,28 @@ export default function App() {
       <WordCountDialog />
       <NativeDesktopModal />
       <PageNumberDialog />
-      <FontDialog />
-      <ParagraphDialog />
+      <FontDialog
+        onApplyFontSettings={(settings) => {
+          if (settings.fontFamily) handleExecuteCommand('fontName', settings.fontFamily);
+          if (settings.fontSize) handleExecuteCommand('fontSize', settings.fontSize);
+          if (settings.bold) handleExecuteCommand('bold');
+          if (settings.italic) handleExecuteCommand('italic');
+          if (settings.underline && settings.underline !== 'none') handleExecuteCommand('underline');
+          if (settings.strikethrough) handleExecuteCommand('strikethrough');
+          if (settings.color) handleExecuteCommand('foreColor', settings.color);
+        }}
+      />
+      <ParagraphDialog
+        onApplyParagraphSettings={(settings) => {
+          if (settings.align === 'left') handleExecuteCommand('justifyLeft');
+          else if (settings.align === 'center') handleExecuteCommand('justifyCenter');
+          else if (settings.align === 'right') handleExecuteCommand('justifyRight');
+          else if (settings.align === 'justify') handleExecuteCommand('justifyFull');
+          if (settings.lineSpacing) handleExecuteCommand('lineSpacing', settings.lineSpacing);
+          canvasRef.current?.setParagraphSpacing('before', settings.spaceBefore);
+          canvasRef.current?.setParagraphSpacing('after', settings.spaceAfter);
+        }}
+      />
       <PageSetupDialog />
       <ClipboardDialog />
       <StylesDialog
@@ -522,8 +618,21 @@ export default function App() {
       <ColumnsDialog />
       <IconLibraryModal onInsertIcon={handleInsertIcon} />
       <ChartDataModal onApplyChartData={handleApplyChartData} />
+      <PictureCropDialog onApplyCrop={handleApplyPictureCrop} />
+      <WatermarkDialog />
       <SmartArtTextPane onItemsChange={handleUpdateSmartArtItems} />
       <SmartArtGalleryModal onSelectLayout={handleSelectSmartArtLayout} />
+
+      {/* Mailings & Mail Merge Dialogs */}
+      <EnvelopesLabelsDialog />
+      <MailMergeRecipientsDialog />
+      <AddressBlockDialog onInsertText={handleInsertMergeField} />
+      <GreetingLineDialog onInsertText={handleInsertMergeField} />
+      <InsertMergeFieldDialog onInsertText={handleInsertMergeField} />
+      <MatchFieldsDialog />
+      <FindRecipientDialog />
+      <CheckErrorsDialog />
+      <FinishMergeDialog />
     </div>
   );
 }

@@ -7,10 +7,12 @@ import {
   isWordValid,
   clearIgnoredWords,
   getCustomDictionaryWords,
+  getIgnoredWords,
   MisspelledWord,
   subscribeHunspellLoaded,
   getHunspellStatus,
 } from '../lib/spellChecker';
+import { spellCheckWorkerClient } from '../workers/spellCheckWorkerClient';
 
 export interface UseSpellCheckOptions {
   enabled?: boolean;
@@ -27,6 +29,7 @@ export interface UseSpellCheckResult {
   getSuggestions: (word: string) => string[];
   addToDictionary: (word: string) => void;
   ignoreWord: (word: string) => void;
+  ignoreOnce: (idOrWord: string, word?: string) => void;
   ignoreAll: (word: string) => void;
   clearIgnored: () => void;
   replaceWord: (oldWord: string, newWord: string) => void;
@@ -62,6 +65,7 @@ export function useSpellCheck(
   const [isHunspellReady, setIsHunspellReady] = useState(() => getHunspellStatus().isReady);
   const [dictVersion, setDictVersion] = useState(0); // Trigger re-scan when dictionary updates
   const timerRef = useRef<any>(null);
+  const ignoredInstanceIdsRef = useRef<Set<string>>(new Set());
 
   // Subscribe to parallel Hunspell engine loading
   useEffect(() => {
@@ -82,17 +86,41 @@ export function useSpellCheck(
         return;
       }
 
-      const scheduleTask = typeof window !== 'undefined' && 'requestIdleCallback' in window
-        ? (window as any).requestIdleCallback
-        : (cb: any) => setTimeout(cb, 1);
+      const scheduleTask =
+        typeof window !== 'undefined' && 'requestIdleCallback' in window
+          ? (window as any).requestIdleCallback
+          : (cb: any) => setTimeout(cb, 1);
 
-      scheduleTask(() => {
+      scheduleTask(async () => {
         setIsScanning(true);
         const plainText = extractPlainTextFromHtml(textToScan);
-        const errors = scanTextForMisspellings(plainText);
+        const curCustom = getCustomDictionaryWords();
+        const curIgnored = getIgnoredWords();
+        const customLowerSet = new Set(curCustom.map((w) => w.toLowerCase()));
+        const ignoredLowerSet = new Set(curIgnored.map((w) => w.toLowerCase()));
 
-        setMisspelledWords(errors);
-        setIsScanning(false);
+        try {
+          const result = await spellCheckWorkerClient.scanText(plainText, curCustom, curIgnored);
+          // Filter against custom dictionary, ignored words, and ignored instances
+          const validMisspellings = result.misspelledWords.filter(
+            (item) =>
+              !customLowerSet.has(item.word.toLowerCase()) &&
+              !ignoredLowerSet.has(item.word.toLowerCase()) &&
+              !ignoredInstanceIdsRef.current.has(item.id)
+          );
+          setMisspelledWords(validMisspellings);
+        } catch (e) {
+          const errors = scanTextForMisspellings(plainText, curCustom, curIgnored);
+          const validMisspellings = errors.filter(
+            (item) =>
+              !customLowerSet.has(item.word.toLowerCase()) &&
+              !ignoredLowerSet.has(item.word.toLowerCase()) &&
+              !ignoredInstanceIdsRef.current.has(item.id)
+          );
+          setMisspelledWords(validMisspellings);
+        } finally {
+          setIsScanning(false);
+        }
       });
     },
     [enabled]
@@ -123,10 +151,12 @@ export function useSpellCheck(
   // Add word to user personal dictionary and remove it from misspelled list
   const handleAddToDictionary = useCallback(
     (word: string) => {
-      addWordToDictionary(word);
+      const clean = word.trim().toLowerCase();
+      addWordToDictionary(clean);
+      spellCheckWorkerClient.addCustomWord(clean);
       setDictVersion((v) => v + 1);
       setMisspelledWords((prev) =>
-        prev.filter((item) => item.word.toLowerCase() !== word.toLowerCase())
+        prev.filter((item) => item.word.toLowerCase() !== clean)
       );
     },
     []
@@ -135,11 +165,37 @@ export function useSpellCheck(
   // Ignore word for current session
   const handleIgnoreWord = useCallback(
     (word: string) => {
-      ignoreWordLib(word);
+      const clean = word.trim().toLowerCase();
+      ignoreWordLib(clean);
+      spellCheckWorkerClient.ignoreWord(clean);
       setDictVersion((v) => v + 1);
       setMisspelledWords((prev) =>
-        prev.filter((item) => item.word.toLowerCase() !== word.toLowerCase())
+        prev.filter((item) => item.word.toLowerCase() !== clean)
       );
+    },
+    []
+  );
+
+  // Ignore single occurrence of a word by error ID or index
+  const handleIgnoreOnce = useCallback(
+    (idOrWord: string, word?: string) => {
+      ignoredInstanceIdsRef.current.add(idOrWord);
+      setMisspelledWords((prev) => {
+        const match = prev.find((m) => m.id === idOrWord);
+        if (match) {
+          return prev.filter((m) => m.id !== idOrWord);
+        }
+        // Fallback: remove first occurrence of word
+        const target = word || idOrWord;
+        let removed = false;
+        return prev.filter((m) => {
+          if (!removed && m.word.toLowerCase() === target.toLowerCase()) {
+            removed = true;
+            return false;
+          }
+          return true;
+        });
+      });
     },
     []
   );
@@ -155,6 +211,8 @@ export function useSpellCheck(
   // Clear ignored words
   const handleClearIgnored = useCallback(() => {
     clearIgnoredWords();
+    spellCheckWorkerClient.clearIgnored();
+    ignoredInstanceIdsRef.current.clear();
     setDictVersion((v) => v + 1);
   }, []);
 
@@ -172,23 +230,12 @@ export function useSpellCheck(
   );
 
   // Check single word
-  const checkWord = useCallback((word: string) => {
-    return isWordValid(word);
-  }, []);
+  const checkWord = useCallback((word: string) => isWordValid(word), []);
 
-  // Get suggestions for any given word
-  const getSuggestions = useCallback((word: string) => {
-    return getSpellingSuggestions(word);
-  }, []);
+  // Get suggestions for word
+  const getSuggestions = useCallback((word: string) => getSpellingSuggestions(word, 5), []);
 
-  // Force recheck
-  const recheck = useCallback(() => {
-    runScan(content);
-  }, [content, runScan]);
-
-  const customDictionary = useMemo(() => {
-    return getCustomDictionaryWords();
-  }, [dictVersion]);
+  const customDictionary = useMemo(() => getCustomDictionaryWords(), [dictVersion]);
 
   return {
     misspelledWords,
@@ -199,10 +246,11 @@ export function useSpellCheck(
     getSuggestions,
     addToDictionary: handleAddToDictionary,
     ignoreWord: handleIgnoreWord,
+    ignoreOnce: handleIgnoreOnce,
     ignoreAll: handleIgnoreAll,
     clearIgnored: handleClearIgnored,
     replaceWord: handleReplaceWord,
     customDictionary,
-    recheck,
+    recheck: () => setDictVersion((v) => v + 1),
   };
 }

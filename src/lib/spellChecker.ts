@@ -438,6 +438,21 @@ export function getCustomDictionaryWords(): string[] {
 }
 
 /**
+ * Get all ignored words
+ */
+export function getIgnoredWords(): string[] {
+  return Array.from(ignoredWords);
+}
+
+export function isWordInCustomDict(word: string): boolean {
+  return customDictionary.has(word.trim().toLowerCase());
+}
+
+export function isWordIgnored(word: string): boolean {
+  return ignoredWords.has(word.trim().toLowerCase());
+}
+
+/**
  * Check if a word is in the dictionary or matches common morphological stems
  */
 export function isWordValid(word: string): boolean {
@@ -758,8 +773,19 @@ function restoreCasing(original: string, suggestions: string[]): string[] {
 /**
  * Scan plain text or HTML extracted string and return all misspelled words with offsets
  */
-export function scanTextForMisspellings(text: string): MisspelledWord[] {
+export function scanTextForMisspellings(
+  text: string,
+  extraCustomWords?: string[],
+  extraIgnoredWords?: string[]
+): MisspelledWord[] {
   if (!text || !text.trim()) return [];
+
+  if (extraCustomWords && Array.isArray(extraCustomWords)) {
+    extraCustomWords.forEach((w) => customDictionary.add(w.toLowerCase()));
+  }
+  if (extraIgnoredWords && Array.isArray(extraIgnoredWords)) {
+    extraIgnoredWords.forEach((w) => ignoredWords.add(w.toLowerCase()));
+  }
 
   // Match words including apostrophes (e.g. "don't", "DocuWord", "pro-active")
   const wordRegex = /\b[a-zA-Z][a-zA-Z0-9']*[a-zA-Z0-9]?\b/g;
@@ -769,6 +795,12 @@ export function scanTextForMisspellings(text: string): MisspelledWord[] {
   while ((match = wordRegex.exec(text)) !== null) {
     const rawWord = match[0];
     const index = match.index;
+    const lower = rawWord.toLowerCase();
+
+    // Fast check against custom dictionary and session ignored words
+    if (customDictionary.has(lower) || ignoredWords.has(lower)) {
+      continue;
+    }
 
     // Check if word is valid
     if (!isWordValid(rawWord)) {

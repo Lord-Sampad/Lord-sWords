@@ -1,0 +1,361 @@
+import React from 'react';
+import { Type, ChevronDown, Check, Sliders, Table as TableIcon } from 'lucide-react';
+import { useDocumentStore } from '../../../store/documentStore';
+
+export interface ChartDesignTabProps {
+  activeMenu: string | null;
+  toggleMenu: (menu: string) => void;
+  closeAllMenus: () => void;
+  onUpdateChartType?: (type: string) => void;
+  onUpdateChartTitle?: (title: string) => void;
+  onUpdateChartLegend?: (pos: string) => void;
+  onUpdateChartDataLabels?: (show: boolean) => void;
+  onUpdateChartDimensions?: (w: number, h: number) => void;
+  onOpenChartDataEditor?: () => void;
+}
+
+export const ChartDesignTab: React.FC<ChartDesignTabProps> = React.memo(({
+  activeMenu,
+  toggleMenu,
+  closeAllMenus,
+  onUpdateChartType,
+  onUpdateChartTitle,
+  onUpdateChartLegend,
+  onUpdateChartDataLabels,
+  onUpdateChartDimensions,
+  onOpenChartDataEditor,
+}) => {
+  const {
+    chartType,
+    chartTitle,
+    chartShowLegend,
+    chartLegendPosition,
+    chartShowDataLabels,
+    chartWidthPt,
+    chartHeightPt,
+  } = useDocumentStore();
+
+  const showChartTitleMenu = activeMenu === 'chartTitle';
+  const showChartLegendMenu = activeMenu === 'chartLegend';
+  const showChartDataLabelsMenu = activeMenu === 'chartDataLabels';
+  const showChartTypeMenu = activeMenu === 'chartType';
+
+  return (
+    <div className="flex items-center gap-2 h-full">
+      {/* GROUP 1: CHART LAYOUTS (Chart Title ▾, Legend ▾, Data Labels ▾) */}
+      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0">
+        <div className="flex flex-col justify-between h-[68px] py-0.5">
+          {/* Chart Title Dropdown */}
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleMenu('chartTitle');
+              }}
+              className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-sans text-slate-700 hover:bg-slate-200/80 transition cursor-pointer ${
+                showChartTitleMenu ? 'bg-slate-200 font-semibold' : ''
+              }`}
+              title="Chart Title Options"
+            >
+              <Type className="w-3.5 h-3.5 text-blue-600" />
+              <span>Chart Title</span>
+              <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+            </button>
+
+            {showChartTitleMenu && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-44 text-slate-800 text-xs animate-in fade-in duration-100"
+              >
+                <button
+                  onClick={() => {
+                    onUpdateChartTitle?.('');
+                    closeAllMenus();
+                  }}
+                  className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                    !chartTitle ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                  }`}
+                >
+                  None
+                </button>
+                <button
+                  onClick={() => {
+                    onUpdateChartTitle?.('Sales Performance');
+                    closeAllMenus();
+                  }}
+                  className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                    chartTitle === 'Sales Performance' ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                  }`}
+                >
+                  Above Chart
+                </button>
+                <button
+                  onClick={() => {
+                    onUpdateChartTitle?.('Executive Overview');
+                    closeAllMenus();
+                  }}
+                  className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                    chartTitle === 'Executive Overview' ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                  }`}
+                >
+                  Centered Overlay
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Legend Dropdown */}
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleMenu('chartLegend');
+              }}
+              className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-sans text-slate-700 hover:bg-slate-200/80 transition cursor-pointer ${
+                showChartLegendMenu ? 'bg-slate-200 font-semibold' : ''
+              }`}
+              title="Chart Legend Placement"
+            >
+              <Sliders className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Legend</span>
+              <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+            </button>
+
+            {showChartLegendMenu && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-36 text-slate-800 text-xs animate-in fade-in duration-100"
+              >
+                <button
+                  onClick={() => {
+                    onUpdateChartLegend?.('none');
+                    closeAllMenus();
+                  }}
+                  className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                    !chartShowLegend ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                  }`}
+                >
+                  None
+                </button>
+                <button
+                  onClick={() => {
+                    onUpdateChartLegend?.('right');
+                    closeAllMenus();
+                  }}
+                  className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                    chartShowLegend && chartLegendPosition === 'right' ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                  }`}
+                >
+                  Right
+                </button>
+                <button
+                  onClick={() => {
+                    onUpdateChartLegend?.('top');
+                    closeAllMenus();
+                  }}
+                  className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                    chartShowLegend && chartLegendPosition === 'top' ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                  }`}
+                >
+                  Top
+                </button>
+                <button
+                  onClick={() => {
+                    onUpdateChartLegend?.('bottom');
+                    closeAllMenus();
+                  }}
+                  className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                    chartShowLegend && chartLegendPosition === 'bottom' ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                  }`}
+                >
+                  Bottom
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Data Labels Dropdown */}
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleMenu('chartDataLabels');
+              }}
+              className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-sans text-slate-700 hover:bg-slate-200/80 transition cursor-pointer ${
+                showChartDataLabelsMenu ? 'bg-slate-200 font-semibold' : ''
+              }`}
+              title="Show or Hide Value Data Labels on Series"
+            >
+              <span className="font-mono text-xs font-bold text-amber-600">123</span>
+              <span>Data Labels</span>
+              <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+            </button>
+
+            {showChartDataLabelsMenu && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-36 text-slate-800 text-xs animate-in fade-in duration-100"
+              >
+                <button
+                  onClick={() => {
+                    onUpdateChartDataLabels?.(false);
+                    closeAllMenus();
+                  }}
+                  className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                    !chartShowDataLabels ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                  }`}
+                >
+                  None
+                </button>
+                <button
+                  onClick={() => {
+                    onUpdateChartDataLabels?.(true);
+                    closeAllMenus();
+                  }}
+                  className={`w-full text-left px-2 py-1 hover:bg-slate-100 rounded ${
+                    chartShowDataLabels ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                  }`}
+                >
+                  Outside End
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+          Chart Layouts
+        </span>
+      </div>
+
+      {/* GROUP 2: DATA (Edit Data in Excel/Grid Button) */}
+      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0">
+        <div className="flex items-center justify-center h-[68px]">
+          <button
+            onClick={() => {
+              closeAllMenus();
+              onOpenChartDataEditor?.();
+            }}
+            className="flex flex-col items-center justify-center min-w-[56px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+            title="Edit Category Labels and Series Values"
+          >
+            <div className="w-7 h-7 rounded bg-emerald-600 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition">
+              <TableIcon className="w-4 h-4" />
+            </div>
+            <span className="text-[10.5px] leading-tight text-center mt-1 font-sans font-medium group-hover:text-[#185ABD]">
+              Edit Data
+            </span>
+          </button>
+        </div>
+        <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+          Data
+        </span>
+      </div>
+
+      {/* GROUP 3: TYPE (Change Chart Type Dropdown) */}
+      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0 relative">
+        <div className="flex items-center justify-center h-[68px]">
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleMenu('chartType');
+            }}
+            className="flex flex-col items-center justify-center min-w-[62px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+            title="Switch Chart Visualization Type"
+          >
+            <div className="w-7 h-7 rounded bg-[#185ABD] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition">
+              <span className="text-sm">📊</span>
+            </div>
+            <div className="flex items-center gap-0.5 mt-1">
+              <span className="text-[10.5px] leading-tight font-sans font-medium group-hover:text-[#185ABD]">
+                Type
+              </span>
+              <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+            </div>
+          </button>
+
+          {showChartTypeMenu && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute top-16 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-44 text-slate-800 text-xs animate-in fade-in duration-100"
+            >
+              {[
+                { id: 'column', label: 'Clustered Column', icon: '📊' },
+                { id: 'bar', label: 'Clustered Bar', icon: '📉' },
+                { id: 'line', label: 'Line with Markers', icon: '📈' },
+                { id: 'pie', label: '2D Pie Chart', icon: '🥧' },
+                { id: 'doughnut', label: 'Doughnut Chart', icon: '🍩' },
+                { id: 'area', label: 'Area Chart', icon: '📉' },
+              ].map((ct) => {
+                const isCurrent = (chartType || 'column') === ct.id;
+                return (
+                  <button
+                    key={ct.id}
+                    onClick={() => {
+                      onUpdateChartType?.(ct.id);
+                      closeAllMenus();
+                    }}
+                    className={`w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between cursor-pointer transition ${
+                      isCurrent ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span>{ct.icon}</span>
+                      <span>{ct.label}</span>
+                    </div>
+                    {isCurrent && <Check className="w-4 h-4 text-[#185ABD]" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+        <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+          Type
+        </span>
+      </div>
+
+      {/* GROUP 4: SIZE (H & W INPUTS MATCHING IMAGE 3) */}
+      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2.5 shrink-0">
+        <div className="flex flex-col justify-center gap-1.5 h-[68px]">
+          <div className="flex items-center gap-1 text-[11px] font-sans">
+            <span className="font-semibold text-slate-600 w-4">H:</span>
+            <input
+              type="number"
+              step="10"
+              min="100"
+              max="800"
+              value={chartHeightPt || 212.6}
+              onChange={(e) => {
+                const val = parseFloat(e.target.value) || 212.6;
+                onUpdateChartDimensions?.(chartWidthPt, val);
+              }}
+              className="w-16 px-1.5 py-0.5 border border-slate-300 rounded text-[11px] font-mono text-right bg-white outline-none focus:border-[#185ABD]"
+            />
+            <span className="text-slate-400 text-[10px]">pt</span>
+          </div>
+
+          <div className="flex items-center gap-1 text-[11px] font-sans">
+            <span className="font-semibold text-slate-600 w-4">W:</span>
+            <input
+              type="number"
+              step="10"
+              min="150"
+              max="1000"
+              value={chartWidthPt || 425.2}
+              onChange={(e) => {
+                const val = parseFloat(e.target.value) || 425.2;
+                onUpdateChartDimensions?.(val, chartHeightPt);
+              }}
+              className="w-16 px-1.5 py-0.5 border border-slate-300 rounded text-[11px] font-mono text-right bg-white outline-none focus:border-[#185ABD]"
+            />
+            <span className="text-slate-400 text-[10px]">pt</span>
+          </div>
+        </div>
+        <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+          Size
+        </span>
+      </div>
+    </div>
+  );
+});
+ChartDesignTab.displayName = 'ChartDesignTab';

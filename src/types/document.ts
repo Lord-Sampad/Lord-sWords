@@ -2,13 +2,16 @@ export type RibbonTab =
   | 'file'
   | 'home'
   | 'insert'
+  | 'design'
   | 'layout'
+  | 'mailings'
   | 'review'
   | 'view'
   | 'copilot'
   | 'table_design'
   | 'smartart_design'
-  | 'chart_design';
+  | 'chart_design'
+  | 'picture_format';
 
 export type ViewMode = 'print' | 'web' | 'read';
 
@@ -106,6 +109,27 @@ export interface DocumentMetadata {
   spacingBefore?: number; // in pt
   spacingAfter?: number; // in pt
   pageBorder?: PageBorderConfig;
+  // Design tab metadata
+  theme?: string;
+  styleSet?: string;
+  colorPalette?: string;
+  fontPairing?: string;
+  paragraphSpacing?: 'none' | 'compact' | 'tight' | 'open' | 'relaxed' | 'double';
+  effectsTheme?: string;
+  pageColor?: string;
+  watermark?: WatermarkConfig;
+}
+
+export interface WatermarkConfig {
+  enabled: boolean;
+  type?: 'text' | 'image';
+  text?: string;
+  font?: string;
+  fontSize?: number;
+  color?: string;
+  layout?: 'diagonal' | 'horizontal';
+  opacity?: number;
+  isCustom?: boolean;
 }
 
 export interface TabStopItem {
@@ -156,3 +180,47 @@ export interface RecentDocumentItem {
   wordCount: number;
   previewSnippet: string;
 }
+
+// Mailings & Mail Merge Types
+export type MailMergeType =
+  | 'letters'
+  | 'email'
+  | 'envelopes'
+  | 'labels'
+  | 'directory'
+  | 'normal';
+
+export interface RecipientItem {
+  id: string;
+  title?: string;
+  firstName: string;
+  lastName: string;
+  company?: string;
+  address1?: string;
+  address2?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
+  country?: string;
+  email?: string;
+  phone?: string;
+  department?: string;
+  jobTitle?: string;
+  selected?: boolean;
+  [key: string]: any;
+}
+
+export interface AddressBlockConfig {
+  formatName: 'first' | 'full' | 'formal';
+  includeCompany: boolean;
+  includePostalAddress: boolean;
+  formatCountry: 'always' | 'ifDifferent' | 'never';
+}
+
+export interface GreetingLineConfig {
+  salutation: 'Dear' | 'To' | 'None';
+  nameFormat: 'Mr. Last' | 'First' | 'First Last' | 'Full';
+  punctuation: ',' | ':' | ';';
+  fallbackGreeting: string;
+}
+

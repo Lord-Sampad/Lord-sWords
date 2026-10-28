@@ -8,14 +8,15 @@
     "build": "vite build",
     "start": "node server.ts",
     "preview": "vite preview",
-    "tauri:dev": "cargo tauri dev",
-    "tauri:build": "cargo tauri build",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
+    "@tauri-apps/api": "^2.12.4",
     "@vitejs/plugin-react": "^6.1.1",
     "dictionary-en": "^4.0.0",
     "docx": "^9.13.0",
@@ -33,6 +34,7 @@
     "zustand": "^5.0.16"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.12.4",
     "@types/express": "^4.17.21",
     "@types/file-saver": "^2.0.7",
     "@types/katex": "^0.16.8",
@@ -41,7 +43,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"

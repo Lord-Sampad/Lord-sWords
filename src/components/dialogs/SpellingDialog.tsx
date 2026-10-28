@@ -30,6 +30,7 @@ export const SpellingDialog: React.FC = () => {
     misspelledWords,
     errorCount,
     addToDictionary,
+    ignoreOnce,
     ignoreAll,
     customDictionary,
     recheck,
@@ -49,7 +50,15 @@ export const SpellingDialog: React.FC = () => {
     }
   };
 
-  const handleIgnore = (word: string) => {
+  const handleIgnoreOnce = (error: any) => {
+    if (!error) return;
+    ignoreOnce(error.id, error.word);
+    if (selectedWordIndex >= misspelledWords.length - 1) {
+      setSelectedWordIndex(Math.max(0, misspelledWords.length - 2));
+    }
+  };
+
+  const handleIgnoreAll = (word: string) => {
     ignoreAll(word);
     if (selectedWordIndex >= misspelledWords.length - 1) {
       setSelectedWordIndex(Math.max(0, misspelledWords.length - 2));
@@ -228,14 +237,14 @@ export const SpellingDialog: React.FC = () => {
                     {/* Actions Row */}
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-rose-200/60">
                       <button
-                        onClick={() => handleIgnore(currentError.word)}
-                        className="px-2.5 py-1 text-xs bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded transition"
+                        onClick={() => handleIgnoreOnce(currentError)}
+                        className="px-2.5 py-1 text-xs bg-white border border-slate-300 hover:bg-slate-100 hover:border-slate-400 text-slate-700 rounded transition cursor-pointer font-medium"
                       >
                         Ignore Once
                       </button>
                       <button
-                        onClick={() => handleIgnore(currentError.word)}
-                        className="px-2.5 py-1 text-xs bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded transition"
+                        onClick={() => handleIgnoreAll(currentError.word)}
+                        className="px-2.5 py-1 text-xs bg-white border border-slate-300 hover:bg-slate-100 hover:border-slate-400 text-slate-700 rounded transition cursor-pointer font-medium"
                       >
                         Ignore All
                       </button>

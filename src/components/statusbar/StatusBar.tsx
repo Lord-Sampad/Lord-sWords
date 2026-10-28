@@ -20,7 +20,7 @@ import { useDocumentStore, formatPageNumber } from '../../store/documentStore';
 import { PageNumberFormat, PageNumberPosition } from '../../types/document';
 import { subscribeHunspellLoaded, getHunspellStatus } from '../../lib/spellChecker';
 
-export const StatusBar: React.FC = () => {
+export const StatusBar: React.FC = React.memo(() => {
   const {
     metadata,
     currentPage,
@@ -474,4 +474,5 @@ export const StatusBar: React.FC = () => {
       </div>
     </div>
   );
-};
+});
+StatusBar.displayName = 'StatusBar';

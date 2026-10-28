@@ -1,0 +1,275 @@
+import React, { useState } from 'react';
+import { X, ChevronLeft, ChevronRight, MapPin } from 'lucide-react';
+import { useDocumentStore } from '../../store/documentStore';
+
+interface AddressBlockDialogProps {
+  onInsertText?: (text: string) => void;
+}
+
+export const AddressBlockDialog: React.FC<AddressBlockDialogProps> = ({ onInsertText }) => {
+  const {
+    isAddressBlockDialogOpen,
+    setAddressBlockDialogOpen,
+    setMatchFieldsDialogOpen,
+    recipients,
+    currentRecipientIndex,
+    setCurrentRecipientIndex,
+  } = useDocumentStore();
+
+  const [nameFormat, setNameFormat] = useState<'formal' | 'firstLast' | 'first' | 'initialLast'>('formal');
+  const [includeCompany, setIncludeCompany] = useState(true);
+  const [includePostal, setIncludePostal] = useState(true);
+  const [countryRule, setCountryRule] = useState<'always' | 'never' | 'different'>('always');
+  const [formatCountry, setFormatCountry] = useState(true);
+  const [previewIndex, setPreviewIndex] = useState(currentRecipientIndex || 0);
+
+  if (!isAddressBlockDialogOpen) return null;
+
+  const hasRecipients = recipients && recipients.length > 0;
+  const validIndex = hasRecipients ? Math.min(Math.max(0, previewIndex), recipients.length - 1) : 0;
+  const rec = hasRecipients ? recipients[validIndex] : null;
+
+  // Compute formatted recipient name
+  const formattedName = (() => {
+    if (!rec) return '';
+    switch (nameFormat) {
+      case 'formal':
+        return `${rec.title ? rec.title + ' ' : ''}${rec.firstName || ''} ${rec.lastName || ''}`.trim();
+      case 'firstLast':
+        return `${rec.firstName || ''} ${rec.lastName || ''}`.trim();
+      case 'first':
+        return rec.firstName || '';
+      case 'initialLast':
+        return `${rec.firstName ? rec.firstName[0] + '. ' : ''}${rec.lastName || ''}`.trim();
+    }
+  })();
+
+  const handleInsert = () => {
+    if (onInsertText) {
+      onInsertText('«AddressBlock»');
+    }
+    setAddressBlockDialogOpen(false);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
+      <div className="bg-[#FAF9F8] border border-slate-300 rounded-lg shadow-2xl w-full max-w-xl flex flex-col font-sans animate-in fade-in zoom-in-95 duration-100 overflow-hidden">
+        {/* Title Bar */}
+        <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200">
+          <div className="flex items-center gap-2">
+            <div className="w-5 h-5 rounded bg-[#185ABD] text-white flex items-center justify-center shadow-2xs">
+              <MapPin className="w-3.5 h-3.5" />
+            </div>
+            <h3 className="text-sm font-semibold text-slate-800">Insert Address Block</h3>
+          </div>
+          <button
+            onClick={() => setAddressBlockDialogOpen(false)}
+            className="text-slate-400 hover:text-slate-600 p-1 rounded hover:bg-slate-100 transition"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Dialog Body */}
+        <div className="p-4 space-y-3.5 text-xs text-slate-700">
+          {/* Format Options */}
+          <fieldset className="border border-slate-200 rounded p-3 bg-white space-y-2.5">
+            <legend className="px-1 font-semibold text-slate-800 text-[11px]">
+              Specify address elements
+            </legend>
+
+            {/* Recipient's name format */}
+            <div className="space-y-1">
+              <span className="font-medium text-slate-700 block">Insert recipient's name in this format:</span>
+              <div className="grid grid-cols-2 gap-1.5 pl-1">
+                {[
+                  { id: 'formal', label: 'Dr. Joshua Randall Jr.' },
+                  { id: 'firstLast', label: 'Joshua Randall' },
+                  { id: 'first', label: 'Joshua' },
+                  { id: 'initialLast', label: 'J. Randall' },
+                ].map((item) => (
+                  <label key={item.id} className="flex items-center gap-2 cursor-pointer text-slate-600">
+                    <input
+                      type="radio"
+                      name="nameFormat"
+                      checked={nameFormat === item.id}
+                      onChange={() => setNameFormat(item.id as any)}
+                      className="accent-[#185ABD]"
+                    />
+                    <span>{item.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="border-t border-slate-100 pt-2 space-y-2">
+              {/* Insert company name */}
+              <label className="flex items-center gap-2 cursor-pointer text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={includeCompany}
+                  onChange={(e) => setIncludeCompany(e.target.checked)}
+                  className="accent-[#185ABD] rounded"
+                />
+                <span>Insert company name</span>
+              </label>
+
+              {/* Insert postal address */}
+              <div className="space-y-1.5">
+                <label className="flex items-center gap-2 cursor-pointer text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={includePostal}
+                    onChange={(e) => setIncludePostal(e.target.checked)}
+                    className="accent-[#185ABD] rounded"
+                  />
+                  <span>Insert postal address</span>
+                </label>
+
+                {includePostal && (
+                  <div className="ml-5 space-y-1 text-slate-600">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="countryRule"
+                        checked={countryRule === 'never'}
+                        onChange={() => setCountryRule('never')}
+                        className="accent-[#185ABD]"
+                      />
+                      <span>Never include the country/region in the address</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="countryRule"
+                        checked={countryRule === 'always'}
+                        onChange={() => setCountryRule('always')}
+                        className="accent-[#185ABD]"
+                      />
+                      <span>Always include the country/region in the address</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="countryRule"
+                        checked={countryRule === 'different'}
+                        onChange={() => setCountryRule('different')}
+                        className="accent-[#185ABD]"
+                      />
+                      <span>Only include the country/region if different from United States</span>
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              {/* Destination country formatting */}
+              <div>
+                <label className="flex items-center gap-2 cursor-pointer text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={formatCountry}
+                    onChange={(e) => setFormatCountry(e.target.checked)}
+                    className="accent-[#185ABD] rounded"
+                  />
+                  <span>Format address according to the destination country/region</span>
+                </label>
+              </div>
+            </div>
+          </fieldset>
+
+          {/* Preview Section */}
+          <fieldset className="border border-slate-200 rounded p-3 bg-white">
+            <div className="flex items-center justify-between mb-2">
+              <legend className="px-1 text-[11px] font-semibold text-slate-600">Preview</legend>
+              {hasRecipients ? (
+                <div className="flex items-center gap-1.5 text-slate-600 text-[11px]">
+                  <button
+                    onClick={() => {
+                      const newIdx = Math.max(0, validIndex - 1);
+                      setPreviewIndex(newIdx);
+                      setCurrentRecipientIndex(newIdx);
+                    }}
+                    disabled={validIndex === 0}
+                    className="p-1 hover:bg-slate-100 rounded disabled:opacity-30 cursor-pointer"
+                    title="Previous recipient"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="font-mono text-[10px]">
+                    Recipient {validIndex + 1} of {recipients.length}
+                  </span>
+                  <button
+                    onClick={() => {
+                      const newIdx = Math.min(recipients.length - 1, validIndex + 1);
+                      setPreviewIndex(newIdx);
+                      setCurrentRecipientIndex(newIdx);
+                    }}
+                    disabled={validIndex >= recipients.length - 1}
+                    className="p-1 hover:bg-slate-100 rounded disabled:opacity-30 cursor-pointer"
+                    title="Next recipient"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <span className="text-[10px] text-slate-400 font-mono">0 of 0 recipients</span>
+              )}
+            </div>
+
+            <div className="bg-[#FAF9F8] border border-slate-200 rounded p-3 font-sans text-xs leading-relaxed text-slate-800 min-h-[90px] flex flex-col justify-center">
+              {rec ? (
+                <>
+                  <div className="font-semibold">{formattedName}</div>
+                  {includeCompany && rec.company && <div className="text-slate-600">{rec.company}</div>}
+                  {includePostal && (
+                    <>
+                      {rec.address1 && <div>{rec.address1}</div>}
+                      {(rec.city || rec.state || rec.zipCode) && (
+                        <div>
+                          {rec.city || ''}{rec.city && rec.state ? ', ' : ''}{rec.state || ''} {rec.zipCode || ''}
+                        </div>
+                      )}
+                      {countryRule !== 'never' && (countryRule === 'always' || rec.country !== 'United States') && rec.country && (
+                        <div className="text-slate-600 uppercase text-[11px] tracking-wide mt-0.5">
+                          {rec.country}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </>
+              ) : (
+                <div className="text-slate-400 italic text-center py-2">
+                  No recipient list loaded. (Address block placeholder &laquo;AddressBlock&raquo; will be inserted into the document).
+                </div>
+              )}
+            </div>
+          </fieldset>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="flex items-center justify-between px-4 py-2.5 bg-slate-100 border-t border-slate-200">
+          <button
+            onClick={() => setMatchFieldsDialogOpen(true)}
+            className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs"
+          >
+            Match Fields...
+          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleInsert}
+              className="px-4 py-1.5 bg-[#185ABD] text-white hover:bg-[#114A9B] rounded text-xs font-medium transition cursor-pointer shadow-2xs"
+            >
+              OK
+            </button>
+            <button
+              onClick={() => setAddressBlockDialogOpen(false)}
+              className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

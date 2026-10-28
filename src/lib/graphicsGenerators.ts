@@ -7,6 +7,33 @@ export const DEFAULT_SMARTART_ITEMS: SmartArtItem[] = [
   { id: 'sa-item-4', text: 'Ship', level: 1 },
 ];
 
+export interface SmartArtHierarchyGroup {
+  parent: SmartArtItem;
+  children: SmartArtItem[];
+}
+
+/**
+ * Groups SmartArt items hierarchically:
+ * Each level-0 item is a primary/parent shape, and subsequent level > 0 items
+ * are nested hierarchical sub-items (rendered as bullet points under the parent).
+ */
+export function groupSmartArtHierarchy(items: SmartArtItem[]): SmartArtHierarchyGroup[] {
+  if (!items || items.length === 0) return [];
+
+  const groups: SmartArtHierarchyGroup[] = [];
+  for (const item of items) {
+    if (item.level === 0 || groups.length === 0) {
+      groups.push({
+        parent: item,
+        children: [],
+      });
+    } else {
+      groups[groups.length - 1].children.push(item);
+    }
+  }
+  return groups;
+}
+
 /**
  * Calculates optimal text size in pixels to prevent text overflowing shape boundaries.
  * Decreases font size dynamically as text length increases or box dimensions decrease.
@@ -99,30 +126,33 @@ export function generateSmartArtHtml(
 
   let innerHtml = '';
 
-  // 1. BASIC LIST (image_cbc277e9: 3 boxes top, 2 boxes bottom)
+  // 1. BASIC LIST
   if (canonicalLayout === 'basic_list') {
-    const cardWidth = Math.max(120, Math.floor((width - 40) / Math.min(3, Math.max(2, items.length))));
-    const cardHeight = Math.max(65, Math.floor((height - 30) / (items.length > 3 ? 2 : 1)));
+    const groups = groupSmartArtHierarchy(items);
+    const cardWidth = Math.max(120, Math.floor((width - 40) / Math.min(3, Math.max(2, groups.length))));
+    const cardHeight = Math.max(65, Math.floor((height - 30) / (groups.length > 3 ? 2 : 1)));
 
     innerHtml = `
       <div class="flex flex-wrap items-stretch justify-center gap-1.5 w-full h-full p-0.5">
-        ${items
-          .map((item, idx) => {
-            const isSub = item.level > 0;
+        ${groups
+          .map((group, idx) => {
             const color = palette[idx % palette.length];
-            const fs = computeAutoFontSize(item.text, cardWidth, cardHeight - 16, isSub ? 11 : 13);
+            const fs = computeAutoFontSize(group.parent.text, cardWidth, cardHeight - 16, 13);
             return `
-          <div class="smartart-shape flex-1 min-w-[120px] p-2 rounded-md border shadow-xs transition-all flex flex-col justify-between ${
-            isSub ? 'bg-slate-50 border-dashed border-slate-300' : 'bg-white border-slate-200'
-          }" style="border-top: 3.5px solid ${color}; min-height: ${cardHeight}px;">
+          <div class="smartart-shape flex-1 min-w-[120px] p-2 rounded-md border shadow-xs transition-all flex flex-col justify-between bg-white border-slate-200" style="border-top: 3.5px solid ${color}; min-height: ${cardHeight}px;">
             <div class="flex items-center gap-1 mb-0.5">
               <span class="w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold text-white shadow-2xs shrink-0" style="background-color: ${color}">
                 ${idx + 1}
               </span>
-              <span class="text-[9.5px] font-semibold text-slate-400 uppercase tracking-wider">${isSub ? 'Sub-Item' : 'Item ' + (idx + 1)}</span>
+              <span class="text-[9.5px] font-semibold text-slate-400 uppercase tracking-wider">Item ${idx + 1}</span>
             </div>
-            <div class="smartart-text flex-1 flex items-center justify-center text-center font-medium text-slate-800 break-words w-full" style="font-size: ${fs}; line-height: 1.25;">
-              ${escapeHtml(item.text)}
+            <div class="smartart-text flex-1 flex flex-col items-center justify-center text-center font-medium text-slate-800 break-words w-full" style="font-size: ${fs}; line-height: 1.25;">
+              <span class="font-semibold">${escapeHtml(group.parent.text)}</span>
+              ${group.children.length > 0 ? `
+                <div class="mt-1 flex flex-col items-start w-full px-1 text-slate-600 text-left">
+                  ${group.children.map(c => `<div class="text-[10.5px] leading-snug">• ${escapeHtml(c.text)}</div>`).join('')}
+                </div>
+              ` : ''}
             </div>
           </div>`;
           })
@@ -131,27 +161,33 @@ export function generateSmartArtHtml(
     `;
   }
 
-  // 2. BASIC PROCESS (image_cbc277e9: 3 horizontal blocks connected by arrows)
+  // 2. BASIC PROCESS
   else if (canonicalLayout === 'basic_process') {
-    const cardWidth = Math.max(90, Math.floor((width - 50) / items.length));
+    const groups = groupSmartArtHierarchy(items);
+    const cardWidth = Math.max(90, Math.floor((width - 50) / Math.max(1, groups.length)));
     const cardHeight = Math.max(65, Math.floor(height * 0.75));
 
     innerHtml = `
       <div class="flex items-center justify-center gap-1.5 w-full h-full p-0.5 overflow-x-auto">
-        ${items
-          .map((item, idx) => {
+        ${groups
+          .map((group, idx) => {
             const color = palette[idx % palette.length];
-            const fs = computeAutoFontSize(item.text, cardWidth, cardHeight, 13);
+            const fs = computeAutoFontSize(group.parent.text, cardWidth, cardHeight, 13);
             return `
           <div class="flex items-center gap-1.5 shrink-0 flex-1 h-full">
             <div class="smartart-shape p-2.5 rounded-md text-white font-medium shadow-2xs flex flex-col items-center justify-center text-center transition-all flex-1 h-full" style="background-color: ${color}; min-width: ${cardWidth}px; min-height: ${cardHeight}px;">
               <span class="text-[9px] opacity-80 uppercase tracking-widest font-mono mb-0.5">0${idx + 1}</span>
-              <div class="smartart-text w-full break-words text-center" style="font-size: ${fs}; line-height: 1.2;">
-                ${escapeHtml(item.text)}
+              <div class="smartart-text w-full break-words text-center font-semibold" style="font-size: ${fs}; line-height: 1.2;">
+                ${escapeHtml(group.parent.text)}
               </div>
+              ${group.children.length > 0 ? `
+                <div class="mt-1 flex flex-col items-center text-white/90 w-full">
+                  ${group.children.map(c => `<div class="text-[10px] leading-tight">• ${escapeHtml(c.text)}</div>`).join('')}
+                </div>
+              ` : ''}
             </div>
             ${
-              idx < items.length - 1
+              idx < groups.length - 1
                 ? `<div class="text-slate-400 font-bold text-sm select-none shrink-0">➔</div>`
                 : ''
             }
@@ -162,36 +198,104 @@ export function generateSmartArtHtml(
     `;
   }
 
-  // 3. BASIC CYCLE (image_cbc277e9: 5 circular nodes in a ring)
+  // 3. BASIC CYCLE (matching media_1793005211092_49b931b7: hierarchical bullet points under highest order circle text)
   else if (canonicalLayout === 'basic_cycle') {
+    const groups = groupSmartArtHierarchy(items);
+    const count = Math.max(1, groups.length);
     const cx = width / 2;
     const cy = height / 2;
-    const radius = Math.min(width, height) * 0.38;
-    const nodeRadius = Math.max(28, Math.min(48, Math.floor(radius * 0.44)));
 
-    const nodeSvgs = items.map((item, idx) => {
-      const angle = (idx / items.length) * 2 * Math.PI - Math.PI / 2;
-      const x = cx + radius * Math.cos(angle);
-      const y = cy + radius * Math.sin(angle);
-      const color = palette[idx % palette.length];
-      const fs = computeAutoFontSize(item.text, nodeRadius * 1.8, nodeRadius * 1.8, 11, 7.5);
+    const maxDim = Math.min(width, height);
+    const radius = Math.max(50, Math.min(110, Math.floor(maxDim * 0.32)));
+    const nodeRadius = Math.max(28, Math.min(48, Math.floor(radius * (count <= 3 ? 0.52 : 0.42))));
 
-      return `
-        <g class="smartart-shape cursor-pointer" transform="translate(${x},${y})">
-          <circle r="${nodeRadius}" fill="${color}" stroke="#FFFFFF" stroke-width="2.5" filter="drop-shadow(0 2px 4px rgba(0,0,0,0.12))" />
-          <text text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" font-weight="600" font-size="${fs}" font-family="sans-serif">
-            ${escapeHtml(item.text.slice(0, 18))}
-          </text>
-        </g>
-      `;
+    const nodeCenters = groups.map((_, idx) => {
+      if (count === 1) {
+        return { x: cx, y: cy };
+      }
+      const angle = (idx / count) * 2 * Math.PI - Math.PI / 2;
+      return {
+        x: cx + radius * Math.cos(angle),
+        y: cy + radius * Math.sin(angle),
+      };
     });
+
+    const arrowColor = colorTheme === 'emerald' ? '#A7F3D0' : colorTheme === 'sunset' ? '#FCD34D' : '#8FAADC';
+
+    // Connecting directional block arrows between consecutive circle nodes in clockwise order
+    let arrowsSvg = '';
+    if (count >= 2) {
+      arrowsSvg = nodeCenters
+        .map((curr, idx) => {
+          const next = nodeCenters[(idx + 1) % count];
+          const midX = (curr.x + next.x) / 2;
+          const midY = (curr.y + next.y) / 2;
+          const dx = next.x - curr.x;
+          const dy = next.y - curr.y;
+          const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+
+          return `
+            <g transform="translate(${midX},${midY}) rotate(${angleDeg})">
+              <polygon points="-12,-5 2,-5 2,-10 13,0 2,10 2,5 -12,5" fill="${arrowColor}" />
+            </g>
+          `;
+        })
+        .join('');
+    }
+
+    // Circular nodes: highest order item text at top, hierarchical bullet points underneath
+    const nodeSvgs = groups
+      .map((group, idx) => {
+        const { x, y } = nodeCenters[idx];
+        const color = palette[0] || '#4472C4'; // Solid primary theme color matching screenshot
+        const parent = group.parent;
+        const children = group.children;
+
+        const totalLines = 1 + children.length;
+        const parentFsNum = Math.max(10, Math.min(16, Math.floor((nodeRadius * 1.5) / Math.max(2.2, totalLines + 0.8))));
+        const childFsNum = Math.max(8.5, Math.min(12, Math.floor(parentFsNum * 0.82)));
+        const lineH = Math.max(13, Math.min(18, Math.floor(parentFsNum * 1.35)));
+
+        let textContent = '';
+        if (children.length === 0) {
+          textContent = `
+            <text text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" font-weight="600" font-size="${parentFsNum}px" font-family="Aptos, Calibri, sans-serif">
+              ${escapeHtml(parent.text.slice(0, 18))}
+            </text>
+          `;
+        } else {
+          const startY = -((totalLines - 1) * lineH) / 2;
+          const parentTspan = `<tspan x="0" y="${startY}" dominant-baseline="central" font-weight="600" font-size="${parentFsNum}px">${escapeHtml(parent.text.slice(0, 16))}</tspan>`;
+          const childrenTspans = children
+            .map((child, cIdx) => {
+              const childY = startY + (cIdx + 1) * lineH;
+              const bullet = child.level > 1 ? '  ◦ ' : '• ';
+              return `<tspan x="0" y="${childY}" dominant-baseline="central" font-weight="400" font-size="${childFsNum}px">${bullet}${escapeHtml(child.text.slice(0, 16))}</tspan>`;
+            })
+            .join('');
+
+          textContent = `
+            <text text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" font-family="Aptos, Calibri, sans-serif">
+              ${parentTspan}
+              ${childrenTspans}
+            </text>
+          `;
+        }
+
+        return `
+          <g class="smartart-shape cursor-pointer" data-item-id="${parent.id}" transform="translate(${x},${y})">
+            <circle r="${nodeRadius}" fill="${color}" />
+            ${textContent}
+          </g>
+        `;
+      })
+      .join('');
 
     innerHtml = `
       <div class="w-full h-full flex items-center justify-center">
         <svg viewBox="0 0 ${width} ${height}" class="w-full h-full select-none" style="max-height: 100%;">
-          <!-- Connecting Ring Path -->
-          <circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="#CBD5E1" stroke-width="3" stroke-dasharray="6,4" />
-          ${nodeSvgs.join('')}
+          ${arrowsSvg}
+          ${nodeSvgs}
         </svg>
       </div>
     `;

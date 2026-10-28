@@ -1,0 +1,250 @@
+import React, { useState } from 'react';
+import { X, Search, ChevronRight, ChevronLeft } from 'lucide-react';
+import { useDocumentStore } from '../../store/documentStore';
+
+export const FindRecipientDialog: React.FC = () => {
+  const {
+    isFindRecipientDialogOpen,
+    setFindRecipientDialogOpen,
+    recipients,
+    currentRecipientIndex,
+    setCurrentRecipientIndex,
+  } = useDocumentStore();
+
+  const [searchTerm, setSearchTerm] = useState('');
+  const [searchFieldMode, setSearchFieldMode] = useState<'all' | 'specific'>('all');
+  const [specificField, setSpecificField] = useState('lastName');
+  const [matchCase, setMatchCase] = useState(false);
+  const [matchWholeWord, setMatchWholeWord] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<{ text: string; isError?: boolean } | null>(null);
+
+  if (!isFindRecipientDialogOpen) return null;
+
+  const searchColumns = [
+    { id: 'firstName', label: 'First Name' },
+    { id: 'lastName', label: 'Last Name' },
+    { id: 'company', label: 'Company' },
+    { id: 'email', label: 'Email' },
+    { id: 'city', label: 'City' },
+    { id: 'state', label: 'State' },
+    { id: 'jobTitle', label: 'Job Title' },
+  ];
+
+  const testMatch = (rec: any): boolean => {
+    if (!searchTerm.trim()) return false;
+    const term = matchCase ? searchTerm : searchTerm.toLowerCase();
+
+    const checkValue = (val: any): boolean => {
+      if (!val) return false;
+      const str = matchCase ? String(val) : String(val).toLowerCase();
+      if (matchWholeWord) {
+        const regex = new RegExp(`\\b${term}\\b`, matchCase ? '' : 'i');
+        return regex.test(str);
+      }
+      return str.includes(term);
+    };
+
+    if (searchFieldMode === 'specific') {
+      return checkValue(rec[specificField]);
+    } else {
+      return Object.entries(rec).some(([k, v]) => {
+        if (k === 'id' || k === 'selected') return false;
+        return checkValue(v);
+      });
+    }
+  };
+
+  const handleFindNext = () => {
+    if (!searchTerm.trim() || recipients.length === 0) {
+      setStatusMessage({ text: 'Please enter a search term.', isError: true });
+      return;
+    }
+
+    const n = recipients.length;
+    // Search forward from currentRecipientIndex + 1, wrapping around
+    for (let offset = 1; offset <= n; offset++) {
+      const idx = (currentRecipientIndex + offset) % n;
+      if (testMatch(recipients[idx])) {
+        setCurrentRecipientIndex(idx);
+        setStatusMessage({
+          text: `Found at record ${idx + 1} of ${n}: ${recipients[idx].firstName} ${recipients[idx].lastName} (${recipients[idx].company || recipients[idx].city || ''})`,
+          isError: false,
+        });
+        return;
+      }
+    }
+
+    setStatusMessage({ text: `No matches found for "${searchTerm}".`, isError: true });
+  };
+
+  const handleFindPrev = () => {
+    if (!searchTerm.trim() || recipients.length === 0) {
+      setStatusMessage({ text: 'Please enter a search term.', isError: true });
+      return;
+    }
+
+    const n = recipients.length;
+    // Search backward from currentRecipientIndex - 1, wrapping around
+    for (let offset = 1; offset <= n; offset++) {
+      const idx = (currentRecipientIndex - offset + n) % n;
+      if (testMatch(recipients[idx])) {
+        setCurrentRecipientIndex(idx);
+        setStatusMessage({
+          text: `Found at record ${idx + 1} of ${n}: ${recipients[idx].firstName} ${recipients[idx].lastName} (${recipients[idx].company || recipients[idx].city || ''})`,
+          isError: false,
+        });
+        return;
+      }
+    }
+
+    setStatusMessage({ text: `No matches found for "${searchTerm}".`, isError: true });
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
+      <div className="bg-[#FAF9F8] border border-slate-300 rounded-lg shadow-2xl w-full max-w-md flex flex-col font-sans animate-in fade-in zoom-in-95 duration-100 overflow-hidden">
+        {/* Title Bar */}
+        <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200">
+          <div className="flex items-center gap-2">
+            <div className="w-5 h-5 rounded bg-[#185ABD] text-white flex items-center justify-center shadow-2xs">
+              <Search className="w-3.5 h-3.5" />
+            </div>
+            <h3 className="text-sm font-semibold text-slate-800">Find Recipient</h3>
+          </div>
+          <button
+            onClick={() => setFindRecipientDialogOpen(false)}
+            className="text-slate-400 hover:text-slate-600 p-1 rounded hover:bg-slate-100 transition"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-4 space-y-3.5 text-xs text-slate-700">
+          {/* Find Input */}
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              Find:
+            </label>
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleFindNext();
+              }}
+              placeholder="Enter name, email, company, or city..."
+              autoFocus
+              className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#185ABD]"
+            />
+          </div>
+
+          {/* Search Scope */}
+          <fieldset className="border border-slate-200 rounded p-2.5 bg-white space-y-2">
+            <legend className="px-1 text-[11px] font-semibold text-slate-600">Search</legend>
+            <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-800">
+              <input
+                type="radio"
+                name="searchFieldMode"
+                checked={searchFieldMode === 'all'}
+                onChange={() => setSearchFieldMode('all')}
+                className="accent-[#185ABD]"
+              />
+              <span>All fields</span>
+            </label>
+
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-800 shrink-0">
+                <input
+                  type="radio"
+                  name="searchFieldMode"
+                  checked={searchFieldMode === 'specific'}
+                  onChange={() => setSearchFieldMode('specific')}
+                  className="accent-[#185ABD]"
+                />
+                <span>This field:</span>
+              </label>
+              <select
+                disabled={searchFieldMode !== 'specific'}
+                value={specificField}
+                onChange={(e) => setSpecificField(e.target.value)}
+                className="w-full border border-slate-300 rounded px-2 py-1 bg-white text-xs text-slate-800 disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:border-[#185ABD]"
+              >
+                {searchColumns.map((col) => (
+                  <option key={col.id} value={col.id}>
+                    {col.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </fieldset>
+
+          {/* Options */}
+          <div className="flex items-center gap-4 pt-1">
+            <label className="flex items-center gap-2 cursor-pointer text-slate-700">
+              <input
+                type="checkbox"
+                checked={matchCase}
+                onChange={(e) => setMatchCase(e.target.checked)}
+                className="accent-[#185ABD] rounded"
+              />
+              <span>Match case</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer text-slate-700">
+              <input
+                type="checkbox"
+                checked={matchWholeWord}
+                onChange={(e) => setMatchWholeWord(e.target.checked)}
+                className="accent-[#185ABD] rounded"
+              />
+              <span>Match whole word</span>
+            </label>
+          </div>
+
+          {/* Status Message */}
+          {statusMessage && (
+            <div
+              className={`p-2 rounded text-xs border ${
+                statusMessage.isError
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : 'bg-blue-50 text-[#185ABD] border-blue-200 font-medium'
+              }`}
+            >
+              {statusMessage.text}
+            </div>
+          )}
+        </div>
+
+        {/* Footer Actions */}
+        <div className="flex items-center justify-between px-4 py-2.5 bg-slate-100 border-t border-slate-200">
+          <span className="text-[10px] text-slate-500 font-mono">
+            {recipients.length > 0 ? `Active: Record ${currentRecipientIndex + 1} of ${recipients.length}` : "Active: No recipients loaded"}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleFindPrev}
+              disabled={recipients.length === 0 || !searchTerm.trim()}
+              className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs flex items-center gap-1"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span>Find Prev</span>
+            </button>
+            <button
+              onClick={handleFindNext}
+              disabled={recipients.length === 0 || !searchTerm.trim()}
+              className="px-4 py-1.5 bg-[#185ABD] text-white hover:bg-[#114A9B] disabled:opacity-40 disabled:cursor-not-allowed rounded text-xs font-medium transition cursor-pointer shadow-2xs flex items-center gap-1"
+            >
+              <span>Find Next</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setFindRecipientDialogOpen(false)}
+              className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,34 +1,287 @@
 // Prevents additional console window on Windows in release
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::fs;
-use tauri::Manager;
+mod docx_io;
+mod engine;
+mod layout;
+mod model;
+mod render_tree;
 
-// Command: Read a local file directly from disk (offline)
+use std::fs;
+use std::sync::Mutex;
+use tauri::State;
+
+use docx_io::converter::DocumentConverter;
+use engine::DocxEngine;
+use model::*;
+use render_tree::*;
+
+pub struct AppState {
+    pub engine: Mutex<DocxEngine>,
+}
+
+#[tauri::command]
+fn docx_get_pages(state: State<'_, AppState>) -> Result<Vec<PageDisplayList>, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.refresh_layout_if_dirty();
+    Ok(engine.pages.clone())
+}
+
+#[tauri::command]
+fn docx_get_caret(state: State<'_, AppState>) -> Result<CaretRect, String> {
+    let engine = state.engine.lock().map_err(|e| e.to_string())?;
+    let caret = SpatialIndex::get_caret_rect(&engine.pages, &engine.caret, &engine.document);
+    Ok(caret)
+}
+
+#[tauri::command]
+fn docx_get_formatting(state: State<'_, AppState>) -> Result<ActiveFormattingDto, String> {
+    let engine = state.engine.lock().map_err(|e| e.to_string())?;
+    Ok(engine.get_active_formatting())
+}
+
+#[tauri::command]
+fn docx_insert_text(text: String, state: State<'_, AppState>) -> Result<CaretRect, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.insert_text(&text);
+    let caret = SpatialIndex::get_caret_rect(&engine.pages, &engine.caret, &engine.document);
+    Ok(caret)
+}
+
+#[tauri::command]
+fn docx_backspace(state: State<'_, AppState>) -> Result<CaretRect, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.delete_backspace();
+    let caret = SpatialIndex::get_caret_rect(&engine.pages, &engine.caret, &engine.document);
+    Ok(caret)
+}
+
+#[tauri::command]
+fn docx_enter(state: State<'_, AppState>) -> Result<CaretRect, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.split_paragraph();
+    let caret = SpatialIndex::get_caret_rect(&engine.pages, &engine.caret, &engine.document);
+    Ok(caret)
+}
+
+#[tauri::command]
+fn docx_apply_format(command: String, value: String, state: State<'_, AppState>) -> Result<ActiveFormattingDto, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.apply_format(&command, &value);
+    Ok(engine.get_active_formatting())
+}
+
+#[tauri::command]
+fn docx_hit_test(page_idx: usize, x: f32, y: f32, state: State<'_, AppState>) -> Result<CaretRect, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    let pos = SpatialIndex::hit_test(&engine.pages, page_idx, x, y);
+    engine.caret = pos;
+    let caret = SpatialIndex::get_caret_rect(&engine.pages, &engine.caret, &engine.document);
+    Ok(caret)
+}
+
+#[tauri::command]
+fn docx_insert_html(html: String, state: State<'_, AppState>) -> Result<Vec<PageDisplayList>, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.insert_html_snippet(&html);
+    Ok(engine.pages.clone())
+}
+
+#[tauri::command]
+fn docx_insert_table(rows: usize, cols: usize, state: State<'_, AppState>) -> Result<Vec<PageDisplayList>, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.insert_table(rows, cols);
+    Ok(engine.pages.clone())
+}
+
+#[tauri::command]
+fn docx_insert_page_break(state: State<'_, AppState>) -> Result<Vec<PageDisplayList>, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.insert_page_break();
+    Ok(engine.pages.clone())
+}
+
+#[tauri::command]
+fn docx_set_page_setup(
+    page_size: String,
+    orientation: String,
+    top_twips: u32,
+    bottom_twips: u32,
+    left_twips: u32,
+    right_twips: u32,
+    columns: u32,
+    state: State<'_, AppState>,
+) -> Result<Vec<PageDisplayList>, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.document.section.page_size = match page_size.to_lowercase().as_str() {
+        "letter" => PageSize::Letter,
+        "legal" => PageSize::Legal,
+        "executive" => PageSize::Executive,
+        "a5" => PageSize::A5,
+        "a3" => PageSize::A3,
+        "b5" => PageSize::B5,
+        _ => PageSize::A4,
+    };
+    engine.document.section.orientation = match orientation.to_lowercase().as_str() {
+        "landscape" => PageOrientation::Landscape,
+        _ => PageOrientation::Portrait,
+    };
+    engine.document.section.margins = PageMargins {
+        top_twips,
+        bottom_twips,
+        left_twips,
+        right_twips,
+    };
+    engine.document.section.columns = columns.max(1);
+    engine.is_dirty = true;
+    engine.refresh_layout_if_dirty();
+    Ok(engine.pages.clone())
+}
+
+#[tauri::command]
+fn docx_set_watermark(
+    enabled: bool,
+    text: String,
+    font: String,
+    font_size: u32,
+    color: String,
+    layout: String,
+    opacity: f32,
+    state: State<'_, AppState>,
+) -> Result<Vec<PageDisplayList>, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.document.section.watermark = Some(WatermarkConfig {
+        enabled,
+        text,
+        font,
+        font_size,
+        color,
+        layout,
+        opacity,
+    });
+    engine.is_dirty = true;
+    engine.refresh_layout_if_dirty();
+    Ok(engine.pages.clone())
+}
+
+#[tauri::command]
+fn docx_set_page_border(
+    enabled: bool,
+    style: String,
+    line_style: String,
+    color: String,
+    width_pt: f32,
+    distance_pt: f32,
+    state: State<'_, AppState>,
+) -> Result<Vec<PageDisplayList>, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.document.section.page_border = Some(PageBorderConfig {
+        enabled,
+        style,
+        line_style,
+        color,
+        width_pt,
+        top: true,
+        bottom: true,
+        left: true,
+        right: true,
+        distance_pt,
+    });
+    engine.is_dirty = true;
+    engine.refresh_layout_if_dirty();
+    Ok(engine.pages.clone())
+}
+
+#[tauri::command]
+fn docx_set_theme(theme: String, state: State<'_, AppState>) -> Result<Vec<PageDisplayList>, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.document.section.theme = theme;
+    engine.is_dirty = true;
+    engine.refresh_layout_if_dirty();
+    Ok(engine.pages.clone())
+}
+
+#[tauri::command]
+fn docx_set_page_color(color: String, state: State<'_, AppState>) -> Result<Vec<PageDisplayList>, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.document.section.page_color = color;
+    engine.is_dirty = true;
+    engine.refresh_layout_if_dirty();
+    Ok(engine.pages.clone())
+}
+
+#[tauri::command]
+fn docx_load_html(html: String, title: String, state: State<'_, AppState>) -> Result<Vec<PageDisplayList>, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    let doc = DocumentConverter::html_to_docx(&html, &title);
+    engine.document = doc;
+    engine.caret = DocPosition::default();
+    engine.is_dirty = true;
+    engine.refresh_layout_if_dirty();
+    Ok(engine.pages.clone())
+}
+
+#[tauri::command]
+fn docx_export_file(path: String, state: State<'_, AppState>) -> Result<bool, String> {
+    let engine = state.engine.lock().map_err(|e| e.to_string())?;
+    let bytes = engine.export_docx()?;
+    fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
+fn docx_open_file(path: String, state: State<'_, AppState>) -> Result<Vec<PageDisplayList>, String> {
+    let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.load_docx(&bytes)?;
+    Ok(engine.pages.clone())
+}
+
+// Legacy File Commands
 #[tauri::command]
 fn read_local_file(path: String) -> Result<String, String> {
     fs::read_to_string(&path).map_err(|e| e.to_string())
 }
 
-// Command: Save a document to local disk (offline)
 #[tauri::command]
 fn save_local_file(path: String, contents: String) -> Result<bool, String> {
     fs::write(&path, contents).map_err(|e| e.to_string())?;
     Ok(true)
 }
 
-// Command: Get system environment information
 #[tauri::command]
 fn get_system_info() -> Result<String, String> {
-    Ok(format!("DocuWord Pro Native Windows Core - v1.0.0 (Rust/Tauri)"))
+    Ok("DocuWord Pro Native Windows Core v1.0.0 (Rust / DirectWrite / OpenXML)".to_string())
 }
 
 fn main() {
     tauri::Builder::default()
+        .manage(AppState {
+            engine: Mutex::new(DocxEngine::default()),
+        })
         .invoke_handler(tauri::generate_handler![
             read_local_file,
             save_local_file,
-            get_system_info
+            get_system_info,
+            docx_get_pages,
+            docx_get_caret,
+            docx_get_formatting,
+            docx_insert_text,
+            docx_backspace,
+            docx_enter,
+            docx_apply_format,
+            docx_hit_test,
+            docx_insert_html,
+            docx_insert_table,
+            docx_insert_page_break,
+            docx_set_page_setup,
+            docx_set_watermark,
+            docx_set_page_border,
+            docx_set_theme,
+            docx_set_page_color,
+            docx_load_html,
+            docx_export_file,
+            docx_open_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running DocuWord Pro native application");
