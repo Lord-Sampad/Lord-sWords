@@ -14,7 +14,7 @@ import {
   ActiveFormattingDto,
   TextItem,
 } from '../../services/tauriDocxService';
-import { DocumentCanvasHandle, SpellPopoverState } from './canvasUtils';
+import { DocumentCanvasHandle, SpellPopoverState, drawPageBorderOnCanvas } from './canvasUtils';
 import { SmartArtItem } from '../../types/document';
 import { ImageOverlay } from './overlays/ImageOverlay';
 import { SmartArtOverlay } from './overlays/SmartArtOverlay';
@@ -153,6 +153,19 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
   }, [refreshPages]);
 
   // Caret blink interval
+  const syncTableState = useCallback(() => {
+    const inTable = TauriDocxService.getEngine().isCaretInTable();
+    const store = useDocumentStore.getState();
+    if (store.isTableActive !== inTable) {
+      store.setIsTableActive(inTable);
+      if (inTable) {
+        store.setActiveTab('table_design');
+      } else if (store.activeTab === 'table_design') {
+        store.setActiveTab('home');
+      }
+    }
+  }, []);
+
   useEffect(() => {
     const timer = setInterval(() => {
       setIsCaretVisible((prev) => !prev);
@@ -224,23 +237,9 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
         ctx.restore();
       }
 
-      // Page Border
+      // Page Border with Edge Controls, Art Borders, 3-D and Styles
       if (page.page_border) {
-        ctx.save();
-        ctx.strokeStyle = page.page_border.color;
-        ctx.lineWidth = page.page_border.width_px;
-        if (page.page_border.style === 'dashed') {
-          ctx.setLineDash([6, 4]);
-        } else if (page.page_border.style === 'dotted') {
-          ctx.setLineDash([2, 2]);
-        }
-        ctx.strokeRect(
-          page.page_border.x,
-          page.page_border.y,
-          page.page_border.width,
-          page.page_border.height
-        );
-        ctx.restore();
+        drawPageBorderOnCanvas(ctx, page.page_border, isDarkCanvas);
       }
 
       // Header Text
@@ -436,6 +435,8 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     try {
       const newCaret = await TauriDocxService.hitTest(pageIdx, clickX, clickY);
       setCaret(newCaret);
+      syncTableState();
+      setPages([...TauriDocxService.getEngine().pages]);
       setCurrentPage(pageIdx + 1);
       setIsCaretVisible(true);
 
@@ -477,6 +478,30 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     // Shortcuts: Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+V, Ctrl+X
     if (e.ctrlKey || e.metaKey) {
       const key = e.key.toLowerCase();
+      if (key === 'z') {
+        e.preventDefault();
+        const res = await (e.shiftKey ? TauriDocxService.redo() : TauriDocxService.undo());
+        setCaret(res.caret);
+        syncTableState();
+        setPages(res.pages);
+        syncContentFromPages(res.pages);
+        const fmt = await TauriDocxService.getFormatting();
+        syncFormatting(fmt);
+        window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+        return;
+      }
+      if (key === 'y') {
+        e.preventDefault();
+        const res = await TauriDocxService.redo();
+        setCaret(res.caret);
+        syncTableState();
+        setPages(res.pages);
+        syncContentFromPages(res.pages);
+        const fmt = await TauriDocxService.getFormatting();
+        syncFormatting(fmt);
+        window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+        return;
+      }
       if (key === 'b') {
         e.preventDefault();
         const res = await TauriDocxService.applyFormat('bold');
@@ -519,31 +544,50 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     // Arrow Key Navigation
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      const res = await TauriDocxService.hitTest(caret.page_index, Math.max(96, caret.x - 12), caret.y + 6);
+      const res = TauriDocxService.moveCaret('left');
       setCaret(res);
+      syncTableState();
+      setPages([...TauriDocxService.getEngine().pages]);
       setIsCaretVisible(true);
       return;
     }
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      const res = await TauriDocxService.hitTest(caret.page_index, caret.x + 12, caret.y + 6);
+      const res = TauriDocxService.moveCaret('right');
       setCaret(res);
+      syncTableState();
+      setPages([...TauriDocxService.getEngine().pages]);
       setIsCaretVisible(true);
       return;
     }
     if (e.key === 'ArrowUp') {
       e.preventDefault();
-      const res = await TauriDocxService.hitTest(caret.page_index, caret.x, Math.max(96, caret.y - 20));
+      const res = TauriDocxService.moveCaret('up');
       setCaret(res);
+      syncTableState();
+      setPages([...TauriDocxService.getEngine().pages]);
       setIsCaretVisible(true);
       return;
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      const res = await TauriDocxService.hitTest(caret.page_index, caret.x, caret.y + 26);
+      const res = TauriDocxService.moveCaret('down');
       setCaret(res);
+      syncTableState();
+      setPages([...TauriDocxService.getEngine().pages]);
       setIsCaretVisible(true);
       return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (TauriDocxService.getEngine().isCaretInTable()) {
+        const res = TauriDocxService.deselectTable();
+        setCaret(res);
+        syncTableState();
+        setPages([...TauriDocxService.getEngine().pages]);
+        setIsCaretVisible(true);
+        return;
+      }
     }
 
     if (e.key === 'Backspace') {
@@ -820,29 +864,67 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     }
   }, [metadata.watermark]);
 
+  // Synchronize with external Undo/Redo actions
+  useEffect(() => {
+    const handleUndoRedo = async () => {
+      const pageList = await TauriDocxService.getPages();
+      setPages([...pageList]);
+      syncContentFromPages(pageList);
+      const activeCaret = await TauriDocxService.getCaret();
+      setCaret(activeCaret);
+      syncTableState();
+      const fmt = await TauriDocxService.getFormatting();
+      syncFormatting(fmt);
+    };
+    window.addEventListener('native-docx-undo-redo', handleUndoRedo);
+    return () => window.removeEventListener('native-docx-undo-redo', handleUndoRedo);
+  }, [syncContentFromPages, syncFormatting, syncTableState]);
+
   // Watch for Page Border changes
   useEffect(() => {
     if (metadata.pageBorder) {
       TauriDocxService.setPageBorder({
-        enabled: metadata.pageBorder.enabled,
-        style: metadata.pageBorder.style,
-        lineStyle: metadata.pageBorder.lineStyle,
-        color: metadata.pageBorder.color,
-        widthPt: metadata.pageBorder.widthPt,
-        distancePt: metadata.pageBorder.distancePt,
+        ...metadata.pageBorder,
       }).then((updated) => setPages(updated));
     }
   }, [metadata.pageBorder]);
 
-  // Watch for Theme and Page Color changes
+  // Watch for Theme and Document Formatting changes
   useEffect(() => {
     if (metadata.theme) {
-      TauriDocxService.setTheme(metadata.theme);
+      TauriDocxService.setTheme(metadata.theme).then((updated) => setPages([...updated]));
     }
+  }, [metadata.theme]);
+
+  useEffect(() => {
+    if (metadata.styleSet) {
+      TauriDocxService.setStyleSet(metadata.styleSet).then((updated) => setPages([...updated]));
+    }
+  }, [metadata.styleSet]);
+
+  useEffect(() => {
+    if (metadata.colorPalette) {
+      TauriDocxService.setColorPalette(metadata.colorPalette).then((updated) => setPages([...updated]));
+    }
+  }, [metadata.colorPalette]);
+
+  useEffect(() => {
+    if (metadata.fontPairing) {
+      TauriDocxService.setFontPairing(metadata.fontPairing).then((updated) => setPages([...updated]));
+    }
+  }, [metadata.fontPairing]);
+
+  useEffect(() => {
+    if (metadata.paragraphSpacing) {
+      TauriDocxService.setDocParagraphSpacing(metadata.paragraphSpacing).then((updated) => setPages([...updated]));
+    }
+  }, [metadata.paragraphSpacing]);
+
+  useEffect(() => {
     if (metadata.pageColor) {
-      TauriDocxService.setPageColor(metadata.pageColor).then((updated) => setPages(updated));
+      TauriDocxService.setPageColor(metadata.pageColor).then((updated) => setPages([...updated]));
     }
-  }, [metadata.theme, metadata.pageColor]);
+  }, [metadata.pageColor]);
 
   return (
     <div
@@ -853,7 +935,18 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       style={{
         minHeight: '100%',
       }}
-      onClick={() => inputRef.current?.focus()}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          if (TauriDocxService.getEngine().isCaretInTable()) {
+            const res = TauriDocxService.deselectTable();
+            setCaret(res);
+            syncTableState();
+            setPages([...TauriDocxService.getEngine().pages]);
+            setIsCaretVisible(true);
+          }
+        }
+        inputRef.current?.focus();
+      }}
     >
       {/* Hidden Textarea Input Bridge */}
       <textarea
@@ -868,6 +961,17 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       {/* Virtualized Page Sheets */}
       <div
         className="flex flex-col items-center gap-8"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            if (TauriDocxService.getEngine().isCaretInTable()) {
+              const res = TauriDocxService.deselectTable();
+              setCaret(res);
+              syncTableState();
+              setPages([...TauriDocxService.getEngine().pages]);
+              setIsCaretVisible(true);
+            }
+          }
+        }}
         style={{
           transform: `scale(${zoomFactor})`,
           transformOrigin: 'top center',

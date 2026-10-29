@@ -28,6 +28,7 @@ import { IconLibraryModal } from './components/dialogs/IconLibraryModal';
 import { ChartDataModal } from './components/dialogs/ChartDataModal';
 import { PictureCropDialog } from './components/dialogs/PictureCropDialog';
 import { WatermarkDialog } from './components/dialogs/WatermarkDialog';
+import { PageBorderDialog } from './components/dialogs/PageBorderDialog';
 import { SmartArtTextPane } from './components/dialogs/SmartArtTextPane';
 import { SmartArtGalleryModal } from './components/dialogs/SmartArtGalleryModal';
 import { EnvelopesLabelsDialog } from './components/dialogs/EnvelopesLabelsDialog';
@@ -236,7 +237,9 @@ export default function App() {
   // Find & Replace Handlers
   const handleFind = (query: string, matchCase: boolean) => {
     if (!query) return;
-    if (typeof window !== 'undefined' && 'find' in window) {
+    if (canvasRef.current?.findText) {
+      canvasRef.current.findText(query, matchCase);
+    } else if (typeof window !== 'undefined' && 'find' in window) {
       // Browser native window.find
       // @ts-ignore
       window.find(query, matchCase, false, true, false, false, false);
@@ -246,7 +249,9 @@ export default function App() {
   const handleReplace = (findText: string, replaceText: string, replaceAll: boolean, matchCase: boolean) => {
     if (!findText) return;
 
-    if (replaceAll) {
+    if (canvasRef.current?.replaceText) {
+      canvasRef.current.replaceText(findText, replaceText, replaceAll, matchCase);
+    } else if (replaceAll) {
       const flags = matchCase ? 'g' : 'gi';
       const escaped = findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const regex = new RegExp(escaped, flags);
@@ -523,6 +528,7 @@ export default function App() {
           onSetPictureDimensions={handleSetPictureDimensions}
           onApplyPictureCrop={handleApplyPictureCrop}
           onInsertMergeField={handleInsertMergeField}
+          selectedText={selectedText}
         />
       ) : (
         /* Top Read Mode Focused Bar */
@@ -553,7 +559,7 @@ export default function App() {
 
       {/* 4. Main Body: Document Canvas + Dockable Copilot Drawer + Selection Pane */}
       <div className="flex-1 flex overflow-hidden relative">
-        <DocumentCanvas ref={canvasRef} />
+        <DocumentCanvas ref={canvasRef} onSelectionChange={setSelectedText} />
 
         <CopilotDrawer
           onInsertHtml={(html) => canvasRef.current?.insertHtml(html)}
@@ -576,24 +582,32 @@ export default function App() {
       <PageNumberDialog />
       <FontDialog
         onApplyFontSettings={(settings) => {
-          if (settings.fontFamily) handleExecuteCommand('fontName', settings.fontFamily);
-          if (settings.fontSize) handleExecuteCommand('fontSize', settings.fontSize);
-          if (settings.bold) handleExecuteCommand('bold');
-          if (settings.italic) handleExecuteCommand('italic');
-          if (settings.underline && settings.underline !== 'none') handleExecuteCommand('underline');
-          if (settings.strikethrough) handleExecuteCommand('strikethrough');
-          if (settings.color) handleExecuteCommand('foreColor', settings.color);
+          if (canvasRef.current?.applyFontSettings) {
+            canvasRef.current.applyFontSettings(settings);
+          } else {
+            if (settings.fontFamily) handleExecuteCommand('fontName', settings.fontFamily);
+            if (settings.fontSize) handleExecuteCommand('fontSize', settings.fontSize);
+            if (settings.bold) handleExecuteCommand('bold');
+            if (settings.italic) handleExecuteCommand('italic');
+            if (settings.underline && settings.underline !== 'none') handleExecuteCommand('underline');
+            if (settings.strikethrough) handleExecuteCommand('strikethrough');
+            if (settings.color) handleExecuteCommand('foreColor', settings.color);
+          }
         }}
       />
       <ParagraphDialog
         onApplyParagraphSettings={(settings) => {
-          if (settings.align === 'left') handleExecuteCommand('justifyLeft');
-          else if (settings.align === 'center') handleExecuteCommand('justifyCenter');
-          else if (settings.align === 'right') handleExecuteCommand('justifyRight');
-          else if (settings.align === 'justify') handleExecuteCommand('justifyFull');
-          if (settings.lineSpacing) handleExecuteCommand('lineSpacing', settings.lineSpacing);
-          canvasRef.current?.setParagraphSpacing('before', settings.spaceBefore);
-          canvasRef.current?.setParagraphSpacing('after', settings.spaceAfter);
+          if (canvasRef.current?.applyParagraphSettings) {
+            canvasRef.current.applyParagraphSettings(settings);
+          } else {
+            if (settings.align === 'left') handleExecuteCommand('justifyLeft');
+            else if (settings.align === 'center') handleExecuteCommand('justifyCenter');
+            else if (settings.align === 'right') handleExecuteCommand('justifyRight');
+            else if (settings.align === 'justify') handleExecuteCommand('justifyFull');
+            if (settings.lineSpacing) handleExecuteCommand('lineSpacing', settings.lineSpacing);
+            canvasRef.current?.setParagraphSpacing('before', settings.spaceBefore);
+            canvasRef.current?.setParagraphSpacing('after', settings.spaceAfter);
+          }
         }}
       />
       <PageSetupDialog />
@@ -620,6 +634,7 @@ export default function App() {
       <ChartDataModal onApplyChartData={handleApplyChartData} />
       <PictureCropDialog onApplyCrop={handleApplyPictureCrop} />
       <WatermarkDialog />
+      <PageBorderDialog />
       <SmartArtTextPane onItemsChange={handleUpdateSmartArtItems} />
       <SmartArtGalleryModal onSelectLayout={handleSelectSmartArtLayout} />
 

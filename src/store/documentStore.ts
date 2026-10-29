@@ -1,3 +1,4 @@
+import { TauriDocxService, HistoryEntry } from '../services/tauriDocxService';
 import { create } from 'zustand';
 import {
   DocumentMetadata,
@@ -29,7 +30,9 @@ interface DocumentState {
   content: string;
   hasUnsavedChanges: boolean;
 
-  // History for Undo / Redo (Configurable stack, default 25 steps)
+  // History for Undo / Redo
+  undoHistory: HistoryEntry[];
+  redoHistory: HistoryEntry[];
   history: string[];
   historyIndex: number;
   maxHistorySteps: number;
@@ -101,6 +104,8 @@ interface DocumentState {
   // Design Tab actions
   isWatermarkDialogOpen: boolean;
   setWatermarkDialogOpen: (open: boolean) => void;
+  isPageBorderDialogOpen: boolean;
+  setPageBorderDialogOpen: (open: boolean) => void;
   setDocumentTheme: (themeId: string) => void;
   setStyleSet: (styleSetId: string) => void;
   setColorPalette: (paletteId: string) => void;
@@ -109,6 +114,7 @@ interface DocumentState {
   setEffectsTheme: (effectsId: string) => void;
   setPageColor: (color: string) => void;
   setWatermark: (watermark: Partial<WatermarkConfig> | null) => void;
+  insertSampleDesignDocument: () => void;
 
   // Layout Tab actions
   setColumns: (
@@ -179,8 +185,11 @@ interface DocumentState {
 
   // Actions
   setContent: (content: string, addToHistory?: boolean) => void;
-  undo: () => void;
-  redo: () => void;
+  undo: () => Promise<void>;
+  redo: () => Promise<void>;
+  undoMultiple: (count: number) => Promise<void>;
+  redoMultiple: (count: number) => Promise<void>;
+  refreshHistory: () => Promise<void>;
   canUndo: () => boolean;
   canRedo: () => boolean;
 
@@ -474,6 +483,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   content: initialContent,
   hasUnsavedChanges: false,
 
+  undoHistory: [],
+  redoHistory: [],
   history: [initialContent],
   historyIndex: 0,
   maxHistorySteps: 25,
@@ -616,52 +627,65 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     });
   },
 
-  undo: () => {
-    const { history, historyIndex } = get();
-    if (historyIndex > 0) {
-      const prevIndex = historyIndex - 1;
-      const prevContent = history[prevIndex];
-      const stats = computeStats(prevContent);
-
-      set({
-        content: prevContent,
-        historyIndex: prevIndex,
-        hasUnsavedChanges: true,
-        metadata: {
-          ...get().metadata,
-          updatedAt: new Date().toISOString(),
-          wordCount: stats.wordCount,
-          charCount: stats.charCount,
-          readingTimeMinutes: stats.readingTimeMinutes,
-        },
-      });
-    }
+  undo: async () => {
+    await TauriDocxService.undo();
+    const undoHist = await TauriDocxService.getUndoHistory();
+    const redoHist = await TauriDocxService.getRedoHistory();
+    set({
+      hasUnsavedChanges: true,
+      undoHistory: undoHist,
+      redoHistory: redoHist,
+    });
+    window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
   },
 
-  redo: () => {
-    const { history, historyIndex } = get();
-    if (historyIndex < history.length - 1) {
-      const nextIndex = historyIndex + 1;
-      const nextContent = history[nextIndex];
-      const stats = computeStats(nextContent);
-
-      set({
-        content: nextContent,
-        historyIndex: nextIndex,
-        hasUnsavedChanges: true,
-        metadata: {
-          ...get().metadata,
-          updatedAt: new Date().toISOString(),
-          wordCount: stats.wordCount,
-          charCount: stats.charCount,
-          readingTimeMinutes: stats.readingTimeMinutes,
-        },
-      });
-    }
+  redo: async () => {
+    await TauriDocxService.redo();
+    const undoHist = await TauriDocxService.getUndoHistory();
+    const redoHist = await TauriDocxService.getRedoHistory();
+    set({
+      hasUnsavedChanges: true,
+      undoHistory: undoHist,
+      redoHistory: redoHist,
+    });
+    window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
   },
 
-  canUndo: () => get().historyIndex > 0,
-  canRedo: () => get().historyIndex < get().history.length - 1,
+  undoMultiple: async (count: number) => {
+    await TauriDocxService.undoMultiple(count);
+    const undoHist = await TauriDocxService.getUndoHistory();
+    const redoHist = await TauriDocxService.getRedoHistory();
+    set({
+      hasUnsavedChanges: true,
+      undoHistory: undoHist,
+      redoHistory: redoHist,
+    });
+    window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+  },
+
+  redoMultiple: async (count: number) => {
+    await TauriDocxService.redoMultiple(count);
+    const undoHist = await TauriDocxService.getUndoHistory();
+    const redoHist = await TauriDocxService.getRedoHistory();
+    set({
+      hasUnsavedChanges: true,
+      undoHistory: undoHist,
+      redoHistory: redoHist,
+    });
+    window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+  },
+
+  refreshHistory: async () => {
+    const undoHist = await TauriDocxService.getUndoHistory();
+    const redoHist = await TauriDocxService.getRedoHistory();
+    set({
+      undoHistory: undoHist,
+      redoHistory: redoHist,
+    });
+  },
+
+  canUndo: () => TauriDocxService.canUndo(),
+  canRedo: () => TauriDocxService.canRedo(),
 
   setTitle: (title: string) => {
     const current = get();
@@ -681,6 +705,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   // Design Tab actions
   isWatermarkDialogOpen: false,
   setWatermarkDialogOpen: (open) => set({ isWatermarkDialogOpen: open }),
+  isPageBorderDialogOpen: false,
+  setPageBorderDialogOpen: (open) => set({ isPageBorderDialogOpen: open }),
   setDocumentTheme: (themeId) => {
     set((s) => ({
       metadata: { ...s.metadata, theme: themeId, colorPalette: themeId, updatedAt: new Date().toISOString() },
@@ -722,6 +748,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       metadata: { ...s.metadata, pageColor: color, updatedAt: new Date().toISOString() },
       hasUnsavedChanges: true,
     }));
+  },
+  insertSampleDesignDocument: () => {
+    TauriDocxService.insertSampleDesignDocument().then((updated) => {
+      window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+    });
+    set({ hasUnsavedChanges: true });
   },
   setWatermark: (watermark) => {
     set((s) => {

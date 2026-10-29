@@ -1,4 +1,5 @@
 import { SmartArtItem } from '../../types/document';
+import { PageBorderDisplay } from '../../services/tauriDocxService';
 
 export interface DocumentCanvasHandle {
   executeCommand: (command: string, value?: string) => void;
@@ -99,6 +100,11 @@ export interface DocumentCanvasHandle {
   setPictureAltText: (alt: string) => void;
   setPictureDimensions: (width?: number, height?: number) => void;
   applyPictureCrop: (type: string, value?: any) => void;
+  findText?: (query: string, matchCase?: boolean, forward?: boolean) => boolean;
+  replaceText?: (findText: string, replaceText: string, replaceAll?: boolean, matchCase?: boolean) => number;
+  replaceWord?: (oldWord: string, newWord: string, replaceAll?: boolean) => void;
+  applyFontSettings?: (settings: any) => void;
+  applyParagraphSettings?: (settings: any) => void;
 }
 
 export function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -435,4 +441,337 @@ export interface SpellPopoverState {
   y: number;
   word: string;
   suggestions: string[];
+}
+
+
+function drawStarHelper(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  spikes: number,
+  outerRadius: number,
+  innerRadius: number,
+  color: string
+) {
+  let rot = (Math.PI / 2) * 3;
+  let x = cx;
+  let y = cy;
+  const step = Math.PI / spikes;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - outerRadius);
+  for (let i = 0; i < spikes; i++) {
+    x = cx + Math.cos(rot) * outerRadius;
+    y = cy + Math.sin(rot) * outerRadius;
+    ctx.lineTo(x, y);
+    rot += step;
+
+    x = cx + Math.cos(rot) * innerRadius;
+    y = cy + Math.sin(rot) * innerRadius;
+    ctx.lineTo(x, y);
+    rot += step;
+  }
+  ctx.lineTo(cx, cy - outerRadius);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawWaveLineHelper(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  amplitude: number = 2,
+  wavelength: number = 8
+) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const distance = Math.hypot(dx, dy);
+  const angle = Math.atan2(dy, dx);
+  ctx.save();
+  ctx.translate(x1, y1);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  for (let x = 0; x <= distance; x += 1) {
+    const y = Math.sin((x / wavelength) * Math.PI * 2) * amplitude;
+    ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawPageBorderOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  pb: PageBorderDisplay,
+  isDarkCanvas: boolean = false
+): void {
+  const edges = pb.edges || { top: true, bottom: true, left: true, right: true };
+  const lw = Math.max(0.5, pb.width_px || 1.5);
+  const x = pb.x;
+  const y = pb.y;
+  const w = pb.width;
+  const h = pb.height;
+  const color = pb.color || '#000000';
+
+  ctx.save();
+
+  // 1. Soft Drop Shadow
+  if (pb.shadow) {
+    ctx.fillStyle = isDarkCanvas ? 'rgba(0,0,0,0.5)' : 'rgba(100, 116, 139, 0.45)';
+    const shadowOffset = Math.max(3, lw * 1.5);
+    if (edges.bottom) {
+      ctx.fillRect(x + shadowOffset, y + h, w, shadowOffset);
+    }
+    if (edges.right) {
+      ctx.fillRect(x + w, y + shadowOffset, shadowOffset, h + (edges.bottom ? shadowOffset : 0));
+    }
+  }
+
+  // 2. Art Borders
+  if (pb.artStyle && pb.artStyle !== 'none') {
+    const art = pb.artStyle;
+    if (art === 'gold_frame' || art === 'classic_certificate') {
+      const goldColor = art === 'gold_frame' ? '#D4AF37' : color;
+      ctx.strokeStyle = goldColor;
+      ctx.lineWidth = Math.max(2, lw);
+      ctx.strokeRect(x, y, w, h);
+
+      // Inner thin frame
+      const innerGap = Math.max(4, lw + 2);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + innerGap, y + innerGap, w - innerGap * 2, h - innerGap * 2);
+
+      // Decorative corner diamonds
+      const diamondSize = innerGap * 1.5;
+      const corners = [
+        [x + innerGap, y + innerGap],
+        [x + w - innerGap, y + innerGap],
+        [x + innerGap, y + h - innerGap],
+        [x + w - innerGap, y + h - innerGap],
+      ];
+      ctx.fillStyle = goldColor;
+      for (const [cx, cy] of corners) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - diamondSize);
+        ctx.lineTo(cx + diamondSize, cy);
+        ctx.lineTo(cx, cy + diamondSize);
+        ctx.lineTo(cx - diamondSize, cy);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (art === 'stars') {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      ctx.strokeRect(x, y, w, h);
+
+      const starRadius = Math.max(6, lw * 2);
+      const starColor = color === '#000000' ? '#F59E0B' : color;
+      const starPositions = [
+        [x + 10, y + 10],
+        [x + w - 10, y + 10],
+        [x + 10, y + h - 10],
+        [x + w - 10, y + h - 10],
+        [x + w / 2, y + 10],
+        [x + w / 2, y + h - 10],
+      ];
+      for (const [sx, sy] of starPositions) {
+        drawStarHelper(ctx, sx, sy, 5, starRadius, starRadius * 0.45, starColor);
+      }
+    } else if (art === 'modern_ribbon') {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(3, lw * 1.5);
+      ctx.strokeRect(x, y, w, h);
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 5, y + 5, w - 10, h - 10);
+    } else if (art === 'deco_lines') {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      ctx.strokeRect(x, y, w, h);
+      const step = Math.max(5, lw * 2);
+      ctx.strokeRect(x + step, y + step, w - step * 2, h - step * 2);
+      ctx.strokeRect(x + step * 2, y + step * 2, w - step * 4, h - step * 4);
+    } else if (art === 'vintage_filigree') {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, w, h);
+      ctx.strokeRect(x + 4, y + 4, w - 8, h - 8);
+      const rSize = 8;
+      const cornerList = [
+        [x + 4, y + 4],
+        [x + w - 4, y + 4],
+        [x + 4, y + h - 4],
+        [x + w - 4, y + h - 4],
+      ];
+      ctx.fillStyle = color;
+      for (const [cx, cy] of cornerList) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, rSize / 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  // 3. Standard Border Line Styles
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+
+  if (pb.style === 'dashed') {
+    ctx.setLineDash([8, 4]);
+  } else if (pb.style === 'dotted') {
+    ctx.setLineDash([3, 3]);
+  } else {
+    ctx.setLineDash([]);
+  }
+
+  // 3-D Bevel
+  if (pb.threeD) {
+    const lightColor = '#E2E8F0';
+    const darkColor = '#475569';
+    if (edges.top) {
+      ctx.strokeStyle = lightColor;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.stroke();
+    }
+    if (edges.left) {
+      ctx.strokeStyle = lightColor;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + h); ctx.stroke();
+    }
+    if (edges.bottom) {
+      ctx.strokeStyle = darkColor;
+      ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x + w, y + h); ctx.stroke();
+    }
+    if (edges.right) {
+      ctx.strokeStyle = darkColor;
+      ctx.beginPath(); ctx.moveTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Double Line
+  if (pb.style === 'double') {
+    const off = Math.max(1.5, lw * 0.7);
+    if (edges.top) {
+      ctx.beginPath();
+      ctx.moveTo(x, y - off); ctx.lineTo(x + w, y - off);
+      ctx.moveTo(x, y + off); ctx.lineTo(x + w, y + off);
+      ctx.stroke();
+    }
+    if (edges.bottom) {
+      ctx.beginPath();
+      ctx.moveTo(x, y + h - off); ctx.lineTo(x + w, y + h - off);
+      ctx.moveTo(x, y + h + off); ctx.lineTo(x + w, y + h + off);
+      ctx.stroke();
+    }
+    if (edges.left) {
+      ctx.beginPath();
+      ctx.moveTo(x - off, y); ctx.lineTo(x - off, y + h);
+      ctx.moveTo(x + off, y); ctx.lineTo(x + off, y + h);
+      ctx.stroke();
+    }
+    if (edges.right) {
+      ctx.beginPath();
+      ctx.moveTo(x + w - off, y); ctx.lineTo(x + w - off, y + h);
+      ctx.moveTo(x + w + off, y); ctx.lineTo(x + w + off, y + h);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Triple Line
+  if (pb.style === 'triple') {
+    const off = Math.max(2, lw);
+    ctx.lineWidth = Math.max(0.75, lw * 0.6);
+    if (edges.top) {
+      ctx.beginPath();
+      ctx.moveTo(x, y - off); ctx.lineTo(x + w, y - off);
+      ctx.moveTo(x, y); ctx.lineTo(x + w, y);
+      ctx.moveTo(x, y + off); ctx.lineTo(x + w, y + off);
+      ctx.stroke();
+    }
+    if (edges.bottom) {
+      ctx.beginPath();
+      ctx.moveTo(x, y + h - off); ctx.lineTo(x + w, y + h - off);
+      ctx.moveTo(x, y + h); ctx.lineTo(x + w, y + h);
+      ctx.moveTo(x, y + h + off); ctx.lineTo(x + w, y + h + off);
+      ctx.stroke();
+    }
+    if (edges.left) {
+      ctx.beginPath();
+      ctx.moveTo(x - off, y); ctx.lineTo(x - off, y + h);
+      ctx.moveTo(x, y); ctx.lineTo(x, y + h);
+      ctx.moveTo(x + off, y); ctx.lineTo(x + off, y + h);
+      ctx.stroke();
+    }
+    if (edges.right) {
+      ctx.beginPath();
+      ctx.moveTo(x + w - off, y); ctx.lineTo(x + w - off, y + h);
+      ctx.moveTo(x + w, y); ctx.lineTo(x + w, y + h);
+      ctx.moveTo(x + w + off, y); ctx.lineTo(x + w + off, y + h);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Wave Line
+  if (pb.style === 'wave') {
+    ctx.lineWidth = Math.max(1, lw);
+    if (edges.top) drawWaveLineHelper(ctx, x, y, x + w, y, 2, 8);
+    if (edges.bottom) drawWaveLineHelper(ctx, x, y + h, x + w, y + h, 2, 8);
+    if (edges.left) drawWaveLineHelper(ctx, x, y, x, y + h, 2, 8);
+    if (edges.right) drawWaveLineHelper(ctx, x + w, y, x + w, y + h, 2, 8);
+    ctx.restore();
+    return;
+  }
+
+  // Groove / Inset Line
+  if (pb.style === 'groove' || pb.style === 'inset') {
+    const off = Math.max(1.5, lw * 0.7);
+    ctx.lineWidth = Math.max(0.75, lw * 0.6);
+    const outerC = pb.style === 'groove' ? '#475569' : '#CBD5E1';
+    const innerC = pb.style === 'groove' ? '#CBD5E1' : '#475569';
+    if (edges.top) {
+      ctx.strokeStyle = outerC; ctx.beginPath(); ctx.moveTo(x, y - off); ctx.lineTo(x + w, y - off); ctx.stroke();
+      ctx.strokeStyle = innerC; ctx.beginPath(); ctx.moveTo(x, y + off); ctx.lineTo(x + w, y + off); ctx.stroke();
+    }
+    if (edges.bottom) {
+      ctx.strokeStyle = outerC; ctx.beginPath(); ctx.moveTo(x, y + h - off); ctx.lineTo(x + w, y + h - off); ctx.stroke();
+      ctx.strokeStyle = innerC; ctx.beginPath(); ctx.moveTo(x, y + h + off); ctx.lineTo(x + w, y + h + off); ctx.stroke();
+    }
+    if (edges.left) {
+      ctx.strokeStyle = outerC; ctx.beginPath(); ctx.moveTo(x - off, y); ctx.lineTo(x - off, y + h); ctx.stroke();
+      ctx.strokeStyle = innerC; ctx.beginPath(); ctx.moveTo(x + off, y); ctx.lineTo(x + off, y + h); ctx.stroke();
+    }
+    if (edges.right) {
+      ctx.strokeStyle = outerC; ctx.beginPath(); ctx.moveTo(x + w - off, y); ctx.lineTo(x + w - off, y + h); ctx.stroke();
+      ctx.strokeStyle = innerC; ctx.beginPath(); ctx.moveTo(x + w + off, y); ctx.lineTo(x + w + off, y + h); ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Default Solid / Dashed / Dotted
+  if (edges.top) {
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.stroke();
+  }
+  if (edges.bottom) {
+    ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x + w, y + h); ctx.stroke();
+  }
+  if (edges.left) {
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + h); ctx.stroke();
+  }
+  if (edges.right) {
+    ctx.beginPath(); ctx.moveTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.stroke();
+  }
+
+  ctx.restore();
 }

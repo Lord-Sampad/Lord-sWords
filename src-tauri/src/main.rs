@@ -237,6 +237,58 @@ fn docx_open_file(path: String, state: State<'_, AppState>) -> Result<Vec<PageDi
     Ok(engine.pages.clone())
 }
 
+#[tauri::command]
+fn docx_undo(state: State<'_, AppState>) -> Result<Vec<PageDisplayList>, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.undo();
+    Ok(engine.pages.clone())
+}
+
+#[tauri::command]
+fn docx_redo(state: State<'_, AppState>) -> Result<Vec<PageDisplayList>, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.redo();
+    Ok(engine.pages.clone())
+}
+
+#[tauri::command]
+fn docx_undo_multiple(count: usize, state: State<'_, AppState>) -> Result<Vec<PageDisplayList>, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.undo_multiple(count);
+    Ok(engine.pages.clone())
+}
+
+#[tauri::command]
+fn docx_redo_multiple(count: usize, state: State<'_, AppState>) -> Result<Vec<PageDisplayList>, String> {
+    let mut engine = state.engine.lock().map_err(|e| e.to_string())?;
+    engine.redo_multiple(count);
+    Ok(engine.pages.clone())
+}
+
+#[tauri::command]
+fn docx_get_undo_history(state: State<'_, AppState>) -> Result<Vec<engine::HistoryEntryDto>, String> {
+    let engine = state.engine.lock().map_err(|e| e.to_string())?;
+    Ok(engine.get_undo_history())
+}
+
+#[tauri::command]
+fn docx_get_redo_history(state: State<'_, AppState>) -> Result<Vec<engine::HistoryEntryDto>, String> {
+    let engine = state.engine.lock().map_err(|e| e.to_string())?;
+    Ok(engine.get_redo_history())
+}
+
+#[tauri::command]
+fn docx_can_undo(state: State<'_, AppState>) -> Result<bool, String> {
+    let engine = state.engine.lock().map_err(|e| e.to_string())?;
+    Ok(engine.can_undo())
+}
+
+#[tauri::command]
+fn docx_can_redo(state: State<'_, AppState>) -> Result<bool, String> {
+    let engine = state.engine.lock().map_err(|e| e.to_string())?;
+    Ok(engine.can_redo())
+}
+
 // Legacy File Commands
 #[tauri::command]
 fn read_local_file(path: String) -> Result<String, String> {
@@ -281,7 +333,15 @@ fn main() {
             docx_set_page_color,
             docx_load_html,
             docx_export_file,
-            docx_open_file
+            docx_open_file,
+            docx_undo,
+            docx_redo,
+            docx_undo_multiple,
+            docx_redo_multiple,
+            docx_get_undo_history,
+            docx_get_redo_history,
+            docx_can_undo,
+            docx_can_redo
         ])
         .run(tauri::generate_context!())
         .expect("error while running DocuWord Pro native application");

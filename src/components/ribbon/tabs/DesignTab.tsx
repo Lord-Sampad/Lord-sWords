@@ -10,6 +10,7 @@ import {
   Save,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { TauriDocxService } from '../../../services/tauriDocxService';
 import {
   ThemesRibbonIcon,
   ColorsRibbonIcon,
@@ -57,7 +58,9 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
     setPageColor,
     setWatermark,
     setWatermarkDialogOpen,
+    setPageBorderDialogOpen,
     setPageBorder,
+    insertSampleDesignDocument,
   } = useDocumentStore();
 
   const [styleSetScrollIndex, setStyleSetScrollIndex] = useState(0);
@@ -70,7 +73,6 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
   const showEffectsMenu = activeMenu === 'designEffects';
   const showWatermarkMenu = activeMenu === 'designWatermark';
   const showPageColorMenu = activeMenu === 'designPageColor';
-  const showPageBordersMenu = activeMenu === 'designPageBorders';
   const showStyleSetsGallery = activeMenu === 'designStyleSetsGallery';
 
   const currentThemeId = metadata.theme || 'office';
@@ -97,6 +99,96 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
     setStyleSetScrollIndex((prev) =>
       Math.min(DOCUMENT_STYLE_SETS.length - VISIBLE_COUNT, prev + 1)
     );
+  };
+
+  // Live Preview on Hover Handlers
+  const handlePreviewTheme = (themeId: string) => {
+    TauriDocxService.previewTheme(themeId).then(() => {
+      window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+    });
+  };
+
+  const handleApplyTheme = (themeId: string) => {
+    TauriDocxService.commitPreview();
+    setDocumentTheme(themeId);
+    const th = OFFICE_THEMES.find((t) => t.id === themeId);
+    setToastMessage(`Theme '${th?.name || themeId}' applied`);
+    setTimeout(() => setToastMessage(null), 2500);
+    closeAllMenus();
+  };
+
+  const handlePreviewStyleSet = (styleSetId: string) => {
+    TauriDocxService.previewStyleSet(styleSetId).then(() => {
+      window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+    });
+  };
+
+  const handleApplyStyleSet = (styleSetId: string) => {
+    TauriDocxService.commitPreview();
+    setStyleSet(styleSetId);
+    const st = DOCUMENT_STYLE_SETS.find((s) => s.id === styleSetId);
+    setToastMessage(`Style Set '${st?.name || styleSetId}' applied`);
+    setTimeout(() => setToastMessage(null), 2500);
+    closeAllMenus();
+  };
+
+  const handlePreviewPalette = (paletteId: string) => {
+    TauriDocxService.previewColorPalette(paletteId).then(() => {
+      window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+    });
+  };
+
+  const handleApplyPalette = (paletteId: string) => {
+    TauriDocxService.commitPreview();
+    setColorPalette(paletteId);
+    const pal = COLOR_PALETTES.find((p) => p.id === paletteId);
+    setToastMessage(`Color Palette '${pal?.name || paletteId}' applied`);
+    setTimeout(() => setToastMessage(null), 2500);
+    closeAllMenus();
+  };
+
+  const handlePreviewFontPairing = (pairingId: string) => {
+    TauriDocxService.previewFontPairing(pairingId).then(() => {
+      window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+    });
+  };
+
+  const handleApplyFontPairing = (pairingId: string) => {
+    TauriDocxService.commitPreview();
+    setFontPairing(pairingId);
+    const fp = FONT_PAIRINGS.find((p) => p.id === pairingId);
+    setToastMessage(`Font Pairing '${fp?.name || pairingId}' applied`);
+    setTimeout(() => setToastMessage(null), 2500);
+    closeAllMenus();
+  };
+
+  const handlePreviewSpacing = (spacingId: string) => {
+    TauriDocxService.previewDocParagraphSpacing(spacingId).then(() => {
+      window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+    });
+  };
+
+  const handleApplySpacing = (spacingId: string) => {
+    TauriDocxService.commitPreview();
+    setDocParagraphSpacing(spacingId as any);
+    const sp = PARAGRAPH_SPACING_PRESETS.find((p) => p.id === spacingId);
+    setToastMessage(`Paragraph Spacing '${sp?.name || spacingId}' applied`);
+    setTimeout(() => setToastMessage(null), 2500);
+    closeAllMenus();
+  };
+
+  const handleRevertPreview = () => {
+    TauriDocxService.revertPreview().then((res) => {
+      if (res) {
+        window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+      }
+    });
+  };
+
+  const handleInsertSampleDoc = () => {
+    insertSampleDesignDocument();
+    setToastMessage('Sample document with headings, quote, and table inserted! Switch themes above.');
+    setTimeout(() => setToastMessage(null), 3500);
   };
 
   const handleSetAsDefault = () => {
@@ -162,13 +254,23 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                   <div className="flex items-center gap-2">
                     <ThemesRibbonIcon />
                     <div>
-                      <h4 className="font-semibold text-slate-900 text-sm">Office</h4>
+                      <h4 className="font-semibold text-slate-900 text-sm">Office Themes</h4>
                       <p className="text-[11px] text-slate-500">
-                        Choose a cohesive theme with custom fonts, colors, and graphical accents.
+                        Hover to preview themes in real-time. Click to apply cohesive fonts, colors, and accents.
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] text-slate-400 font-mono">29 Office Themes</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={handleInsertSampleDoc}
+                      className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-[#185ABD] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md font-medium transition cursor-pointer shadow-2xs"
+                      title="Insert sample formatted text with headings, quote, and table to test themes"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-[#185ABD]" />
+                      <span>Sample Document</span>
+                    </button>
+                    <span className="text-[10px] text-slate-400 font-mono">29 Themes</span>
+                  </div>
                 </div>
 
                 {/* 29 Themes Grid (Matching user image 2) */}
@@ -178,10 +280,9 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                     return (
                       <button
                         key={th.id}
-                        onClick={() => {
-                          setDocumentTheme(th.id);
-                          closeAllMenus();
-                        }}
+                        onMouseEnter={() => handlePreviewTheme(th.id)}
+                        onMouseLeave={handleRevertPreview}
+                        onClick={() => handleApplyTheme(th.id)}
                         className={`flex flex-col items-center p-1.5 rounded-md border text-center transition cursor-pointer group ${
                           isSelected
                             ? 'border-[#185ABD] bg-blue-50/70 shadow-xs ring-2 ring-[#185ABD]/30'
@@ -328,7 +429,9 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                 return (
                   <button
                     key={st.id}
-                    onClick={() => setStyleSet(st.id)}
+                    onMouseEnter={() => handlePreviewStyleSet(st.id)}
+                    onMouseLeave={handleRevertPreview}
+                    onClick={() => handleApplyStyleSet(st.id)}
                     className={`h-[56px] w-[86px] rounded p-1 flex flex-col justify-between text-left border transition cursor-pointer select-none group relative overflow-hidden ${
                       isSelected
                         ? 'border-[#185ABD] bg-blue-50/50 ring-2 ring-[#185ABD]/40 shadow-xs'
@@ -455,10 +558,9 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                     return (
                       <button
                         key={st.id}
-                        onClick={() => {
-                          setStyleSet(st.id);
-                          closeAllMenus();
-                        }}
+                        onMouseEnter={() => handlePreviewStyleSet(st.id)}
+                        onMouseLeave={handleRevertPreview}
+                        onClick={() => handleApplyStyleSet(st.id)}
                         className={`p-2 rounded border text-left transition cursor-pointer flex flex-col justify-between h-[80px] ${
                           isSelected
                             ? 'border-[#185ABD] bg-blue-50/70 ring-2 ring-[#185ABD]/30'
@@ -521,10 +623,9 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                       return (
                         <button
                           key={pal.id}
-                          onClick={() => {
-                            setColorPalette(pal.id);
-                            closeAllMenus();
-                          }}
+                          onMouseEnter={() => handlePreviewPalette(pal.id)}
+                          onMouseLeave={handleRevertPreview}
+                          onClick={() => handleApplyPalette(pal.id)}
                           className={`w-full flex items-center justify-between px-2 py-1.5 rounded text-left transition cursor-pointer ${
                             isSelected ? 'bg-blue-50 text-[#185ABD] font-semibold' : 'hover:bg-slate-100'
                           }`}
@@ -576,10 +677,9 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                       return (
                         <button
                           key={fp.id}
-                          onClick={() => {
-                            setFontPairing(fp.id);
-                            closeAllMenus();
-                          }}
+                          onMouseEnter={() => handlePreviewFontPairing(fp.id)}
+                          onMouseLeave={handleRevertPreview}
+                          onClick={() => handleApplyFontPairing(fp.id)}
                           className={`w-full flex items-center justify-between px-2 py-1.5 rounded text-left transition cursor-pointer ${
                             isSelected ? 'bg-blue-50 text-[#185ABD]' : 'hover:bg-slate-100'
                           }`}
@@ -635,10 +735,9 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                       return (
                         <button
                           key={sp.id}
-                          onClick={() => {
-                            setDocParagraphSpacing(sp.id);
-                            closeAllMenus();
-                          }}
+                          onMouseEnter={() => handlePreviewSpacing(sp.id)}
+                          onMouseLeave={handleRevertPreview}
+                          onClick={() => handleApplySpacing(sp.id)}
                           className={`w-full flex items-center justify-between px-2 py-1.5 rounded text-left transition cursor-pointer ${
                             isSelected ? 'bg-blue-50 text-[#185ABD] font-semibold' : 'hover:bg-slate-100'
                           }`}
@@ -705,14 +804,24 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
               )}
             </div>
 
+            {/* Quick Demo: Sample Document */}
+            <button
+              onClick={handleInsertSampleDoc}
+              className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[10.5px] hover:bg-blue-50 text-[#185ABD] transition cursor-pointer font-medium"
+              title="Insert sample text with Title, Headings, Quote, and Table to test all themes"
+            >
+              <Sparkles className="w-3 h-3 text-[#185ABD]" />
+              <span>Sample Doc</span>
+            </button>
+
             {/* Set as Default */}
             <button
               onClick={handleSetAsDefault}
-              className="flex items-center gap-1.5 px-2 py-1 rounded text-[11px] hover:bg-slate-100 transition cursor-pointer text-slate-700 hover:text-emerald-700"
+              className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[10.5px] hover:bg-slate-100 transition cursor-pointer text-slate-700 hover:text-emerald-700"
               title="Set as Default: Use these current settings for all new documents"
             >
               <SetAsDefaultRibbonIcon />
-              <span className="font-medium text-[11px]">Set as Default</span>
+              <span className="font-medium text-[10.5px]">Set as Default</span>
             </button>
           </div>
         </div>
@@ -913,13 +1022,11 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
           {/* Page Borders Button & Popover (Moved from Layout tab to Design tab!) */}
           <div className="relative">
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleMenu('designPageBorders');
+              onClick={() => {
+                closeAllMenus();
+                setPageBorderDialogOpen(true);
               }}
-              className={`flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
-                showPageBordersMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
-              }`}
+              className="flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
               title="Page Borders: Add, customize, or remove borders around pages in your document"
             >
               <PageBordersRibbonIcon />
@@ -927,320 +1034,6 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                 <span>Page<br />Borders</span>
               </span>
             </button>
-
-            {showPageBordersMenu && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="absolute top-full mt-1 right-0 bg-white border border-slate-300 rounded-lg shadow-2xl p-3.5 z-50 w-[420px] text-slate-800 text-xs animate-in fade-in duration-100"
-              >
-                {/* Titlebar */}
-                <div className="flex items-center justify-between pb-2 border-b border-slate-200 mb-2.5">
-                  <div className="flex items-center gap-1.5 font-semibold text-slate-800 text-sm">
-                    <PageBordersRibbonIcon />
-                    <span>Borders and Shading - Page Border</span>
-                  </div>
-                  <span className="text-[10px] text-slate-400 font-mono">Word 365 Design</span>
-                </div>
-
-                {/* Top Row: Presets & Preview */}
-                <div className="grid grid-cols-12 gap-3 mb-3">
-                  {/* Left Column: Setting Presets */}
-                  <div className="col-span-4 flex flex-col gap-1 border-r border-slate-200 pr-2.5">
-                    <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-0.5">
-                      Setting Presets
-                    </span>
-                    {[
-                      { id: 'none', label: 'None', desc: 'No border', enabled: false },
-                      { id: 'box', label: 'Box', desc: 'Standard 4 sides', enabled: true },
-                      { id: 'shadow', label: 'Shadow', desc: 'Right & bottom shadow', enabled: true },
-                      { id: '3d', label: '3-D', desc: 'Deep bevel inset', enabled: true },
-                      { id: 'custom', label: 'Custom', desc: 'Individual edges', enabled: true },
-                      { id: 'art', label: 'Art', desc: 'Decorative frame', enabled: true },
-                    ].map((preset) => {
-                      const currentBorder = metadata.pageBorder;
-                      const isCurrent =
-                        preset.id === 'none'
-                          ? !currentBorder?.enabled || currentBorder.style === 'none'
-                          : Boolean(currentBorder?.enabled && currentBorder.style === preset.id);
-
-                      return (
-                        <button
-                          key={preset.id}
-                          onClick={() => {
-                            if (preset.id === 'none') {
-                              setPageBorder({ enabled: false, style: 'none' });
-                            } else {
-                              setPageBorder({
-                                enabled: true,
-                                style: preset.id as any,
-                                edges: { top: true, bottom: true, left: true, right: true },
-                              });
-                            }
-                          }}
-                          className={`flex items-center justify-between px-2 py-1.5 rounded text-left transition cursor-pointer text-xs ${
-                            isCurrent
-                              ? 'bg-blue-50 border border-blue-400 font-semibold text-[#185ABD]'
-                              : 'hover:bg-slate-100 border border-transparent text-slate-700'
-                          }`}
-                        >
-                          <div>
-                            <span className="block">{preset.label}</span>
-                            <span className="text-[9.5px] text-slate-400 block leading-tight">{preset.desc}</span>
-                          </div>
-                          {isCurrent && <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Middle Column: Style, Color, Width */}
-                  <div className="col-span-4 flex flex-col gap-2.5">
-                    {/* Line Style */}
-                    <div>
-                      <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
-                        Line Style
-                      </span>
-                      <select
-                        value={metadata.pageBorder?.lineStyle || 'solid'}
-                        onChange={(e) => setPageBorder({ enabled: true, lineStyle: e.target.value as any })}
-                        className="w-full px-2 py-1 border border-slate-300 rounded text-xs outline-none bg-white focus:border-[#185ABD]"
-                      >
-                        <option value="solid">Solid Line</option>
-                        <option value="dashed">Dashed Line</option>
-                        <option value="dotted">Dotted Line</option>
-                        <option value="double">Double Line</option>
-                        <option value="triple">Triple Line</option>
-                        <option value="wave">Wavy Accent</option>
-                        <option value="inset">Inset Bevel</option>
-                        <option value="groove">Grooved Border</option>
-                      </select>
-                    </div>
-
-                    {/* Color */}
-                    <div>
-                      <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
-                        Color
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="color"
-                          value={metadata.pageBorder?.color || '#000000'}
-                          onChange={(e) => setPageBorder({ enabled: true, color: e.target.value })}
-                          className="w-7 h-7 rounded border border-slate-300 p-0.5 cursor-pointer"
-                        />
-                        <span className="text-xs font-mono text-slate-600">
-                          {metadata.pageBorder?.color || '#000000'}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Width */}
-                    <div>
-                      <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
-                        Width
-                      </span>
-                      <select
-                        value={metadata.pageBorder?.widthPt || 1.5}
-                        onChange={(e) => setPageBorder({ enabled: true, widthPt: parseFloat(e.target.value) })}
-                        className="w-full px-2 py-1 border border-slate-300 rounded text-xs outline-none bg-white focus:border-[#185ABD]"
-                      >
-                        <option value={0.5}>½ pt</option>
-                        <option value={1}>1 pt</option>
-                        <option value={1.5}>1 ½ pt</option>
-                        <option value={2.25}>2 ¼ pt</option>
-                        <option value={3}>3 pt</option>
-                        <option value={4.5}>4 ½ pt</option>
-                        <option value={6}>6 pt</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Right Column: Live Interactive Edge Preview */}
-                  <div className="col-span-4 flex flex-col items-center justify-between border-l border-slate-200 pl-2.5">
-                    <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
-                      Preview & Toggles
-                    </span>
-
-                    {/* Miniature Page Box */}
-                    <div className="relative w-24 h-28 bg-slate-50 border border-slate-300 rounded shadow-inner flex items-center justify-center p-1.5">
-                      {/* Top Edge Button */}
-                      <button
-                        onClick={() =>
-                          setPageBorder({
-                            enabled: true,
-                            edges: {
-                              ...metadata.pageBorder?.edges,
-                              top: !(metadata.pageBorder?.edges?.top ?? true),
-                            } as any,
-                          })
-                        }
-                        className={`absolute top-1 left-2 right-2 h-2 rounded transition cursor-pointer ${
-                          (metadata.pageBorder?.edges?.top ?? true) && metadata.pageBorder?.enabled
-                            ? 'bg-blue-600'
-                            : 'bg-slate-200 hover:bg-slate-300'
-                        }`}
-                        title="Toggle Top Border"
-                      />
-
-                      {/* Bottom Edge Button */}
-                      <button
-                        onClick={() =>
-                          setPageBorder({
-                            enabled: true,
-                            edges: {
-                              ...metadata.pageBorder?.edges,
-                              bottom: !(metadata.pageBorder?.edges?.bottom ?? true),
-                            } as any,
-                          })
-                        }
-                        className={`absolute bottom-1 left-2 right-2 h-2 rounded transition cursor-pointer ${
-                          (metadata.pageBorder?.edges?.bottom ?? true) && metadata.pageBorder?.enabled
-                            ? 'bg-blue-600'
-                            : 'bg-slate-200 hover:bg-slate-300'
-                        }`}
-                        title="Toggle Bottom Border"
-                      />
-
-                      {/* Left Edge Button */}
-                      <button
-                        onClick={() =>
-                          setPageBorder({
-                            enabled: true,
-                            edges: {
-                              ...metadata.pageBorder?.edges,
-                              left: !(metadata.pageBorder?.edges?.left ?? true),
-                            } as any,
-                          })
-                        }
-                        className={`absolute top-4 bottom-4 left-1 w-2 rounded transition cursor-pointer ${
-                          (metadata.pageBorder?.edges?.left ?? true) && metadata.pageBorder?.enabled
-                            ? 'bg-blue-600'
-                            : 'bg-slate-200 hover:bg-slate-300'
-                        }`}
-                        title="Toggle Left Border"
-                      />
-
-                      {/* Right Edge Button */}
-                      <button
-                        onClick={() =>
-                          setPageBorder({
-                            enabled: true,
-                            edges: {
-                              ...metadata.pageBorder?.edges,
-                              right: !(metadata.pageBorder?.edges?.right ?? true),
-                            } as any,
-                          })
-                        }
-                        className={`absolute top-4 bottom-4 right-1 w-2 rounded transition cursor-pointer ${
-                          (metadata.pageBorder?.edges?.right ?? true) && metadata.pageBorder?.enabled
-                            ? 'bg-blue-600'
-                            : 'bg-slate-200 hover:bg-slate-300'
-                        }`}
-                        title="Toggle Right Border"
-                      />
-
-                      {/* Page Mock Content */}
-                      <div className="text-[8px] text-slate-400 select-none text-center font-serif leading-tight">
-                        Page Content
-                      </div>
-                    </div>
-
-                    <span className="text-[9.5px] text-slate-400 text-center leading-tight mt-1">
-                      Click edges to toggle
-                    </span>
-                  </div>
-                </div>
-
-                {/* Bottom Options: Apply To & Distance */}
-                <div className="grid grid-cols-2 gap-3 mb-3 pt-2.5 border-t border-slate-200">
-                  <div>
-                    <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
-                      Apply to:
-                    </span>
-                    <select
-                      value={metadata.pageBorder?.applyTo || 'all_pages'}
-                      onChange={(e) => setPageBorder({ enabled: true, applyTo: e.target.value as any })}
-                      className="w-full px-2 py-1 border border-slate-300 rounded text-xs outline-none bg-white focus:border-[#185ABD]"
-                    >
-                      <option value="all_pages">Whole document</option>
-                      <option value="first_page">This section - First page only</option>
-                      <option value="except_first">This section - All except first page</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
-                      Margin Distance:
-                    </span>
-                    <select
-                      value={metadata.pageBorder?.distancePt || 18}
-                      onChange={(e) => setPageBorder({ enabled: true, distancePt: parseInt(e.target.value, 10) })}
-                      className="w-full px-2 py-1 border border-slate-300 rounded text-xs outline-none bg-white focus:border-[#185ABD]"
-                    >
-                      <option value={12}>12 pt (Close to edge)</option>
-                      <option value={18}>18 pt (Standard Word)</option>
-                      <option value={24}>24 pt (Generous margin)</option>
-                      <option value={31}>31 pt (Wide margin)</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Art Styles (if Art preset selected) */}
-                {metadata.pageBorder?.style === 'art' && (
-                  <div className="mb-3 p-2 bg-amber-50/70 border border-amber-200/80 rounded">
-                    <span className="text-[10px] font-semibold text-amber-800 uppercase tracking-wider block mb-1">
-                      Art Frame Pattern
-                    </span>
-                    <div className="grid grid-cols-3 gap-1">
-                      {[
-                        { id: 'gold_frame', label: 'Gold Filigree' },
-                        { id: 'stars', label: 'Award Stars' },
-                        { id: 'classic_certificate', label: 'Certificate' },
-                        { id: 'modern_ribbon', label: 'Modern Ribbon' },
-                        { id: 'deco_lines', label: 'Art Deco' },
-                        { id: 'vintage_filigree', label: 'Vintage Corner' },
-                      ].map((art) => (
-                        <button
-                          key={art.id}
-                          onClick={() => setPageBorder({ enabled: true, style: 'art', artStyle: art.id as any })}
-                          className={`px-1.5 py-1 text-center rounded text-[11px] border transition cursor-pointer ${
-                            (metadata.pageBorder?.artStyle || 'gold_frame') === art.id
-                              ? 'bg-amber-100 border-amber-600 text-amber-900 font-semibold'
-                              : 'border-amber-200/60 bg-white hover:bg-amber-50 text-slate-700'
-                          }`}
-                        >
-                          {art.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Action Buttons */}
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
-                  <button
-                    onClick={() => {
-                      setPageBorder({ enabled: false, style: 'none' });
-                      closeAllMenus();
-                    }}
-                    className="px-3 py-1.5 border border-slate-300 text-slate-700 hover:bg-slate-100 rounded text-xs transition cursor-pointer"
-                  >
-                    Remove Borders
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (!metadata.pageBorder?.enabled) {
-                        setPageBorder({ enabled: true, style: 'box' });
-                      }
-                      closeAllMenus();
-                    }}
-                    className="px-4 py-1.5 bg-[#185ABD] hover:bg-[#104A9B] text-white font-medium rounded text-xs shadow-xs transition cursor-pointer"
-                  >
-                    Apply
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
         </div>
 

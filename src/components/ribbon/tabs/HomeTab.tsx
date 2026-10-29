@@ -95,10 +95,15 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
     setParagraphDialogOpen,
     setStylesPaneOpen,
     setFindReplaceOpen,
+    setPageBorderDialogOpen,
   } = useDocumentStore();
 
   const [lastFontColor, setLastFontColor] = React.useState<string>('#C00000');
   const [lastHighlightColor, setLastHighlightColor] = React.useState<string>('#FFFF00');
+
+  const isPreviewingStyleRef = React.useRef<boolean>(false);
+  const isPreviewingFontRef = React.useRef<boolean>(false);
+  const isPreviewingFontSizeRef = React.useRef<boolean>(false);
 
   React.useEffect(() => {
     if (activeFormatting.color && activeFormatting.color !== 'inherit') {
@@ -377,9 +382,18 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                           {fontFamilies.map((f) => (
                             <button
                               key={f}
-                              onMouseEnter={() => onPreviewFont?.(f)}
-                              onMouseLeave={() => onRevertPreview?.()}
+                              onMouseEnter={() => {
+                                isPreviewingFontRef.current = true;
+                                onPreviewFont?.(f);
+                              }}
+                              onMouseLeave={() => {
+                                if (isPreviewingFontRef.current) {
+                                  isPreviewingFontRef.current = false;
+                                  onRevertPreview?.();
+                                }
+                              }}
                               onClick={() => {
+                                isPreviewingFontRef.current = false;
                                 handleFontChange(f);
                                 closeAllMenus();
                               }}
@@ -418,9 +432,18 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                           {fontSizes.map((s) => (
                             <button
                               key={s}
-                              onMouseEnter={() => onPreviewFontSize?.(s)}
-                              onMouseLeave={() => onRevertPreview?.()}
+                              onMouseEnter={() => {
+                                isPreviewingFontSizeRef.current = true;
+                                onPreviewFontSize?.(s);
+                              }}
+                              onMouseLeave={() => {
+                                if (isPreviewingFontSizeRef.current) {
+                                  isPreviewingFontSizeRef.current = false;
+                                  onRevertPreview?.();
+                                }
+                              }}
                               onClick={() => {
+                                isPreviewingFontSizeRef.current = false;
                                 onExecuteCommand('fontSize', s);
                                 closeAllMenus();
                               }}
@@ -680,7 +703,9 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                           e.stopPropagation();
                           toggleMenu('textEffects');
                         }}
-                        className="p-1 hover:bg-slate-200 rounded flex items-center gap-0.5"
+                        className={`p-1 hover:bg-slate-200 rounded flex items-center gap-0.5 cursor-pointer ${
+                          activeFormatting.textEffect ? 'bg-blue-100 ring-1 ring-blue-400' : ''
+                        }`}
                         title="Text Effects and Typography"
                       >
                         <span className="font-bold text-xs text-blue-600 drop-shadow-xs">A</span>
@@ -690,53 +715,46 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                       {showTextEffectsMenu && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-2 z-50 w-44 text-slate-800 text-xs"
+                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-52 text-slate-800 text-xs animate-in fade-in duration-100"
                         >
-                          <span className="text-[10px] font-semibold text-slate-400 block mb-1">Text Effects:</span>
-                          <button
-                            onClick={() => {
-                              onSetTextEffect?.('shadow');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Shadow
-                          </button>
-                          <button
-                            onClick={() => {
-                              onSetTextEffect?.('reflection');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Reflection
-                          </button>
-                          <button
-                            onClick={() => {
-                              onSetTextEffect?.('glow');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Glow
-                          </button>
-                          <button
-                            onClick={() => {
-                              onSetTextEffect?.('outline');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Outline
-                          </button>
+                          <span className="text-[10px] font-semibold text-slate-400 px-2 py-1 block">Text Effects & Typography:</span>
+                          {[
+                            { id: 'shadow', label: 'Shadow', preview: 'A', style: { textShadow: '2px 2px 3px rgba(0,0,0,0.45)', color: '#185ABD' } },
+                            { id: 'reflection', label: 'Reflection', preview: 'A', style: { color: '#185ABD' } },
+                            { id: 'glow', label: 'Glow', preview: 'A', style: { textShadow: '0 0 8px #3B82F6', color: '#185ABD' } },
+                            { id: 'outline', label: 'Outline', preview: 'A', style: { WebkitTextStroke: '1px #185ABD', color: '#FFFFFF' } },
+                          ].map((eff) => {
+                            const isSelected = activeFormatting.textEffect === eff.id;
+                            return (
+                              <button
+                                key={eff.id}
+                                onClick={() => {
+                                  onSetTextEffect?.(eff.id);
+                                  closeAllMenus();
+                                }}
+                                className={`w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between cursor-pointer transition ${
+                                  isSelected ? 'bg-blue-50 font-semibold text-[#185ABD]' : ''
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5">
+                                  <span className="w-5 text-center font-bold text-sm" style={eff.style}>
+                                    {eff.preview}
+                                  </span>
+                                  <span>{eff.label}</span>
+                                </div>
+                                {isSelected && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
+                              </button>
+                            );
+                          })}
                           <button
                             onClick={() => {
                               onSetTextEffect?.('none');
                               closeAllMenus();
                             }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 text-rose-600 rounded border-t border-slate-100 mt-1"
+                            className="w-full text-left px-2 py-1.5 hover:bg-slate-100 text-rose-600 rounded border-t border-slate-100 mt-1 cursor-pointer flex items-center justify-between"
                           >
-                            Clear Effects
+                            <span>Clear Effects</span>
+                            <span className="text-[10px] text-slate-400">None</span>
                           </button>
                         </div>
                       )}
@@ -1357,6 +1375,17 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                           >
                             No Border
                           </button>
+                          <div className="border-t border-slate-100 my-1 pt-1">
+                            <button
+                              onClick={() => {
+                                closeAllMenus();
+                                setPageBorderDialogOpen(true);
+                              }}
+                              className="w-full text-left px-2 py-1 text-slate-700 hover:bg-slate-100 rounded text-[11px] font-medium"
+                            >
+                              Borders and Shading...
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -1383,14 +1412,26 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                   <div className="flex items-center gap-1">
                     {quickStyles.slice(styleIndex, styleIndex + 4).map((st) => {
                       const isActive =
+                        activeFormatting.style === st.name ||
                         activeFormatting.heading === st.name ||
-                        (st.name === 'Normal' && (!activeFormatting.heading || activeFormatting.heading === 'Normal'));
+                        (st.name === 'Normal' &&
+                          (!activeFormatting.style || activeFormatting.style === 'Normal') &&
+                          (!activeFormatting.heading || activeFormatting.heading === 'Normal'));
                       return (
                         <button
                           key={st.name}
-                          onMouseEnter={() => onPreviewStyle?.(st.name)}
-                          onMouseLeave={() => onRevertPreview?.()}
+                          onMouseEnter={() => {
+                            isPreviewingStyleRef.current = true;
+                            onPreviewStyle?.(st.name);
+                          }}
+                          onMouseLeave={() => {
+                            if (isPreviewingStyleRef.current) {
+                              isPreviewingStyleRef.current = false;
+                              onRevertPreview?.();
+                            }
+                          }}
                           onClick={() => {
+                            isPreviewingStyleRef.current = false;
                             if (onApplyStyle) onApplyStyle(st.name);
                           }}
                           className={`w-[68px] h-[58px] p-1.5 rounded-sm border transition flex flex-col justify-between items-start text-left bg-white shadow-2xs group cursor-pointer ${

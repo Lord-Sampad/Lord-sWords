@@ -126,6 +126,7 @@ interface RibbonProps {
   onSetPictureDimensions?: (width?: number, height?: number) => void;
   // Mailings Tab
   onInsertMergeField?: (fieldName: string) => void;
+  selectedText?: string;
 }
 
 export const OfficeRibbon: React.FC<RibbonProps> = ({
@@ -204,6 +205,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   onSetPictureAltText,
   onSetPictureDimensions,
   onInsertMergeField,
+  selectedText = '',
 }) => {
   const {
     activeTab,
@@ -516,7 +518,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
             />
           )}
 
-          {activeTab === 'review' && <ReviewTab />}
+          {activeTab === 'review' && (
+            <ReviewTab
+              onOpenCommentModal={() => setIsCommentModalOpen(true)}
+              selectedText={selectedText}
+              onExecuteCommand={onExecuteCommand}
+            />
+          )}
 
           {activeTab === 'view' && <ViewTab />}
 
@@ -641,7 +649,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
         isOpen={isBookmarksModalOpen}
         onClose={() => setIsBookmarksModalOpen(false)}
         onInsertBookmark={(name) => {
-          const html = `<span id="bookmark-${name}" data-bookmark-name="${name}" class="doc-bookmark" style="background: #EFF6FF; color: #185ABD; border: 1px solid #BFDBFE; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-family: monospace; display: inline-flex; align-items: center; gap: 2px;">🔖 ${name}</span>&nbsp;`;
+          const html = `<span id="bookmark-${name}" data-bookmark-name="${name}" class="doc-bookmark" style="background: #EFF6FF; color: #185ABD; border: 1px solid #BFDBFE; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-family: monospace; display: inline-flex; align-items: center; gap: 2px;">ðŸ”– ${name}</span>&nbsp;`;
           if (onInsertHtml) onInsertHtml(html);
           else onExecuteCommand('insertHTML', html);
         }}
@@ -649,9 +657,9 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
       <CommentModal
         isOpen={isCommentModalOpen}
         onClose={() => setIsCommentModalOpen(false)}
-        selectedText={typeof window !== 'undefined' ? window.getSelection()?.toString() || '' : ''}
+        selectedText={selectedText || (typeof window !== 'undefined' ? window.getSelection()?.toString() || '' : '')}
         onInsertComment={(commentText, author) => {
-          const sel = typeof window !== 'undefined' ? window.getSelection()?.toString() || '' : '';
+          const sel = selectedText || (typeof window !== 'undefined' ? window.getSelection()?.toString() || '' : '');
           const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           const html = `<span class="doc-comment-highlight" style="background-color: #FEF08A; border-bottom: 2px solid #EAB308; padding: 1px 3px; border-radius: 2px;" data-comment="${commentText}" data-author="${author}" data-date="${now}" title="Comment by ${author} (${now}): ${commentText}">${sel || 'Note'}<sup style="color: #CA8A04; font-weight: bold; margin-left: 2px;">💬</sup></span>&nbsp;`;
           if (onInsertHtml) onInsertHtml(html);
@@ -715,7 +723,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 onClick={() => setAltTextModalOpen(false)}
                 className="p-1 text-slate-400 hover:text-slate-600 rounded transition"
               >
-                ✕
+                âœ•
               </button>
             </div>
 

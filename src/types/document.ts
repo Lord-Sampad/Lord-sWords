@@ -152,6 +152,13 @@ export interface PageBorderConfig {
   };
   artStyle?: 'none' | 'gold_frame' | 'stars' | 'classic_certificate' | 'modern_ribbon' | 'deco_lines' | 'vintage_filigree';
   distancePt: number; // margin distance: 12, 18, 24, 31
+  topDistancePt?: number;
+  bottomDistancePt?: number;
+  leftDistancePt?: number;
+  rightDistancePt?: number;
+  measureFrom?: 'edge' | 'text';
+  surroundHeader?: boolean;
+  surroundFooter?: boolean;
   applyTo: 'all_pages' | 'first_page' | 'except_first';
 }
 
@@ -171,6 +178,8 @@ export interface ActiveFormatting {
   isOrderedList: boolean;
   lineSpacing: string;
   heading: string;
+  textEffect?: string | null;
+  style?: string | null;
 }
 
 export interface RecentDocumentItem {

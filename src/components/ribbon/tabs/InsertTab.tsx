@@ -92,6 +92,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
     setSmartArtGalleryOpen,
     setPageNumberFormat,
     setPageNumberPosition,
+    setPageNumberModalOpen,
   } = useDocumentStore();
 
   const [tableGridHover, setTableGridHover] = useState<{ r: number; c: number }>({ r: 3, c: 3 });
@@ -101,7 +102,6 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
   const [columnBreakLabel, setColumnBreakLabel] = useState<string>('');
 
   const showTablePicker = activeMenu === 'table';
-  const [isPageNumberModalOpen, setPageNumberModalOpen] = useState(false);
   const showColumnBreakMenu = activeMenu === 'columnBreak';
   const showPageBreakMenu = activeMenu === 'pageBreak';
   const showPictureMenu = activeMenu === 'picture';
@@ -173,7 +173,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                           className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex flex-col"
                         >
                           <span className="font-semibold text-xs text-slate-800">Dotted Page Break</span>
-                          <span className="text-[10px] text-slate-400 font-mono">···· Page Break ····</span>
+                          <span className="text-[10px] text-slate-400 font-mono">Â·Â·Â·Â· Page Break Â·Â·Â·Â·</span>
                         </button>
                         <button
                           onClick={() => {
@@ -183,7 +183,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                           className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex flex-col border-t border-slate-100 mt-1 pt-1"
                         >
                           <span className="font-semibold text-xs text-slate-800">Solid Page Break</span>
-                          <span className="text-[10px] text-slate-400 font-mono">———— Page Break ————</span>
+                          <span className="text-[10px] text-slate-400 font-mono">â€”â€”â€”â€” Page Break â€”â€”â€”â€”</span>
                         </button>
                       </div>
                     )}
@@ -238,8 +238,8 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                             Break Visual Style
                           </span>
                           {[
-                            { id: 'dotted', label: 'Dotted Line Divider', sample: '···· Column Break ····' },
-                            { id: 'solid', label: 'Solid Line Divider', sample: '———— Column Break ————' },
+                            { id: 'dotted', label: 'Dotted Line Divider', sample: 'Â·Â·Â·Â· Column Break Â·Â·Â·Â·' },
+                            { id: 'solid', label: 'Solid Line Divider', sample: 'â€”â€”â€”â€” Column Break â€”â€”â€”â€”' },
                             { id: 'dashed', label: 'Dashed Line Divider', sample: '- - - Column Break - - -' },
                             { id: 'clean', label: 'Clean (Invisible Break)', sample: 'Seamless column flow' },
                           ].map((st) => (
@@ -361,10 +361,10 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                     >
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-semibold text-slate-800">
-                          Insert Table ({tableGridHover.c} × {tableGridHover.r})
+                          Insert Table ({tableGridHover.c} Ã— {tableGridHover.r})
                         </span>
                         <span className="text-[10px] text-slate-400 font-mono">
-                          {tableGridHover.c} Cols × {tableGridHover.r} Rows
+                          {tableGridHover.c} Cols Ã— {tableGridHover.r} Rows
                         </span>
                       </div>
 
@@ -941,7 +941,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                           ))}
                         </div>
                         <div className="mt-2 pt-1.5 border-t border-slate-100 text-[10px] text-slate-500 text-center">
-                          Hover to live preview • Click to apply to selected text or insert
+                          Hover to live preview â€¢ Click to apply to selected text or insert
                         </div>
                       </div>
                     )}
@@ -952,7 +952,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                 </span>
               </div>
 
-              {/* GROUP 11: SYMBOLS (Equation + Symbol ⌵) */}
+              {/* GROUP 11: SYMBOLS (Equation + Symbol âŒµ) */}
               <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0 relative">
                 <div className="flex items-center gap-1">
                   {/* Equation Button */}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Sparkles, Check } from 'lucide-react';
+import { X, Sparkles } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 interface StylesDialogProps {
@@ -14,6 +14,7 @@ export const StylesDialog: React.FC<StylesDialogProps> = ({
   onRevertPreview,
 }) => {
   const { isStylesPaneOpen, setStylesPaneOpen } = useDocumentStore();
+  const isPreviewingRef = React.useRef<boolean>(false);
 
   if (!isStylesPaneOpen) return null;
 
@@ -30,6 +31,7 @@ export const StylesDialog: React.FC<StylesDialogProps> = ({
   ];
 
   const handleSelect = (name: string) => {
+    isPreviewingRef.current = false;
     if (onApplyStyle) {
       onApplyStyle(name);
     }
@@ -37,7 +39,10 @@ export const StylesDialog: React.FC<StylesDialogProps> = ({
   };
 
   const handleClose = () => {
-    onRevertPreview?.();
+    if (isPreviewingRef.current) {
+      isPreviewingRef.current = false;
+      onRevertPreview?.();
+    }
     setStylesPaneOpen(false);
   };
 
@@ -71,8 +76,16 @@ export const StylesDialog: React.FC<StylesDialogProps> = ({
             {stylesList.map((st) => (
               <button
                 key={st.name}
-                onMouseEnter={() => onPreviewStyle?.(st.name)}
-                onMouseLeave={() => onRevertPreview?.()}
+                onMouseEnter={() => {
+                  isPreviewingRef.current = true;
+                  onPreviewStyle?.(st.name);
+                }}
+                onMouseLeave={() => {
+                  if (isPreviewingRef.current) {
+                    isPreviewingRef.current = false;
+                    onRevertPreview?.();
+                  }
+                }}
                 onClick={() => handleSelect(st.name)}
                 className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:border-[#185ABD] hover:bg-blue-50/60 bg-white transition flex items-center justify-between group shadow-2xs"
               >

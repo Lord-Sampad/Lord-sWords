@@ -4,12 +4,31 @@ use crate::layout::paginator::FlowPaginator;
 use crate::model::*;
 use crate::render_tree::*;
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct UndoSnapshot {
+    pub id: String,
+    pub label: String,
+    pub timestamp: u64,
+    pub document: DocxDocument,
+    pub caret: DocPosition,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct HistoryEntryDto {
+    pub id: String,
+    pub label: String,
+    pub timestamp: u64,
+}
+
 pub struct DocxEngine {
     pub document: DocxDocument,
     pub caret: DocPosition,
     pub selection: Option<(DocPosition, DocPosition)>,
     pub pages: Vec<PageDisplayList>,
     pub is_dirty: bool,
+    pub undo_stack: Vec<UndoSnapshot>,
+    pub redo_stack: Vec<UndoSnapshot>,
+    pub last_typing_time: u64,
 }
 
 impl Default for DocxEngine {
@@ -25,7 +44,7 @@ impl Default for DocxEngine {
                 id: uuid_simple(),
                 runs: vec![Run {
                     id: uuid_simple(),
-                    text: "Welcome to DocuWord Pro Native DOCX Engine.".to_string(),
+                    text: String::new(),
                     font_family: "Calibri".to_string(),
                     font_size_pt: 11.0,
                     bold: false,
@@ -55,16 +74,157 @@ impl Default for DocxEngine {
             caret: DocPosition {
                 block_idx: 0,
                 run_idx: 0,
-                char_offset: 42,
+                char_offset: 0,
             },
             selection: None,
             pages,
             is_dirty: false,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+            last_typing_time: 0,
         }
     }
 }
 
 impl DocxEngine {
+    pub fn push_undo_snapshot(&mut self, label: &str, is_typing: bool) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+
+        if is_typing && !self.undo_stack.is_empty() {
+            if let Some(last) = self.undo_stack.last() {
+                if last.label == "Typing" && now.saturating_sub(self.last_typing_time) < 1200 {
+                    self.last_typing_time = now;
+                    return;
+                }
+            }
+        }
+        if is_typing {
+            self.last_typing_time = now;
+        }
+
+        self.undo_stack.push(UndoSnapshot {
+            id: uuid_simple(),
+            label: label.to_string(),
+            timestamp: now,
+            document: self.document.clone(),
+            caret: self.caret,
+        });
+
+        if self.undo_stack.len() > 100 {
+            self.undo_stack.remove(0);
+        }
+        self.redo_stack.clear();
+    }
+
+    pub fn undo(&mut self) -> bool {
+        if let Some(snap) = self.undo_stack.pop() {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as u64;
+
+            self.redo_stack.push(UndoSnapshot {
+                id: uuid_simple(),
+                label: snap.label.clone(),
+                timestamp: now,
+                document: self.document.clone(),
+                caret: self.caret,
+            });
+
+            self.document = snap.document;
+            self.caret = snap.caret;
+            self.selection = None;
+            self.is_dirty = true;
+            self.refresh_layout_if_dirty();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn redo(&mut self) -> bool {
+        if let Some(snap) = self.redo_stack.pop() {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as u64;
+
+            self.undo_stack.push(UndoSnapshot {
+                id: uuid_simple(),
+                label: snap.label.clone(),
+                timestamp: now,
+                document: self.document.clone(),
+                caret: self.caret,
+            });
+
+            self.document = snap.document;
+            self.caret = snap.caret;
+            self.selection = None;
+            self.is_dirty = true;
+            self.refresh_layout_if_dirty();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn undo_multiple(&mut self, count: usize) -> bool {
+        if count == 0 || self.undo_stack.is_empty() {
+            return false;
+        }
+        let steps = count.min(self.undo_stack.len());
+        for _ in 0..steps {
+            self.undo();
+        }
+        true
+    }
+
+    pub fn redo_multiple(&mut self, count: usize) -> bool {
+        if count == 0 || self.redo_stack.is_empty() {
+            return false;
+        }
+        let steps = count.min(self.redo_stack.len());
+        for _ in 0..steps {
+            self.redo();
+        }
+        true
+    }
+
+    pub fn get_undo_history(&self) -> Vec<HistoryEntryDto> {
+        self.undo_stack
+            .iter()
+            .rev()
+            .map(|s| HistoryEntryDto {
+                id: s.id.clone(),
+                label: s.label.clone(),
+                timestamp: s.timestamp,
+            })
+            .collect()
+    }
+
+    pub fn get_redo_history(&self) -> Vec<HistoryEntryDto> {
+        self.redo_stack
+            .iter()
+            .rev()
+            .map(|s| HistoryEntryDto {
+                id: s.id.clone(),
+                label: s.label.clone(),
+                timestamp: s.timestamp,
+            })
+            .collect()
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo_stack.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo_stack.is_empty()
+    }
+
     pub fn refresh_layout_if_dirty(&mut self) {
         if self.is_dirty {
             self.pages = FlowPaginator::paginate(&self.document);
@@ -73,6 +233,7 @@ impl DocxEngine {
     }
 
     pub fn insert_text(&mut self, text: &str) {
+        self.push_undo_snapshot("Typing", true);
         if let Some(BlockElement::Paragraph(p)) = self.document.body.get_mut(self.caret.block_idx) {
             if p.runs.is_empty() {
                 p.runs.push(Run::default());
@@ -93,6 +254,7 @@ impl DocxEngine {
     }
 
     pub fn delete_backspace(&mut self) {
+        self.push_undo_snapshot("Backspace", false);
         if let Some(BlockElement::Paragraph(p)) = self.document.body.get_mut(self.caret.block_idx) {
             if let Some(run) = p.runs.get_mut(self.caret.run_idx) {
                 if self.caret.char_offset > 0 {
@@ -124,6 +286,7 @@ impl DocxEngine {
     }
 
     pub fn split_paragraph(&mut self) {
+        self.push_undo_snapshot("New Paragraph", false);
         if self.caret.block_idx < self.document.body.len() {
             let mut new_p = Paragraph::default();
             new_p.runs.clear();
@@ -159,6 +322,7 @@ impl DocxEngine {
     }
 
     pub fn apply_format(&mut self, command: &str, value: &str) {
+        self.push_undo_snapshot(&format!("Format: {}", command), false);
         if let Some(BlockElement::Paragraph(p)) = self.document.body.get_mut(self.caret.block_idx) {
             match command {
                 "bold" => {
@@ -352,6 +516,7 @@ impl DocxEngine {
     }
 
     pub fn insert_html_snippet(&mut self, html: &str) {
+        self.push_undo_snapshot("Insert HTML", false);
         let snippet_doc = DocumentConverter::html_to_docx(html, "");
         let mut insert_idx = (self.caret.block_idx + 1).min(self.document.body.len());
         for block in snippet_doc.body {
@@ -366,6 +531,7 @@ impl DocxEngine {
     }
 
     pub fn insert_table(&mut self, rows: usize, cols: usize) {
+        self.push_undo_snapshot("Insert Table", false);
         let mut tbl_rows = Vec::new();
         for _ in 0..rows {
             let mut cells = Vec::new();
@@ -396,6 +562,7 @@ impl DocxEngine {
     }
 
     pub fn insert_page_break(&mut self) {
+        self.push_undo_snapshot("Page Break", false);
         self.document.body.insert(self.caret.block_idx + 1, BlockElement::PageBreak);
         self.document.body.insert(self.caret.block_idx + 2, BlockElement::Paragraph(Paragraph::default()));
         self.caret.block_idx += 2;
