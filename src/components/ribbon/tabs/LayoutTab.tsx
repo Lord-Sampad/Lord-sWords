@@ -35,7 +35,7 @@ export interface LayoutTabProps {
   onExecuteCommand: (cmd: string, val?: string) => void;
   onSetParagraphIndent?: (type: 'left' | 'right', val: number) => void;
   onSetParagraphSpacing?: (type: 'before' | 'after', val: number) => void;
-  onRotateElement?: (deg: number, flip?: 'x' | 'y') => void;
+  onRotateElement?: (deg: number, flip?: 'x' | 'y', isAbsolute?: boolean) => void;
   onAlignElement?: (align: string) => void;
   onWrapTextElement?: (mode: string) => void;
   onPositionElement?: (pos: string) => void;
@@ -558,16 +558,16 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                 <div className="flex items-center gap-3 h-[68px] px-1">
                   {/* Sub-column 1: Indent */}
                   <div className="flex flex-col gap-1">
-                    <span className="text-[11px] font-medium text-slate-600 block pl-0.5">Indent</span>
+                    <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300 block pl-0.5">Indent</span>
 
                     {/* Left Indent Row */}
                     <div className="flex items-center gap-1.5 text-xs">
                       <div className="w-4 h-4 flex items-center justify-center">
                         <IndentLeftIcon />
                       </div>
-                      <span className="text-[11px] text-slate-600 w-9">Left:</span>
-                      <div className="flex items-center border border-slate-300 rounded bg-white px-1 py-0.5 shadow-2xs w-20 justify-between">
-                        <span className="text-[11px] font-medium text-slate-800">
+                      <span className="text-[11px] text-slate-600 dark:text-slate-300 w-9">Left:</span>
+                      <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#2A2A2A] px-1 py-0.5 shadow-2xs w-20 justify-between">
+                        <span className="text-[11px] font-medium text-slate-800 dark:text-slate-100">
                           {metadata.leftIndent ? `${metadata.leftIndent}"` : '0"'}
                         </span>
                         <div className="flex flex-col -space-y-0.5">
@@ -602,9 +602,9 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                       <div className="w-4 h-4 flex items-center justify-center">
                         <IndentRightIcon />
                       </div>
-                      <span className="text-[11px] text-slate-600 w-9">Right:</span>
-                      <div className="flex items-center border border-slate-300 rounded bg-white px-1 py-0.5 shadow-2xs w-20 justify-between">
-                        <span className="text-[11px] font-medium text-slate-800">
+                      <span className="text-[11px] text-slate-600 dark:text-slate-300 w-9">Right:</span>
+                      <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#2A2A2A] px-1 py-0.5 shadow-2xs w-20 justify-between">
+                        <span className="text-[11px] font-medium text-slate-800 dark:text-slate-100">
                           {metadata.rightIndent ? `${metadata.rightIndent}"` : '0"'}
                         </span>
                         <div className="flex flex-col -space-y-0.5">
@@ -637,16 +637,16 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
 
                   {/* Sub-column 2: Spacing */}
                   <div className="flex flex-col gap-1">
-                    <span className="text-[11px] font-medium text-slate-600 block pl-0.5">Spacing</span>
+                    <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300 block pl-0.5">Spacing</span>
 
                     {/* Before Spacing Row */}
                     <div className="flex items-center gap-1.5 text-xs">
                       <div className="w-4 h-4 flex items-center justify-center">
                         <SpacingBeforeIcon />
                       </div>
-                      <span className="text-[11px] text-slate-600 w-11">Before:</span>
-                      <div className="flex items-center border border-slate-300 rounded bg-white px-1 py-0.5 shadow-2xs w-20 justify-between">
-                        <span className="text-[11px] font-medium text-slate-800">
+                      <span className="text-[11px] text-slate-600 dark:text-slate-300 w-11">Before:</span>
+                      <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#2A2A2A] px-1 py-0.5 shadow-2xs w-20 justify-between">
+                        <span className="text-[11px] font-medium text-slate-800 dark:text-slate-100">
                           {metadata.spacingBefore ? `${metadata.spacingBefore} pt` : '0 pt'}
                         </span>
                         <div className="flex flex-col -space-y-0.5">
@@ -681,9 +681,9 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                       <div className="w-4 h-4 flex items-center justify-center">
                         <SpacingAfterIcon />
                       </div>
-                      <span className="text-[11px] text-slate-600 w-11">After:</span>
-                      <div className="flex items-center border border-slate-300 rounded bg-white px-1 py-0.5 shadow-2xs w-20 justify-between">
-                        <span className="text-[11px] font-medium text-slate-800">
+                      <span className="text-[11px] text-slate-600 dark:text-slate-300 w-11">After:</span>
+                      <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#2A2A2A] px-1 py-0.5 shadow-2xs w-20 justify-between">
+                        <span className="text-[11px] font-medium text-slate-800 dark:text-slate-100">
                           {metadata.spacingAfter !== undefined ? `${metadata.spacingAfter} pt` : '8 pt'}
                         </span>
                         <div className="flex flex-col -space-y-0.5">
@@ -917,7 +917,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                           <div className="border-t border-slate-100 mt-1 pt-1">
                             <button
                               onClick={() => {
-                                onRotateElement?.(0);
+                                onRotateElement?.(0, undefined, true);
                                 closeAllMenus();
                               }}
                               className="w-full text-left px-2 py-0.5 text-slate-500 hover:bg-slate-100 rounded text-[10.5px]"

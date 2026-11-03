@@ -49,7 +49,10 @@ export default function App() {
   const canvasRef = useRef<DocumentCanvasHandle>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [selectedText, setSelectedText] = useState('');
-  const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
+  const isLinkModalOpen = useDocumentStore((state) => state.isLinkModalOpen);
+  const setLinkModalOpen = useDocumentStore((state) => state.setLinkModalOpen);
+  const linkModalInitialUrl = useDocumentStore((state) => state.linkModalInitialUrl);
+  const linkModalInitialText = useDocumentStore((state) => state.linkModalInitialText);
   const isReadMode = useDocumentStore((state) => state.isReadMode);
   const setReadMode = useDocumentStore((state) => state.setReadMode);
   const setContent = useDocumentStore((state) => state.setContent);
@@ -59,12 +62,12 @@ export default function App() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setIsLinkModalOpen(true);
+        setLinkModalOpen(true);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [setLinkModalOpen]);
 
   // Ribbon Command Handlers
   const handleExecuteCommand = (command: string, value?: string) => {
@@ -127,10 +130,19 @@ export default function App() {
       };
       reader.readAsDataURL(file);
     }
+    e.target.value = '';
   };
 
   const handleInsertLink = () => {
-    setIsLinkModalOpen(true);
+    setLinkModalOpen(true);
+  };
+
+  const handleInsertBookmark = (name: string) => {
+    canvasRef.current?.insertBookmark?.(name);
+  };
+
+  const handleInsertComment = (commentText: string, author?: string) => {
+    canvasRef.current?.insertComment?.(commentText, author);
   };
 
   const handlePageBreak = (style?: 'dotted' | 'solid') => {
@@ -270,6 +282,13 @@ export default function App() {
   };
 
   const handleInsertHtml = (html: string) => {
+    if (html.includes('doc-drawing-wrapper') || html.includes('Drawing Canvas')) {
+      const match = html.match(/src="([^"]+)"/);
+      if (match && match[1]) {
+        canvasRef.current?.insertDrawing?.(match[1], 500, 300);
+        return;
+      }
+    }
     canvasRef.current?.insertHtml(html);
   };
 
@@ -281,8 +300,8 @@ export default function App() {
     canvasRef.current?.setParagraphSpacing(type, valueInPt);
   };
 
-  const handleRotateElement = (deg: number, flip?: 'x' | 'y') => {
-    canvasRef.current?.rotateElement(deg, flip);
+  const handleRotateElement = (deg: number, flip?: 'x' | 'y', isAbsolute?: boolean) => {
+    canvasRef.current?.rotateElement(deg, flip, isAbsolute);
   };
 
   const handleAlignElement = (align: string) => {
@@ -343,10 +362,12 @@ export default function App() {
   };
 
   const handleUpdateSmartArtLayout = (layout: string) => {
+    useDocumentStore.getState().setSmartArtLayout(layout as any);
     canvasRef.current?.updateActiveSmartArt(layout);
   };
 
   const handleUpdateSmartArtColorTheme = (theme: string) => {
+    useDocumentStore.getState().setSmartArtColorTheme(theme);
     canvasRef.current?.updateActiveSmartArt(undefined, theme);
   };
 
@@ -435,7 +456,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#F3F2F1] text-slate-800 font-sans">
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#F3F2F1] dark:bg-[#181818] text-slate-800 dark:text-slate-100 font-sans">
       {/* Hidden file input for image uploads */}
       <input
         type="file"
@@ -464,6 +485,8 @@ export default function App() {
           onInsertLink={handleInsertLink}
           onPageBreak={handlePageBreak}
           onInsertBlankPage={handleInsertBlankPage}
+          onInsertBookmark={handleInsertBookmark}
+          onInsertComment={handleInsertComment}
           onInsertTextBox={handleInsertTextBox}
           onInsertWordArt={handleInsertWordArt}
           onInsertHtml={handleInsertHtml}
@@ -501,7 +524,9 @@ export default function App() {
           onInsertColumnBreak={handleInsertColumnBreak}
           onInsertSmartArt={handleInsertSmartArt}
           onInsertChart={handleInsertChart}
-          onInsertIcon={() => {}}
+          onInsertIcon={() => {
+            useDocumentStore.getState().setIconLibraryOpen(true);
+          }}
           onUpdateSmartArtLayout={handleUpdateSmartArtLayout}
           onUpdateSmartArtColorTheme={handleUpdateSmartArtColorTheme}
           onAddSmartArtShape={handleAddSmartArtShape}
@@ -523,16 +548,19 @@ export default function App() {
           onApplyPictureColor={handleApplyPictureColor}
           onApplyPictureArtisticEffect={handleApplyPictureArtisticEffect}
           onResetPicture={handleResetPicture}
+          onDeletePicture={() => canvasRef.current?.deleteImage?.()}
           onChangePicture={handleChangePicture}
           onSetPictureAltText={handleSetPictureAltText}
           onSetPictureDimensions={handleSetPictureDimensions}
           onApplyPictureCrop={handleApplyPictureCrop}
+          onUpdateDrawingStyle={(updates) => canvasRef.current?.updateActiveDrawing?.(updates)}
+          onDeleteDrawing={() => canvasRef.current?.deleteActiveIllustration?.()}
           onInsertMergeField={handleInsertMergeField}
           selectedText={selectedText}
         />
       ) : (
         /* Top Read Mode Focused Bar */
-        <div className="bg-[#185ABD] text-white px-4 py-1.5 flex items-center justify-between text-xs shadow-md select-none shrink-0 border-b border-[#104A9B] animate-in fade-in duration-150">
+        <div className="bg-[#185ABD] dark:bg-[#1E1E1E] text-white px-4 py-1.5 flex items-center justify-between text-xs shadow-md select-none shrink-0 border-b border-[#104A9B] dark:border-[#2D2D2D] animate-in fade-in duration-150">
           <div className="flex items-center gap-2.5">
             <BookOpen className="w-4 h-4 text-cyan-200" />
             <span className="font-semibold text-sm">Read Mode</span>
@@ -620,13 +648,18 @@ export default function App() {
       <SpellingDialog />
       <LinkModal
         isOpen={isLinkModalOpen}
-        onClose={() => setIsLinkModalOpen(false)}
-        initialText={canvasRef.current?.getSelectedText() || ''}
+        onClose={() => setLinkModalOpen(false)}
+        initialText={linkModalInitialText || canvasRef.current?.getSelectedText() || ''}
+        initialUrl={linkModalInitialUrl}
         onInsertLink={(url, displayText, openNewTab) => {
-          const targetAttr = openNewTab ? ' target="_blank" rel="noopener noreferrer"' : '';
-          const text = displayText || url;
-          const linkHtml = `<a href="${url}"${targetAttr} style="color: #185ABD; text-decoration: underline;" class="doc-link">${text}</a>&nbsp;`;
-          handleInsertHtml(linkHtml);
+          if (canvasRef.current?.insertLink) {
+            canvasRef.current.insertLink(url, displayText);
+          } else {
+            const targetAttr = openNewTab ? ' target="_blank" rel="noopener noreferrer"' : '';
+            const text = displayText || url;
+            const linkHtml = `<a href="${url}"${targetAttr} style="color: #185ABD; text-decoration: underline;" class="doc-link">${text}</a>&nbsp;`;
+            handleInsertHtml(linkHtml);
+          }
         }}
       />
       <ColumnsDialog />

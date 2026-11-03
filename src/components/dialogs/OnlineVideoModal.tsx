@@ -95,9 +95,9 @@ export const OnlineVideoModal: React.FC<OnlineVideoModalProps> = ({ isOpen, onCl
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs select-none">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="bg-[#185ABD] text-white px-4 py-2.5 flex items-center justify-between">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2.5 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center">
               <Globe className="w-3.5 h-3.5 text-white" />
@@ -145,7 +145,7 @@ export const OnlineVideoModal: React.FC<OnlineVideoModalProps> = ({ isOpen, onCl
 
           {/* Preview Player */}
           {parsed && (
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-md dark:bg-[#252526] dark:border-slate-700">
               <span className="text-[11px] font-semibold text-slate-600 block mb-2 flex items-center gap-1.5">
                 <Play className="w-3 h-3 text-[#185ABD]" />
                 <span>Live Video Preview</span>
@@ -220,7 +220,7 @@ export const OnlineVideoModal: React.FC<OnlineVideoModalProps> = ({ isOpen, onCl
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex items-center justify-end gap-2">
+        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex items-center justify-end gap-2 dark:bg-[#252526] dark:border-slate-700">
           <button
             onClick={onClose}
             className="px-3.5 py-1.5 text-xs text-slate-600 hover:bg-slate-200 rounded transition"
@@ -230,7 +230,7 @@ export const OnlineVideoModal: React.FC<OnlineVideoModalProps> = ({ isOpen, onCl
           <button
             onClick={handleInsert}
             disabled={!parsed}
-            className="px-4 py-1.5 text-xs font-semibold bg-[#185ABD] hover:bg-[#104A9B] disabled:opacity-40 disabled:hover:bg-[#185ABD] text-white rounded shadow-sm flex items-center gap-1.5 transition"
+            className="px-4 py-1.5 text-xs font-semibold bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] disabled:opacity-40 disabled:hover:bg-[#185ABD] text-white rounded shadow-sm flex items-center gap-1.5 transition"
           >
             <Check className="w-3.5 h-3.5" />
             <span>Insert Video</span>

@@ -54,9 +54,9 @@ export const ParagraphDialog: React.FC<ParagraphDialogProps> = ({ onApplyParagra
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none animate-in fade-in duration-100 no-print">
-      <div className="bg-[#FBFBFA] rounded-lg shadow-2xl border border-slate-300 w-full max-w-lg overflow-hidden text-slate-800 text-xs">
+      <div className="bg-[#FBFBFA] dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] rounded-lg shadow-2xl border border-slate-300 w-full max-w-lg overflow-hidden text-slate-800 text-xs">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] text-white px-4 py-2 flex items-center justify-between">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <AlignLeft className="w-4 h-4 text-white" />
             <span className="font-semibold text-xs">Paragraph</span>
@@ -81,7 +81,7 @@ export const ParagraphDialog: React.FC<ParagraphDialogProps> = ({ onApplyParagra
               <select
                 value={alignment}
                 onChange={(e) => setAlignment(e.target.value)}
-                className="w-44 border border-slate-300 rounded px-2 py-1 bg-white text-xs outline-none"
+                className="w-44 border border-slate-300 dark:border-slate-700 rounded px-2 py-1 bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 text-xs outline-none"
               >
                 <option value="left">Left</option>
                 <option value="center">Centered</option>
@@ -107,7 +107,7 @@ export const ParagraphDialog: React.FC<ParagraphDialogProps> = ({ onApplyParagra
                       min="0"
                       value={indentLeft}
                       onChange={(e) => setIndentLeft(e.target.value)}
-                      className="w-16 border border-slate-300 rounded px-1.5 py-0.5 text-xs text-right bg-white"
+                      className="w-16 border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-xs text-right bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100"
                     />
                     <span className="text-slate-400">in</span>
                   </div>
@@ -121,7 +121,7 @@ export const ParagraphDialog: React.FC<ParagraphDialogProps> = ({ onApplyParagra
                       min="0"
                       value={indentRight}
                       onChange={(e) => setIndentRight(e.target.value)}
-                      className="w-16 border border-slate-300 rounded px-1.5 py-0.5 text-xs text-right bg-white"
+                      className="w-16 border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-xs text-right bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100"
                     />
                     <span className="text-slate-400">in</span>
                   </div>
@@ -133,7 +133,7 @@ export const ParagraphDialog: React.FC<ParagraphDialogProps> = ({ onApplyParagra
                 <select
                   value={specialIndent}
                   onChange={(e) => setSpecialIndent(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-2 py-1 bg-white text-xs outline-none"
+                  className="w-full border border-slate-300 rounded px-2 py-1 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] text-xs outline-none"
                 >
                   <option value="none">(none)</option>
                   <option value="first-line">First line</option>
@@ -159,7 +159,7 @@ export const ParagraphDialog: React.FC<ParagraphDialogProps> = ({ onApplyParagra
                       step="2"
                       value={spaceBefore}
                       onChange={(e) => setSpaceBefore(e.target.value)}
-                      className="w-16 border border-slate-300 rounded px-1.5 py-0.5 text-xs text-right bg-white"
+                      className="w-16 border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-xs text-right bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100"
                     />
                     <span className="text-slate-400">pt</span>
                   </div>
@@ -173,7 +173,7 @@ export const ParagraphDialog: React.FC<ParagraphDialogProps> = ({ onApplyParagra
                       step="2"
                       value={spaceAfter}
                       onChange={(e) => setSpaceAfter(e.target.value)}
-                      className="w-16 border border-slate-300 rounded px-1.5 py-0.5 text-xs text-right bg-white"
+                      className="w-16 border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-xs text-right bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100"
                     />
                     <span className="text-slate-400">pt</span>
                   </div>
@@ -185,7 +185,7 @@ export const ParagraphDialog: React.FC<ParagraphDialogProps> = ({ onApplyParagra
                 <select
                   value={lineSpacing}
                   onChange={(e) => setLineSpacing(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-2 py-1 bg-white text-xs outline-none"
+                  className="w-full border border-slate-300 rounded px-2 py-1 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] text-xs outline-none"
                 >
                   <option value="1.0">Single (1.0)</option>
                   <option value="1.15">1.15 lines</option>
@@ -201,7 +201,7 @@ export const ParagraphDialog: React.FC<ParagraphDialogProps> = ({ onApplyParagra
           {/* Preview Section */}
           <div className="pt-2 border-t border-slate-200">
             <span className="text-[11px] font-semibold text-slate-600 block mb-1">Preview</span>
-            <div className="border border-slate-300 rounded bg-white p-3 h-24 overflow-hidden text-[10px] text-slate-400 leading-tight select-none">
+            <div className="border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 p-3 h-24 overflow-hidden text-[10px] text-slate-400 leading-tight select-none">
               <p className="line-clamp-1 opacity-50 mb-1">
                 Previous Paragraph Previous Paragraph Previous Paragraph Previous Paragraph...
               </p>
@@ -226,16 +226,16 @@ export const ParagraphDialog: React.FC<ParagraphDialogProps> = ({ onApplyParagra
         </div>
 
         {/* Footer Buttons */}
-        <div className="bg-[#F3F2F1] px-4 py-2.5 border-t border-slate-300 flex items-center justify-end gap-2">
+        <div className="bg-[#F3F2F1] dark:bg-[#252526] px-4 py-2.5 border-t border-slate-300 dark:border-slate-700 flex items-center justify-end gap-2">
           <button
             onClick={() => setParagraphDialogOpen(false)}
-            className="px-4 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 transition"
+            className="px-4 py-1.5 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#2A2A2A] hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition"
           >
             Cancel
           </button>
           <button
             onClick={handleApply}
-            className="px-5 py-1.5 rounded bg-[#185ABD] hover:bg-[#104A9B] text-white font-medium shadow-xs transition"
+            className="px-5 py-1.5 rounded bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white font-medium shadow-xs transition"
           >
             OK
           </button>

@@ -89,11 +89,11 @@ export const PictureCropDialog: React.FC<PictureCropDialogProps> = React.memo(({
       onClick={handleClose}
     >
       <div
-        className="bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-lg overflow-hidden flex flex-col text-slate-800 text-xs"
+        className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-xl shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-lg overflow-hidden flex flex-col text-slate-800 text-xs"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50/80">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50/80 dark:bg-[#252526] dark:border-slate-700">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-md bg-blue-50 text-[#185ABD] flex items-center justify-center">
               <Crop className="w-4 h-4" />
@@ -271,7 +271,7 @@ export const PictureCropDialog: React.FC<PictureCropDialogProps> = React.memo(({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-t border-slate-200">
+        <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-t border-slate-200 dark:bg-[#252526] dark:border-slate-700">
           <button
             onClick={handleReset}
             className="flex items-center gap-1.5 px-3 py-1.5 text-slate-600 hover:text-slate-800 hover:bg-slate-200 rounded transition font-medium cursor-pointer"
@@ -289,7 +289,7 @@ export const PictureCropDialog: React.FC<PictureCropDialogProps> = React.memo(({
             </button>
             <button
               onClick={handleApply}
-              className="flex items-center gap-1.5 px-4 py-1.5 bg-[#185ABD] hover:bg-blue-700 text-white rounded font-semibold transition shadow-xs cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-blue-700 text-white rounded font-semibold transition shadow-xs cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>Apply Crop</span>

@@ -1,5 +1,15 @@
 import React from 'react';
-import { Type, ChevronDown, Check, Sliders, Table as TableIcon } from 'lucide-react';
+import {
+  Type,
+  ChevronDown,
+  Check,
+  Sliders,
+  Table as TableIcon,
+  Move,
+  WrapText,
+  RotateCw,
+  Layers,
+} from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 
 export interface ChartDesignTabProps {
@@ -12,6 +22,12 @@ export interface ChartDesignTabProps {
   onUpdateChartDataLabels?: (show: boolean) => void;
   onUpdateChartDimensions?: (w: number, h: number) => void;
   onOpenChartDataEditor?: () => void;
+  onWrapTextElement?: (mode: string) => void;
+  onPositionElement?: (pos: string) => void;
+  onRotateElement?: (deg: number, flip?: 'x' | 'y', isAbsolute?: boolean) => void;
+  onBringForwardElement?: (toFront?: boolean) => void;
+  onSendBackwardElement?: (toBack?: boolean) => void;
+  onAlignElement?: (align: string) => void;
 }
 
 export const ChartDesignTab: React.FC<ChartDesignTabProps> = React.memo(({
@@ -24,6 +40,12 @@ export const ChartDesignTab: React.FC<ChartDesignTabProps> = React.memo(({
   onUpdateChartDataLabels,
   onUpdateChartDimensions,
   onOpenChartDataEditor,
+  onWrapTextElement,
+  onPositionElement,
+  onRotateElement,
+  onBringForwardElement,
+  onSendBackwardElement,
+  onAlignElement,
 }) => {
   const {
     chartType,
@@ -353,6 +375,180 @@ export const ChartDesignTab: React.FC<ChartDesignTabProps> = React.memo(({
         </div>
         <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
           Size
+        </span>
+      </div>
+
+      {/* GROUP 5: ARRANGE (WordCraft / Word Layout Controls) */}
+      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] dark:border-slate-700 px-2 shrink-0 relative">
+        <div className="flex items-center gap-2 h-[68px]">
+          {/* Position & Wrap Text */}
+          <div className="flex flex-col justify-center gap-1">
+            {/* Position Dropdown */}
+            <div className="relative">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleMenu('chartPosition');
+                }}
+                className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-700 dark:text-slate-200 text-xs transition font-medium cursor-pointer"
+                title="Position Chart on Page"
+              >
+                <Move className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <span>Position</span>
+                <ChevronDown className="w-2.5 h-2.5 text-slate-400" />
+              </button>
+
+              {activeMenu === 'chartPosition' && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute top-8 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-2 z-50 w-44 text-slate-800 dark:text-slate-200 text-xs"
+                >
+                  {[
+                    { id: 'top_left', label: 'Top Left' },
+                    { id: 'top_center', label: 'Top Center' },
+                    { id: 'top_right', label: 'Top Right' },
+                    { id: 'middle_center', label: 'Middle Center' },
+                    { id: 'bottom_center', label: 'Bottom Center' },
+                  ].map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => {
+                        onPositionElement?.(p.id);
+                        closeAllMenus();
+                      }}
+                      className="w-full text-left px-2 py-1.5 hover:bg-blue-50 dark:hover:bg-slate-700 hover:text-[#185ABD] rounded text-[11px] font-medium cursor-pointer transition"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Wrap Text Dropdown */}
+            <div className="relative">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleMenu('chartWrap');
+                }}
+                className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-700 dark:text-slate-200 text-xs transition font-medium cursor-pointer"
+                title="Wrap Text Around Chart"
+              >
+                <WrapText className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                <span>Wrap Text</span>
+                <ChevronDown className="w-2.5 h-2.5 text-slate-400" />
+              </button>
+
+              {activeMenu === 'chartWrap' && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute top-8 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-2 z-50 w-44 text-slate-800 dark:text-slate-200 text-xs"
+                >
+                  {[
+                    { id: 'inline', label: 'In Line with Text' },
+                    { id: 'square', label: 'Square Wrapping' },
+                    { id: 'tight', label: 'Tight' },
+                    { id: 'top_bottom', label: 'Top and Bottom' },
+                    { id: 'behind', label: 'Behind Text' },
+                    { id: 'in_front', label: 'In Front of Text' },
+                  ].map((w) => (
+                    <button
+                      key={w.id}
+                      onClick={() => {
+                        onWrapTextElement?.(w.id);
+                        closeAllMenus();
+                      }}
+                      className="w-full text-left px-2 py-1.5 hover:bg-blue-50 dark:hover:bg-slate-700 hover:text-[#185ABD] rounded text-[11px] font-medium cursor-pointer transition"
+                    >
+                      {w.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Forward / Backward & Rotate */}
+          <div className="flex flex-col justify-center gap-1 pl-1 border-l border-slate-200/70 dark:border-slate-700">
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => onBringForwardElement?.(false)}
+                className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-700 dark:text-slate-200 transition cursor-pointer"
+                title="Bring Forward"
+              >
+                <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              </button>
+              <button
+                onClick={() => onSendBackwardElement?.(false)}
+                className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-700 dark:text-slate-200 transition cursor-pointer"
+                title="Send Backward"
+              >
+                <Layers className="w-3.5 h-3.5 text-slate-500 rotate-180" />
+              </button>
+            </div>
+
+            <div className="relative">
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleMenu('chartRotate');
+                }}
+                className="flex items-center gap-1 px-1.5 py-0.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-700 dark:text-slate-200 text-xs transition cursor-pointer"
+                title="Rotate Chart"
+              >
+                <RotateCw className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-[10px]">Rotate</span>
+              </button>
+
+              {activeMenu === 'chartRotate' && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute top-7 right-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-2 z-50 w-36 text-slate-800 dark:text-slate-200 text-xs"
+                >
+                  <button
+                    onClick={() => {
+                      onRotateElement?.(90);
+                      closeAllMenus();
+                    }}
+                    className="w-full text-left px-2 py-1 hover:bg-blue-50 dark:hover:bg-slate-700 rounded text-[11px]"
+                  >
+                    Rotate Right 90°
+                  </button>
+                  <button
+                    onClick={() => {
+                      onRotateElement?.(-90);
+                      closeAllMenus();
+                    }}
+                    className="w-full text-left px-2 py-1 hover:bg-blue-50 dark:hover:bg-slate-700 rounded text-[11px]"
+                  >
+                    Rotate Left 90°
+                  </button>
+                  <button
+                    onClick={() => {
+                      onRotateElement?.(0, 'x');
+                      closeAllMenus();
+                    }}
+                    className="w-full text-left px-2 py-1 hover:bg-blue-50 dark:hover:bg-slate-700 rounded text-[11px]"
+                  >
+                    Flip Horizontal
+                  </button>
+                  <button
+                    onClick={() => {
+                      onRotateElement?.(0, 'y');
+                      closeAllMenus();
+                    }}
+                    className="w-full text-left px-2 py-1 hover:bg-blue-50 dark:hover:bg-slate-700 rounded text-[11px]"
+                  >
+                    Flip Vertical
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+        <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+          Arrange
         </span>
       </div>
     </div>

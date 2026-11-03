@@ -672,7 +672,7 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     setTableCellAlignment: async () => {},
     setTableBorders: async () => {},
 
-    insertImage: async (src: string) => {
+    insertImage: async (src: string, width?: number, height?: number) => {
       const img = new Image();
       img.src = src;
       img.onload = () => {
@@ -760,12 +760,12 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     },
 
     insertBlankPage: async () => {
-      const updated = await TauriDocxService.insertPageBreak();
+      const updated = await TauriDocxService.insertBlankPage();
       setPages(updated);
       syncContentFromPages(updated);
     },
-    insertPageBreak: async () => {
-      const updated = await TauriDocxService.insertPageBreak();
+    insertPageBreak: async (style?: 'dotted' | 'solid') => {
+      const updated = await TauriDocxService.insertPageBreak(style || 'dotted');
       setPages(updated);
       syncContentFromPages(updated);
     },

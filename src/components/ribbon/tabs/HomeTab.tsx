@@ -85,6 +85,8 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
   onRevertPreview,
 }) => {
   const {
+    appTheme,
+    isDarkCanvas,
     activeFormatting,
     metadata,
     isFormatPainterActive,
@@ -97,6 +99,8 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
     setFindReplaceOpen,
     setPageBorderDialogOpen,
   } = useDocumentStore();
+
+  const isDarkMode = appTheme === 'dark' || (appTheme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) || isDarkCanvas;
 
   const [lastFontColor, setLastFontColor] = React.useState<string>('#C00000');
   const [lastHighlightColor, setLastHighlightColor] = React.useState<string>('#FFFF00');
@@ -366,7 +370,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                           e.stopPropagation();
                           toggleMenu('fontFamily');
                         }}
-                        className="bg-white border border-[#D2D0CE] hover:border-[#8A8886] rounded-md px-2 py-0.5 text-xs outline-none focus:border-[#185ABD] w-32 cursor-pointer shadow-2xs flex items-center justify-between text-left"
+                        className="bg-white dark:bg-[#2D2D2D] border border-[#D2D0CE] dark:border-[#444] text-slate-800 dark:text-slate-100 hover:border-[#8A8886] dark:hover:border-slate-500 rounded-md px-2 py-0.5 text-xs outline-none focus:border-[#185ABD] w-32 cursor-pointer shadow-2xs flex items-center justify-between text-left"
                         title="Font Family"
                       >
                         <span className="truncate">{activeFormatting.fontName || 'Aptos (Body)'}</span>
@@ -376,7 +380,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                       {showFontFamilyMenu && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1 z-50 w-48 text-slate-800 text-xs max-h-64 overflow-y-auto"
+                          className="absolute top-7 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-1 z-50 w-48 text-slate-800 dark:text-slate-100 text-xs max-h-64 overflow-y-auto"
                         >
                           <span className="text-[10px] font-semibold text-slate-400 px-2 py-1 block">Theme Fonts:</span>
                           {fontFamilies.map((f) => (
@@ -427,7 +431,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                       {showFontSizeMenu && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1 z-50 w-24 text-slate-800 text-xs max-h-56 overflow-y-auto"
+                          className="absolute top-7 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-1 z-50 w-24 text-slate-800 dark:text-slate-100 text-xs max-h-56 overflow-y-auto"
                         >
                           {fontSizes.map((s) => (
                             <button
@@ -496,14 +500,14 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                       {showChangeCaseMenu && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="absolute top-8 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1 z-50 w-44 text-slate-800 text-xs"
+                          className="absolute top-8 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-1 z-50 w-44 text-slate-800 dark:text-slate-100 text-xs"
                         >
                           <button
                             onClick={() => {
                               onChangeCase?.('sentence');
                               closeAllMenus();
                             }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
                           >
                             Sentence case.
                           </button>
@@ -512,7 +516,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                               onChangeCase?.('lowercase');
                               closeAllMenus();
                             }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
                           >
                             lowercase
                           </button>
@@ -521,7 +525,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                               onChangeCase?.('uppercase');
                               closeAllMenus();
                             }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
                           >
                             UPPERCASE
                           </button>
@@ -530,7 +534,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                               onChangeCase?.('capitalize');
                               closeAllMenus();
                             }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
                           >
                             Capitalize Each Word
                           </button>
@@ -539,7 +543,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                               onChangeCase?.('toggle');
                               closeAllMenus();
                             }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
+                            className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
                           >
                             tOGGLE cASE
                           </button>
@@ -1434,24 +1438,24 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                             isPreviewingStyleRef.current = false;
                             if (onApplyStyle) onApplyStyle(st.name);
                           }}
-                          className={`w-[68px] h-[58px] p-1.5 rounded-sm border transition flex flex-col justify-between items-start text-left bg-white shadow-2xs group cursor-pointer ${
-                            isActive
-                              ? 'border-[#185ABD] bg-blue-50/70 ring-1 ring-[#185ABD]/40'
-                              : 'border-slate-200 hover:border-[#185ABD] hover:bg-slate-50'
-                          }`}
+                          className={`w-[68px] h-[58px] p-1.5 rounded-sm border transition flex flex-col justify-between items-start text-left shadow-2xs group cursor-pointer ${
+    isActive
+      ? 'border-[#185ABD] bg-blue-50/70 dark:bg-blue-950/50 ring-1 ring-[#185ABD]/40 dark:ring-blue-500/50'
+      : 'border-slate-200 dark:border-slate-700 hover:border-[#185ABD] bg-white dark:bg-[#252526] hover:bg-slate-50 dark:hover:bg-[#2F2F2F]'
+  }`}
                           title={`Apply ${st.name} Style`}
                         >
                           <span
                             className="text-xs truncate w-full"
                             style={{
-                              color: st.color,
+                              color: ((isDarkMode || isDarkCanvas) && (st.color === '#1E293B' || st.color === '#000000')) ? '#E2E8F0' : st.color,
                               fontWeight: st.bold ? 700 : 400,
                               fontStyle: st.italic ? 'italic' : 'normal',
                             }}
                           >
                             {st.sample}
                           </span>
-                          <span className="text-[10px] text-slate-600 truncate w-full font-sans group-hover:text-[#185ABD]">
+                          <span className="text-[10px] text-slate-600 dark:text-slate-400 truncate w-full font-sans group-hover:text-[#185ABD] dark:group-hover:text-blue-400">
                             {st.name}
                           </span>
                         </button>
@@ -1460,12 +1464,12 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                   </div>
 
                   {/* Vertical Quick Navigation Buttons: Up, Down, More */}
-                  <div className="flex flex-col h-[58px] justify-between border border-slate-200 rounded-sm bg-white overflow-hidden shadow-2xs">
+                  <div className="flex flex-col h-[58px] justify-between border border-slate-200 dark:border-slate-700 rounded-sm bg-white dark:bg-[#252526] text-slate-600 dark:text-slate-400 overflow-hidden shadow-2xs">
                     {/* Up button */}
                     <button
                       onClick={() => setStyleIndex((prev) => Math.max(0, prev - 1))}
                       disabled={styleIndex === 0}
-                      className="px-1 py-0.5 hover:bg-slate-100 disabled:opacity-25 disabled:hover:bg-white text-slate-600 flex items-center justify-center transition border-b border-slate-100"
+                      className="px-1 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-25 disabled:hover:bg-transparent text-slate-600 dark:text-slate-300 flex items-center justify-center transition border-b border-slate-100 dark:border-slate-700"
                       title="Previous Styles"
                     >
                       <ChevronUp className="w-3 h-3" />
@@ -1475,7 +1479,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                     <button
                       onClick={() => setStyleIndex((prev) => Math.min(quickStyles.length - 4, prev + 1))}
                       disabled={styleIndex >= quickStyles.length - 4}
-                      className="px-1 py-0.5 hover:bg-slate-100 disabled:opacity-25 disabled:hover:bg-white text-slate-600 flex items-center justify-center transition border-b border-slate-100"
+                      className="px-1 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-25 disabled:hover:bg-transparent text-slate-600 dark:text-slate-300 flex items-center justify-center transition border-b border-slate-100 dark:border-slate-700"
                       title="Next Styles"
                     >
                       <ChevronDown className="w-3 h-3" />
@@ -1487,10 +1491,10 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                         closeAllMenus();
                         setStylesPaneOpen(true);
                       }}
-                      className="px-1 py-0.5 hover:bg-blue-50 text-slate-700 hover:text-[#185ABD] flex flex-col items-center justify-center transition"
+                      className="px-1 py-0.5 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-slate-700 dark:text-slate-300 hover:text-[#185ABD] dark:hover:text-blue-400 flex flex-col items-center justify-center transition"
                       title="More Styles (Open Styles Pane)"
                     >
-                      <Minus className="w-2.5 h-1 -mb-1 text-slate-500" />
+                      <Minus className="w-2.5 h-1 -mb-1 text-slate-500 dark:text-slate-400" />
                       <ChevronDown className="w-3 h-2.5" />
                     </button>
                   </div>

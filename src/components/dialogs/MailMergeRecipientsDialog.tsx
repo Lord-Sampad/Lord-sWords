@@ -144,7 +144,7 @@ export const MailMergeRecipientsDialog: React.FC = () => {
         </div>
 
         {/* Toolbar Header */}
-        <div className="p-3 bg-white border-b border-slate-200 flex items-center justify-between gap-3">
+        <div className="p-3 bg-white border-b border-slate-200 flex items-center justify-between gap-3 dark:bg-[#1E1E1E] dark:border-slate-700">
           <div className="relative flex-1 max-w-xs">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
@@ -152,35 +152,35 @@ export const MailMergeRecipientsDialog: React.FC = () => {
               placeholder="Filter by name, company, city, email..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1 bg-slate-50 border border-slate-300 rounded text-xs focus:outline-none focus:border-[#185ABD] focus:bg-white transition"
+              className="w-full pl-8 pr-3 py-1 bg-slate-50 border border-slate-300 rounded text-xs focus:outline-none focus:border-[#185ABD] focus:bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] transition"
             />
           </div>
 
           <div className="flex items-center gap-2">
             <button
               onClick={() => handleSelectAll(true)}
-              className="flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded text-slate-700 cursor-pointer shadow-2xs"
+              className="flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded text-slate-700 cursor-pointer shadow-2xs dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <CheckSquare className="w-3.5 h-3.5 text-[#185ABD]" />
               <span>Select All</span>
             </button>
             <button
               onClick={() => handleSelectAll(false)}
-              className="flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded text-slate-700 cursor-pointer shadow-2xs"
+              className="flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded text-slate-700 cursor-pointer shadow-2xs dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <Square className="w-3.5 h-3.5 text-slate-400" />
               <span>Clear All</span>
             </button>
             <button
               onClick={() => setIsAddingNew(true)}
-              className="flex items-center gap-1 px-2.5 py-1 bg-[#185ABD] hover:bg-[#114A9B] text-white rounded font-medium cursor-pointer shadow-xs"
+              className="flex items-center gap-1 px-2.5 py-1 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#114A9B] text-white rounded font-medium cursor-pointer shadow-xs"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>New Entry</span>
             </button>
             <button
               onClick={handleExportCsv}
-              className="flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded text-slate-700 cursor-pointer shadow-2xs"
+              className="flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded text-slate-700 cursor-pointer shadow-2xs dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
               title="Export recipient list to CSV"
             >
               <Download className="w-3.5 h-3.5 text-emerald-600" />
@@ -265,13 +265,13 @@ export const MailMergeRecipientsDialog: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsAddingNew(false)}
-                className="px-3 py-1 bg-white border border-slate-300 rounded text-slate-700 hover:bg-slate-100"
+                className="px-3 py-1 bg-white border border-slate-300 rounded text-slate-700 hover:bg-slate-100 dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-1 bg-[#185ABD] text-white rounded font-medium hover:bg-[#114A9B]"
+                className="px-4 py-1 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white rounded font-medium hover:bg-[#114A9B]"
               >
                 Save Recipient
               </button>
@@ -366,13 +366,13 @@ export const MailMergeRecipientsDialog: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={() => setRecipientListOpen(false)}
-              className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded transition cursor-pointer shadow-2xs"
+              className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded transition cursor-pointer shadow-2xs dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               Cancel
             </button>
             <button
               onClick={handleSaveAndClose}
-              className="px-4 py-1.5 bg-[#185ABD] hover:bg-[#114A9B] text-white rounded font-semibold transition cursor-pointer shadow-xs"
+              className="px-4 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#114A9B] text-white rounded font-semibold transition cursor-pointer shadow-xs"
             >
               OK
             </button>

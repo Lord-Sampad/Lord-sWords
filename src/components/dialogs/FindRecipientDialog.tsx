@@ -104,7 +104,7 @@ export const FindRecipientDialog: React.FC = () => {
     <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
       <div className="bg-[#FAF9F8] border border-slate-300 rounded-lg shadow-2xl w-full max-w-md flex flex-col font-sans animate-in fade-in zoom-in-95 duration-100 overflow-hidden">
         {/* Title Bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200">
+        <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200 dark:bg-[#1E1E1E] dark:border-slate-700">
           <div className="flex items-center gap-2">
             <div className="w-5 h-5 rounded bg-[#185ABD] text-white flex items-center justify-center shadow-2xs">
               <Search className="w-3.5 h-3.5" />
@@ -134,7 +134,7 @@ export const FindRecipientDialog: React.FC = () => {
               }}
               placeholder="Enter name, email, company, or city..."
               autoFocus
-              className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#185ABD]"
+              className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] text-xs text-slate-800 focus:outline-none focus:border-[#185ABD]"
             />
           </div>
 
@@ -167,7 +167,7 @@ export const FindRecipientDialog: React.FC = () => {
                 disabled={searchFieldMode !== 'specific'}
                 value={specificField}
                 onChange={(e) => setSpecificField(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2 py-1 bg-white text-xs text-slate-800 disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:border-[#185ABD]"
+                className="w-full border border-slate-300 rounded px-2 py-1 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] text-xs text-slate-800 disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:border-[#185ABD]"
               >
                 {searchColumns.map((col) => (
                   <option key={col.id} value={col.id}>
@@ -215,7 +215,7 @@ export const FindRecipientDialog: React.FC = () => {
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between px-4 py-2.5 bg-slate-100 border-t border-slate-200">
+        <div className="flex items-center justify-between px-4 py-2.5 bg-slate-100 dark:bg-[#252526] border-t border-slate-200 dark:border-slate-700">
           <span className="text-[10px] text-slate-500 font-mono">
             {recipients.length > 0 ? `Active: Record ${currentRecipientIndex + 1} of ${recipients.length}` : "Active: No recipients loaded"}
           </span>
@@ -223,7 +223,7 @@ export const FindRecipientDialog: React.FC = () => {
             <button
               onClick={handleFindPrev}
               disabled={recipients.length === 0 || !searchTerm.trim()}
-              className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs flex items-center gap-1"
+              className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs flex items-center gap-1 dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               <span>Find Prev</span>
@@ -231,14 +231,14 @@ export const FindRecipientDialog: React.FC = () => {
             <button
               onClick={handleFindNext}
               disabled={recipients.length === 0 || !searchTerm.trim()}
-              className="px-4 py-1.5 bg-[#185ABD] text-white hover:bg-[#114A9B] disabled:opacity-40 disabled:cursor-not-allowed rounded text-xs font-medium transition cursor-pointer shadow-2xs flex items-center gap-1"
+              className="px-4 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white hover:bg-[#114A9B] disabled:opacity-40 disabled:cursor-not-allowed rounded text-xs font-medium transition cursor-pointer shadow-2xs flex items-center gap-1"
             >
               <span>Find Next</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={() => setFindRecipientDialogOpen(false)}
-              className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs"
+              className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               Cancel
             </button>

@@ -23,6 +23,7 @@ import {
   Link2,
   Unlink,
   Check,
+  Trash2,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 
@@ -35,6 +36,7 @@ export interface PictureFormatTabProps {
   onApplyPictureArtisticEffect?: (effectId: string) => void;
   onApplyPictureCrop?: (type: string, value?: any) => void;
   onResetPicture?: () => void;
+  onDeletePicture?: () => void;
   onChangePicture?: (newSrc: string) => void;
   onSetPictureDimensions?: (width?: number, height?: number) => void;
   onPositionElement?: (pos: string) => void;
@@ -42,7 +44,7 @@ export interface PictureFormatTabProps {
   onBringForwardElement?: (sendToFront?: boolean) => void;
   onSendBackwardElement?: (sendToBack?: boolean) => void;
   onAlignElement?: (align: string) => void;
-  onRotateElement?: (deg: number, flip?: 'x' | 'y') => void;
+  onRotateElement?: (deg: number, flip?: 'x' | 'y', isAbsolute?: boolean) => void;
   activeMenu: string | null;
   toggleMenu: (menu: string) => void;
   closeAllMenus: () => void;
@@ -76,6 +78,7 @@ export const PictureFormatTab: React.FC<PictureFormatTabProps> = React.memo(({
   onApplyPictureArtisticEffect,
   onApplyPictureCrop,
   onResetPicture,
+  onDeletePicture,
   onChangePicture,
   onSetPictureDimensions,
   onPositionElement,
@@ -341,12 +344,22 @@ export const PictureFormatTab: React.FC<PictureFormatTabProps> = React.memo(({
                 setPicWidthInput(360);
                 setPicHeightInput(240);
               }}
-              className="flex items-center gap-1.5 px-2 py-1 hover:bg-slate-200 rounded text-slate-700 text-xs transition font-medium cursor-pointer"
+              className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200 rounded text-slate-700 text-xs transition font-medium cursor-pointer"
               title="Discard all formatting changes made to this picture"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
-              <span>Reset Picture</span>
+              <RotateCcw className="w-3.5 h-3.5 text-slate-600" />
+              <span>Reset</span>
             </button>
+            {onDeletePicture && (
+              <button
+                onClick={() => onDeletePicture()}
+                className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-rose-50 text-rose-600 rounded text-xs transition font-medium cursor-pointer"
+                title="Delete Picture (Del)"
+              >
+                <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                <span>Delete</span>
+              </button>
+            )}
           </div>
         </div>
         <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">

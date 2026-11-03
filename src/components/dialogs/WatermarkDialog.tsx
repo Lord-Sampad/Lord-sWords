@@ -45,11 +45,11 @@ export const WatermarkDialog: React.FC = () => {
 
   return (
     <div
-      className="absolute inset-0 bg-black/40 backdrop-blur-2xs flex items-center justify-center z-50 animate-in fade-in duration-150"
+      className="fixed inset-0 bg-black/40 backdrop-blur-2xs flex items-center justify-center z-50 animate-in fade-in duration-150"
       onClick={() => setWatermarkDialogOpen(false)}
     >
       <div
-        className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-md p-5 text-slate-800 relative animate-in zoom-in-95 duration-150"
+        className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-md p-5 text-slate-800 relative animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Titlebar */}
@@ -107,7 +107,7 @@ export const WatermarkDialog: React.FC = () => {
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                     list="watermark-text-suggestions"
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white focus:outline-none focus:border-[#185ABD] focus:ring-1 focus:ring-[#185ABD]"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] focus:outline-none focus:border-[#185ABD] focus:ring-1 focus:ring-[#185ABD]"
                     placeholder="e.g. DRAFT, CONFIDENTIAL"
                   />
                   <datalist id="watermark-text-suggestions">
@@ -128,7 +128,7 @@ export const WatermarkDialog: React.FC = () => {
                 <select
                   value={font}
                   onChange={(e) => setFont(e.target.value)}
-                  className="col-span-2 px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white focus:outline-none focus:border-[#185ABD]"
+                  className="col-span-2 px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded text-xs bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#185ABD]"
                 >
                   <option value="Calibri">Calibri</option>
                   <option value="Aptos">Aptos</option>
@@ -146,7 +146,7 @@ export const WatermarkDialog: React.FC = () => {
                 <select
                   value={fontSize}
                   onChange={(e) => setFontSize(Number(e.target.value))}
-                  className="col-span-2 px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white focus:outline-none focus:border-[#185ABD]"
+                  className="col-span-2 px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded text-xs bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 focus:outline-none focus:border-[#185ABD]"
                 >
                   <option value={36}>36 pt</option>
                   <option value={44}>44 pt</option>
@@ -216,7 +216,7 @@ export const WatermarkDialog: React.FC = () => {
         </div>
 
         {/* Footer Buttons */}
-        <div className="flex items-center justify-end gap-2 mt-6 pt-3 border-t border-slate-200">
+        <div className="flex items-center justify-end gap-2 mt-6 pt-3 border-t border-slate-200 dark:border-slate-700">
           <button
             onClick={() => {
               setWatermark(null);
@@ -240,7 +240,7 @@ export const WatermarkDialog: React.FC = () => {
           </button>
           <button
             onClick={handleOk}
-            className="px-4 py-1.5 text-xs bg-[#185ABD] hover:bg-[#104A9B] text-white font-medium rounded transition shadow-xs cursor-pointer flex items-center gap-1"
+            className="px-4 py-1.5 text-xs bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white font-medium rounded transition shadow-xs cursor-pointer flex items-center gap-1"
           >
             <Check className="w-3.5 h-3.5" />
             <span>OK</span>

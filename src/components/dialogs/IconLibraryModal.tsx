@@ -233,7 +233,7 @@ export const IconLibraryModal: React.FC<IconLibraryModalProps> = ({ onInsertIcon
         className="bg-white border border-slate-300 rounded-lg shadow-2xl w-[640px] max-w-[95vw] h-[520px] text-slate-800 text-xs flex flex-col overflow-hidden"
       >
         {/* Titlebar */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 bg-slate-50">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 bg-slate-50 dark:bg-[#252526] dark:border-slate-700">
           <div className="flex items-center gap-2">
             <div className="w-5 h-5 rounded-full border border-blue-500 bg-blue-50 flex items-center justify-center">
               <Smile className="w-3.5 h-3.5 text-blue-600" />
@@ -250,7 +250,7 @@ export const IconLibraryModal: React.FC<IconLibraryModalProps> = ({ onInsertIcon
         </div>
 
         {/* Search & Categories Bar */}
-        <div className="p-3 border-b border-slate-200 space-y-2 bg-white">
+        <div className="p-3 border-b border-slate-200 space-y-2 bg-white dark:bg-[#1E1E1E] dark:border-slate-700">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5" />
             <input
@@ -307,14 +307,14 @@ export const IconLibraryModal: React.FC<IconLibraryModalProps> = ({ onInsertIcon
           </div>
 
           {/* Sidebar Properties */}
-          <div className="w-52 p-3 border-l border-slate-200 bg-slate-50/70 flex flex-col justify-between">
+          <div className="w-52 p-3 border-l border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#252526] flex flex-col justify-between">
             <div className="space-y-3">
               <span className="text-[11px] font-semibold text-slate-600 block">Selected Icon</span>
 
               {/* Preview Box */}
               <div
                 ref={previewSvgContainerRef}
-                className="w-full h-24 bg-white border border-slate-200 rounded-lg shadow-2xs flex flex-col items-center justify-center"
+                className="w-full h-24 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] border border-slate-200 rounded-lg shadow-2xs flex flex-col items-center justify-center"
               >
                 {(() => {
                   const item = ICONS_CATALOG.find((i) => i.name === selectedIconName) || ICONS_CATALOG[0];
@@ -338,7 +338,7 @@ export const IconLibraryModal: React.FC<IconLibraryModalProps> = ({ onInsertIcon
                     type="color"
                     value={iconColor}
                     onChange={(e) => setIconColor(e.target.value)}
-                    className="w-7 h-7 p-0.5 border border-slate-300 rounded cursor-pointer bg-white"
+                    className="w-7 h-7 p-0.5 border border-slate-300 dark:border-slate-700 rounded cursor-pointer bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100"
                   />
                   <div className="flex gap-1">
                     {['#185ABD', '#000000', '#C00000', '#2E7D32', '#7030A0', '#D97706'].map((c) => (
@@ -379,7 +379,7 @@ export const IconLibraryModal: React.FC<IconLibraryModalProps> = ({ onInsertIcon
             <div className="pt-3 border-t border-slate-200 space-y-1.5">
               <button
                 onClick={handleInsert}
-                className="w-full py-1.5 bg-[#185ABD] hover:bg-[#104A9B] text-white rounded font-medium shadow-xs transition flex items-center justify-center gap-1 cursor-pointer"
+                className="w-full py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white rounded font-medium shadow-xs transition flex items-center justify-center gap-1 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Insert Icon</span>

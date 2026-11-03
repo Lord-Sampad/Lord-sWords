@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { X, Bookmark, Plus, Trash2, ArrowRight, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
+import { TauriDocxService } from '../../services/tauriDocxService';
 
 interface BookmarksModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onInsertBookmark: (name: string) => void;
+  onInsertBookmark?: (name: string) => void;
 }
 
 interface BookmarkItem {
@@ -14,14 +15,26 @@ interface BookmarkItem {
 }
 
 export const BookmarksModal: React.FC<BookmarksModalProps> = ({ isOpen, onClose, onInsertBookmark }) => {
-  const { content, setContent } = useDocumentStore();
+  const { content, selectedBookmarkForEdit } = useDocumentStore();
   const [bookmarkName, setBookmarkName] = useState('');
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
   const [selectedBookmark, setSelectedBookmark] = useState<string | null>(null);
 
-  // Scan document for bookmarks
-  useEffect(() => {
-    if (!isOpen) return;
+  const loadBookmarks = useCallback(() => {
+    // 1. Fetch from TauriDocxService native engine
+    const engineBookmarks = TauriDocxService.getBookmarks();
+    if (engineBookmarks && engineBookmarks.length > 0) {
+      setBookmarks(engineBookmarks.map((bm) => ({ id: bm.id, name: bm.name })));
+      if (selectedBookmarkForEdit) {
+        setSelectedBookmark(selectedBookmarkForEdit);
+        setBookmarkName(selectedBookmarkForEdit);
+      } else if (!selectedBookmark) {
+        setSelectedBookmark(engineBookmarks[0].name);
+      }
+      return;
+    }
+
+    // 2. Fallback to scanning HTML content
     const tempDiv = document.createElement('div');
     tempDiv.innerHTML = content;
     const elements = tempDiv.querySelectorAll('[data-bookmark-name], [id^="bookmark-"], .doc-bookmark');
@@ -30,53 +43,65 @@ export const BookmarksModal: React.FC<BookmarksModalProps> = ({ isOpen, onClose,
       const name =
         el.getAttribute('data-bookmark-name') ||
         el.id.replace('bookmark-', '') ||
-        el.textContent?.replace('🔖', '').trim() ||
+        el.textContent?.replace('🔖', '').replace(/[[\]]/g, '').trim() ||
         `Bookmark_${index + 1}`;
-      list.push({ id: el.id || `bm_${index}`, name });
+      if (!list.some((b) => b.name === name)) {
+        list.push({ id: el.id || `bm_${index}`, name });
+      }
     });
     setBookmarks(list);
-    if (list.length > 0 && !selectedBookmark) {
+    if (selectedBookmarkForEdit) {
+      setSelectedBookmark(selectedBookmarkForEdit);
+      setBookmarkName(selectedBookmarkForEdit);
+    } else if (list.length > 0 && !selectedBookmark) {
       setSelectedBookmark(list[0].name);
     }
-  }, [isOpen, content]);
+  }, [content, selectedBookmarkForEdit, selectedBookmark]);
+
+  useEffect(() => {
+    if (isOpen) {
+      loadBookmarks();
+      if (selectedBookmarkForEdit) {
+        setBookmarkName(selectedBookmarkForEdit);
+      }
+    }
+  }, [isOpen, selectedBookmarkForEdit, loadBookmarks]);
 
   if (!isOpen) return null;
 
   const handleAdd = () => {
     const cleanName = bookmarkName.trim().replace(/\s+/g, '_');
     if (!cleanName) return;
-    onInsertBookmark(cleanName);
+
+    if (onInsertBookmark) {
+      onInsertBookmark(cleanName);
+    } else {
+      TauriDocxService.insertBookmark(cleanName);
+    }
+
     setBookmarkName('');
+    setSelectedBookmark(cleanName);
+    // Reload bookmarks immediately so it shows right in the list!
+    loadBookmarks();
   };
 
   const handleGoTo = (name: string) => {
+    TauriDocxService.goToBookmark(name);
     onClose();
-    setTimeout(() => {
-      const el = document.querySelector(`[data-bookmark-name="${name}"], #bookmark-${name}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        // Flash animation
-        el.classList.add('bg-blue-200');
-        setTimeout(() => el.classList.remove('bg-blue-200'), 1500);
-      }
-    }, 100);
   };
 
   const handleDelete = (name: string) => {
-    const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = content;
-    const targets = tempDiv.querySelectorAll(`[data-bookmark-name="${name}"], #bookmark-${name}`);
-    targets.forEach((t) => t.remove());
-    setContent(tempDiv.innerHTML);
+    TauriDocxService.deleteBookmark(name);
     setBookmarks((prev) => prev.filter((b) => b.name !== name));
     if (selectedBookmark === name) setSelectedBookmark(null);
+    loadBookmarks();
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs select-none">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="bg-[#185ABD] text-white px-4 py-2.5 flex items-center justify-between">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2.5 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center">
               <Bookmark className="w-3.5 h-3.5 text-white" />
@@ -91,14 +116,14 @@ export const BookmarksModal: React.FC<BookmarksModalProps> = ({ isOpen, onClose,
         {/* Content */}
         <div className="p-4 space-y-4 text-xs">
           <div>
-            <label className="block text-slate-700 font-semibold mb-1">Bookmark Name:</label>
+            <label className="block text-slate-700 dark:text-slate-200 font-semibold mb-1">Bookmark Name:</label>
             <div className="flex items-center gap-2">
               <input
                 type="text"
                 value={bookmarkName}
                 onChange={(e) => setBookmarkName(e.target.value)}
                 placeholder="e.g. ExecutiveSummary or Table_1"
-                className="flex-1 px-3 py-1.5 border border-slate-300 rounded outline-none focus:border-[#185ABD]"
+                className="flex-1 px-3 py-1.5 border border-slate-300 dark:border-slate-600 dark:bg-[#252526] dark:text-slate-100 rounded outline-none focus:border-[#185ABD]"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleAdd();
                 }}
@@ -106,7 +131,7 @@ export const BookmarksModal: React.FC<BookmarksModalProps> = ({ isOpen, onClose,
               <button
                 onClick={handleAdd}
                 disabled={!bookmarkName.trim()}
-                className="px-3 py-1.5 bg-[#185ABD] text-white rounded font-medium hover:bg-[#104A9B] disabled:opacity-40 flex items-center gap-1 shadow-2xs"
+                className="px-3 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border dark:border-[#383838] rounded font-medium hover:bg-[#104A9B] disabled:opacity-40 flex items-center gap-1 shadow-2xs cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add</span>
@@ -115,10 +140,10 @@ export const BookmarksModal: React.FC<BookmarksModalProps> = ({ isOpen, onClose,
           </div>
 
           <div>
-            <span className="block text-slate-700 font-semibold mb-1.5">
+            <span className="block text-slate-700 dark:text-slate-200 font-semibold mb-1.5">
               Bookmarks in this Document ({bookmarks.length}):
             </span>
-            <div className="border border-slate-300 rounded bg-slate-50 min-h-[140px] max-h-[200px] overflow-y-auto p-1 divide-y divide-slate-100">
+            <div className="border border-slate-300 dark:border-slate-700 rounded bg-slate-50 dark:bg-[#252526] min-h-[140px] max-h-[200px] overflow-y-auto p-1 divide-y divide-slate-100 dark:divide-slate-700">
               {bookmarks.length === 0 ? (
                 <div className="py-8 text-center text-slate-400 italic text-[11px]">
                   No bookmarks defined yet. Enter a name above to create one.
@@ -127,13 +152,18 @@ export const BookmarksModal: React.FC<BookmarksModalProps> = ({ isOpen, onClose,
                 bookmarks.map((bm) => (
                   <div
                     key={bm.name}
-                    onClick={() => setSelectedBookmark(bm.name)}
+                    onClick={() => {
+                      setSelectedBookmark(bm.name);
+                      setBookmarkName(bm.name);
+                    }}
                     className={`p-2 rounded flex items-center justify-between cursor-pointer transition ${
-                      selectedBookmark === bm.name ? 'bg-blue-100/70 text-[#185ABD] font-semibold' : 'hover:bg-slate-100 text-slate-700'
+                      selectedBookmark === bm.name
+                        ? 'bg-blue-100/70 dark:bg-blue-900/40 text-[#185ABD] dark:text-blue-300 font-semibold'
+                        : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     <div className="flex items-center gap-2">
-                      <Bookmark className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      <Bookmark className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                       <span>{bm.name}</span>
                     </div>
                     <div className="flex items-center gap-1">
@@ -142,7 +172,7 @@ export const BookmarksModal: React.FC<BookmarksModalProps> = ({ isOpen, onClose,
                           e.stopPropagation();
                           handleGoTo(bm.name);
                         }}
-                        className="px-2 py-0.5 bg-white border border-slate-200 hover:border-[#185ABD] text-[#185ABD] rounded text-[11px] flex items-center gap-1 shadow-2xs"
+                        className="px-2 py-0.5 bg-white dark:bg-[#1E1E1E] border border-slate-200 dark:border-slate-700 hover:border-[#185ABD] text-[#185ABD] dark:text-blue-400 rounded text-[11px] flex items-center gap-1 shadow-2xs"
                         title="Jump to this bookmark"
                       >
                         <span>Go To</span>
@@ -153,7 +183,7 @@ export const BookmarksModal: React.FC<BookmarksModalProps> = ({ isOpen, onClose,
                           e.stopPropagation();
                           handleDelete(bm.name);
                         }}
-                        className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-white"
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-white dark:hover:bg-slate-700"
                         title="Delete bookmark"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -167,10 +197,10 @@ export const BookmarksModal: React.FC<BookmarksModalProps> = ({ isOpen, onClose,
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex items-center justify-end gap-2">
+        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex items-center justify-end gap-2 dark:bg-[#252526] dark:border-slate-700">
           <button
             onClick={onClose}
-            className="px-4 py-1.5 text-xs text-slate-600 hover:bg-slate-200 rounded transition"
+            className="px-4 py-1.5 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded transition cursor-pointer"
           >
             Close
           </button>

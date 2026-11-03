@@ -81,7 +81,7 @@ export const EnvelopesLabelsDialog: React.FC = () => {
     <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
       <div className="bg-[#FAF9F8] border border-slate-300 rounded-lg shadow-2xl w-full max-w-xl flex flex-col font-sans animate-in fade-in zoom-in-95 duration-100 overflow-hidden text-xs">
         {/* Title Bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200">
+        <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200 dark:bg-[#1E1E1E] dark:border-slate-700">
           <div className="flex items-center gap-2">
             <div className="w-5 h-5 rounded bg-[#185ABD] text-white flex items-center justify-center shadow-2xs">
               {activeTab === 'envelopes' ? <Mail className="w-3.5 h-3.5" /> : <Tag className="w-3.5 h-3.5" />}
@@ -99,13 +99,13 @@ export const EnvelopesLabelsDialog: React.FC = () => {
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex items-center border-b border-slate-200 bg-white px-2 pt-1 gap-1">
+        <div className="flex items-center border-b border-slate-200 bg-white px-2 pt-1 gap-1 dark:bg-[#1E1E1E] dark:border-slate-700">
           <button
             onClick={() => setActiveTab('envelopes')}
             className={`flex items-center gap-1.5 px-4 py-2 border-b-2 font-medium cursor-pointer transition ${
               activeTab === 'envelopes'
                 ? 'border-[#185ABD] text-[#185ABD] font-semibold bg-blue-50/40'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <Mail className="w-3.5 h-3.5" />
@@ -116,7 +116,7 @@ export const EnvelopesLabelsDialog: React.FC = () => {
             className={`flex items-center gap-1.5 px-4 py-2 border-b-2 font-medium cursor-pointer transition ${
               activeTab === 'labels'
                 ? 'border-[#185ABD] text-[#185ABD] font-semibold bg-blue-50/40'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <Tag className="w-3.5 h-3.5" />
@@ -136,7 +136,7 @@ export const EnvelopesLabelsDialog: React.FC = () => {
                   value={deliveryAddress}
                   onChange={(e) => setDeliveryAddress(e.target.value)}
                   placeholder="Type delivery address here..."
-                  className="w-full bg-white border border-slate-300 rounded p-2 font-sans text-xs focus:outline-none focus:border-[#185ABD] shadow-2xs resize-none"
+                  className="w-full bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] border border-slate-300 rounded p-2 font-sans text-xs focus:outline-none focus:border-[#185ABD] shadow-2xs resize-none"
                 />
               </div>
 
@@ -182,7 +182,7 @@ export const EnvelopesLabelsDialog: React.FC = () => {
                   <select
                     value={envelopeSize}
                     onChange={(e) => setEnvelopeSize(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded p-1.5 text-xs focus:outline-none focus:border-[#185ABD]"
+                    className="w-full bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] border border-slate-300 rounded p-1.5 text-xs focus:outline-none focus:border-[#185ABD]"
                   >
                     <option>Size 10 (4 1/8 x 9 1/2 in)</option>
                     <option>DL (110 x 220 mm)</option>
@@ -204,7 +204,7 @@ export const EnvelopesLabelsDialog: React.FC = () => {
                   value={deliveryAddress}
                   onChange={(e) => setDeliveryAddress(e.target.value)}
                   placeholder="Type label address text here..."
-                  className="w-full bg-white border border-slate-300 rounded p-2 font-sans text-xs focus:outline-none focus:border-[#185ABD] shadow-2xs resize-none"
+                  className="w-full bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] border border-slate-300 rounded p-2 font-sans text-xs focus:outline-none focus:border-[#185ABD] shadow-2xs resize-none"
                 />
               </div>
 
@@ -264,7 +264,7 @@ export const EnvelopesLabelsDialog: React.FC = () => {
                   <select
                     value={labelVendor}
                     onChange={(e) => setLabelVendor(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded p-1.5 text-xs focus:outline-none focus:border-[#185ABD]"
+                    className="w-full bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] border border-slate-300 rounded p-1.5 text-xs focus:outline-none focus:border-[#185ABD]"
                   >
                     <option>Avery US Letter 5160 - Easy Peel Address Labels (30/page)</option>
                     <option>Avery US Letter 5163 - Shipping Labels (10/page)</option>
@@ -282,7 +282,7 @@ export const EnvelopesLabelsDialog: React.FC = () => {
           <button
             onClick={handlePrint}
             disabled={!deliveryAddress.trim()}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-300 text-slate-700 rounded font-medium transition cursor-pointer shadow-2xs"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-300 text-slate-700 rounded font-medium transition cursor-pointer shadow-2xs dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
             title={!deliveryAddress.trim() ? 'Please enter a delivery address first' : 'Print envelopes or labels'}
           >
             <Printer className="w-3.5 h-3.5" />
@@ -291,7 +291,7 @@ export const EnvelopesLabelsDialog: React.FC = () => {
           <button
             onClick={handleAddToDocument}
             disabled={!deliveryAddress.trim()}
-            className="flex items-center gap-1.5 px-4 py-1.5 bg-[#185ABD] hover:bg-[#114A9B] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded font-semibold transition cursor-pointer shadow-xs"
+            className="flex items-center gap-1.5 px-4 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#114A9B] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded font-semibold transition cursor-pointer shadow-xs"
             title={!deliveryAddress.trim() ? 'Please enter a delivery address first' : 'Insert into current document'}
           >
             <FileText className="w-3.5 h-3.5" />
@@ -299,7 +299,7 @@ export const EnvelopesLabelsDialog: React.FC = () => {
           </button>
           <button
             onClick={() => setEnvelopesLabelsOpen(false)}
-            className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded transition cursor-pointer shadow-2xs"
+            className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded transition cursor-pointer shadow-2xs dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             Cancel
           </button>

@@ -282,7 +282,7 @@ export const SmartArtTextPane: React.FC<SmartArtTextPaneProps> = ({ onItemsChang
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => handleAddItem(focusedId || undefined)}
-              className="flex-1 py-1.5 px-3 text-xs font-semibold bg-[#185ABD] hover:bg-[#104A9B] text-white rounded-md transition cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+              className="flex-1 py-1.5 px-3 text-xs font-semibold bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white rounded-md transition cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
               title="Add a new shape at the current position (Enter)"
             >
               <Plus className="w-3.5 h-3.5" />

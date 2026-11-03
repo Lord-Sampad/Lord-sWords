@@ -18,7 +18,7 @@ export const NativeDesktopModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 select-none animate-in fade-in duration-150 no-print">
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-xl overflow-hidden text-slate-800">
+      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-xl shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-xl overflow-hidden text-slate-800">
         {/* Titlebar */}
         <div className="bg-gradient-to-r from-[#185ABD] to-[#104A9B] text-white px-5 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -45,17 +45,17 @@ export const NativeDesktopModal: React.FC = () => {
 
           {/* Key Advantages */}
           <div className="grid grid-cols-3 gap-3">
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 dark:bg-[#252526] dark:border-slate-700">
               <Cpu className="w-4 h-4 text-[#185ABD] mb-1.5" />
               <h4 className="font-semibold text-slate-800 text-[11px] mb-0.5">Native Rust Core</h4>
               <p className="text-[10px] text-slate-500">Low RAM usage (~40MB) using Windows native WebView2 runtime.</p>
             </div>
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 dark:bg-[#252526] dark:border-slate-700">
               <HardDrive className="w-4 h-4 text-emerald-600 mb-1.5" />
               <h4 className="font-semibold text-slate-800 text-[11px] mb-0.5">100% Offline</h4>
               <p className="text-[10px] text-slate-500">Full word processing, formatting, and export without cloud lock-in.</p>
             </div>
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 dark:bg-[#252526] dark:border-slate-700">
               <ShieldCheck className="w-4 h-4 text-indigo-600 mb-1.5" />
               <h4 className="font-semibold text-slate-800 text-[11px] mb-0.5">Windows Installer</h4>
               <p className="text-[10px] text-slate-500">Generates standalone .exe and NSIS setup installer packages.</p>
@@ -88,10 +88,10 @@ export const NativeDesktopModal: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-50 px-6 py-3 border-t border-slate-200 flex justify-end gap-2">
+        <div className="bg-slate-50 px-6 py-3 border-t border-slate-200 flex justify-end gap-2 dark:bg-[#252526] dark:border-slate-700">
           <button
             onClick={() => setDesktopModalOpen(false)}
-            className="px-4 py-2 bg-[#185ABD] hover:bg-[#104A9B] text-white font-semibold rounded-md text-xs transition"
+            className="px-4 py-2 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white font-semibold rounded-md text-xs transition"
           >
             Got It
           </button>

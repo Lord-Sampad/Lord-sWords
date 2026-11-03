@@ -357,10 +357,10 @@ export const PageBorderDialog: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4 select-none animate-in fade-in duration-150 no-print">
-      <div className="bg-[#FBFBFA] rounded-lg shadow-2xl border border-slate-300 w-full max-w-[720px] overflow-hidden text-slate-800 text-xs flex flex-col animate-in zoom-in-95 duration-150">
+      <div className="bg-[#FBFBFA] dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] rounded-lg shadow-2xl border border-slate-300 w-full max-w-[720px] overflow-hidden text-slate-800 text-xs flex flex-col animate-in zoom-in-95 duration-150">
         
         {/* Titlebar */}
-        <div className="bg-[#185ABD] text-white px-4 py-2.5 flex items-center justify-between select-none">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2.5 flex items-center justify-between select-none">
           <div className="flex items-center gap-2">
             <PageBordersRibbonIcon />
             <span className="font-semibold text-xs tracking-wide">Borders and Shading</span>
@@ -375,13 +375,13 @@ export const PageBorderDialog: React.FC = () => {
         </div>
 
         {/* Tab Headers */}
-        <div className="flex border-b border-slate-300 bg-slate-100 px-3 pt-2 gap-1 select-none">
+        <div className="flex border-b border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-[#252526] px-3 pt-2 gap-1 select-none">
           <button
             onClick={() => setActiveTab('borders')}
             className={`px-3.5 py-1.5 text-xs font-medium rounded-t transition border-t border-x cursor-pointer ${
               activeTab === 'borders'
-                ? 'bg-white border-slate-300 text-[#185ABD] font-semibold -mb-px z-10 shadow-xs'
-                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                ? 'bg-white dark:bg-[#1E1E1E] border-slate-300 dark:border-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold -mb-px z-10 shadow-xs'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/60'
             }`}
           >
             Borders
@@ -390,8 +390,8 @@ export const PageBorderDialog: React.FC = () => {
             onClick={() => setActiveTab('page_border')}
             className={`px-3.5 py-1.5 text-xs font-medium rounded-t transition border-t border-x cursor-pointer ${
               activeTab === 'page_border'
-                ? 'bg-white border-slate-300 text-[#185ABD] font-semibold -mb-px z-10 shadow-xs'
-                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                ? 'bg-white dark:bg-[#1E1E1E] border-slate-300 dark:border-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold -mb-px z-10 shadow-xs'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/60'
             }`}
           >
             Page Border
@@ -400,8 +400,8 @@ export const PageBorderDialog: React.FC = () => {
             onClick={() => setActiveTab('shading')}
             className={`px-3.5 py-1.5 text-xs font-medium rounded-t transition border-t border-x cursor-pointer ${
               activeTab === 'shading'
-                ? 'bg-white border-slate-300 text-[#185ABD] font-semibold -mb-px z-10 shadow-xs'
-                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+                ? 'bg-white dark:bg-[#1E1E1E] border-slate-300 dark:border-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold -mb-px z-10 shadow-xs'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/60'
             }`}
           >
             Shading
@@ -414,7 +414,7 @@ export const PageBorderDialog: React.FC = () => {
             <div className="grid grid-cols-12 gap-4">
               
               {/* Left Column: Setting Presets */}
-              <div className="col-span-3 border border-slate-200 rounded-md p-2 bg-slate-50 flex flex-col gap-1.5 shadow-xs">
+              <div className="col-span-3 border border-slate-200 rounded-md p-2 bg-slate-50 flex flex-col gap-1.5 shadow-xs dark:bg-[#252526] dark:border-slate-700">
                 <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5 block">
                   Setting:
                 </span>
@@ -454,7 +454,7 @@ export const PageBorderDialog: React.FC = () => {
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 block">
                     Style:
                   </span>
-                  <div className="border border-slate-300 rounded-md h-[132px] overflow-y-auto bg-white p-1 flex flex-col gap-1 shadow-inner">
+                  <div className="border border-slate-300 dark:border-slate-700 rounded-md h-[132px] overflow-y-auto bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 p-1 flex flex-col gap-1 shadow-inner">
                     {[
                       { id: 'solid', label: 'Solid Line', render: <div style={{ borderTop: `2px solid ${color}`, width: '100%' }} /> },
                       { id: 'dotted', label: 'Dotted Line', render: <div style={{ borderTop: `2px dotted ${color}`, width: '100%' }} /> },
@@ -515,7 +515,7 @@ export const PageBorderDialog: React.FC = () => {
                     <select
                       value={color}
                       onChange={(e) => setColor(e.target.value)}
-                      className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded text-xs outline-none bg-white focus:border-[#185ABD] shadow-xs cursor-pointer"
+                      className="flex-1 px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded text-xs outline-none bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 focus:border-[#185ABD] shadow-xs cursor-pointer"
                     >
                       {OFFICE_COLORS.map((c) => (
                         <option key={c.value} value={c.value}>
@@ -534,7 +534,7 @@ export const PageBorderDialog: React.FC = () => {
                   <select
                     value={widthPt}
                     onChange={(e) => setWidthPt(parseFloat(e.target.value))}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs outline-none bg-white focus:border-[#185ABD] shadow-xs cursor-pointer"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs outline-none bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] focus:border-[#185ABD] shadow-xs cursor-pointer"
                   >
                     <option value={0.25}>¼ pt</option>
                     <option value={0.5}>½ pt</option>
@@ -752,7 +752,7 @@ export const PageBorderDialog: React.FC = () => {
                   <select
                     value={applyTo}
                     onChange={(e) => setApplyTo(e.target.value)}
-                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs outline-none bg-white focus:border-[#185ABD] shadow-xs cursor-pointer"
+                    className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs outline-none bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] focus:border-[#185ABD] shadow-xs cursor-pointer"
                   >
                     <option value="all_pages">Whole document</option>
                     <option value="first_page">This section - First page only</option>
@@ -776,7 +776,7 @@ export const PageBorderDialog: React.FC = () => {
             /* Authentic Paragraph Borders Tab */
             <div className="grid grid-cols-12 gap-4 py-1">
               {/* Left Column: Preset */}
-              <div className="col-span-3 border border-slate-200 rounded-md p-2 bg-slate-50 flex flex-col gap-1.5 shadow-xs">
+              <div className="col-span-3 border border-slate-200 rounded-md p-2 bg-slate-50 flex flex-col gap-1.5 shadow-xs dark:bg-[#252526] dark:border-slate-700">
                 <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-0.5 block">
                   Setting:
                 </span>
@@ -813,7 +813,7 @@ export const PageBorderDialog: React.FC = () => {
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 block">
                     Style:
                   </span>
-                  <div className="border border-slate-300 rounded-md h-[132px] overflow-y-auto bg-white p-1 flex flex-col gap-1 shadow-inner">
+                  <div className="border border-slate-300 dark:border-slate-700 rounded-md h-[132px] overflow-y-auto bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 p-1 flex flex-col gap-1 shadow-inner">
                     {[
                       { id: 'solid', label: 'Solid Line', render: <div style={{ borderTop: `2px solid ${paraColor}`, width: '100%' }} /> },
                       { id: 'dotted', label: 'Dotted Line', render: <div style={{ borderTop: `2px dotted ${paraColor}`, width: '100%' }} /> },
@@ -866,7 +866,7 @@ export const PageBorderDialog: React.FC = () => {
                     <select
                       value={paraColor}
                       onChange={(e) => setParaColor(e.target.value)}
-                      className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded text-xs outline-none bg-white focus:border-[#185ABD] shadow-xs cursor-pointer"
+                      className="flex-1 px-2.5 py-1.5 border border-slate-300 dark:border-slate-700 rounded text-xs outline-none bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 focus:border-[#185ABD] shadow-xs cursor-pointer"
                     >
                       {OFFICE_COLORS.map((c) => (
                         <option key={c.value} value={c.value}>
@@ -884,7 +884,7 @@ export const PageBorderDialog: React.FC = () => {
                   <select
                     value={paraWidthPt}
                     onChange={(e) => setParaWidthPt(parseFloat(e.target.value))}
-                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs outline-none bg-white focus:border-[#185ABD] shadow-xs cursor-pointer"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs outline-none bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] focus:border-[#185ABD] shadow-xs cursor-pointer"
                   >
                     <option value={0.5}>½ pt</option>
                     <option value={0.75}>¾ pt</option>
@@ -1034,7 +1034,7 @@ export const PageBorderDialog: React.FC = () => {
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 block">
                     Apply to:
                   </span>
-                  <select className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white outline-none focus:border-[#185ABD] shadow-xs cursor-pointer">
+                  <select className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD] shadow-xs cursor-pointer">
                     <option>Paragraph</option>
                     <option>Text</option>
                   </select>
@@ -1062,7 +1062,7 @@ export const PageBorderDialog: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-5 gap-2 border border-slate-200 rounded-md p-2.5 bg-slate-50">
+                  <div className="grid grid-cols-5 gap-2 border border-slate-200 rounded-md p-2.5 bg-slate-50 dark:bg-[#252526] dark:border-slate-700">
                     {[
                       { name: 'No Color', val: '#FFFFFF' },
                       { name: 'Light Blue', val: '#E0F2FE' },
@@ -1102,7 +1102,7 @@ export const PageBorderDialog: React.FC = () => {
                     <select
                       value={shadingPattern}
                       onChange={(e) => setShadingPattern(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white outline-none focus:border-[#185ABD] shadow-xs cursor-pointer"
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD] shadow-xs cursor-pointer"
                     >
                       <option value="clear">Clear (Solid Fill)</option>
                       <option value="5%">5% Tint</option>
@@ -1119,7 +1119,7 @@ export const PageBorderDialog: React.FC = () => {
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 block">
                     Apply to:
                   </span>
-                  <select className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white outline-none focus:border-[#185ABD] shadow-xs cursor-pointer">
+                  <select className="w-full px-2 py-1.5 border border-slate-300 rounded text-xs bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD] shadow-xs cursor-pointer">
                     <option>Paragraph</option>
                     <option>Text</option>
                   </select>
@@ -1147,7 +1147,7 @@ export const PageBorderDialog: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-100 px-4 py-3 border-t border-slate-300 flex items-center justify-between">
+        <div className="bg-slate-100 dark:bg-[#252526] px-4 py-3 border-t border-slate-300 dark:border-slate-700 flex items-center justify-between">
           <button
             onClick={handleRemove}
             className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 text-slate-700 hover:bg-slate-200/80 rounded text-xs transition cursor-pointer shadow-xs"
@@ -1164,7 +1164,7 @@ export const PageBorderDialog: React.FC = () => {
             </button>
             <button
               onClick={handleApply}
-              className="px-5 py-1.5 bg-[#185ABD] hover:bg-[#104A9B] active:bg-[#0D3A78] text-white font-semibold rounded text-xs shadow-sm transition cursor-pointer"
+              className="px-5 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] active:bg-[#0D3A78] text-white font-semibold rounded text-xs shadow-sm transition cursor-pointer"
             >
               OK
             </button>
@@ -1175,9 +1175,9 @@ export const PageBorderDialog: React.FC = () => {
       {/* Word-Authentic "Borders and Shading Options" Sub-Dialog */}
       {isOptionsOpen && (
         <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/40 backdrop-blur-[1px] p-4">
-          <div className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-[420px] overflow-hidden text-slate-800 text-xs animate-in zoom-in-95 duration-100">
+          <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-[420px] overflow-hidden text-slate-800 text-xs animate-in zoom-in-95 duration-100">
             {/* Header */}
-            <div className="bg-[#185ABD] text-white px-4 py-2 flex items-center justify-between">
+            <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2 flex items-center justify-between">
               <span className="font-semibold tracking-wide">Borders and Shading Options</span>
               <button
                 onClick={() => setIsOptionsOpen(false)}
@@ -1191,14 +1191,14 @@ export const PageBorderDialog: React.FC = () => {
             <div className="p-4 flex flex-col gap-3.5">
               <div>
                 <span className="font-bold text-slate-700 block mb-1.5">Margin Distances (pt):</span>
-                <div className="grid grid-cols-2 gap-3 bg-slate-50 p-2.5 rounded border border-slate-200">
+                <div className="grid grid-cols-2 gap-3 bg-slate-50 p-2.5 rounded border border-slate-200 dark:bg-[#252526] dark:border-slate-700">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-600">Top:</span>
                     <input
                       type="number"
                       value={topDistancePt}
                       onChange={(e) => setTopDistancePt(Math.max(1, parseInt(e.target.value) || 18))}
-                      className="w-16 px-1.5 py-1 border border-slate-300 rounded text-right bg-white shadow-2xs"
+                      className="w-16 px-1.5 py-1 border border-slate-300 dark:border-slate-700 rounded text-right bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 shadow-2xs"
                     />
                   </div>
                   <div className="flex items-center justify-between">
@@ -1207,7 +1207,7 @@ export const PageBorderDialog: React.FC = () => {
                       type="number"
                       value={bottomDistancePt}
                       onChange={(e) => setBottomDistancePt(Math.max(1, parseInt(e.target.value) || 18))}
-                      className="w-16 px-1.5 py-1 border border-slate-300 rounded text-right bg-white shadow-2xs"
+                      className="w-16 px-1.5 py-1 border border-slate-300 dark:border-slate-700 rounded text-right bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 shadow-2xs"
                     />
                   </div>
                   <div className="flex items-center justify-between">
@@ -1216,7 +1216,7 @@ export const PageBorderDialog: React.FC = () => {
                       type="number"
                       value={leftDistancePt}
                       onChange={(e) => setLeftDistancePt(Math.max(1, parseInt(e.target.value) || 18))}
-                      className="w-16 px-1.5 py-1 border border-slate-300 rounded text-right bg-white shadow-2xs"
+                      className="w-16 px-1.5 py-1 border border-slate-300 dark:border-slate-700 rounded text-right bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 shadow-2xs"
                     />
                   </div>
                   <div className="flex items-center justify-between">
@@ -1225,7 +1225,7 @@ export const PageBorderDialog: React.FC = () => {
                       type="number"
                       value={rightDistancePt}
                       onChange={(e) => setRightDistancePt(Math.max(1, parseInt(e.target.value) || 18))}
-                      className="w-16 px-1.5 py-1 border border-slate-300 rounded text-right bg-white shadow-2xs"
+                      className="w-16 px-1.5 py-1 border border-slate-300 dark:border-slate-700 rounded text-right bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 shadow-2xs"
                     />
                   </div>
                 </div>
@@ -1236,14 +1236,14 @@ export const PageBorderDialog: React.FC = () => {
                 <select
                   value={measureFrom}
                   onChange={(e) => setMeasureFrom(e.target.value as any)}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white outline-none focus:border-[#185ABD] shadow-2xs cursor-pointer"
+                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD] shadow-2xs cursor-pointer"
                 >
                   <option value="edge">Edge of page</option>
                   <option value="text">Text margins</option>
                 </select>
               </div>
 
-              <div className="bg-slate-50 p-2.5 rounded border border-slate-200 flex flex-col gap-2">
+              <div className="bg-slate-50 p-2.5 rounded border border-slate-200 flex flex-col gap-2 dark:bg-[#252526] dark:border-slate-700">
                 <label className="flex items-center gap-2 cursor-pointer text-slate-700">
                   <input
                     type="checkbox"
@@ -1266,10 +1266,10 @@ export const PageBorderDialog: React.FC = () => {
             </div>
 
             {/* Footer */}
-            <div className="bg-slate-100 px-4 py-2.5 border-t border-slate-200 flex justify-end gap-2">
+            <div className="bg-slate-100 dark:bg-[#252526] px-4 py-2.5 border-t border-slate-200 dark:border-slate-700 flex justify-end gap-2">
               <button
                 onClick={() => setIsOptionsOpen(false)}
-                className="px-4 py-1 bg-[#185ABD] hover:bg-[#104A9B] text-white font-medium rounded text-xs transition cursor-pointer shadow-xs"
+                className="px-4 py-1 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white font-medium rounded text-xs transition cursor-pointer shadow-xs"
               >
                 OK
               </button>

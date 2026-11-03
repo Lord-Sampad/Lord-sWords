@@ -111,9 +111,9 @@ export const PageSetupDialog: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none animate-in fade-in duration-100 no-print">
-      <div className="bg-[#FBFBFA] rounded shadow-2xl border border-slate-300 w-full max-w-lg overflow-hidden text-slate-800 text-xs">
+      <div className="bg-[#FBFBFA] dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] rounded shadow-2xl border border-slate-300 w-full max-w-lg overflow-hidden text-slate-800 text-xs">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] text-white px-4 py-2 flex items-center justify-between">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FileText className="w-4 h-4 text-white" />
             <span className="font-semibold text-xs">Page Setup</span>
@@ -127,13 +127,13 @@ export const PageSetupDialog: React.FC = () => {
         </div>
 
         {/* Tab Headers */}
-        <div className="flex border-b border-slate-200 bg-slate-100 px-3 pt-2 gap-1">
+        <div className="flex border-b border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-[#252526] px-3 pt-2 gap-1">
           <button
             onClick={() => setActiveTab('margins')}
             className={`px-3 py-1.5 text-xs font-medium rounded-t transition border-t border-x cursor-pointer ${
               activeTab === 'margins'
-                ? 'bg-white border-slate-300 text-[#185ABD] font-semibold -mb-px'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'bg-white dark:bg-[#1E1E1E] border-slate-300 dark:border-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold -mb-px'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             Margins
@@ -142,8 +142,8 @@ export const PageSetupDialog: React.FC = () => {
             onClick={() => setActiveTab('paper')}
             className={`px-3 py-1.5 text-xs font-medium rounded-t transition border-t border-x cursor-pointer ${
               activeTab === 'paper'
-                ? 'bg-white border-slate-300 text-[#185ABD] font-semibold -mb-px'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'bg-white dark:bg-[#1E1E1E] border-slate-300 dark:border-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold -mb-px'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             Paper
@@ -152,8 +152,8 @@ export const PageSetupDialog: React.FC = () => {
             onClick={() => setActiveTab('layout')}
             className={`px-3 py-1.5 text-xs font-medium rounded-t transition border-t border-x cursor-pointer ${
               activeTab === 'layout'
-                ? 'bg-white border-slate-300 text-[#185ABD] font-semibold -mb-px'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'bg-white dark:bg-[#1E1E1E] border-slate-300 dark:border-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold -mb-px'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             Layout
@@ -162,8 +162,8 @@ export const PageSetupDialog: React.FC = () => {
             onClick={() => setActiveTab('columns')}
             className={`px-3 py-1.5 text-xs font-medium rounded-t transition border-t border-x cursor-pointer flex items-center gap-1.5 ${
               activeTab === 'columns'
-                ? 'bg-white border-slate-300 text-[#185ABD] font-semibold -mb-px'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                ? 'bg-white dark:bg-[#1E1E1E] border-slate-300 dark:border-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold -mb-px'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <ColumnsIcon className="w-3.5 h-3.5" />
@@ -183,7 +183,7 @@ export const PageSetupDialog: React.FC = () => {
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-slate-600">Top:</label>
-                    <div className="flex items-center border border-slate-300 rounded px-1.5 py-0.5 bg-white w-24">
+                    <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 w-24">
                       <input
                         type="number"
                         step="0.1"
@@ -198,7 +198,7 @@ export const PageSetupDialog: React.FC = () => {
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-slate-600">Bottom:</label>
-                    <div className="flex items-center border border-slate-300 rounded px-1.5 py-0.5 bg-white w-24">
+                    <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 w-24">
                       <input
                         type="number"
                         step="0.1"
@@ -213,7 +213,7 @@ export const PageSetupDialog: React.FC = () => {
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-slate-600">Left:</label>
-                    <div className="flex items-center border border-slate-300 rounded px-1.5 py-0.5 bg-white w-24">
+                    <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 w-24">
                       <input
                         type="number"
                         step="0.1"
@@ -228,7 +228,7 @@ export const PageSetupDialog: React.FC = () => {
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-slate-600">Right:</label>
-                    <div className="flex items-center border border-slate-300 rounded px-1.5 py-0.5 bg-white w-24">
+                    <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 w-24">
                       <input
                         type="number"
                         step="0.1"
@@ -300,7 +300,7 @@ export const PageSetupDialog: React.FC = () => {
                     <select
                       value={sizeVal}
                       onChange={(e) => setSizeVal(e.target.value as PageSize)}
-                      className="w-full border border-slate-300 rounded p-1.5 bg-white text-xs text-slate-700 outline-none focus:border-[#185ABD]"
+                      className="w-full border border-slate-300 rounded p-1.5 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] text-xs text-slate-700 outline-none focus:border-[#185ABD]"
                     >
                       <option value="letter">Letter (8.5" × 11")</option>
                       <option value="legal">Legal (8.5" × 14")</option>
@@ -341,7 +341,7 @@ export const PageSetupDialog: React.FC = () => {
                 <div className="space-y-3 pt-1">
                   <div>
                     <label className="text-slate-600 block mb-1">Section start:</label>
-                    <select className="w-full border border-slate-300 rounded p-1.5 bg-white text-xs text-slate-700 outline-none">
+                    <select className="w-full border border-slate-300 rounded p-1.5 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] text-xs text-slate-700 outline-none">
                       <option>New page</option>
                       <option>Continuous</option>
                       <option>Even page</option>
@@ -521,7 +521,7 @@ export const PageSetupDialog: React.FC = () => {
               <div className="grid grid-cols-2 gap-4">
                 <div className="flex items-center justify-between border border-slate-200 rounded p-2.5">
                   <label className="text-slate-700 font-medium">Number of columns:</label>
-                  <div className="flex items-center border border-slate-300 rounded px-2 py-0.5 bg-white w-20 justify-between">
+                  <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded px-2 py-0.5 bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 w-20 justify-between">
                     <span className="font-semibold text-slate-800">{columnsVal}</span>
                     <div className="flex flex-col -space-y-0.5">
                       <button
@@ -574,7 +574,7 @@ export const PageSetupDialog: React.FC = () => {
                     <select
                       value={columnGapVal}
                       onChange={(e) => setColumnGapVal(e.target.value)}
-                      className="border border-slate-300 rounded px-2 py-1 bg-white text-xs outline-none focus:border-[#185ABD]"
+                      className="border border-slate-300 dark:border-slate-700 rounded px-2 py-1 bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 text-xs outline-none focus:border-[#185ABD]"
                     >
                       <option value="0.25in">0.25 in (Narrow)</option>
                       <option value="0.35in">0.35 in</option>
@@ -601,7 +601,7 @@ export const PageSetupDialog: React.FC = () => {
           )}
 
           {/* Mini Live Preview Box (Reflects Margins, Orientation, and Columns in real-time) */}
-          <div className="border border-slate-200 rounded p-2.5 bg-slate-50 flex items-center justify-between">
+          <div className="border border-slate-200 rounded p-2.5 bg-slate-50 flex items-center justify-between dark:bg-[#252526] dark:border-slate-700">
             <div>
               <span className="font-semibold text-slate-700 block text-[11px]">Preview</span>
               <span className="text-slate-500 text-[10px]">
@@ -675,16 +675,16 @@ export const PageSetupDialog: React.FC = () => {
         </div>
 
         {/* Footer Buttons */}
-        <div className="bg-slate-100 px-4 py-2.5 border-t border-slate-200 flex items-center justify-end gap-2">
+        <div className="bg-slate-100 dark:bg-[#252526] px-4 py-2.5 border-t border-slate-200 dark:border-slate-700 flex items-center justify-end gap-2">
           <button
             onClick={() => setPageSetupDialogOpen(false)}
-            className="px-4 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 rounded text-slate-700 text-xs transition cursor-pointer"
+            className="px-4 py-1.5 bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 rounded text-slate-700 dark:text-slate-200 text-xs transition cursor-pointer"
           >
             Cancel
           </button>
           <button
             onClick={handleApply}
-            className="px-5 py-1.5 bg-[#185ABD] hover:bg-[#104A9B] text-white font-semibold rounded text-xs transition shadow-xs cursor-pointer flex items-center gap-1.5"
+            className="px-5 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white font-semibold rounded text-xs transition shadow-xs cursor-pointer flex items-center gap-1.5"
           >
             <Check className="w-3.5 h-3.5" />
             <span>OK</span>

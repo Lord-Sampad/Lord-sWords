@@ -20,9 +20,9 @@ export const WordCountDialog: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 select-none animate-in fade-in duration-100 no-print">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-sm overflow-hidden text-slate-800">
+      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-sm overflow-hidden text-slate-800">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] text-white px-4 py-2 flex items-center justify-between">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FileText className="w-4 h-4 text-white" />
             <span className="font-semibold text-xs">Word Count & Statistics</span>
@@ -68,10 +68,10 @@ export const WordCountDialog: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-50 px-4 py-2.5 border-t border-slate-200 flex justify-end">
+        <div className="bg-slate-50 px-4 py-2.5 border-t border-slate-200 flex justify-end dark:bg-[#252526] dark:border-slate-700">
           <button
             onClick={() => setStatsOpen(false)}
-            className="px-4 py-1.5 bg-[#185ABD] hover:bg-[#104A9B] text-white font-medium rounded text-xs transition"
+            className="px-4 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white font-medium rounded text-xs transition"
           >
             Close
           </button>

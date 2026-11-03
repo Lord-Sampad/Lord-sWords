@@ -48,6 +48,8 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
   onExecuteCommand,
 }) => {
   const {
+    appTheme,
+    isDarkCanvas,
     metadata,
     setDocumentTheme,
     setStyleSet,
@@ -60,8 +62,12 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
     setWatermarkDialogOpen,
     setPageBorderDialogOpen,
     setPageBorder,
-    insertSampleDesignDocument,
+    toggleSampleDoc,
+    isSampleDocActive,
+    resetDesignToDefault,
   } = useDocumentStore();
+
+  const isDarkMode = appTheme === 'dark' || (appTheme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) || isDarkCanvas;
 
   const [styleSetScrollIndex, setStyleSetScrollIndex] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -185,9 +191,35 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
     });
   };
 
-  const handleInsertSampleDoc = () => {
-    insertSampleDesignDocument();
-    setToastMessage('Sample document with headings, quote, and table inserted! Switch themes above.');
+  const handleToggleSampleDoc = async () => {
+    const isActive = await toggleSampleDoc();
+    if (isActive) {
+      setToastMessage('Sample Document active! Click again to revert to your original document.');
+    } else {
+      setToastMessage('Reverted to original document data.');
+    }
+    setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  const handleResetToDefaults = async () => {
+    let defaultThemeName = 'Office';
+    let isCustom = false;
+    try {
+      const stored = localStorage.getItem('lords_words_default_design');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        const th = OFFICE_THEMES.find((t) => t.id === parsed.theme);
+        if (th) defaultThemeName = th.name;
+        isCustom = true;
+      }
+    } catch {}
+
+    await resetDesignToDefault();
+    setToastMessage(
+      isCustom
+        ? `Reset formatting to your saved default template (${defaultThemeName})`
+        : `Reset formatting to standard default (${defaultThemeName})`
+    );
     setTimeout(() => setToastMessage(null), 3500);
   };
 
@@ -262,12 +294,20 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                   </div>
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={handleInsertSampleDoc}
-                      className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-[#185ABD] bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md font-medium transition cursor-pointer shadow-2xs"
-                      title="Insert sample formatted text with headings, quote, and table to test themes"
+                      onClick={handleToggleSampleDoc}
+                      className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md font-medium transition cursor-pointer shadow-2xs ${
+                        isSampleDocActive
+                          ? 'bg-[#185ABD] text-white hover:bg-[#104A9B]'
+                          : 'text-[#185ABD] bg-blue-50 hover:bg-blue-100 border border-blue-200'
+                      }`}
+                      title={
+                        isSampleDocActive
+                          ? 'Sample document is active. Click to revert to your original document.'
+                          : 'Insert sample formatted text with headings, quote, and table to test themes'
+                      }
                     >
-                      <Sparkles className="w-3.5 h-3.5 text-[#185ABD]" />
-                      <span>Sample Document</span>
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>{isSampleDocActive ? 'Revert to Original' : 'Sample Document'}</span>
                     </button>
                     <span className="text-[10px] text-slate-400 font-mono">29 Themes</span>
                   </div>
@@ -422,7 +462,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
       <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2 shrink-0 relative">
         <div className="flex items-center h-[68px] gap-2 px-1">
           {/* Style Sets Carousel Gallery (Horizontal Thumbnails) */}
-          <div className="flex items-center border border-slate-300 rounded bg-white shadow-2xs p-1 relative">
+          <div className="flex items-center border border-slate-300 dark:border-[#383838] rounded bg-white dark:bg-[#1E1E1E] shadow-2xs p-1 relative">
             <div className="flex items-center gap-1.5 overflow-hidden">
               {visibleStyleSets.map((st) => {
                 const isSelected = st.id === currentStyleSetId;
@@ -433,10 +473,10 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                     onMouseLeave={handleRevertPreview}
                     onClick={() => handleApplyStyleSet(st.id)}
                     className={`h-[56px] w-[86px] rounded p-1 flex flex-col justify-between text-left border transition cursor-pointer select-none group relative overflow-hidden ${
-                      isSelected
-                        ? 'border-[#185ABD] bg-blue-50/50 ring-2 ring-[#185ABD]/40 shadow-xs'
-                        : 'border-slate-200 hover:border-slate-400 bg-white hover:bg-slate-50/80'
-                    }`}
+    isSelected
+      ? 'border-[#185ABD] bg-blue-50/50 dark:bg-blue-950/50 ring-2 ring-[#185ABD]/40 shadow-xs'
+      : 'border-slate-200 dark:border-[#383838] hover:border-slate-400 dark:hover:border-slate-600 bg-white dark:bg-[#252526] hover:bg-slate-50/80 dark:hover:bg-[#2D2D2D]'
+  }`}
                     title={`${st.name}: ${st.description}`}
                   >
                     {/* Style Set Thumbnail Preview */}
@@ -458,7 +498,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                             st.isCentered ? 'text-center' : ''
                           }`}
                           style={{
-                            color: st.titleColorType === 'primary' ? currentTheme.primaryColor : '#1E293B',
+                            color: st.titleColorType === 'primary' ? currentTheme.primaryColor : isDarkMode ? '#E2E8F0' : '#1E293B',
                             fontFamily: st.titleFont,
                             textTransform: st.titleCase === 'uppercase' ? 'uppercase' : 'none',
                           }}
@@ -473,7 +513,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                           st.isCentered ? 'justify-center' : ''
                         }`}
                         style={{
-                          color: st.heading1ColorType === 'primary' ? currentTheme.primaryColor : '#475569',
+                          color: st.heading1ColorType === 'primary' ? currentTheme.primaryColor : isDarkMode ? '#CBD5E1' : '#475569',
                           fontFamily: st.heading1Font,
                         }}
                       >
@@ -495,8 +535,8 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
 
                       {/* Mock body text */}
                       <div className="space-y-0.5 mt-auto pt-0.5 opacity-60">
-                        <div className="h-0.5 w-full bg-slate-300 rounded-full" />
-                        <div className="h-0.5 w-3/4 bg-slate-200 rounded-full" />
+                        <div className="h-0.5 w-full bg-slate-300 dark:bg-slate-600 rounded-full" />
+                        <div className="h-0.5 w-3/4 bg-slate-200 dark:bg-slate-700 rounded-full" />
                       </div>
                     </div>
                   </button>
@@ -505,11 +545,11 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
             </div>
 
             {/* 3-Button Carousel Controls on Right (Up, Down, More dropdown) */}
-            <div className="flex flex-col border-l border-slate-200 pl-0.5 ml-1 h-[56px] justify-between">
+            <div className="flex flex-col border-l border-slate-200 dark:border-slate-700 pl-0.5 ml-1 h-[56px] justify-between">
               <button
                 disabled={styleSetScrollIndex <= 0}
                 onClick={handleScrollStylesUp}
-                className="w-4 h-4 flex items-center justify-center hover:bg-slate-100 rounded text-slate-500 disabled:opacity-30 cursor-pointer"
+                className="w-4 h-4 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 rounded text-slate-500 dark:text-slate-400 disabled:opacity-30 cursor-pointer"
                 title="Scroll styles up"
               >
                 <ChevronUp className="w-3 h-3" />
@@ -517,7 +557,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
               <button
                 disabled={styleSetScrollIndex >= DOCUMENT_STYLE_SETS.length - VISIBLE_COUNT}
                 onClick={handleScrollStylesDown}
-                className="w-4 h-4 flex items-center justify-center hover:bg-slate-100 rounded text-slate-500 disabled:opacity-30 cursor-pointer"
+                className="w-4 h-4 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 rounded text-slate-500 dark:text-slate-400 disabled:opacity-30 cursor-pointer"
                 title="Scroll styles down"
               >
                 <ChevronDown className="w-3 h-3" />
@@ -527,7 +567,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                   e.stopPropagation();
                   toggleMenu('designStyleSetsGallery');
                 }}
-                className={`w-4 h-4 flex items-center justify-center hover:bg-slate-100 rounded text-slate-500 cursor-pointer ${
+                className={`w-4 h-4 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 rounded text-slate-500 dark:text-slate-400 cursor-pointer ${
                   showStyleSetsGallery ? 'bg-slate-200 text-[#185ABD]' : ''
                 }`}
                 title="More: Expand full Style Sets gallery"
@@ -543,10 +583,10 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
             {showStyleSetsGallery && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute top-full mt-1 left-0 bg-white border border-slate-300 rounded-lg shadow-2xl p-3 z-50 w-[540px] max-h-[440px] overflow-y-auto text-slate-800 text-xs animate-in fade-in duration-100"
+                className="absolute top-full mt-1 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded-lg shadow-2xl p-3 z-50 w-[540px] max-h-[440px] overflow-y-auto text-slate-800 dark:text-slate-100 text-xs animate-in fade-in duration-100"
               >
-                <div className="flex items-center justify-between pb-2 border-b border-slate-200 mb-2.5">
-                  <span className="font-semibold text-slate-900 text-xs uppercase tracking-wider">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-700 mb-2.5">
+                  <span className="font-semibold text-slate-900 dark:text-slate-100 text-xs uppercase tracking-wider">
                     Document Formatting Style Sets
                   </span>
                   <span className="text-[10px] text-slate-400">15 Preset Styles</span>
@@ -563,20 +603,20 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                         onClick={() => handleApplyStyleSet(st.id)}
                         className={`p-2 rounded border text-left transition cursor-pointer flex flex-col justify-between h-[80px] ${
                           isSelected
-                            ? 'border-[#185ABD] bg-blue-50/70 ring-2 ring-[#185ABD]/30'
-                            : 'border-slate-200 hover:border-slate-400 hover:bg-slate-50'
+                            ? 'border-[#185ABD] bg-blue-50/70 dark:bg-blue-950/50 ring-2 ring-[#185ABD]/30'
+                            : 'border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 bg-white dark:bg-[#1E1E1E] hover:bg-slate-50 dark:hover:bg-[#2A2A2A]'
                         }`}
                       >
                         <div>
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-xs text-slate-800 truncate">{st.name}</span>
-                            {isSelected && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
+                            <span className="font-bold text-xs text-slate-800 dark:text-slate-100 truncate">{st.name}</span>
+                            {isSelected && <Check className="w-3.5 h-3.5 text-[#185ABD] dark:text-blue-400" />}
                           </div>
-                          <span className="text-[9.5px] text-slate-500 block line-clamp-2 leading-tight mt-0.5">
+                          <span className="text-[9.5px] text-slate-500 dark:text-slate-400 block line-clamp-2 leading-tight mt-0.5">
                             {st.description}
                           </span>
                         </div>
-                        <div className="w-full flex items-center justify-between text-[9px] text-slate-400 pt-1 border-t border-slate-100 font-mono">
+                        <div className="w-full flex items-center justify-between text-[9px] text-slate-400 dark:text-slate-500 pt-1 border-t border-slate-100 dark:border-slate-700 font-mono">
                           <span>{st.titleWeight.replace('font-', '')}</span>
                           <span>{st.titleCase}</span>
                         </div>
@@ -803,25 +843,60 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                 </div>
               )}
             </div>
+          </div>
 
-            {/* Quick Demo: Sample Document */}
+          {/* Divider */}
+          <div className="h-10 w-px bg-slate-200 dark:bg-[#3E3E3E] mx-1 shrink-0" />
+
+          {/* BIG BUTTON: Sample Doc Toggle */}
+          <button
+            onClick={handleToggleSampleDoc}
+            className={`flex flex-col items-center justify-center min-w-[56px] h-[58px] p-1 rounded border transition cursor-pointer group select-none relative ${
+              isSampleDocActive
+                ? 'bg-blue-100/90 dark:bg-blue-900/40 border-[#185ABD] dark:border-blue-400 text-[#185ABD] dark:text-blue-200 ring-2 ring-blue-300/60 shadow-xs'
+                : 'hover:bg-slate-100 dark:hover:bg-[#2D2D2D] hover:border-slate-300 border-transparent text-slate-700 dark:text-slate-200'
+            }`}
+            title={
+              isSampleDocActive
+                ? 'Sample Document is currently ACTIVE. Click to revert to your original document.'
+                : 'Toggle Sample Document: Click to view sample formatted document with headings, quotes, and table. Click again to revert.'
+            }
+          >
+            {isSampleDocActive && (
+              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#185ABD] ring-1 ring-white animate-pulse" />
+            )}
+            <div className={`p-1 rounded-md transition ${isSampleDocActive ? 'bg-[#185ABD] text-white shadow-2xs' : 'text-[#185ABD] group-hover:scale-110'}`}>
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans font-medium">
+              {isSampleDocActive ? (
+                <>Revert<br />Sample</>
+              ) : (
+                <>Sample<br />Doc</>
+              )}
+            </span>
+          </button>
+
+          {/* Reset to Defaults & Set as Default Stack */}
+          <div className="flex flex-col justify-center h-[58px] gap-1 pl-1 border-l border-slate-200 dark:border-[#3E3E3E]">
+            {/* Reset to Defaults */}
             <button
-              onClick={handleInsertSampleDoc}
-              className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[10.5px] hover:bg-blue-50 text-[#185ABD] transition cursor-pointer font-medium"
-              title="Insert sample text with Title, Headings, Quote, and Table to test all themes"
+              onClick={handleResetToDefaults}
+              className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[10.5px] hover:bg-amber-50 hover:text-amber-800 text-slate-700 dark:text-slate-200 transition cursor-pointer font-medium border border-transparent hover:border-amber-200"
+              title="Reset to Defaults: Revert document theme, colors, fonts, and spacing to your selected default"
             >
-              <Sparkles className="w-3 h-3 text-[#185ABD]" />
-              <span>Sample Doc</span>
+              <RotateCcw className="w-3 h-3 text-amber-600 shrink-0" />
+              <span className="whitespace-nowrap">Reset to Defaults</span>
             </button>
 
             {/* Set as Default */}
             <button
               onClick={handleSetAsDefault}
-              className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[10.5px] hover:bg-slate-100 transition cursor-pointer text-slate-700 hover:text-emerald-700"
-              title="Set as Default: Use these current settings for all new documents"
+              className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[10.5px] hover:bg-emerald-50 hover:text-emerald-800 text-slate-700 dark:text-slate-200 transition cursor-pointer font-medium border border-transparent hover:border-emerald-200"
+              title="Set as Default: Save current theme, colors, and formatting as your default for all new documents"
             >
               <SetAsDefaultRibbonIcon />
-              <span className="font-medium text-[10.5px]">Set as Default</span>
+              <span className="whitespace-nowrap">Set as Default</span>
             </button>
           </div>
         </div>

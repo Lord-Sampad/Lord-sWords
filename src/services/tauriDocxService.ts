@@ -8,13 +8,30 @@ import {
   measureText,
   HistoryEntry,
 } from './nativeDocxEngine';
+import { CitationSource } from '../types/document';
+import {
+  generateSmartArtHtml,
+  generateChartHtml,
+  DEFAULT_SMARTART_ITEMS,
+} from '../lib/graphicsGenerators';
 
 export type { HistoryEntry };
+
+export interface CommentDisplay {
+  id: string;
+  x: number;
+  y: number;
+  author: string;
+  date: string;
+  text: string;
+  selectedText?: string;
+}
 
 export interface PageDisplayList {
   page_index: number;
   width_px: number;
   height_px: number;
+  placeholder?: string | null;
   bg_color: string;
   watermark?: WatermarkDisplay | null;
   page_border?: PageBorderDisplay | null;
@@ -23,6 +40,7 @@ export interface PageDisplayList {
   page_number_text: string;
   page_number_x: number;
   page_number_y: number;
+  comments?: CommentDisplay[];
   items: DisplayItem[];
 }
 
@@ -62,7 +80,8 @@ export type DisplayItem =
   | ({ type: 'Rect' } & RectItem)
   | ({ type: 'Line' } & LineItem)
   | ({ type: 'Bullet' } & BulletItem)
-  | ({ type: 'Image' } & ImageItem);
+  | ({ type: 'Image' } & ImageItem)
+  | IllustrationItem;
 
 export interface TextItem {
   id: string;
@@ -78,11 +97,16 @@ export interface TextItem {
   color: string;
   highlight?: string | null;
   text_effect?: 'none' | 'shadow' | 'reflection' | 'glow' | 'outline' | null;
+  wordart_preset?: string | null;
+  bookmark_name?: string | null;
+  link_url?: string | null;
+  comment_id?: string | null;
   block_idx: number;
   run_idx: number;
   char_start: number;
   width_px: number;
   height_px: number;
+  placeholder?: string | null;
   table_cell?: {
     row_idx: number;
     col_idx: number;
@@ -97,6 +121,8 @@ export interface RectItem {
   fill_color?: string | null;
   stroke_color?: string | null;
   stroke_width: number;
+  radius?: number;
+  shadow?: boolean;
   block_idx?: number;
   table_cell?: {
     row_idx: number;
@@ -130,6 +156,42 @@ export interface ImageItem {
   height: number;
   src: string;
   alt: string;
+  styleId?: string;
+  borderColor?: string;
+  borderWidth?: number;
+  borderStyle?: string;
+  effectId?: string;
+  brightness?: number;
+  contrast?: number;
+  colorPreset?: string;
+  artisticEffect?: string;
+  crop?: any;
+  wrapMode?: 'inline' | 'square' | 'tight' | 'top_bottom' | 'behind' | 'in_front';
+  rotation?: number;
+  flipH?: boolean;
+  flipV?: boolean;
+  opacity?: number;
+  zIndex?: number;
+  vectorSvg?: string;
+}
+
+export interface IllustrationItem {
+  type: 'Illustration';
+  id: string;
+  illustrationType: 'smartart' | 'chart' | 'drawing' | 'icon' | 'equation';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  html: string;
+  data?: any;
+  wrapMode?: 'inline' | 'square' | 'tight' | 'top_bottom' | 'behind' | 'in_front';
+  rotation?: number;
+  flipH?: boolean;
+  flipV?: boolean;
+  opacity?: number;
+  zIndex?: number;
+  vectorSvg?: string;
 }
 
 export interface CaretRect {
@@ -176,6 +238,7 @@ export const isTauriEnvironment = (): boolean => {
 // Pure TypeScript DOCX Engine Instance for in-browser client execution
 const localEngine = new NativeDocxEngine();
 let previewSnapshot: DocxDocument | null = null;
+let sampleDocBackup: DocxDocument | null = null;
 
 export const TauriDocxService = {
   getEngine(): NativeDocxEngine {
@@ -236,9 +299,10 @@ export const TauriDocxService = {
   async insertTable(
     rows: number,
     cols: number,
-    preset?: string
+    preset?: string,
+    themeColor?: string
   ): Promise<PageDisplayList[]> {
-    return localEngine.insertTable(rows, cols, preset);
+    return localEngine.insertTable(rows, cols, preset, themeColor);
   },
 
   async formatTable(preset: string, themeColor?: string): Promise<PageDisplayList[]> {
@@ -285,8 +349,8 @@ export const TauriDocxService = {
     return localEngine.setTableBorders(borderType);
   },
 
-  async insertImage(src: string): Promise<PageDisplayList[]> {
-    const pages = localEngine.insertImage(src);
+  async insertImage(src: string, width: number = 350, height: number = 220): Promise<PageDisplayList[]> {
+    const pages = localEngine.insertImage(src, width, height);
     return pages;
   },
 
@@ -294,24 +358,27 @@ export const TauriDocxService = {
     return localEngine.insertHtml(html);
   },
 
-  async insertPageBreak(): Promise<PageDisplayList[]> {
-    return localEngine.insertPageBreak();
+  async insertPageBreak(style: 'dotted' | 'solid' = 'dotted'): Promise<PageDisplayList[]> {
+    return localEngine.insertPageBreak(style);
   },
 
   async insertBlankPage(): Promise<PageDisplayList[]> {
     return localEngine.insertBlankPage();
   },
 
-  async insertColumnBreak(): Promise<PageDisplayList[]> {
-    return localEngine.insertPageBreak();
+  async insertColumnBreak(options?: any): Promise<PageDisplayList[]> {
+    return localEngine.insertColumnBreak(options);
   },
 
-  async setParagraphIndent(type: 'left' | 'right', val: number): Promise<PageDisplayList[]> {
+  async setParagraphIndent(type: 'left' | 'right' | 'first_line' | 'hanging', val: number): Promise<PageDisplayList[]> {
     localEngine.pushUndoSnapshot();
     const block = localEngine.document.body[localEngine.caret.block_idx];
     if (block && block.type === 'paragraph') {
-      if (type === 'left') block.data.indent_left_twips = Math.round(val * 1440);
-      else block.data.indent_right_twips = Math.round(val * 1440);
+      const twips = Math.round(val * 1440);
+      if (type === 'left') block.data.indent_left_twips = Math.max(0, twips);
+      else if (type === 'right') block.data.indent_right_twips = Math.max(0, twips);
+      else if (type === 'first_line') block.data.first_line_twips = twips;
+      else if (type === 'hanging') block.data.first_line_twips = -Math.abs(twips);
       localEngine.refreshLayout();
     }
     return localEngine.pages;
@@ -551,9 +618,50 @@ export const TauriDocxService = {
     return localEngine.setEffectsTheme(effectsId);
   },
 
+  isSampleDocActive(): boolean {
+    return sampleDocBackup !== null;
+  },
+
   async insertSampleDesignDocument(): Promise<PageDisplayList[]> {
     previewSnapshot = null;
+    sampleDocBackup = JSON.parse(JSON.stringify(localEngine.document));
     return localEngine.insertSampleDesignDocument();
+  },
+
+  async toggleSampleDesignDocument(): Promise<{ isActive: boolean; pages: PageDisplayList[] }> {
+    if (previewSnapshot) {
+      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
+      previewSnapshot = null;
+    }
+
+    if (sampleDocBackup !== null) {
+      // Revert to original document data
+      localEngine.document = JSON.parse(JSON.stringify(sampleDocBackup));
+      sampleDocBackup = null;
+      localEngine.caret = { block_idx: 0, run_idx: 0, char_offset: 0 };
+      localEngine.selection = null;
+      localEngine.refreshLayout();
+      localEngine.pushUndoSnapshot('Revert from Sample Document');
+      return { isActive: false, pages: localEngine.pages };
+    } else {
+      // Store current document data and load sample document
+      sampleDocBackup = JSON.parse(JSON.stringify(localEngine.document));
+      localEngine.pushUndoSnapshot('View Sample Document');
+      const pages = localEngine.insertSampleDesignDocument();
+      return { isActive: true, pages };
+    }
+  },
+
+  async revertSampleDoc(): Promise<PageDisplayList[] | null> {
+    if (sampleDocBackup !== null) {
+      localEngine.document = JSON.parse(JSON.stringify(sampleDocBackup));
+      sampleDocBackup = null;
+      localEngine.caret = { block_idx: 0, run_idx: 0, char_offset: 0 };
+      localEngine.selection = null;
+      localEngine.refreshLayout();
+      return localEngine.pages;
+    }
+    return null;
   },
 
   async previewTheme(themeId: string): Promise<PageDisplayList[]> {
@@ -606,6 +714,7 @@ export const TauriDocxService = {
   },
 
   async loadHtml(html: string, title: string = 'Document1'): Promise<PageDisplayList[]> {
+    sampleDocBackup = null;
     return localEngine.loadHtml(html, title);
   },
 
@@ -631,153 +740,215 @@ export const TauriDocxService = {
     return localEngine.pages;
   },
 
-  // SmartArt, Chart & Picture Placeholders
-  async insertSmartArt(layout?: string, theme?: string): Promise<PageDisplayList[]> {
-    return localEngine.pages;
+  // SmartArt, Chart, Drawing & Picture Illustrations
+  async insertSmartArt(layout: string = 'basic_list', theme: string = 'colorful', items: any[] = DEFAULT_SMARTART_ITEMS): Promise<PageDisplayList[]> {
+    const html = generateSmartArtHtml(layout as any, theme, items, 540, 240);
+    const block = {
+      id: `smartart-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      illustrationType: 'smartart' as const,
+      html,
+      width_px: 540,
+      height_px: 240,
+      data: { layout, theme, items },
+    };
+    return localEngine.insertIllustration(block);
   },
-  async updateActiveSmartArt(layout?: string, theme?: string): Promise<PageDisplayList[]> {
-    return localEngine.pages;
+  async updateActiveSmartArt(layout?: string, theme?: string, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.updateSmartArt(id, layout, theme);
   },
-  async updateSmartArtItems(items: any[]): Promise<PageDisplayList[]> {
-    return localEngine.pages;
+  async updateSmartArtItems(items: any[], id?: string): Promise<PageDisplayList[]> {
+    return localEngine.updateSmartArt(id, undefined, undefined, items);
   },
-  async addSmartArtShape(): Promise<PageDisplayList[]> {
-    return localEngine.pages;
+  async addSmartArtShape(id?: string): Promise<PageDisplayList[]> {
+    const ill = id ? localEngine.getIllustration(id) : undefined;
+    const currentItems = ill?.data?.items || DEFAULT_SMARTART_ITEMS;
+    const newItem = {
+      id: `sa-item-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      text: `Step ${currentItems.length + 1}`,
+      level: 0,
+    };
+    const newItems = [...currentItems, newItem];
+    return localEngine.updateSmartArt(id, undefined, undefined, newItems);
   },
-  async promoteSmartArtItem(): Promise<PageDisplayList[]> {
-    return localEngine.pages;
+  async promoteSmartArtItem(id?: string, itemId?: string): Promise<PageDisplayList[]> {
+    const ill = id ? localEngine.getIllustration(id) : undefined;
+    const currentItems = ill?.data?.items || DEFAULT_SMARTART_ITEMS;
+    const newItems = currentItems.map((it: any) =>
+      (!itemId || it.id === itemId) && it.level > 0 ? { ...it, level: it.level - 1 } : it
+    );
+    return localEngine.updateSmartArt(id, undefined, undefined, newItems);
   },
-  async demoteSmartArtItem(): Promise<PageDisplayList[]> {
-    return localEngine.pages;
+  async demoteSmartArtItem(id?: string, itemId?: string): Promise<PageDisplayList[]> {
+    const ill = id ? localEngine.getIllustration(id) : undefined;
+    const currentItems = ill?.data?.items || DEFAULT_SMARTART_ITEMS;
+    const newItems = currentItems.map((it: any) =>
+      (!itemId || it.id === itemId) && it.level < 2 ? { ...it, level: it.level + 1 } : it
+    );
+    return localEngine.updateSmartArt(id, undefined, undefined, newItems);
   },
-  async resetSmartArt(): Promise<PageDisplayList[]> {
-    return localEngine.pages;
+  async insertTextBox(style: string = 'simple'): Promise<PageDisplayList[]> {
+    return localEngine.insertTextBox(style);
   },
-  async insertChart(type?: string): Promise<PageDisplayList[]> {
-    return localEngine.pages;
-  },
-  async updateActiveChart(...args: any[]): Promise<PageDisplayList[]> {
-    return localEngine.pages;
-  },
-  async applyPictureStyle(styleId: string): Promise<PageDisplayList[]> {
-    return localEngine.pages;
-  },
-  async applyPictureBorder(color: string, width?: number, style?: string): Promise<PageDisplayList[]> {
-    return localEngine.pages;
-  },
-  async applyPictureEffect(effectId: string): Promise<PageDisplayList[]> {
-    return localEngine.pages;
-  },
-  async applyPictureCorrection(brightness: number, contrast: number): Promise<PageDisplayList[]> {
-    return localEngine.pages;
-  },
-  async applyPictureColor(preset: string): Promise<PageDisplayList[]> {
-    return localEngine.pages;
-  },
-  async applyPictureArtisticEffect(effectId: string): Promise<PageDisplayList[]> {
-    return localEngine.pages;
-  },
-  async resetPicture(): Promise<PageDisplayList[]> {
-    return localEngine.pages;
-  },
-  async changePicture(newSrc: string): Promise<PageDisplayList[]> {
-    const block = localEngine.document.body.find((b) => b.type === 'image');
-    if (block && block.type === 'image') {
-      block.data.src = newSrc;
-      localEngine.refreshLayout();
+  async previewWordArt(preset: string): Promise<PageDisplayList[]> {
+    if (!previewSnapshot) {
+      previewSnapshot = JSON.parse(JSON.stringify(localEngine.document));
+    } else {
+      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
     }
-    return localEngine.pages;
+    return localEngine.previewWordArt(preset);
   },
-  async setPictureAltText(alt: string): Promise<void> {
-    const block = localEngine.document.body.find((b) => b.type === 'image');
-    if (block && block.type === 'image') {
-      block.data.alt = alt;
+  async insertWordArt(preset: string = 'blue_gradient'): Promise<PageDisplayList[]> {
+    if (previewSnapshot) {
+      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
+      previewSnapshot = null;
     }
+    return localEngine.applyWordArt(preset);
   },
-  async setPictureDimensions(width?: number, height?: number): Promise<PageDisplayList[]> {
-    const block = localEngine.document.body.find((b) => b.type === 'image');
-    if (block && block.type === 'image') {
-      if (width) block.data.width_px = width;
-      if (height) block.data.height_px = height;
-      localEngine.refreshLayout();
-    }
-    return localEngine.pages;
+  async resetSmartArt(id?: string): Promise<PageDisplayList[]> {
+    return localEngine.updateSmartArt(id, 'basic_list', 'colorful', DEFAULT_SMARTART_ITEMS);
   },
-  async applyPictureCrop(type: string, value?: any): Promise<PageDisplayList[]> {
-    return localEngine.pages;
+  async insertChart(type: string = 'column', title: string = 'Sales Performance'): Promise<PageDisplayList[]> {
+    const defaultCategories = ['Q1', 'Q2', 'Q3', 'Q4'];
+    const defaultSeries = [
+      { name: 'Series 1', values: [4.3, 2.5, 3.5, 4.5], color: '#4472C4' },
+      { name: 'Series 2', values: [2.4, 4.4, 1.8, 2.8], color: '#ED7D31' },
+      { name: 'Series 3', values: [2.0, 2.0, 3.0, 5.0], color: '#A5A5A5' },
+    ];
+    const html = generateChartHtml(type as any, title, true, 'right', false, 425.2, 212.6, { categories: defaultCategories, series: defaultSeries });
+    const block = {
+      id: `chart-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      illustrationType: 'chart' as const,
+      html,
+      width_px: 566,
+      height_px: 283,
+      data: {
+        type,
+        title,
+        showLegend: true,
+        legendPos: 'right',
+        showDataLabels: false,
+        categories: defaultCategories,
+        series: defaultSeries,
+      },
+    };
+    return localEngine.insertIllustration(block);
+  },
+  async updateActiveChart(
+    type?: string,
+    title?: string,
+    showLegend?: boolean,
+    legendPos?: string,
+    showDataLabels?: boolean,
+    widthPt?: number,
+    heightPt?: number,
+    data?: any,
+    id?: string
+  ): Promise<PageDisplayList[]> {
+    return localEngine.updateChart(id, {
+      type,
+      title,
+      showLegend,
+      legendPos,
+      showDataLabels,
+      categories: data?.categories,
+      series: data?.series,
+    });
+  },
+  async insertDrawing(dataUrl: string, width: number = 500, height: number = 300, drawingData?: any): Promise<PageDisplayList[]> {
+    const html = `<div class="doc-drawing-wrapper" style="text-align: center; margin: 8px 0;"><img src="${dataUrl}" alt="Drawing Canvas" style="max-width: 100%; height: auto; border: 1.5px solid #0078D4; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" /></div>`;
+    const block = {
+      id: `drawing-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      illustrationType: 'drawing' as const,
+      html,
+      width_px: width,
+      height_px: height,
+      data: { dataUrl, fill: '#FFFFFF', stroke: '#0078D4', strokeWidth: 1.5, shadow: true, ...drawingData },
+    };
+    return localEngine.insertIllustration(block);
+  },
+  async updateActiveDrawing(updates?: any, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.updateDrawing(id, updates);
+  },
+  async deleteIllustration(id: string): Promise<PageDisplayList[]> {
+    return localEngine.deleteIllustration(id);
+  },
+  async applyPictureStyle(styleId: string, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.applyPictureStyle(styleId, id);
+  },
+  async applyPictureBorder(color: string, width?: number, style?: string, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.applyPictureBorder(color, width, style, id);
+  },
+  async applyPictureEffect(effectId: string, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.applyPictureEffect(effectId, id);
+  },
+  async applyPictureCorrection(brightness: number, contrast: number, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.applyPictureCorrection(brightness, contrast, id);
+  },
+  async applyPictureColor(preset: string, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.applyPictureColor(preset, id);
+  },
+  async applyPictureArtisticEffect(effectId: string, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.applyPictureArtisticEffect(effectId, id);
+  },
+  async resetPicture(id?: string): Promise<PageDisplayList[]> {
+    return localEngine.resetPicture(id);
+  },
+  async changePicture(newSrc: string, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.changePicture(newSrc, id);
+  },
+  async setPictureAltText(alt: string, id?: string): Promise<void> {
+    const img = localEngine.getImage(id);
+    if (img) img.alt = alt;
+  },
+  async setPictureDimensions(width?: number, height?: number, id?: string, position?: { x: number; y: number }): Promise<PageDisplayList[]> {
+    return localEngine.setPictureDimensions(width, height, id, position);
+  },
+  async applyPictureCrop(type: string, value?: any, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.applyPictureCrop(type, value, id);
+  },
+  async wrapElement(mode: string, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.wrapElement(mode, id);
+  },
+  async positionElement(pos: string | { x: number; y: number }, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.positionElement(pos, id);
+  },
+  async rotateElement(deg: number, flip?: 'x' | 'y', id?: string, isAbsolute?: boolean): Promise<PageDisplayList[]> {
+    return localEngine.rotateElement(deg, flip, id, isAbsolute);
+  },
+  async setElementRotation(deg: number, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.setElementRotation(deg, id);
+  },
+  async alignElement(align: string, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.alignElement(align, id);
+  },
+  async arrangeElementLayer(direction: 'forward' | 'backward' | 'front' | 'back', id?: string): Promise<PageDisplayList[]> {
+    return localEngine.arrangeElementLayer(direction, id);
+  },
+  async deleteImage(id?: string): Promise<PageDisplayList[]> {
+    return localEngine.deleteImage(id);
   },
 
   async undo(): Promise<{ caret: CaretRect; pages: PageDisplayList[] }> {
-    if (isTauriEnvironment()) {
-      try {
-        const pages = await invoke<PageDisplayList[]>('docx_undo');
-        const caret = await invoke<CaretRect>('docx_get_caret');
-        return { caret, pages };
-      } catch (e) {
-        console.warn('Tauri docx_undo failed, using localEngine:', e);
-      }
-    }
     return localEngine.undo();
   },
 
   async redo(): Promise<{ caret: CaretRect; pages: PageDisplayList[] }> {
-    if (isTauriEnvironment()) {
-      try {
-        const pages = await invoke<PageDisplayList[]>('docx_redo');
-        const caret = await invoke<CaretRect>('docx_get_caret');
-        return { caret, pages };
-      } catch (e) {
-        console.warn('Tauri docx_redo failed, using localEngine:', e);
-      }
-    }
     return localEngine.redo();
   },
 
   async undoMultiple(count: number): Promise<{ caret: CaretRect; pages: PageDisplayList[] }> {
-    if (isTauriEnvironment()) {
-      try {
-        const pages = await invoke<PageDisplayList[]>('docx_undo_multiple', { count });
-        const caret = await invoke<CaretRect>('docx_get_caret');
-        return { caret, pages };
-      } catch (e) {
-        console.warn('Tauri docx_undo_multiple failed, using localEngine:', e);
-      }
-    }
     return localEngine.undoMultiple(count);
   },
 
   async redoMultiple(count: number): Promise<{ caret: CaretRect; pages: PageDisplayList[] }> {
-    if (isTauriEnvironment()) {
-      try {
-        const pages = await invoke<PageDisplayList[]>('docx_redo_multiple', { count });
-        const caret = await invoke<CaretRect>('docx_get_caret');
-        return { caret, pages };
-      } catch (e) {
-        console.warn('Tauri docx_redo_multiple failed, using localEngine:', e);
-      }
-    }
     return localEngine.redoMultiple(count);
   },
 
   async getUndoHistory(): Promise<HistoryEntry[]> {
-    if (isTauriEnvironment()) {
-      try {
-        return await invoke<HistoryEntry[]>('docx_get_undo_history');
-      } catch (e) {
-        // fallback
-      }
-    }
     return localEngine.getUndoHistory();
   },
 
   async getRedoHistory(): Promise<HistoryEntry[]> {
-    if (isTauriEnvironment()) {
-      try {
-        return await invoke<HistoryEntry[]>('docx_get_redo_history');
-      } catch (e) {
-        // fallback
-      }
-    }
     return localEngine.getRedoHistory();
   },
 
@@ -787,6 +958,10 @@ export const TauriDocxService = {
 
   canRedo(): boolean {
     return localEngine.canRedo();
+  },
+
+  setHeaderFooter(headerText?: string, footerText?: string, showHeader: boolean = true, showFooter: boolean = true): PageDisplayList[] {
+    return localEngine.setHeaderFooter(headerText, footerText, showHeader, showFooter);
   },
 
   setPageNumber(format: string, position: string = 'right'): PageDisplayList[] {
@@ -811,5 +986,127 @@ export const TauriDocxService = {
 
   deleteSelection(): { caret: CaretRect; pages: PageDisplayList[] } {
     return localEngine.deleteSelection();
+  },
+
+  // Bookmarks & Hyperlinks API
+  getBookmarks(): { id: string; name: string; text?: string; block_idx?: number }[] {
+    return localEngine.getBookmarks();
+  },
+
+  insertBookmark(name: string): PageDisplayList[] {
+    return localEngine.insertBookmark(name);
+  },
+
+  deleteBookmark(name: string): PageDisplayList[] {
+    return localEngine.deleteBookmark(name);
+  },
+
+  insertComment(commentText: string, author?: string): PageDisplayList[] {
+    return localEngine.insertComment(commentText, author);
+  },
+
+  deleteComment(commentId: string): PageDisplayList[] {
+    return localEngine.deleteComment(commentId);
+  },
+
+  goToBookmark(name: string): CaretRect {
+    return localEngine.goToBookmark(name);
+  },
+
+  insertLink(url: string, displayText?: string): PageDisplayList[] {
+    return localEngine.insertLink(url, displayText);
+  },
+
+  addBookmark(name: string): void {
+    localEngine.insertBookmark(name);
+  },
+
+  insertTableOfContents(options?: {
+    source?: 'headings' | 'bookmarks';
+    stylePreset?: 'classic' | 'modern' | 'formal' | 'simple';
+    title?: string;
+    tabLeader?: 'dots' | 'dashes' | 'line' | 'none';
+    showPageNumbers?: boolean;
+    rightAlign?: boolean;
+    maxLevels?: number;
+  }): PageDisplayList[] {
+    return localEngine.insertTableOfContents(options);
+  },
+
+  updateTableOfContents(): PageDisplayList[] {
+    return localEngine.updateTableOfContents();
+  },
+
+  removeTableOfContents(): PageDisplayList[] {
+    return localEngine.removeTableOfContents();
+  },
+
+  
+  getCurrentParagraphIndent(): { leftInches: number; rightInches: number; firstLineInches: number; hangingInches: number } {
+    return localEngine.getCurrentParagraphIndent();
+  },
+
+  setParagraphHeadingLevel(level: number | null): PageDisplayList[] {
+    return localEngine.setParagraphHeadingLevel(level);
+  },
+
+  insertFootnote(text?: string): PageDisplayList[] {
+    return localEngine.insertFootnote(text);
+  },
+
+  insertEndnote(text?: string): PageDisplayList[] {
+    return localEngine.insertEndnote(text);
+  },
+
+  navigateFootnote(direction: 'next' | 'prev' | 'next_endnote' | 'prev_endnote'): CaretRect {
+    return localEngine.navigateFootnote(direction);
+  },
+
+  showNotes(): CaretRect {
+    return localEngine.showNotes();
+  },
+
+  insertCaption(label?: 'Figure' | 'Table' | 'Equation', text?: string, position?: 'below' | 'above'): PageDisplayList[] {
+    return localEngine.insertCaption(label, text, position);
+  },
+
+  insertTableOfFigures(label?: string, tabLeader?: 'dots' | 'dashes' | 'line' | 'none'): PageDisplayList[] {
+    return localEngine.insertTableOfFigures(label, tabLeader);
+  },
+
+  addCitationSource(source: CitationSource): void {
+    localEngine.addCitationSource(source);
+  },
+
+  setCitationStyle(style: string): void {
+    localEngine.setCitationStyle(style);
+  },
+
+  insertCitation(sourceId: string, style?: string): PageDisplayList[] {
+    return localEngine.insertCitation(sourceId, style);
+  },
+
+  insertBibliography(format?: 'bibliography' | 'references' | 'works_cited', style?: string): PageDisplayList[] {
+    return localEngine.insertBibliography(format, style);
+  },
+
+  insertCrossReference(refType: string, targetText: string, displayText?: string): PageDisplayList[] {
+    return localEngine.insertCrossReference(refType, targetText, displayText);
+  },
+
+  markIndexEntry(mainEntry: string, subentry?: string): void {
+    localEngine.markIndexEntry(mainEntry, subentry);
+  },
+
+  insertIndex(): PageDisplayList[] {
+    return localEngine.insertIndex();
+  },
+
+  markCitationAuthority(citation: string, category?: 'cases' | 'statutes' | 'rules' | 'other'): void {
+    localEngine.markCitationAuthority(citation, category);
+  },
+
+  insertTableOfAuthorities(category?: string): PageDisplayList[] {
+    return localEngine.insertTableOfAuthorities(category);
   },
 };

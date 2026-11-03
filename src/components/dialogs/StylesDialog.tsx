@@ -53,9 +53,9 @@ export const StylesDialog: React.FC<StylesDialogProps> = ({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none animate-in fade-in duration-100 no-print"
     >
-      <div className="bg-[#FBFBFA] rounded-lg shadow-2xl border border-slate-300 w-full max-w-md overflow-hidden text-slate-800 text-xs">
+      <div className="bg-[#FBFBFA] dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] rounded-lg shadow-2xl border border-slate-300 w-full max-w-md overflow-hidden text-slate-800 text-xs">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] text-white px-4 py-2 flex items-center justify-between">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-white" />
             <span className="font-semibold text-xs">Styles Pane</span>
@@ -87,7 +87,7 @@ export const StylesDialog: React.FC<StylesDialogProps> = ({
                   }
                 }}
                 onClick={() => handleSelect(st.name)}
-                className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:border-[#185ABD] hover:bg-blue-50/60 bg-white transition flex items-center justify-between group shadow-2xs"
+                className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:border-[#185ABD] hover:bg-blue-50/60 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] transition flex items-center justify-between group shadow-2xs"
               >
                 <div>
                   <span
@@ -128,7 +128,7 @@ export const StylesDialog: React.FC<StylesDialogProps> = ({
             </button>
             <button
               onClick={() => setStylesPaneOpen(false)}
-              className="px-4 py-1.5 bg-[#185ABD] text-white rounded font-medium text-xs hover:bg-[#104A9B] transition"
+              className="px-4 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white rounded font-medium text-xs hover:bg-[#104A9B] transition"
             >
               Close
             </button>

@@ -134,9 +134,9 @@ export const StockImagesModal: React.FC<StockImagesModalProps> = ({ isOpen, onCl
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs select-none">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="bg-[#185ABD] text-white px-4 py-2.5 flex items-center justify-between">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2.5 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center">
               <ImageIcon className="w-3.5 h-3.5 text-white" />
@@ -153,7 +153,7 @@ export const StockImagesModal: React.FC<StockImagesModalProps> = ({ isOpen, onCl
           <button
             onClick={() => setActiveTab('stock')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-t border-t border-x transition ${
-              activeTab === 'stock' ? 'bg-white border-slate-200 text-[#185ABD]' : 'border-transparent text-slate-600 hover:text-slate-900'
+              activeTab === 'stock' ? 'bg-white border-slate-200 text-[#185ABD]' : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             Curated Stock Images
@@ -161,7 +161,7 @@ export const StockImagesModal: React.FC<StockImagesModalProps> = ({ isOpen, onCl
           <button
             onClick={() => setActiveTab('custom')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-t border-t border-x transition ${
-              activeTab === 'custom' ? 'bg-white border-slate-200 text-[#185ABD]' : 'border-transparent text-slate-600 hover:text-slate-900'
+              activeTab === 'custom' ? 'bg-white border-slate-200 text-[#185ABD]' : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             Image from Web URL
@@ -171,7 +171,7 @@ export const StockImagesModal: React.FC<StockImagesModalProps> = ({ isOpen, onCl
         {activeTab === 'stock' ? (
           <div>
             {/* Filter Bar */}
-            <div className="p-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+            <div className="p-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3 dark:bg-[#252526] dark:border-slate-700">
               <div className="flex items-center gap-1.5">
                 {categories.map((cat) => (
                   <button
@@ -193,7 +193,7 @@ export const StockImagesModal: React.FC<StockImagesModalProps> = ({ isOpen, onCl
                   placeholder="Search pictures..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full text-xs pl-7 pr-2.5 py-1 border border-slate-300 rounded bg-white outline-none focus:border-[#185ABD]"
+                  className="w-full text-xs pl-7 pr-2.5 py-1 border border-slate-300 rounded bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD]"
                 />
               </div>
             </div>
@@ -249,7 +249,7 @@ export const StockImagesModal: React.FC<StockImagesModalProps> = ({ isOpen, onCl
             </div>
 
             {customUrl && (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded text-center">
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded text-center dark:bg-[#252526] dark:border-slate-700">
                 <span className="text-[11px] text-slate-500 block mb-2 font-medium">Image Preview:</span>
                 <img
                   src={customUrl}
@@ -266,7 +266,7 @@ export const StockImagesModal: React.FC<StockImagesModalProps> = ({ isOpen, onCl
         )}
 
         {/* Footer */}
-        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex items-center justify-between">
+        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex items-center justify-between dark:bg-[#252526] dark:border-slate-700">
           <span className="text-xs text-slate-500">
             {activeTab === 'stock' && selectedPhoto
               ? `Selected: "${selectedPhoto.title}"`
@@ -282,7 +282,7 @@ export const StockImagesModal: React.FC<StockImagesModalProps> = ({ isOpen, onCl
             <button
               onClick={handleInsert}
               disabled={activeTab === 'stock' ? !selectedPhoto : !customUrl.trim()}
-              className="px-4 py-1.5 text-xs font-semibold bg-[#185ABD] hover:bg-[#104A9B] disabled:opacity-40 disabled:hover:bg-[#185ABD] text-white rounded shadow-sm flex items-center gap-1.5 transition"
+              className="px-4 py-1.5 text-xs font-semibold bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] disabled:opacity-40 disabled:hover:bg-[#185ABD] text-white rounded shadow-sm flex items-center gap-1.5 transition"
             >
               <Check className="w-3.5 h-3.5" />
               <span>Insert Picture</span>

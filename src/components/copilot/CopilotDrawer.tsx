@@ -95,9 +95,9 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({ onInsertHtml, sele
   };
 
   return (
-    <div className="w-80 sm:w-96 bg-white border-l border-[#D2D0CE] flex flex-col h-full shadow-lg z-30 shrink-0 select-none no-print animate-in slide-in-from-right duration-200">
+    <div className="w-80 sm:w-96 bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 border-l border-[#D2D0CE] dark:border-[#2D2D2D] flex flex-col h-full shadow-lg z-30 shrink-0 select-none no-print animate-in slide-in-from-right duration-200">
       {/* Header */}
-      <div className="h-12 bg-gradient-to-r from-blue-700 via-[#185ABD] to-indigo-800 text-white px-4 flex items-center justify-between shrink-0">
+      <div className="h-12 bg-gradient-to-r from-blue-700 via-[#185ABD] to-indigo-800 dark:from-[#252526] dark:via-[#1F1F1F] dark:to-[#2B2B2B] text-white px-4 flex items-center justify-between shrink-0 dark:border-b dark:border-[#333333]">
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-amber-300 animate-pulse" />
           <span className="font-semibold text-xs tracking-wide">Word 365 Copilot AI</span>
@@ -120,7 +120,7 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({ onInsertHtml, sele
       )}
 
       {/* Tone & Prompt Controls */}
-      <div className="p-4 border-b border-slate-100 flex flex-col gap-3">
+      <div className="p-4 border-b border-slate-100 dark:border-[#2D2D2D] flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-semibold text-slate-500 uppercase">Tone Preset:</span>
           <select

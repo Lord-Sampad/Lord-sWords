@@ -31,7 +31,8 @@ import {
   HelpCircle,
   Sparkles,
 } from 'lucide-react';
-import { useDocumentStore } from '../../store/documentStore';
+import { useDocumentStore, OfficeAppTheme } from '../../store/documentStore';
+import { TauriDocxService } from '../../services/tauriDocxService';
 import { DOCUMENT_TEMPLATES } from '../../lib/templates';
 import {
   exportToDocx,
@@ -71,6 +72,8 @@ export const BackstageView: React.FC = () => {
     toggleFormattingMarks,
     isDarkCanvas,
     toggleDarkCanvas,
+    appTheme,
+    setAppTheme,
   } = useDocumentStore();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -90,7 +93,16 @@ export const BackstageView: React.FC = () => {
     'general' | 'display' | 'proofing' | 'save' | 'language' | 'advanced'
   >('general');
   const [optUserName, setOptUserName] = useState(metadata.author || 'Executive User');
-  const [optTheme, setOptTheme] = useState('Colorful');
+  const [optTheme, setOptTheme] = useState<OfficeAppTheme>(appTheme);
+
+  useEffect(() => {
+    setOptTheme(appTheme);
+  }, [appTheme]);
+
+  const handleThemeChange = (newTheme: OfficeAppTheme) => {
+    setOptTheme(newTheme);
+    setAppTheme(newTheme);
+  };
   const [optAutoSaveInterval, setOptAutoSaveInterval] = useState('30');
   const [optDefaultFormat, setOptDefaultFormat] = useState('docx');
 
@@ -139,19 +151,22 @@ export const BackstageView: React.FC = () => {
 
     switch (saveAsFormat) {
       case 'docx':
-        exportToDocx(finalName, content);
+        exportToDocx(finalName, TauriDocxService.getEngine().toHtml() || content, {
+          margins: metadata.margins,
+          orientation: metadata.orientation as any,
+        });
         break;
       case 'pdf':
         exportToPdf(finalName);
         break;
       case 'odt':
-        exportToOdt(finalName, content);
+        exportToOdt(finalName, TauriDocxService.getEngine().toHtml() || content);
         break;
       case 'txt':
         exportToTxt(finalName, content);
         break;
       case 'html':
-        exportToHtml(finalName, content);
+        exportToHtml(finalName, TauriDocxService.getEngine().toHtml() || content);
         break;
     }
 
@@ -207,11 +222,11 @@ export const BackstageView: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#185ABD] flex text-white select-none overflow-hidden animate-in fade-in duration-150 no-print font-sans">
+    <div className="fixed inset-0 z-50 bg-[#185ABD] dark:bg-[#181818] flex text-white select-none overflow-hidden animate-in fade-in duration-150 no-print font-sans">
       {/* ======================================================== */}
       {/* 1. LEFT NAVIGATION SIDEBAR (Office Word Blue with Emojis) */}
       {/* ======================================================== */}
-      <div className="w-48 bg-[#185ABD] flex flex-col justify-between py-4 px-2.5 border-r border-[#124B9E] shrink-0">
+      <div className="w-48 bg-[#185ABD] dark:bg-[#1F1F1F] flex flex-col justify-between py-4 px-2.5 border-r border-[#124B9E] dark:border-[#333333] shrink-0">
         <div>
           {/* Circular Back Button (←) - Authentically Styled */}
           <div className="px-2 mb-6">
@@ -285,7 +300,7 @@ export const BackstageView: React.FC = () => {
       {/* ======================================================== */}
       {/* 2. MAIN CONTENT STAGE (Light Grey / White Canvas) */}
       {/* ======================================================== */}
-      <div className="flex-1 bg-white text-slate-800 p-8 overflow-y-auto relative">
+      <div className="flex-1 bg-white dark:bg-[#181818] text-slate-800 dark:text-slate-100 p-8 overflow-y-auto relative">
         {/* Hidden File Input for Open */}
         <input
           type="file"
@@ -913,7 +928,10 @@ export const BackstageView: React.FC = () => {
                   </p>
                 </div>
                 <button
-                  onClick={() => exportToDocx(metadata.title, content)}
+                  onClick={() => exportToDocx(metadata.title, TauriDocxService.getEngine().toHtml() || content, {
+                    margins: metadata.margins,
+                    orientation: metadata.orientation as any,
+                  })}
                   className="w-full bg-[#185ABD] hover:bg-[#104A9B] text-white py-2 rounded text-xs font-semibold transition cursor-pointer"
                 >
                   Download .docx
@@ -954,7 +972,7 @@ export const BackstageView: React.FC = () => {
                   </p>
                 </div>
                 <button
-                  onClick={() => exportToOdt(metadata.title, content)}
+                  onClick={() => exportToOdt(metadata.title, TauriDocxService.getEngine().toHtml() || content)}
                   className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded text-xs font-semibold transition cursor-pointer"
                 >
                   Download .odt
@@ -980,7 +998,7 @@ export const BackstageView: React.FC = () => {
                     .txt
                   </button>
                   <button
-                    onClick={() => exportToHtml(metadata.title, content)}
+                    onClick={() => exportToHtml(metadata.title, TauriDocxService.getEngine().toHtml() || content)}
                     className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 py-2 rounded text-xs font-semibold transition cursor-pointer"
                   >
                     .html
@@ -1071,16 +1089,13 @@ export const BackstageView: React.FC = () => {
                   <label className="text-xs font-semibold text-slate-700 block mb-1.5">Office Theme</label>
                   <select
                     value={optTheme}
-                    onChange={(e) => {
-                      setOptTheme(e.target.value);
-                      if (e.target.value === 'Dark' && !isDarkCanvas) toggleDarkCanvas();
-                      if (e.target.value === 'Colorful' && isDarkCanvas) toggleDarkCanvas();
-                    }}
-                    className="w-full bg-white border border-slate-300 rounded px-3 py-1.5 text-xs text-slate-800"
+                    onChange={(e) => handleThemeChange(e.target.value as OfficeAppTheme)}
+                    className="w-full bg-white dark:bg-[#2D2D2D] border border-slate-300 dark:border-slate-600 rounded px-3 py-1.5 text-xs text-slate-800 dark:text-slate-100"
                   >
-                    <option value="Colorful">Colorful (Word 365 Blue)</option>
-                    <option value="Dark">Dark Gray / Black (Night Mode)</option>
-                    <option value="White">White (High Contrast Light)</option>
+                    <option value="colorful">Colorful (Word 365 Blue)</option>
+                    <option value="dark">Dark (Office Black / Dark Gray)</option>
+                    <option value="light">White / Light</option>
+                    <option value="system">Use System Setting</option>
                   </select>
                 </div>
               </div>
@@ -1170,13 +1185,17 @@ export const BackstageView: React.FC = () => {
                       <label className="block text-xs font-medium text-slate-700 mb-1">Office Theme</label>
                       <select
                         value={optTheme}
-                        onChange={(e) => setOptTheme(e.target.value)}
-                        className="w-72 bg-white border border-slate-300 rounded px-3 py-1.5 text-xs text-slate-800"
+                        onChange={(e) => handleThemeChange(e.target.value as OfficeAppTheme)}
+                        className="w-72 bg-white dark:bg-[#2D2D2D] border border-slate-300 dark:border-slate-600 rounded px-3 py-1.5 text-xs text-slate-800 dark:text-slate-100"
                       >
-                        <option value="Colorful">Colorful (Word 365 Blue)</option>
-                        <option value="Dark">Dark Gray</option>
-                        <option value="White">White</option>
+                        <option value="colorful">Colorful (Word 365 Blue)</option>
+                        <option value="dark">Dark (Office Black / Dark Gray)</option>
+                        <option value="light">White / Light</option>
+                        <option value="system">Use System Setting</option>
                       </select>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1">
+                        Switch between Word Dark Mode, Light Mode, Colorful, or sync with Windows system setting.
+                      </span>
                     </div>
                   </div>
                 )}
@@ -1305,7 +1324,8 @@ export const BackstageView: React.FC = () => {
                 <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
                   <button
                     onClick={() => {
-                      showToast('Options applied successfully!');
+                      setAppTheme(optTheme);
+                      showToast('Options & Office Theme applied successfully!');
                       setBackstageOpen(false);
                     }}
                     className="bg-[#185ABD] hover:bg-[#104A9B] text-white px-5 py-2 rounded text-xs font-semibold transition cursor-pointer"

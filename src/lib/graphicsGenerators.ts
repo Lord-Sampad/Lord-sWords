@@ -115,6 +115,10 @@ export function generateSmartArtHtml(
     accent_blue: ['#185ABD', '#2B78E4', '#5599F5', '#80B5FA', '#ABCEFC', '#0F6CBD'],
     emerald: ['#107C41', '#1FA65A', '#38C172', '#6EE7B7', '#A7F3D0', '#047857'],
     sunset: ['#EA580C', '#F97316', '#FB923C', '#FBBF24', '#FCD34D', '#D97706'],
+    purple: ['#7C3AED', '#8B5CF6', '#A78BFA', '#C4B5FD', '#DDD6FE', '#6D28D9'],
+    slate: ['#334155', '#475569', '#64748B', '#94A3B8', '#CBD5E1', '#1E293B'],
+    teal: ['#0D9488', '#14B8A6', '#2DD4BF', '#5EEAD4', '#99F6E4', '#0F766E'],
+    rose: ['#E11D48', '#F43F5E', '#FB7185', '#FDA4AF', '#FECDD3', '#BE123C'],
   };
 
   const palette = themes[colorTheme] || themes.colorful;

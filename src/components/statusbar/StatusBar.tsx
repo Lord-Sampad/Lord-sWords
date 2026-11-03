@@ -104,12 +104,12 @@ export const StatusBar: React.FC = React.memo(() => {
   ];
 
   return (
-    <div className="relative h-6 bg-[#185ABD] text-white flex items-center justify-between px-3 select-none text-[11px] font-sans border-t border-[#104A9B] shrink-0 no-print z-40">
+    <div className="relative h-6 bg-[#185ABD] dark:bg-[#1E1E1E] text-white flex items-center justify-between px-3 select-none text-[11px] font-sans border-t border-[#104A9B] dark:border-[#2D2D2D] shrink-0 no-print z-40">
       {/* Page Numbering Popover Menu (Pops UP directly above status bar) */}
       {showPageMenu && (
         <div
           ref={menuRef}
-          className="absolute bottom-7 left-2 w-64 bg-white text-slate-800 rounded-lg shadow-2xl border border-slate-300 p-2.5 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
+          className="absolute bottom-7 left-2 w-64 bg-white dark:bg-[#252526] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] p-2.5 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
         >
           <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 mb-1.5">
             <span className="font-semibold text-xs text-[#185ABD] flex items-center gap-1.5">
@@ -400,7 +400,7 @@ export const StatusBar: React.FC = React.memo(() => {
               <div
                 ref={zoomMenuRef}
                 onClick={(e) => e.stopPropagation()}
-                className="absolute bottom-7 right-0 w-48 bg-white text-slate-800 rounded-lg shadow-2xl border border-slate-300 p-2.5 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
+                className="absolute bottom-7 right-0 w-48 bg-white dark:bg-[#252526] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] p-2.5 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150"
               >
                 <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 mb-2">
                   <span className="font-semibold text-xs text-[#185ABD]">Zoom Presets</span>

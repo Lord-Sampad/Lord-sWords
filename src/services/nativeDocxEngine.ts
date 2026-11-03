@@ -1,3 +1,4 @@
+import katex from 'katex';
 import {
   PageDisplayList,
   CaretRect,
@@ -10,6 +11,19 @@ import {
   ImageItem,
   PageBorderDisplay,
 } from './tauriDocxService';
+import { WORDART_CONFIGS } from '../components/canvas/canvasUtils';
+import {
+  generateSmartArtHtml,
+  generateChartHtml,
+  DEFAULT_SMARTART_ITEMS,
+} from '../lib/graphicsGenerators';
+import {
+  CitationSource,
+  FootnoteItem,
+  IndexEntry,
+  AuthorityEntry,
+} from '../types/document';
+
 import {
   OFFICE_THEMES,
   DOCUMENT_STYLE_SETS,
@@ -40,6 +54,15 @@ export interface SelectionRect {
   y: number;
   width: number;
   height: number;
+  isTableCell?: boolean;
+}
+
+export interface TableCellRange {
+  table_block_idx: number;
+  start_row: number;
+  start_col: number;
+  end_row: number;
+  end_col: number;
 }
 
 export interface Run {
@@ -56,6 +79,11 @@ export interface Run {
   color: string;
   highlight?: string | null;
   text_effect?: 'none' | 'shadow' | 'reflection' | 'glow' | 'outline' | null;
+  wordart_preset?: string | null;
+  link_url?: string | null;
+  bookmark_name?: string | null;
+  comment_id?: string | null;
+  placeholder?: string | null;
 }
 
 export interface Paragraph {
@@ -77,6 +105,21 @@ export interface Paragraph {
   border_edges?: { top: boolean; bottom: boolean; left: boolean; right: boolean } | null;
   background_color?: string | null;
   style_name?: string | null;
+  padding_pt?: number | null;
+  is_textbox?: boolean;
+  textbox_style?: string | null;
+  placeholder?: string | null;
+  bookmark?: string;
+  is_toc_header?: boolean;
+  is_toc_item?: boolean;
+  toc_source?: 'headings' | 'bookmarks';
+  toc_target_block_idx?: number;
+  is_footnote?: boolean;
+  is_endnote?: boolean;
+  note_index?: number;
+  is_caption?: boolean;
+  caption_label?: string;
+  is_bibliography?: boolean;
 }
 
 export interface TableCell {
@@ -115,13 +158,51 @@ export interface ImageBlock {
   width_px: number;
   height_px: number;
   alt: string;
+  styleId?: string;
+  borderColor?: string;
+  borderWidth?: number;
+  borderStyle?: string;
+  effectId?: string;
+  brightness?: number;
+  contrast?: number;
+  colorPreset?: string;
+  artisticEffect?: string;
+  crop?: any;
+  wrapMode?: 'inline' | 'square' | 'tight' | 'top_bottom' | 'behind' | 'in_front';
+  position?: { x?: number; y?: number; relativeH?: string; relativeV?: string; alignH?: string; alignV?: string };
+  rotation?: number;
+  flipH?: boolean;
+  flipV?: boolean;
+  opacity?: number;
+  zIndex?: number;
+  vectorSvg?: string;
+}
+
+export interface IllustrationBlock {
+  id: string;
+  illustrationType: 'smartart' | 'chart' | 'drawing' | 'icon' | 'equation';
+  html: string;
+  width_px: number;
+  height_px: number;
+  alt?: string;
+  data?: any;
+  wrapMode?: 'inline' | 'square' | 'tight' | 'top_bottom' | 'behind' | 'in_front';
+  position?: { x?: number; y?: number; relativeH?: string; relativeV?: string; alignH?: string; alignV?: string };
+  rotation?: number;
+  flipH?: boolean;
+  flipV?: boolean;
+  opacity?: number;
+  zIndex?: number;
+  vectorSvg?: string;
 }
 
 export type BlockElement =
   | { type: 'paragraph'; data: Paragraph }
   | { type: 'table'; data: TableBlock }
   | { type: 'image'; data: ImageBlock }
-  | { type: 'page_break' };
+  | { type: 'illustration'; data: IllustrationBlock }
+  | { type: 'page_break'; style?: 'dotted' | 'solid'; breakPage?: boolean }
+  | { type: 'column_break' };
 
 export interface PageMargins {
   top_twips: number;
@@ -173,6 +254,15 @@ export interface SectionProperties {
   theme: string;
 }
 
+export interface CommentData {
+  id: string;
+  author: string;
+  date: string;
+  text: string;
+  selectedText?: string;
+  block_idx?: number;
+}
+
 export interface DocxDocument {
   id: string;
   title: string;
@@ -181,6 +271,12 @@ export interface DocxDocument {
   updated_at: string;
   section: SectionProperties;
   body: BlockElement[];
+  comments?: Record<string, CommentData>;
+  bookmarks?: Record<string, { id?: string; name: string; block_idx: number; run_idx?: number; text?: string }>;
+  citations?: Record<string, CitationSource>;
+  citation_style?: string;
+  index_entries?: IndexEntry[];
+  authorities?: AuthorityEntry[];
 }
 
 // Measurement Utilities
@@ -280,7 +376,7 @@ export function measureText(
   const boldStr = bold ? 'bold ' : '';
   const italicStr = italic ? 'italic ' : '';
   const cleanFamily = cleanFontFamily(fontFamily);
-  measureCtx.font = `${boldStr}${italicStr}${fontSizePx}px "${cleanFamily}", Calibri, sans-serif`;
+  measureCtx.font = `${boldStr}${italicStr}${fontSizePx}px "${cleanFamily}", Calibri, "Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", "Cambria Math", "Segoe UI", sans-serif`;
   return measureCtx.measureText(text).width;
 }
 
@@ -354,6 +450,7 @@ export function createCleanDocument(): DocxDocument {
         data: createDefaultParagraph(''),
       },
     ],
+    comments: {},
   };
 }
 
@@ -418,6 +515,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
       page_number_text: '',
       page_number_x: pageWidthPx - marginRightPx,
       page_number_y: pageHeightPx - marginBottomPx / 2,
+      comments: [],
       items: [],
     };
 
@@ -527,9 +625,93 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
     }
 
     if (block.type === 'page_break') {
-      currentPage = createNewPage();
-      currentColumn = 0;
-      cursorY = marginTopPx;
+      if (block.breakPage) {
+        currentPage = createNewPage();
+        currentColumn = 0;
+        cursorY = marginTopPx;
+        continue;
+      } else {
+        // Visual Page Break Divider Line
+        const style = block.style || 'dotted';
+        if (cursorY + 32 > marginTopPx + totalContentHeight) {
+          advanceToNextPageOrColumn();
+        }
+        const colLeft = getColumnLeft(currentColumn);
+        const colW = columnWidthPx;
+        const lineY = cursorY + 14;
+        const badgeW = 130;
+        const badgeH = 18;
+        const badgeX = Math.round(colLeft + (colW - badgeW) / 2);
+        const badgeY = Math.round(lineY - badgeH / 2);
+
+        // Left line segment
+        currentPage.items.push({
+          type: 'Line',
+          x1: colLeft,
+          y1: lineY,
+          x2: badgeX - 8,
+          y2: lineY,
+          stroke_color: '#94a3b8',
+          stroke_width: style === 'solid' ? 2 : 1.5,
+          dashed: style === 'dotted',
+        });
+
+        // Centered badge background
+        currentPage.items.push({
+          type: 'Rect',
+          x: badgeX,
+          y: badgeY,
+          width: badgeW,
+          height: badgeH,
+          fill_color: '#f8fafc',
+          stroke_color: '#cbd5e1',
+          stroke_width: 1,
+        });
+
+        // Centered badge text
+        const badgeText = style === 'solid' ? '— Page Break —' : '··· Page Break ···';
+        currentPage.items.push({
+          type: 'Text',
+          id: `pb_${blockIdx}`,
+          x: badgeX + 12,
+          y: badgeY + 13,
+          text: badgeText,
+          font_family: 'monospace',
+          font_size_px: 10,
+          bold: true,
+          italic: false,
+          underline: false,
+          strikethrough: false,
+          color: '#64748b',
+          block_idx: blockIdx,
+          run_idx: 0,
+          char_start: 0,
+          width_px: badgeW - 24,
+          height_px: badgeH,
+        });
+
+        // Right line segment
+        currentPage.items.push({
+          type: 'Line',
+          x1: badgeX + badgeW + 8,
+          y1: lineY,
+          x2: colLeft + colW,
+          y2: lineY,
+          stroke_color: '#94a3b8',
+          stroke_width: style === 'solid' ? 2 : 1.5,
+          dashed: style === 'dotted',
+        });
+
+        cursorY = lineY + 18;
+        continue;
+      }
+    }
+
+    if (block.type === 'column_break') {
+      if (doc.section.columns < 2) {
+        doc.section.columns = 2;
+      }
+      advanceToNextPageOrColumn();
       continue;
     }
 
@@ -537,24 +719,136 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
       const img = block.data;
       const displayW = Math.min(img.width_px, columnWidthPx);
       const displayH = (img.height_px * displayW) / (img.width_px || 1);
+      const wrap = img.wrapMode || 'inline';
 
-      if (cursorY + displayH > marginTopPx + totalContentHeight) {
-        advanceToNextPageOrColumn();
+      let imgX = getColumnLeft(currentColumn);
+      let imgY = cursorY;
+
+      if (img.position) {
+        if (img.position.alignH === 'left') {
+          imgX = marginLeftPx;
+        } else if (img.position.alignH === 'center') {
+          imgX = Math.round((pageWidthPx - displayW) / 2);
+        } else if (img.position.alignH === 'right') {
+          imgX = pageWidthPx - marginRightPx - displayW;
+        } else if (img.position.x !== undefined) {
+          imgX = img.position.x;
+        }
+
+        if (img.position.alignV === 'top') {
+          imgY = marginTopPx;
+        } else if (img.position.alignV === 'middle') {
+          imgY = Math.round((pageHeightPx - displayH) / 2);
+        } else if (img.position.alignV === 'bottom') {
+          imgY = pageHeightPx - marginBottomPx - displayH;
+        } else if (img.position.y !== undefined) {
+          imgY = img.position.y;
+        }
       }
 
-      const imgX = getColumnLeft(currentColumn);
+      if (wrap !== 'behind' && wrap !== 'in_front') {
+        if (cursorY + displayH > marginTopPx + totalContentHeight) {
+          advanceToNextPageOrColumn();
+          imgY = cursorY;
+        }
+      }
+
       currentPage.items.push({
         type: 'Image',
         id: img.id,
         x: imgX,
-        y: cursorY,
+        y: imgY,
         width: displayW,
         height: displayH,
         src: img.src,
         alt: img.alt || '',
+        styleId: img.styleId,
+        borderColor: img.borderColor,
+        borderWidth: img.borderWidth,
+        borderStyle: img.borderStyle,
+        effectId: img.effectId,
+        brightness: img.brightness,
+        contrast: img.contrast,
+        colorPreset: img.colorPreset,
+        artisticEffect: img.artisticEffect,
+        crop: img.crop,
+        wrapMode: wrap,
+        rotation: img.rotation,
+        flipH: img.flipH,
+        flipV: img.flipV,
+        opacity: img.opacity,
+        zIndex: img.zIndex,
+        vectorSvg: img.vectorSvg,
       });
 
-      cursorY += displayH + 16;
+      if (wrap !== 'behind' && wrap !== 'in_front') {
+        cursorY = Math.max(cursorY, imgY + displayH + 16);
+      }
+      continue;
+    }
+
+    if (block.type === 'illustration') {
+      const ill = block.data;
+      const displayW = ill.wrapMode === 'inline' && !ill.position?.x
+        ? Math.min(ill.width_px || 540, columnWidthPx)
+        : (ill.width_px || 540);
+      const displayH = ill.height_px || 240;
+      const wrap = ill.wrapMode || 'inline';
+
+      let illX = getColumnLeft(currentColumn);
+      let illY = cursorY;
+
+      if (ill.position) {
+        if (ill.position.alignH === 'left') {
+          illX = marginLeftPx;
+        } else if (ill.position.alignH === 'center') {
+          illX = Math.round((pageWidthPx - displayW) / 2);
+        } else if (ill.position.alignH === 'right') {
+          illX = pageWidthPx - marginRightPx - displayW;
+        } else if (ill.position.x !== undefined) {
+          illX = ill.position.x;
+        }
+
+        if (ill.position.alignV === 'top') {
+          illY = marginTopPx;
+        } else if (ill.position.alignV === 'middle') {
+          illY = Math.round((pageHeightPx - displayH) / 2);
+        } else if (ill.position.alignV === 'bottom') {
+          illY = pageHeightPx - marginBottomPx - displayH;
+        } else if (ill.position.y !== undefined) {
+          illY = ill.position.y;
+        }
+      }
+
+      if (wrap !== 'behind' && wrap !== 'in_front') {
+        if (cursorY + displayH > marginTopPx + totalContentHeight) {
+          advanceToNextPageOrColumn();
+          illY = cursorY;
+        }
+      }
+
+      currentPage.items.push({
+        type: 'Illustration',
+        id: ill.id,
+        illustrationType: ill.illustrationType,
+        x: illX,
+        y: illY,
+        width: displayW,
+        height: displayH,
+        html: ill.html,
+        data: ill.data,
+        wrapMode: wrap,
+        rotation: ill.rotation,
+        flipH: ill.flipH,
+        flipV: ill.flipV,
+        opacity: ill.opacity,
+        zIndex: ill.zIndex,
+        vectorSvg: ill.vectorSvg,
+      });
+
+      if (wrap !== 'behind' && wrap !== 'in_front') {
+        cursorY = Math.max(cursorY, illY + displayH + 16);
+      }
       continue;
     }
 
@@ -666,6 +960,9 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
               color: r.color || '#1E293B',
               highlight: r.highlight || null,
               text_effect: r.text_effect || null,
+              bookmark_name: r.bookmark_name || null,
+              link_url: r.link_url || null,
+              comment_id: r.comment_id || null,
               block_idx: blockIdx,
               run_idx: runIdx,
               char_start: cellCharOffset,
@@ -700,21 +997,70 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
 
       cursorY += spaceBefore;
 
+      const isBoxed = Boolean(p.is_textbox || p.background_color || (p.border && p.border !== 'none'));
+      const padX = isBoxed ? (p.padding_pt ? ptToPx(p.padding_pt) : (p.is_textbox ? 16 : 8)) : 0;
+      const padY = isBoxed ? (p.padding_pt ? ptToPx(p.padding_pt) * 0.75 : (p.is_textbox ? 12 : 4)) : 0;
+
       const hasAnyText = p.runs.some((r) => r.text.length > 0);
       if (!hasAnyText) {
         const primaryRun = p.runs[0] || createDefaultRun('');
         const fontSizePx = ptToPx(primaryRun.font_size_pt);
         const lineHeight = fontSizePx * lineMultiplier;
+        const totalBoxHeight = lineHeight + padY * 2;
 
-        if (cursorY + lineHeight > marginTopPx + totalContentHeight) {
+        if (cursorY + totalBoxHeight > marginTopPx + totalContentHeight) {
           advanceToNextPageOrColumn();
         }
 
-        const startX = getColumnLeft(currentColumn) + indentLeft;
-        const baselineY = cursorY + fontSizePx * 0.85;
+        const colLeft = getColumnLeft(currentColumn);
+        const boxLeft = colLeft + indentLeft;
+        const boxRight = colLeft + columnWidthPx - indentRight;
+        const boxWidth = Math.max(80, boxRight - boxLeft);
+
+        if (isBoxed) {
+          const strokeWidth = p.border_width_pt ? ptToPx(p.border_width_pt) : (p.is_textbox ? 1.5 : 1);
+          const strokeColor = (p.border && p.border !== 'none') ? (p.border_color || '#CBD5E1') : (p.is_textbox ? '#CBD5E1' : null);
+          const fillColor = p.background_color || (p.is_textbox ? '#FFFFFF' : null);
+
+          currentPage.items.push({
+            type: 'Rect',
+            x: boxLeft,
+            y: cursorY,
+            width: boxWidth,
+            height: totalBoxHeight,
+            fill_color: fillColor,
+            stroke_color: strokeColor,
+            stroke_width: strokeWidth,
+            radius: p.is_textbox ? 8 : 4,
+            shadow: Boolean(p.is_textbox),
+            block_idx: blockIdx,
+          });
+
+          // Draw left accent bar if sidebar or quote style
+          const edges = p.border_edges;
+          if (edges && edges.left && !edges.top && !edges.bottom && !edges.right) {
+            const accentColor = p.border_color || '#2563EB';
+            const accentWidth = Math.max(3.5, strokeWidth);
+            currentPage.items.push({
+              type: 'Rect',
+              x: boxLeft,
+              y: cursorY,
+              width: accentWidth,
+              height: totalBoxHeight,
+              fill_color: accentColor,
+              stroke_color: null,
+              stroke_width: 0,
+              radius: p.is_textbox ? 4 : 0,
+              block_idx: blockIdx,
+            });
+          }
+        }
+
+        const startX = boxLeft + padX;
+        const baselineY = cursorY + padY + fontSizePx * 0.85;
 
         if (p.list_type) {
-          const bulletStr = p.list_type === 'number' ? `${listNumberCounter}.` : 'Ã¢â‚¬Â¢';
+          const bulletStr = p.list_type === 'number' ? `${listNumberCounter}.` : '•';
           const bulletW = measureText(bulletStr, 'Calibri', 11, false, false);
           currentPage.items.push({
             type: 'Bullet',
@@ -726,12 +1072,15 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           });
         }
 
+        const placeholderText = primaryRun.placeholder || p.placeholder || (p.is_textbox ? 'Type your text here...' : null);
+
         currentPage.items.push({
           type: 'Text',
           id: `${p.id}-empty`,
           x: startX,
           y: baselineY,
           text: '',
+          placeholder: placeholderText,
           font_family: primaryRun.font_family,
           font_size_px: fontSizePx,
           bold: primaryRun.bold,
@@ -748,7 +1097,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           height_px: lineHeight,
         });
 
-        cursorY += lineHeight + spaceAfter;
+        cursorY += totalBoxHeight + spaceAfter;
         continue;
       }
 
@@ -758,7 +1107,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
       let curLineMaxFontSize = 14;
 
       const isFirstLine = lines.length === 0;
-      let effectiveMaxWidth = columnWidthPx - indentLeft - indentRight - (isFirstLine ? firstLineIndent : 0);
+      let effectiveMaxWidth = columnWidthPx - indentLeft - indentRight - padX * 2 - (isFirstLine ? firstLineIndent : 0);
       effectiveMaxWidth = Math.max(100, effectiveMaxWidth);
 
       for (let rIdx = 0; rIdx < p.runs.length; rIdx++) {
@@ -780,7 +1129,16 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           continue;
         }
 
-        const words = text.split(/(?<=\s)/);
+        const isBookmarkTag = Boolean(
+          run.bookmark_name &&
+          run.text &&
+          (
+            (run.text.startsWith('[') && run.text.endsWith(']')) ||
+            run.text.includes('🔖') ||
+            run.text.includes('🏷')
+          )
+        );
+        const words = isBookmarkTag ? [text] : text.split(/(?<=\s)/);
 
         for (const word of words) {
           if (!word) continue;
@@ -847,17 +1205,63 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         });
       }
 
+      const colLeft = getColumnLeft(currentColumn);
+      const boxLeft = colLeft + indentLeft;
+      const boxRight = colLeft + columnWidthPx - indentRight;
+      const boxWidth = Math.max(80, boxRight - boxLeft);
+      const totalLinesHeight = lines.reduce((acc, l) => acc + l.height, 0);
+      const totalBoxHeight = isBoxed ? (totalLinesHeight + padY * 2) : totalLinesHeight;
+
+      if (cursorY + totalBoxHeight > marginTopPx + totalContentHeight) {
+        advanceToNextPageOrColumn();
+      }
+
+      if (isBoxed) {
+        const strokeWidth = p.border_width_pt ? ptToPx(p.border_width_pt) : (p.is_textbox ? 1.5 : 1);
+        const strokeColor = (p.border && p.border !== 'none') ? (p.border_color || '#CBD5E1') : (p.is_textbox ? '#CBD5E1' : null);
+        const fillColor = p.background_color || (p.is_textbox ? '#FFFFFF' : null);
+
+        currentPage.items.push({
+          type: 'Rect',
+          x: boxLeft,
+          y: cursorY,
+          width: boxWidth,
+          height: totalBoxHeight,
+          fill_color: fillColor,
+          stroke_color: strokeColor,
+          stroke_width: strokeWidth,
+          radius: p.is_textbox ? 8 : 4,
+          shadow: Boolean(p.is_textbox),
+          block_idx: blockIdx,
+        });
+
+        // Draw left accent bar if sidebar or quote style
+        const edges = p.border_edges;
+        if (edges && edges.left && !edges.top && !edges.bottom && !edges.right) {
+          const accentColor = p.border_color || '#2563EB';
+          const accentWidth = Math.max(3.5, strokeWidth);
+          currentPage.items.push({
+            type: 'Rect',
+            x: boxLeft,
+            y: cursorY,
+            width: accentWidth,
+            height: totalBoxHeight,
+            fill_color: accentColor,
+            stroke_color: null,
+            stroke_width: 0,
+            radius: p.is_textbox ? 4 : 0,
+            block_idx: blockIdx,
+          });
+        }
+      }
+
+      let lineCursorY = cursorY + padY;
       for (let lIdx = 0; lIdx < lines.length; lIdx++) {
         const line = lines[lIdx];
 
-        if (cursorY + line.height > marginTopPx + totalContentHeight) {
-          advanceToNextPageOrColumn();
-        }
+        let lineX = colLeft + indentLeft + padX + (lIdx === 0 ? firstLineIndent : 0);
 
-        const colLeft = getColumnLeft(currentColumn);
-        let lineX = colLeft + indentLeft + (lIdx === 0 ? firstLineIndent : 0);
-
-        const availWidth = columnWidthPx - indentLeft - indentRight - (lIdx === 0 ? firstLineIndent : 0);
+        const availWidth = columnWidthPx - indentLeft - indentRight - padX * 2 - (lIdx === 0 ? firstLineIndent : 0);
         if (line.align === 'center') {
           lineX += Math.max(0, (availWidth - line.width) / 2);
         } else if (line.align === 'right') {
@@ -865,12 +1269,13 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         }
 
         if (line.isBullet) {
-          const bulletW = measureText(line.bulletText || 'Ã¢â‚¬Â¢', 'Calibri', 11, false, false);
+          const bulletStr = p.list_type === 'number' ? `${listNumberCounter}.` : '•';
+          const bulletW = measureText(bulletStr, 'Calibri', 11, false, false);
           currentPage.items.push({
             type: 'Bullet',
             x: Math.max(marginLeftPx, lineX - bulletW - 6),
-            y: cursorY + line.ascent,
-            text: line.bulletText || 'Ã¢â‚¬Â¢',
+            y: lineCursorY + line.ascent,
+            text: bulletStr,
             font_size_px: line.bulletFontSizePx || 14,
             color: '#1E293B',
           });
@@ -879,7 +1284,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         let fragX = lineX;
         for (let fIdx = 0; fIdx < line.fragments.length; fIdx++) {
           const frag = line.fragments[fIdx];
-          const baselineY = cursorY + line.ascent;
+          const baselineY = lineCursorY + line.ascent;
 
           currentPage.items.push({
             type: 'Text',
@@ -896,6 +1301,9 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             color: frag.run.color,
             highlight: frag.run.highlight,
             text_effect: frag.run.text_effect || null,
+            bookmark_name: frag.run.bookmark_name || null,
+            link_url: frag.run.link_url || null,
+            comment_id: frag.run.comment_id || null,
             block_idx: frag.block_idx,
             run_idx: frag.run_idx,
             char_start: frag.char_start,
@@ -903,120 +1311,36 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             height_px: line.height,
           });
 
+          if (frag.run.comment_id) {
+            const cId = frag.run.comment_id;
+            if (!currentPage.comments) currentPage.comments = [];
+            const existing = currentPage.comments.find((c) => c.id === cId);
+            const anchorX = Math.round(fragX + frag.width + 4);
+            const anchorY = Math.round(baselineY - frag.fontSizePx * 0.4);
+            if (!existing) {
+              const meta = doc.comments ? doc.comments[cId] : null;
+              currentPage.comments.push({
+                id: cId,
+                x: anchorX,
+                y: anchorY,
+                author: meta?.author || 'Reviewer',
+                date: meta?.date || 'Just now',
+                text: meta?.text || 'Comment',
+                selectedText: meta?.selectedText || (frag.text ? frag.text.trim() : undefined),
+              });
+            } else {
+              existing.x = Math.max(existing.x, anchorX);
+              existing.y = anchorY;
+            }
+          }
+
           fragX += frag.width;
         }
 
-        // Paragraph background shading (e.g. for shaded title/heading styles or paragraph shading)
-        if (p.background_color) {
-          const pLeft = colLeft + indentLeft;
-          const pRight = colLeft + columnWidthPx - indentRight;
-          currentPage.items.push({
-            type: 'Rect',
-            x: pLeft - 4,
-            y: cursorY - 2,
-            width: pRight - pLeft + 8,
-            height: line.height + 4,
-            fill_color: p.background_color,
-            stroke_color: null,
-            stroke_width: 0,
-          });
-        }
-
-        // Paragraph border with full edge and style options
-        if (p.border && p.border !== 'none') {
-          const pLeft = colLeft + indentLeft;
-          const pRight = colLeft + columnWidthPx - indentRight;
-          const pTop = cursorY;
-          const pBottom = cursorY + line.height;
-          const strokeColor = p.border_color || '#185ABD';
-          const strokeWidth = p.border_width_pt ? ptToPx(p.border_width_pt) : 1.5;
-          const isDashed = p.border_style === 'dashed' || p.border_style === 'dotted';
-
-          const edges = p.border_edges || {
-            top: p.border === 'top' || p.border === 'box' || p.border === 'shadow' || p.border === 'custom',
-            bottom: p.border === 'bottom' || p.border === 'box' || p.border === 'shadow' || p.border === 'custom',
-            left: p.border === 'left' || p.border === 'box' || p.border === 'shadow' || p.border === 'custom',
-            right: p.border === 'right' || p.border === 'box' || p.border === 'shadow' || p.border === 'custom',
-          };
-
-          if (edges.bottom && lIdx === lines.length - 1) {
-            currentPage.items.push({
-              type: 'Line',
-              x1: pLeft - 4,
-              y1: pBottom + 2,
-              x2: pRight + 4,
-              y2: pBottom + 2,
-              stroke_color: strokeColor,
-              stroke_width: strokeWidth,
-              dashed: isDashed,
-            });
-            if (p.border === 'shadow') {
-              currentPage.items.push({
-                type: 'Line',
-                x1: pLeft - 2,
-                y1: pBottom + 5,
-                x2: pRight + 7,
-                y2: pBottom + 5,
-                stroke_color: 'rgba(100, 116, 139, 0.4)',
-                stroke_width: strokeWidth + 1,
-                dashed: false,
-              });
-            }
-          }
-          if (edges.top && lIdx === 0) {
-            currentPage.items.push({
-              type: 'Line',
-              x1: pLeft - 4,
-              y1: pTop - 2,
-              x2: pRight + 4,
-              y2: pTop - 2,
-              stroke_color: strokeColor,
-              stroke_width: strokeWidth,
-              dashed: isDashed,
-            });
-          }
-          if (edges.left) {
-            currentPage.items.push({
-              type: 'Line',
-              x1: pLeft - 4,
-              y1: pTop - (lIdx === 0 ? 2 : 0),
-              x2: pLeft - 4,
-              y2: pBottom + (lIdx === lines.length - 1 ? 2 : 0),
-              stroke_color: strokeColor,
-              stroke_width: strokeWidth,
-              dashed: isDashed,
-            });
-          }
-          if (edges.right) {
-            currentPage.items.push({
-              type: 'Line',
-              x1: pRight + 4,
-              y1: pTop - (lIdx === 0 ? 2 : 0),
-              x2: pRight + 4,
-              y2: pBottom + (lIdx === lines.length - 1 ? 2 : 0),
-              stroke_color: strokeColor,
-              stroke_width: strokeWidth,
-              dashed: isDashed,
-            });
-            if (p.border === 'shadow') {
-              currentPage.items.push({
-                type: 'Line',
-                x1: pRight + 7,
-                y1: pTop + 2,
-                x2: pRight + 7,
-                y2: pBottom + (lIdx === lines.length - 1 ? 5 : 0),
-                stroke_color: 'rgba(100, 116, 139, 0.4)',
-                stroke_width: strokeWidth + 1,
-                dashed: false,
-              });
-            }
-          }
-        }
-
-        cursorY += line.height;
+        lineCursorY += line.height;
       }
 
-      cursorY += spaceAfter;
+      cursorY += totalBoxHeight + spaceAfter;
     }
   }
 
@@ -1486,7 +1810,57 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
 
   doc.body = [];
 
+  // Group top-level loose text nodes and inline elements into a paragraph element
+  const blockTagNames = new Set([
+    'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    'table', 'ul', 'ol', 'div', 'section',
+    'article', 'blockquote', 'hr', 'pre'
+  ]);
+
+  const normalizedNodes: Node[] = [];
+  let inlineGroup: Node[] = [];
+
+  const flushInlineGroup = () => {
+    if (inlineGroup.length > 0) {
+      const p = parsed.createElement('p');
+      for (const n of inlineGroup) {
+        p.appendChild(n);
+      }
+      normalizedNodes.push(p);
+      inlineGroup = [];
+    }
+  };
+
   for (const node of bodyNodes) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (node.textContent && node.textContent.length > 0) {
+        inlineGroup.push(node);
+      }
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      const el = node as HTMLElement;
+      const tag = el.tagName.toLowerCase();
+      const isBlock =
+        blockTagNames.has(tag) ||
+        el.classList.contains('page-break') ||
+        el.classList.contains('column-break') ||
+        el.classList.contains('docx-page-break-divider') ||
+        el.classList.contains('smartart-container') ||
+        el.classList.contains('chart-container') ||
+        el.classList.contains('doc-math-equation') ||
+        el.classList.contains('doc-drawing-wrapper') ||
+        tag === 'img';
+
+      if (!isBlock) {
+        inlineGroup.push(node);
+      } else {
+        flushInlineGroup();
+        normalizedNodes.push(node);
+      }
+    }
+  }
+  flushInlineGroup();
+
+  for (const node of normalizedNodes) {
     if (node.nodeType === Node.ELEMENT_NODE) {
       const el = node as HTMLElement;
       const tag = el.tagName.toLowerCase();
@@ -1525,16 +1899,219 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
         continue;
       }
 
+      // Detect Breaks (Column Break, Page Break)
+      if (el.classList.contains('column-break') || (el as HTMLElement).style.breakAfter === 'column') {
+        doc.body.push({ type: 'column_break' });
+        continue;
+      }
+      if (
+        el.classList.contains('docx-page-break-divider') ||
+        el.hasAttribute('data-page-break') ||
+        el.classList.contains('page-break') ||
+        (el as HTMLElement).style.breakAfter === 'page' ||
+        (el as HTMLElement).style.pageBreakAfter === 'always'
+      ) {
+        const isDivider = el.classList.contains('docx-page-break-divider') || el.hasAttribute('data-page-break');
+        const style = (el.getAttribute('data-style') as 'dotted' | 'solid') || (el.classList.contains('solid') ? 'solid' : 'dotted');
+        const breakPage = el.getAttribute('data-break-page') === 'true' || (!isDivider);
+        doc.body.push({ type: 'page_break', style, breakPage });
+        continue;
+      }
+
+      // Detect Equations (doc-math-equation, doc-math-inline, data-latex, katex)
+      if (
+        el.classList.contains('doc-math-equation') ||
+        el.classList.contains('doc-math-inline') ||
+        el.hasAttribute('data-latex') ||
+        el.classList.contains('katex') ||
+        Boolean(el.querySelector('.katex'))
+      ) {
+        const rawLatex = el.getAttribute('data-latex')
+          ? decodeURIComponent(el.getAttribute('data-latex')!)
+          : el.textContent?.trim() || 'f(x)';
+
+        let renderedMath = el.innerHTML || el.outerHTML;
+        try {
+          renderedMath = katex.renderToString(rawLatex, {
+            displayMode: !el.classList.contains('doc-math-inline'),
+            throwOnError: false,
+          });
+        } catch {}
+
+        doc.body.push({
+          type: 'illustration',
+          data: {
+            id: el.getAttribute('data-illustration-id') || `eq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            illustrationType: 'equation' as any,
+            html: `<div class="doc-math-equation select-all" style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;padding:10px 18px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:6px;box-shadow:0 1px 3px rgba(0,0,0,0.04);">${renderedMath}</div>`,
+            width_px: 520,
+            height_px: 76,
+            data: { latex: rawLatex, displayMode: true },
+          },
+        });
+        continue;
+      }
+
+      // Detect Illustration Blocks (SmartArt, Chart, Drawing, Icons)
+      if (
+        el.classList.contains('doc-illustration') ||
+        el.classList.contains('smartart-container') ||
+        el.classList.contains('chart-container') ||
+        el.classList.contains('doc-drawing-wrapper') ||
+        el.hasAttribute('data-illustration-type')
+      ) {
+        const illType = (el.getAttribute('data-illustration-type') ||
+          (el.classList.contains('smartart-container') ? 'smartart' :
+           el.classList.contains('chart-container') ? 'chart' :
+           el.classList.contains('doc-drawing-wrapper') ? 'drawing' : 'smartart')) as 'smartart' | 'chart' | 'drawing' | 'icon';
+
+        let rawData: any = null;
+        const dataAttr = el.getAttribute('data-illustration-data');
+        if (dataAttr) {
+          try {
+            rawData = JSON.parse(decodeURIComponent(dataAttr));
+          } catch {}
+        }
+        if (illType === 'smartart') {
+          if (!rawData) rawData = {};
+          const themeAttr = el.getAttribute('data-theme') || el.querySelector('[data-theme]')?.getAttribute('data-theme');
+          if (themeAttr && !rawData.theme) rawData.theme = themeAttr;
+          const layoutAttr = el.getAttribute('data-layout') || el.querySelector('[data-layout]')?.getAttribute('data-layout');
+          if (layoutAttr && !rawData.layout) rawData.layout = layoutAttr;
+        }
+        const w = parseFloat(el.style.width) || (illType === 'chart' ? 560 : 540);
+        const h = parseFloat(el.style.height) || (illType === 'chart' ? 280 : 240);
+
+        const wrapMode = (el.getAttribute('data-wrap') || 'inline') as any;
+        const rot = el.getAttribute('data-rotation') ? parseFloat(el.getAttribute('data-rotation')!) : undefined;
+        const flipH = el.getAttribute('data-flip-h') === 'true';
+        const flipV = el.getAttribute('data-flip-v') === 'true';
+        const posX = el.getAttribute('data-pos-x') ? parseFloat(el.getAttribute('data-pos-x')!) : undefined;
+        const posY = el.getAttribute('data-pos-y') ? parseFloat(el.getAttribute('data-pos-y')!) : undefined;
+        const alignH = el.getAttribute('data-align-h') || undefined;
+        const alignV = el.getAttribute('data-align-v') || undefined;
+        const vectorSvg = el.getAttribute('data-vector-svg') ? decodeURIComponent(el.getAttribute('data-vector-svg')!) : undefined;
+
+        doc.body.push({
+          type: 'illustration',
+          data: {
+            id: el.getAttribute('data-illustration-id') || `ill-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            illustrationType: illType,
+            html: el.innerHTML || el.outerHTML,
+            width_px: w,
+            height_px: h,
+            data: rawData,
+            wrapMode,
+            rotation: rot,
+            flipH,
+            flipV,
+            position: posX !== undefined || posY !== undefined || alignH || alignV ? { x: posX, y: posY, alignH, alignV } : undefined,
+            vectorSvg,
+          },
+        });
+        continue;
+      }
+
+      // Check if div contains an image (like Drawing or standalone image in wrapper)
+      const childImg = el.querySelector('img');
+      if (childImg && el.childNodes.length <= 3 && !el.textContent?.trim()) {
+        const isDrawing = childImg.alt?.includes('Drawing Canvas') || el.classList.contains('doc-drawing-wrapper');
+        const wrapMode = (el.getAttribute('data-wrap') || childImg.getAttribute('data-wrap') || 'inline') as any;
+        const rot = el.getAttribute('data-rotation') ? parseFloat(el.getAttribute('data-rotation')!) : undefined;
+        const flipH = el.getAttribute('data-flip-h') === 'true';
+        const flipV = el.getAttribute('data-flip-v') === 'true';
+
+        if (isDrawing) {
+          doc.body.push({
+            type: 'illustration',
+            data: {
+              id: `drawing-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              illustrationType: 'drawing',
+              html: `<div class="doc-drawing-wrapper" style="text-align: center; margin: 8px 0;"><img src="${childImg.src}" alt="Drawing Canvas" style="max-width: 100%; height: auto; border: 1px solid #CBD5E1; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.06);" /></div>`,
+              width_px: childImg.width || 500,
+              height_px: childImg.height || 300,
+              data: { dataUrl: childImg.src },
+              wrapMode,
+              rotation: rot,
+              flipH,
+              flipV,
+            },
+          });
+          continue;
+        } else {
+          const imgId = childImg.getAttribute('data-image-id') || el.getAttribute('data-image-id') || `img-${Date.now()}`;
+          doc.body.push({
+            type: 'image',
+            data: {
+              id: imgId,
+              src: childImg.src,
+              width_px: childImg.width || 350,
+              height_px: childImg.height || 220,
+              alt: childImg.alt || '',
+              wrapMode,
+              rotation: rot,
+              flipH,
+              flipV,
+              styleId: el.getAttribute('data-style-preset') || undefined,
+              borderColor: el.getAttribute('data-border-color') || undefined,
+              borderWidth: el.getAttribute('data-border-width') ? parseFloat(el.getAttribute('data-border-width')!) : undefined,
+              borderStyle: el.getAttribute('data-border-style') || undefined,
+              effectId: el.getAttribute('data-effect-id') || undefined,
+            },
+          });
+          continue;
+        }
+      }
+
       if (tag === 'img') {
         const imgEl = el as HTMLImageElement;
+        const wrapMode = (imgEl.getAttribute('data-wrap') || 'inline') as any;
+        const rot = imgEl.getAttribute('data-rotation') ? parseFloat(imgEl.getAttribute('data-rotation')!) : undefined;
+        const flipH = imgEl.getAttribute('data-flip-h') === 'true';
+        const flipV = imgEl.getAttribute('data-flip-v') === 'true';
+
+        // If image has alt starting with __ILLUSTRATION__:
+        if (imgEl.alt && imgEl.alt.startsWith('__ILLUSTRATION__:')) {
+          try {
+            const jsonStr = decodeURIComponent(imgEl.alt.slice('__ILLUSTRATION__:'.length));
+            const parsedMeta = JSON.parse(jsonStr);
+            doc.body.push({
+              type: 'illustration',
+              data: {
+                id: parsedMeta.id || `ill-${Date.now()}`,
+                illustrationType: parsedMeta.type || 'smartart',
+                html: parsedMeta.html || `<img src="${imgEl.src}" alt="${imgEl.alt}" />`,
+                width_px: parsedMeta.width || imgEl.width || 540,
+                height_px: parsedMeta.height || imgEl.height || 240,
+                data: parsedMeta.data,
+                wrapMode,
+                rotation: rot,
+                flipH,
+                flipV,
+              },
+            });
+            continue;
+          } catch {}
+        }
+
+        const imgId = imgEl.getAttribute('data-image-id') || `img-${Date.now()}`;
         doc.body.push({
           type: 'image',
           data: {
-            id: `img-${Date.now()}`,
+            id: imgId,
             src: imgEl.src,
             width_px: imgEl.width || 350,
             height_px: imgEl.height || 220,
             alt: imgEl.alt || '',
+            wrapMode,
+            rotation: rot,
+            flipH,
+            flipV,
+            styleId: imgEl.getAttribute('data-style-preset') || undefined,
+            borderColor: imgEl.getAttribute('data-border-color') || undefined,
+            borderWidth: imgEl.getAttribute('data-border-width') ? parseFloat(imgEl.getAttribute('data-border-width')!) : undefined,
+            borderStyle: imgEl.getAttribute('data-border-style') || undefined,
+            effectId: imgEl.getAttribute('data-effect-id') || undefined,
           },
         });
         continue;
@@ -1549,43 +2126,112 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
       else if (el.style.textAlign === 'right') p.alignment = 'right';
       else if (el.style.textAlign === 'justify') p.alignment = 'justify';
 
+      if (el.style.marginTop) {
+        const mt = parseFloat(el.style.marginTop);
+        if (!isNaN(mt)) p.spacing_before_twips = Math.round(mt * 15);
+      }
+      if (el.style.marginBottom) {
+        const mb = parseFloat(el.style.marginBottom);
+        if (!isNaN(mb)) p.spacing_after_twips = Math.round(mb * 15);
+      }
+      if (el.style.lineHeight) {
+        const lh = parseFloat(el.style.lineHeight);
+        if (!isNaN(lh)) p.line_spacing_multiplier = lh > 3 ? lh / 16 : lh;
+      }
+      if (el.style.paddingLeft || el.style.marginLeft) {
+        const pl = parseFloat(el.style.paddingLeft || el.style.marginLeft);
+        if (!isNaN(pl)) p.indent_left_twips = Math.round(pl * 15);
+      }
+      if (el.style.textIndent) {
+        const ti = parseFloat(el.style.textIndent);
+        if (!isNaN(ti)) p.first_line_twips = Math.round(ti * 15);
+      }
+      if (el.style.backgroundColor && el.style.backgroundColor !== 'transparent') {
+        p.background_color = el.style.backgroundColor;
+      }
+
       const runs: Run[] = [];
-      const walkChildren = (parent: Node) => {
+      const walkChildren = (parent: Node, inherited?: Partial<Run>) => {
         parent.childNodes.forEach((child) => {
           if (child.nodeType === Node.TEXT_NODE) {
             const txt = child.textContent || '';
             if (txt) {
               const run = createDefaultRun(txt);
+              if (inherited) Object.assign(run, inherited);
               if (p.heading_level === 1) {
-                run.font_size_pt = 24;
+                run.font_size_pt = inherited?.font_size_pt || 24;
                 run.bold = true;
-                run.color = '#1F4E79';
+                run.color = inherited?.color || '#1F4E79';
               } else if (p.heading_level === 2) {
-                run.font_size_pt = 18;
+                run.font_size_pt = inherited?.font_size_pt || 18;
                 run.bold = true;
-                run.color = '#2E75B5';
+                run.color = inherited?.color || '#2E75B5';
               } else if (p.heading_level === 3) {
-                run.font_size_pt = 14;
+                run.font_size_pt = inherited?.font_size_pt || 14;
                 run.bold = true;
-                run.color = '#1F4E79';
+                run.color = inherited?.color || '#1F4E79';
               }
               runs.push(run);
             }
           } else if (child.nodeType === Node.ELEMENT_NODE) {
             const cEl = child as HTMLElement;
             const cTag = cEl.tagName.toLowerCase();
-            const childText = cEl.textContent || '';
-            if (childText) {
-              const run = createDefaultRun(childText);
-              if (cTag === 'strong' || cTag === 'b') run.bold = true;
-              if (cTag === 'em' || cTag === 'i') run.italic = true;
-              if (cTag === 'u') run.underline = true;
-              if (cTag === 's' || cTag === 'strike') run.strikethrough = true;
-              if (cTag === 'sub') run.subscript = true;
-              if (cTag === 'sup') run.superscript = true;
-              if (cEl.style.color) run.color = cEl.style.color;
-              if (cEl.style.backgroundColor) run.highlight = cEl.style.backgroundColor;
-              runs.push(run);
+
+            if (cTag === 'br') {
+              runs.push(createDefaultRun('\n'));
+              return;
+            }
+
+            const currentStyle: Partial<Run> = { ...(inherited || {}) };
+            if (cTag === 'strong' || cTag === 'b' || cEl.style.fontWeight === 'bold') currentStyle.bold = true;
+            if (cTag === 'em' || cTag === 'i' || cEl.style.fontStyle === 'italic') currentStyle.italic = true;
+            if (cTag === 'u' || cEl.style.textDecoration?.includes('underline')) currentStyle.underline = true;
+            if (cTag === 'a') {
+              currentStyle.underline = true;
+              currentStyle.color = '#185ABD';
+              currentStyle.link_url = cEl.getAttribute('href') || '';
+            }
+            if (cEl.classList.contains('doc-bookmark') || cEl.hasAttribute('data-bookmark-name')) {
+              currentStyle.bookmark_name = cEl.getAttribute('data-bookmark-name') || cEl.id.replace('bookmark-', '') || 'bookmark';
+            }
+            if (cEl.classList.contains('doc-comment-highlight') || cEl.hasAttribute('data-comment')) {
+              const commentText = cEl.getAttribute('data-comment') || '';
+              const author = cEl.getAttribute('data-author') || 'Reviewer';
+              const date = cEl.getAttribute('data-date') || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              const existingId = cEl.getAttribute('data-comment-id');
+              const commentId = existingId || `comment-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+              if (!doc.comments) doc.comments = {};
+              doc.comments[commentId] = {
+                id: commentId,
+                author,
+                date,
+                text: commentText,
+                selectedText: cEl.textContent?.replace(/💬/g, '').trim() || '',
+              };
+              currentStyle.comment_id = commentId;
+              currentStyle.highlight = '#FEF08A';
+            }
+            if (cTag === 's' || cTag === 'del' || cTag === 'strike' || cEl.style.textDecoration?.includes('line-through')) currentStyle.strikethrough = true;
+            if (cTag === 'sub') currentStyle.subscript = true;
+            if (cTag === 'sup') currentStyle.superscript = true;
+            if (cEl.style.color) currentStyle.color = cEl.style.color;
+            if (cEl.style.backgroundColor) currentStyle.highlight = cEl.style.backgroundColor;
+            if (cEl.style.fontFamily) {
+              currentStyle.font_family = cEl.style.fontFamily.replace(/['"]/g, '').split(',')[0].trim();
+            }
+            if (cEl.style.fontSize) {
+              const fs = parseFloat(cEl.style.fontSize);
+              if (!isNaN(fs)) {
+                currentStyle.font_size_pt = cEl.style.fontSize.includes('px') ? Math.round(fs * 0.75) : Math.round(fs);
+              }
+            }
+
+            if (cEl.childNodes.length > 0) {
+              walkChildren(cEl, currentStyle);
+            } else if (cEl.textContent) {
+              const r = createDefaultRun(cEl.textContent);
+              Object.assign(r, currentStyle);
+              runs.push(r);
             }
           }
         });
@@ -1612,13 +2258,66 @@ export function docxToHtml(doc: DocxDocument): string {
 
   for (const block of doc.body) {
     if (block.type === 'page_break') {
-      parts.push('<div class="page-break" style="page-break-before: always;"></div>');
+      if (block.breakPage) {
+        parts.push('<div class="page-break" data-break-page="true" style="page-break-before: always;"></div>');
+      } else {
+        const borderClass =
+          block.style === 'solid'
+            ? 'border-t-2 border-solid border-slate-400'
+            : 'border-t-2 border-dotted border-slate-400';
+        const label = block.style === 'solid' ? '———— Page Break ————' : '···· Page Break ····';
+        parts.push(
+          `<div class="docx-page-break-divider page-break my-4 flex items-center gap-3 select-none py-1" contenteditable="false" data-page-break="true" data-style="${block.style || 'dotted'}"><div class="flex-1 ${borderClass}"></div><span class="text-[10px] font-mono font-bold tracking-widest uppercase text-slate-500 bg-slate-100 px-3 py-0.5 rounded border border-slate-300 shadow-2xs">${label}</span><div class="flex-1 ${borderClass}"></div></div>`
+        );
+      }
+      continue;
+    }
+
+    if (block.type === 'column_break') {
+      parts.push('<div class="column-break" style="break-after: column; -webkit-column-break-after: always; height: 1px;"></div>');
       continue;
     }
 
     if (block.type === 'image') {
+      const img = block.data;
+      const wrapAttr = img.wrapMode ? ` data-wrap="${img.wrapMode}"` : '';
+      const rotAttr = img.rotation ? ` data-rotation="${img.rotation}"` : '';
+      const flipHAttr = img.flipH ? ' data-flip-h="true"' : '';
+      const flipVAttr = img.flipV ? ' data-flip-v="true"' : '';
+      const styleAttr = img.styleId ? ` data-style-preset="${img.styleId}"` : '';
+      const borderAttr = img.borderColor ? ` data-border-color="${img.borderColor}"` : '';
+      const borderWidthAttr = img.borderWidth ? ` data-border-width="${img.borderWidth}"` : '';
+      const effectAttr = img.effectId ? ` data-effect-id="${img.effectId}"` : '';
+      const vectorSvgAttr = img.vectorSvg ? ` data-vector-svg="${encodeURIComponent(img.vectorSvg)}"` : '';
+      const idAttr = img.id ? ` data-image-id="${img.id}"` : '';
       parts.push(
-        `<img src="${block.data.src}" width="${block.data.width_px}" height="${block.data.height_px}" alt="${block.data.alt}" />`
+        `<img src="${img.src}" width="${img.width_px}" height="${img.height_px}" alt="${img.alt}"${idAttr}${wrapAttr}${rotAttr}${flipHAttr}${flipVAttr}${styleAttr}${borderAttr}${borderWidthAttr}${effectAttr}${vectorSvgAttr} />`
+      );
+      continue;
+    }
+
+    if (block.type === 'illustration') {
+      const ill = block.data;
+      const dataStr = encodeURIComponent(JSON.stringify(ill.data || {}));
+      const containerClass =
+        ill.illustrationType === 'smartart'
+          ? 'smartart-container'
+          : ill.illustrationType === 'chart'
+          ? 'chart-container'
+          : ill.illustrationType === 'equation'
+          ? 'doc-math-equation'
+          : 'doc-drawing-wrapper';
+      const wrapAttr = ill.wrapMode ? ` data-wrap="${ill.wrapMode}"` : '';
+      const rotAttr = ill.rotation ? ` data-rotation="${ill.rotation}"` : '';
+      const flipHAttr = ill.flipH ? ' data-flip-h="true"' : '';
+      const flipVAttr = ill.flipV ? ' data-flip-v="true"' : '';
+      const posXAttr = ill.position?.x !== undefined ? ` data-pos-x="${ill.position.x}"` : '';
+      const posYAttr = ill.position?.y !== undefined ? ` data-pos-y="${ill.position.y}"` : '';
+      const alignHAttr = ill.position?.alignH ? ` data-align-h="${ill.position.alignH}"` : '';
+      const alignVAttr = ill.position?.alignV ? ` data-align-v="${ill.position.alignV}"` : '';
+      const vectorSvgAttr = ill.vectorSvg ? ` data-vector-svg="${encodeURIComponent(ill.vectorSvg)}"` : '';
+      parts.push(
+        `<div class="doc-illustration ${containerClass}" data-illustration-type="${ill.illustrationType}" data-illustration-id="${ill.id}" data-illustration-data="${dataStr}"${wrapAttr}${rotAttr}${flipHAttr}${flipVAttr}${posXAttr}${posYAttr}${alignHAttr}${alignVAttr}${vectorSvgAttr} style="width: ${ill.width_px}px; height: ${ill.height_px}px; margin: 16px auto;">${ill.html}</div>`
       );
       continue;
     }
@@ -1665,7 +2364,20 @@ export function docxToHtml(doc: DocxDocument): string {
           if (r.highlight) styles.push(`background-color: ${r.highlight};`);
 
           if (styles.length > 0) {
-            return `<span style="${styles.join(' ')}">${t}</span>`;
+            t = `<span style="${styles.join(' ')}">${t}</span>`;
+          }
+          if (r.bookmark_name) {
+            t = `<span id="bookmark-${r.bookmark_name}" data-bookmark-name="${r.bookmark_name}" class="doc-bookmark">${t}</span>`;
+          }
+          if (r.link_url) {
+            t = `<a href="${r.link_url}" class="doc-link" style="color: #185ABD; text-decoration: underline;">${t}</a>`;
+          }
+          if (r.comment_id) {
+            const cMeta = doc.comments ? doc.comments[r.comment_id] : null;
+            const cText = cMeta?.text || '';
+            const cAuthor = cMeta?.author || 'Reviewer';
+            const cDate = cMeta?.date || '';
+            t = `<span class="doc-comment-highlight" data-comment-id="${r.comment_id}" data-comment="${cText}" data-author="${cAuthor}" data-date="${cDate}" style="background-color: #FEF08A; border-bottom: 2px solid #EAB308;">${t}</span>`;
           }
           return t;
         })
@@ -1700,6 +2412,7 @@ export class NativeDocxEngine {
   public document: DocxDocument;
   public caret: DocPosition;
   public selection: SelectionRange | null = null;
+  public tableCellSelection: TableCellRange | null = null;
   public pages: PageDisplayList[] = [];
 
   private undoStack: HistorySnapshot[] = [];
@@ -1998,19 +2711,51 @@ export class NativeDocxEngine {
         if (start.run_idx === end.run_idx) {
           const run = block.data.runs[start.run_idx];
           if (run) {
-            run.text = run.text.substring(0, start.char_offset) + run.text.substring(end.char_offset);
+            if (run.bookmark_name || run.link_url) {
+              const bm = run.bookmark_name;
+              if (bm && this.document.bookmarks) {
+                delete this.document.bookmarks[bm];
+              }
+              block.data.runs.splice(start.run_idx, 1);
+              if (block.data.runs.length === 0) {
+                block.data.runs.push(createDefaultRun(''));
+              }
+            } else {
+              run.text = run.text.substring(0, start.char_offset) + run.text.substring(end.char_offset);
+            }
           }
         } else {
           const firstRun = block.data.runs[start.run_idx];
           if (firstRun) {
-            firstRun.text = firstRun.text.substring(0, start.char_offset);
+            if (firstRun.bookmark_name || firstRun.link_url) {
+              const bm = firstRun.bookmark_name;
+              if (bm && this.document.bookmarks) delete this.document.bookmarks[bm];
+              firstRun.text = '';
+            } else {
+              firstRun.text = firstRun.text.substring(0, start.char_offset);
+            }
           }
           const lastRun = block.data.runs[end.run_idx];
           if (lastRun) {
-            lastRun.text = lastRun.text.substring(end.char_offset);
+            if (lastRun.bookmark_name || lastRun.link_url) {
+              const bm = lastRun.bookmark_name;
+              if (bm && this.document.bookmarks) delete this.document.bookmarks[bm];
+              lastRun.text = '';
+            } else {
+              lastRun.text = lastRun.text.substring(end.char_offset);
+            }
           }
           if (end.run_idx > start.run_idx + 1) {
-            block.data.runs.splice(start.run_idx + 1, end.run_idx - start.run_idx - 1);
+            const removed = block.data.runs.splice(start.run_idx + 1, end.run_idx - start.run_idx - 1);
+            for (const r of removed) {
+              if (r.bookmark_name && this.document.bookmarks) {
+                delete this.document.bookmarks[r.bookmark_name];
+              }
+            }
+          }
+          block.data.runs = block.data.runs.filter((r) => r.text.length > 0);
+          if (block.data.runs.length === 0) {
+            block.data.runs.push(createDefaultRun(''));
           }
         }
       }
@@ -2272,6 +3017,21 @@ export class NativeDocxEngine {
         this.caret.run_idx = block.data.runs.length - 1;
       }
 
+      if ((run.bookmark_name || run.link_url) && this.caret.char_offset >= run.text.length) {
+        const nextRun = block.data.runs[this.caret.run_idx + 1];
+        if (nextRun && !nextRun.bookmark_name && !nextRun.link_url) {
+          this.caret.run_idx += 1;
+          this.caret.char_offset = 0;
+          run = nextRun;
+        } else {
+          const plainRun = createDefaultRun('');
+          block.data.runs.splice(this.caret.run_idx + 1, 0, plainRun);
+          this.caret.run_idx += 1;
+          this.caret.char_offset = 0;
+          run = plainRun;
+        }
+      }
+
       const offset = Math.min(this.caret.char_offset, run.text.length);
       run.text = run.text.substring(0, offset) + text + run.text.substring(offset);
       this.caret.char_offset = offset + text.length;
@@ -2301,8 +3061,16 @@ export class NativeDocxEngine {
         const run = p.runs[this.caret.run_idx] || p.runs[0];
         if (run && this.caret.char_offset > 0) {
           const offset = Math.min(this.caret.char_offset, run.text.length);
-          run.text = run.text.substring(0, offset - 1) + run.text.substring(offset);
-          this.caret.char_offset = offset - 1;
+          let deleteCount = 1;
+          if (offset >= 2) {
+            const high = run.text.charCodeAt(offset - 2);
+            const low = run.text.charCodeAt(offset - 1);
+            if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+              deleteCount = 2;
+            }
+          }
+          run.text = run.text.substring(0, offset - deleteCount) + run.text.substring(offset);
+          this.caret.char_offset = offset - deleteCount;
         } else if (this.caret.run_idx > 0) {
           if (run && run.text.length === 0) {
             p.runs.splice(this.caret.run_idx, 1);
@@ -2314,11 +3082,95 @@ export class NativeDocxEngine {
         this.refreshLayout();
       }
     } else if (block && block.type === 'paragraph') {
+      const isCurrentEmpty =
+        block.data.runs.length === 0 || block.data.runs.every((r) => !r.text || r.text.length === 0);
+
+      if (isCurrentEmpty && this.caret.block_idx > 0) {
+        const prevBlock = this.document.body[this.caret.block_idx - 1];
+        if (prevBlock && prevBlock.type === 'page_break') {
+          this.document.body.splice(this.caret.block_idx - 1, 2);
+          const targetIdx = Math.max(0, this.caret.block_idx - 2);
+          this.caret.block_idx = targetIdx;
+          const targetBlock = this.document.body[targetIdx];
+          if (targetBlock && targetBlock.type === 'paragraph') {
+            const lastRunIdx = Math.max(0, targetBlock.data.runs.length - 1);
+            const lastRun = targetBlock.data.runs[lastRunIdx];
+            this.caret.run_idx = lastRunIdx;
+            this.caret.char_offset = lastRun ? lastRun.text.length : 0;
+          } else {
+            this.caret.run_idx = 0;
+            this.caret.char_offset = 0;
+          }
+          if (this.document.body.length === 0) {
+            this.document.body.push({ type: 'paragraph', data: createDefaultParagraph('') });
+            this.caret.block_idx = 0;
+            this.caret.run_idx = 0;
+            this.caret.char_offset = 0;
+          }
+          this.refreshLayout();
+          return {
+            caret: this.getCaretRect(),
+            pages: this.pages,
+          };
+        }
+      }
+
       const run = block.data.runs[this.caret.run_idx];
+
+      // If the current run is a bookmark tag or a link, delete it at once as an atomic unit
+      if (run && (run.bookmark_name || run.link_url)) {
+        const bmToRemove = run.bookmark_name;
+        block.data.runs.splice(this.caret.run_idx, 1);
+        if (bmToRemove && this.document.bookmarks) {
+          delete this.document.bookmarks[bmToRemove];
+        }
+        if (block.data.runs.length === 0) {
+          block.data.runs.push(createDefaultRun(''));
+          this.caret.run_idx = 0;
+          this.caret.char_offset = 0;
+        } else {
+          this.caret.run_idx = Math.max(0, this.caret.run_idx - 1);
+          const prevRun = block.data.runs[this.caret.run_idx];
+          this.caret.char_offset = prevRun ? prevRun.text.length : 0;
+        }
+        this.refreshLayout();
+        return {
+          caret: this.getCaretRect(),
+          pages: this.pages,
+        };
+      }
+
+      // If at start of current run, check if previous run is a bookmark or link to delete at once
+      if (this.caret.char_offset === 0 && this.caret.run_idx > 0) {
+        const prevRun = block.data.runs[this.caret.run_idx - 1];
+        if (prevRun && (prevRun.bookmark_name || prevRun.link_url)) {
+          const bmToRemove = prevRun.bookmark_name;
+          block.data.runs.splice(this.caret.run_idx - 1, 1);
+          if (bmToRemove && this.document.bookmarks) {
+            delete this.document.bookmarks[bmToRemove];
+          }
+          this.caret.run_idx = Math.max(0, this.caret.run_idx - 1);
+          this.caret.char_offset = 0;
+          this.refreshLayout();
+          return {
+            caret: this.getCaretRect(),
+            pages: this.pages,
+          };
+        }
+      }
+
       if (run && this.caret.char_offset > 0) {
         const offset = Math.min(this.caret.char_offset, run.text.length);
-        run.text = run.text.substring(0, offset - 1) + run.text.substring(offset);
-        this.caret.char_offset = offset - 1;
+        let deleteCount = 1;
+        if (offset >= 2) {
+          const high = run.text.charCodeAt(offset - 2);
+          const low = run.text.charCodeAt(offset - 1);
+          if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+            deleteCount = 2;
+          }
+        }
+        run.text = run.text.substring(0, offset - deleteCount) + run.text.substring(offset);
+        this.caret.char_offset = offset - deleteCount;
       } else if (this.caret.run_idx > 0) {
         if (run && run.text.length === 0) {
           block.data.runs.splice(this.caret.run_idx, 1);
@@ -2326,7 +3178,16 @@ export class NativeDocxEngine {
         this.caret.run_idx -= 1;
         const prevRun = block.data.runs[this.caret.run_idx];
         if (prevRun && prevRun.text.length > 0) {
-          prevRun.text = prevRun.text.slice(0, -1);
+          let deleteCount = 1;
+          const len = prevRun.text.length;
+          if (len >= 2) {
+            const high = prevRun.text.charCodeAt(len - 2);
+            const low = prevRun.text.charCodeAt(len - 1);
+            if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+              deleteCount = 2;
+            }
+          }
+          prevRun.text = prevRun.text.slice(0, -deleteCount);
           this.caret.char_offset = prevRun.text.length;
         } else {
           this.caret.char_offset = 0;
@@ -2334,8 +3195,32 @@ export class NativeDocxEngine {
       } else if (this.caret.block_idx > 0) {
         const prevBlock = this.document.body[this.caret.block_idx - 1];
         if (prevBlock && prevBlock.type === 'page_break') {
-          this.document.body.splice(this.caret.block_idx - 1, 1);
-          this.caret.block_idx -= 1;
+          if (isCurrentEmpty) {
+            this.document.body.splice(this.caret.block_idx - 1, 2);
+            const targetIdx = Math.max(0, this.caret.block_idx - 2);
+            this.caret.block_idx = targetIdx;
+            const targetBlock = this.document.body[targetIdx];
+            if (targetBlock && targetBlock.type === 'paragraph') {
+              const lastRunIdx = Math.max(0, targetBlock.data.runs.length - 1);
+              const lastRun = targetBlock.data.runs[lastRunIdx];
+              this.caret.run_idx = lastRunIdx;
+              this.caret.char_offset = lastRun ? lastRun.text.length : 0;
+            } else {
+              this.caret.run_idx = 0;
+              this.caret.char_offset = 0;
+            }
+            if (this.document.body.length === 0) {
+              this.document.body.push({ type: 'paragraph', data: createDefaultParagraph('') });
+              this.caret.block_idx = 0;
+              this.caret.run_idx = 0;
+              this.caret.char_offset = 0;
+            }
+          } else {
+            this.document.body.splice(this.caret.block_idx - 1, 1);
+            this.caret.block_idx -= 1;
+            this.caret.run_idx = 0;
+            this.caret.char_offset = 0;
+          }
         } else if (prevBlock && prevBlock.type === 'paragraph') {
           const prevLastRunIdx = Math.max(0, prevBlock.data.runs.length - 1);
           const prevLastRun = prevBlock.data.runs[prevLastRunIdx];
@@ -2375,29 +3260,108 @@ export class NativeDocxEngine {
         const run = p.runs[this.caret.run_idx] || p.runs[0];
         if (run && this.caret.char_offset < run.text.length) {
           const offset = this.caret.char_offset;
-          run.text = run.text.substring(0, offset) + run.text.substring(offset + 1);
+          let deleteCount = 1;
+          if (offset + 1 < run.text.length) {
+            const high = run.text.charCodeAt(offset);
+            const low = run.text.charCodeAt(offset + 1);
+            if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+              deleteCount = 2;
+            }
+          }
+          run.text = run.text.substring(0, offset) + run.text.substring(offset + deleteCount);
         } else if (this.caret.run_idx + 1 < p.runs.length) {
           const nextRun = p.runs[this.caret.run_idx + 1];
           if (nextRun.text.length > 0) {
-            nextRun.text = nextRun.text.substring(1);
+            let deleteCount = 1;
+            if (nextRun.text.length >= 2) {
+              const high = nextRun.text.charCodeAt(0);
+              const low = nextRun.text.charCodeAt(1);
+              if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+                deleteCount = 2;
+              }
+            }
+            nextRun.text = nextRun.text.substring(deleteCount);
           }
         }
         this.refreshLayout();
       }
     } else if (block && block.type === 'paragraph') {
       const run = block.data.runs[this.caret.run_idx];
+
+      // If current run is a bookmark tag or a link, delete it at once as an atomic unit
+      if (run && (run.bookmark_name || run.link_url)) {
+        const bmToRemove = run.bookmark_name;
+        block.data.runs.splice(this.caret.run_idx, 1);
+        if (bmToRemove && this.document.bookmarks) {
+          delete this.document.bookmarks[bmToRemove];
+        }
+        if (block.data.runs.length === 0) {
+          block.data.runs.push(createDefaultRun(''));
+        }
+        this.caret.run_idx = Math.min(this.caret.run_idx, block.data.runs.length - 1);
+        this.caret.char_offset = 0;
+        this.refreshLayout();
+        return {
+          caret: this.getCaretRect(),
+          pages: this.pages,
+        };
+      }
+
+      // If at end of current run, check if next run is a bookmark or link to delete at once
+      if (run && this.caret.char_offset >= run.text.length && this.caret.run_idx + 1 < block.data.runs.length) {
+        const nextRun = block.data.runs[this.caret.run_idx + 1];
+        if (nextRun && (nextRun.bookmark_name || nextRun.link_url)) {
+          const bmToRemove = nextRun.bookmark_name;
+          block.data.runs.splice(this.caret.run_idx + 1, 1);
+          if (bmToRemove && this.document.bookmarks) {
+            delete this.document.bookmarks[bmToRemove];
+          }
+          this.refreshLayout();
+          return {
+            caret: this.getCaretRect(),
+            pages: this.pages,
+          };
+        }
+      }
+
       if (run && this.caret.char_offset < run.text.length) {
         const offset = this.caret.char_offset;
-        run.text = run.text.substring(0, offset) + run.text.substring(offset + 1);
+        let deleteCount = 1;
+        if (offset + 1 < run.text.length) {
+          const high = run.text.charCodeAt(offset);
+          const low = run.text.charCodeAt(offset + 1);
+          if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+            deleteCount = 2;
+          }
+        }
+        run.text = run.text.substring(0, offset) + run.text.substring(offset + deleteCount);
       } else if (this.caret.run_idx + 1 < block.data.runs.length) {
         const nextRun = block.data.runs[this.caret.run_idx + 1];
         if (nextRun.text.length > 0) {
-          nextRun.text = nextRun.text.substring(1);
+          let deleteCount = 1;
+          if (nextRun.text.length >= 2) {
+            const high = nextRun.text.charCodeAt(0);
+            const low = nextRun.text.charCodeAt(1);
+            if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+              deleteCount = 2;
+            }
+          }
+          nextRun.text = nextRun.text.substring(deleteCount);
         }
       } else if (this.caret.block_idx + 1 < this.document.body.length) {
         const nextBlock = this.document.body[this.caret.block_idx + 1];
         if (nextBlock && nextBlock.type === 'page_break') {
-          this.document.body.splice(this.caret.block_idx + 1, 1);
+          const nextNextBlock = this.document.body[this.caret.block_idx + 2];
+          const isNextNextEmpty =
+            nextNextBlock &&
+            nextNextBlock.type === 'paragraph' &&
+            (nextNextBlock.data.runs.length === 0 || nextNextBlock.data.runs.every((r) => !r.text || r.text.length === 0));
+
+          if (isNextNextEmpty) {
+            this.document.body.splice(this.caret.block_idx + 1, 2);
+          } else {
+            this.document.body.splice(this.caret.block_idx + 1, 1);
+          }
         } else if (nextBlock && nextBlock.type === 'paragraph') {
           block.data.runs.push(...nextBlock.data.runs);
           this.document.body.splice(this.caret.block_idx + 1, 1);
@@ -2463,6 +3427,8 @@ export class NativeDocxEngine {
         ...currentRun,
         id: `run-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         text: rightText,
+        bookmark_name: undefined,
+        link_url: offset >= currentRun.text.length ? undefined : currentRun.link_url,
       };
 
       const remainingRuns = block.data.runs.splice(this.caret.run_idx + 1);
@@ -2547,6 +3513,10 @@ export class NativeDocxEngine {
           break;
         case 'textEffect':
           run.text_effect = value === 'none' ? null : (value as any);
+          break;
+        case 'comment':
+          run.comment_id = value;
+          run.highlight = '#FEF08A';
           break;
         case 'changeCase':
           if (run.text) {
@@ -3013,7 +3983,18 @@ export class NativeDocxEngine {
     return this.pages;
   }
 
-  public insertImage(src: string, width: number = 350, height: number = 220): PageDisplayList[] {
+  public insertImage(
+    src: string,
+    width: number = 350,
+    height: number = 220,
+    options?: {
+      alt?: string;
+      wrapMode?: 'inline' | 'square' | 'tight' | 'top_bottom' | 'behind' | 'in_front';
+      styleId?: string;
+      rotation?: number;
+      vectorSvg?: string;
+    }
+  ): PageDisplayList[] {
     this.pushUndoSnapshot();
     this.document.body.splice(this.caret.block_idx + 1, 0, {
       type: 'image',
@@ -3022,7 +4003,11 @@ export class NativeDocxEngine {
         src,
         width_px: width,
         height_px: height,
-        alt: 'Embedded Image',
+        alt: options?.alt || 'Embedded Image',
+        wrapMode: options?.wrapMode || 'inline',
+        styleId: options?.styleId,
+        rotation: options?.rotation,
+        vectorSvg: options?.vectorSvg,
       },
     });
 
@@ -3031,10 +4016,194 @@ export class NativeDocxEngine {
     return this.pages;
   }
 
-  public insertPageBreak(): PageDisplayList[] {
+  public insertIllustration(block: IllustrationBlock): PageDisplayList[] {
     this.pushUndoSnapshot();
     this.document.body.splice(this.caret.block_idx + 1, 0, {
+      type: 'illustration',
+      data: block,
+    });
+    this.caret.block_idx += 1;
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public getIllustration(id: string): IllustrationBlock | undefined {
+    for (const b of this.document.body) {
+      if (b.type === 'illustration' && b.data.id === id) {
+        return b.data;
+      }
+    }
+    return undefined;
+  }
+
+  public deleteIllustration(id: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const idx = this.document.body.findIndex(
+      (b) => b.type === 'illustration' && b.data.id === id
+    );
+    if (idx !== -1) {
+      this.document.body.splice(idx, 1);
+      if (this.caret.block_idx >= this.document.body.length) {
+        this.caret.block_idx = Math.max(0, this.document.body.length - 1);
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public updateIllustration(id: string, updates: Partial<IllustrationBlock>): PageDisplayList[] {
+    this.pushUndoSnapshot('Update Illustration');
+    const ill = this.getIllustration(id);
+    if (ill) {
+      Object.assign(ill, updates);
+      if (updates.position) {
+        ill.position = { ...(ill.position || {}), ...updates.position };
+      }
+      const w = updates.width_px || ill.width_px || 540;
+      const h = updates.height_px || ill.height_px || 240;
+      if (ill.illustrationType === 'smartart' && ill.data) {
+        ill.html = generateSmartArtHtml(
+          ill.data.layout || 'basic_list',
+          ill.data.theme || 'colorful',
+          ill.data.items || DEFAULT_SMARTART_ITEMS,
+          w,
+          h
+        );
+      } else if (ill.illustrationType === 'chart' && ill.data) {
+        ill.html = generateChartHtml(
+          ill.data.type || 'column',
+          ill.data.title,
+          ill.data.showLegend,
+          ill.data.legendPos,
+          ill.data.showDataLabels,
+          pxToPt(w),
+          pxToPt(h),
+          ill.data.data
+        );
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public updateSmartArt(id?: string, layout?: string, theme?: string, items?: any[]): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    let target: IllustrationBlock | undefined;
+    if (id) {
+      target = this.getIllustration(id);
+    }
+    if (!target) {
+      target = this.document.body
+        .filter((b): b is { type: 'illustration'; data: IllustrationBlock } => b.type === 'illustration' && b.data.illustrationType === 'smartart')
+        .map((b) => b.data)
+        .pop();
+    }
+    if (target) {
+      const currentData = target.data || {};
+      const newLayout = (layout || currentData.layout || 'basic_list') as any;
+      const newTheme = theme || currentData.theme || 'colorful';
+      const newItems = items || currentData.items || DEFAULT_SMARTART_ITEMS;
+      const newHtml = generateSmartArtHtml(newLayout, newTheme, newItems, target.width_px || 540, target.height_px || 240);
+      target.html = newHtml;
+      target.data = {
+        ...currentData,
+        layout: newLayout,
+        theme: newTheme,
+        items: newItems,
+      };
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public updateChart(id?: string, updates?: any): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    let target: IllustrationBlock | undefined;
+    if (id) {
+      target = this.getIllustration(id);
+    } else {
+      target = this.document.body
+        .filter((b): b is { type: 'illustration'; data: IllustrationBlock } => b.type === 'illustration' && b.data.illustrationType === 'chart')
+        .map((b) => b.data)
+        .pop();
+    }
+    if (target) {
+      const currentData = target.data || {};
+      const chartType = updates?.type || currentData.type || 'column';
+      const title = updates?.title !== undefined ? updates.title : (currentData.title ?? 'Sales Performance');
+      const showLegend = updates?.showLegend !== undefined ? updates.showLegend : (currentData.showLegend ?? true);
+      const legendPos = updates?.legendPos || currentData.legendPos || 'right';
+      const showDataLabels = updates?.showDataLabels !== undefined ? updates.showDataLabels : Boolean(currentData.showDataLabels);
+      const categories = updates?.categories || currentData.categories || ['Q1', 'Q2', 'Q3', 'Q4'];
+      const series = updates?.series || currentData.series || [
+        { name: 'Series 1', values: [4.3, 2.5, 3.5, 4.5], color: '#4472C4' },
+        { name: 'Series 2', values: [2.4, 4.4, 1.8, 2.8], color: '#ED7D31' },
+        { name: 'Series 3', values: [2.0, 2.0, 3.0, 5.0], color: '#A5A5A5' },
+      ];
+      const widthPt = (target.width_px || 566) / 1.33;
+      const heightPt = (target.height_px || 283) / 1.33;
+
+      const newHtml = generateChartHtml(chartType, title, showLegend, legendPos, showDataLabels, widthPt, heightPt, { categories, series });
+      target.html = newHtml;
+      target.data = {
+        ...currentData,
+        type: chartType,
+        title,
+        showLegend,
+        legendPos,
+        showDataLabels,
+        categories,
+        series,
+      };
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public updateDrawing(id?: string, updates?: any): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    let target: IllustrationBlock | undefined;
+    if (id) {
+      target = this.getIllustration(id);
+    } else {
+      target = this.document.body
+        .filter((b): b is { type: 'illustration'; data: IllustrationBlock } => b.type === 'illustration' && b.data.illustrationType === 'drawing')
+        .map((b) => b.data)
+        .pop();
+    }
+    if (target) {
+      const currentData = target.data || {};
+      const dataUrl = updates?.dataUrl || currentData.dataUrl;
+      const fill = updates?.fill !== undefined ? updates.fill : (currentData.fill || '#FFFFFF');
+      const stroke = updates?.stroke !== undefined ? updates.stroke : (currentData.stroke || '#0078D4');
+      const strokeWidth = updates?.strokeWidth !== undefined ? updates.strokeWidth : (currentData.strokeWidth || 2);
+      const shadow = updates?.shadow !== undefined ? updates.shadow : (currentData.shadow ?? true);
+
+      target.data = {
+        ...currentData,
+        dataUrl,
+        fill,
+        stroke,
+        strokeWidth,
+        shadow,
+      };
+
+      const shadowCss = shadow ? 'box-shadow: 0 4px 12px rgba(0,0,0,0.12);' : '';
+      const borderCss = `border: ${strokeWidth}px solid ${stroke};`;
+      const bgCss = fill ? `background-color: ${fill};` : '';
+
+      target.html = `<div class="doc-drawing-wrapper" style="text-align: center; margin: 8px 0; ${bgCss}"><img src="${dataUrl}" alt="Drawing Canvas" style="max-width: 100%; height: auto; border-radius: 4px; ${borderCss} ${shadowCss}" /></div>`;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public insertPageBreak(style: 'dotted' | 'solid' = 'dotted'): PageDisplayList[] {
+    this.pushUndoSnapshot('Insert Page Break');
+    this.document.body.splice(this.caret.block_idx + 1, 0, {
       type: 'page_break',
+      style,
+      breakPage: false,
     });
     this.document.body.splice(this.caret.block_idx + 2, 0, {
       type: 'paragraph',
@@ -3049,19 +4218,339 @@ export class NativeDocxEngine {
   }
 
   public insertBlankPage(): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Insert Blank Page');
     this.document.body.splice(
       this.caret.block_idx + 1,
       0,
-      { type: 'page_break' },
-      { type: 'paragraph', data: createDefaultParagraph('') },
-      { type: 'page_break' },
+      { type: 'page_break', breakPage: true },
       { type: 'paragraph', data: createDefaultParagraph('') }
     );
-    this.caret.block_idx += 4;
+    this.caret.block_idx += 2;
     this.caret.run_idx = 0;
     this.caret.char_offset = 0;
     this.refreshLayout();
+    return this.pages;
+  }
+
+  public insertColumnBreak(options?: { style?: string; spacing?: string; label?: string }): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    if (this.document.section.columns < 2) {
+      this.document.section.columns = 2;
+    }
+    this.document.body.splice(this.caret.block_idx + 1, 0, {
+      type: 'column_break',
+    });
+    this.document.body.splice(this.caret.block_idx + 2, 0, {
+      type: 'paragraph',
+      data: createDefaultParagraph(''),
+    });
+    this.caret.block_idx += 2;
+    this.caret.run_idx = 0;
+    this.caret.char_offset = 0;
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public getImage(id?: string): ImageBlock | undefined {
+    if (id) {
+      const b = this.document.body.find((item) => item.type === 'image' && item.data.id === id);
+      if (b && b.type === 'image') return b.data;
+    }
+    const images = this.document.body.filter((item): item is { type: 'image'; data: ImageBlock } => item.type === 'image');
+    return images.length > 0 ? images[images.length - 1].data : undefined;
+  }
+
+  public applyPictureStyle(styleId: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.styleId = styleId;
+      if (styleId === 'simple_white') {
+        img.borderColor = '#FFFFFF';
+        img.borderWidth = 2;
+        img.borderStyle = 'solid';
+        img.effectId = 'shadow';
+      } else if (styleId === 'matte_frame') {
+        img.borderColor = '#E2E8F0';
+        img.borderWidth = 8;
+        img.borderStyle = 'solid';
+        img.effectId = 'shadow';
+      } else if (styleId === 'compound_black') {
+        img.borderColor = '#0F172A';
+        img.borderWidth = 4;
+        img.borderStyle = 'solid';
+        img.effectId = 'shadow';
+      } else if (styleId === 'drop_shadow_rect') {
+        img.borderColor = '#CBD5E1';
+        img.borderWidth = 1;
+        img.borderStyle = 'solid';
+        img.effectId = 'shadow';
+      } else if (styleId === 'soft_edge_rect') {
+        img.borderColor = undefined;
+        img.borderWidth = 0;
+        img.effectId = 'soft_edge';
+      } else if (styleId === 'beveled_oval' || styleId === 'circle_photo') {
+        img.borderColor = '#FFFFFF';
+        img.borderWidth = 3;
+        img.effectId = 'shadow';
+      } else if (styleId === 'metal_frame') {
+        img.borderColor = '#64748B';
+        img.borderWidth = 6;
+        img.borderStyle = 'solid';
+        img.effectId = 'shadow';
+      } else if (styleId === 'glow_accent') {
+        img.borderColor = '#185ABD';
+        img.borderWidth = 2;
+        img.effectId = 'glow';
+      } else if (styleId === 'double_frame') {
+        img.borderColor = '#1E293B';
+        img.borderWidth = 4;
+        img.borderStyle = 'solid';
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public applyPictureBorder(color: string, width?: number, style?: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.borderColor = color;
+      if (width !== undefined) img.borderWidth = width;
+      if (style !== undefined) img.borderStyle = style;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public applyPictureEffect(effectId: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.effectId = effectId;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public applyPictureCorrection(brightness: number, contrast: number, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.brightness = brightness;
+      img.contrast = contrast;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public applyPictureColor(preset: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.colorPreset = preset;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public applyPictureArtisticEffect(effectId: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.artisticEffect = effectId;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public resetPicture(id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.styleId = undefined;
+      img.borderColor = undefined;
+      img.borderWidth = 0;
+      img.borderStyle = 'solid';
+      img.effectId = undefined;
+      img.brightness = 0;
+      img.contrast = 0;
+      img.colorPreset = undefined;
+      img.artisticEffect = undefined;
+      img.crop = undefined;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public changePicture(newSrc: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.src = newSrc;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public setPictureDimensions(width?: number, height?: number, id?: string, position?: { x: number; y: number }): PageDisplayList[] {
+    this.pushUndoSnapshot('Resize Picture');
+    const img = this.getImage(id);
+    if (img) {
+      if (width !== undefined && width > 0) img.width_px = width;
+      if (height !== undefined && height > 0) img.height_px = height;
+      if (position) {
+        img.position = { ...(img.position || {}), ...position };
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public applyPictureCrop(type: string, value?: any, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.crop = { type, value };
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public deleteImage(id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    let idx = -1;
+    if (id) {
+      idx = this.document.body.findIndex((b) => b.type === 'image' && b.data.id === id);
+    }
+    if (idx === -1) {
+      const target = this.getImage(id);
+      if (target) {
+        idx = this.document.body.findIndex((b) => b.type === 'image' && b.data.id === target.id);
+      }
+    }
+    if (idx === -1) {
+      for (let i = this.document.body.length - 1; i >= 0; i--) {
+        if (this.document.body[i].type === 'image') {
+          idx = i;
+          break;
+        }
+      }
+    }
+    if (idx !== -1) {
+      this.document.body.splice(idx, 1);
+      if (this.caret.block_idx >= this.document.body.length) {
+        this.caret.block_idx = Math.max(0, this.document.body.length - 1);
+        this.caret.char_offset = 0;
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public getElement(id?: string): ImageBlock | IllustrationBlock | undefined {
+    if (id) {
+      for (const b of this.document.body) {
+        if ((b.type === 'image' || b.type === 'illustration') && b.data.id === id) {
+          return b.data;
+        }
+      }
+    }
+    for (let i = this.document.body.length - 1; i >= 0; i--) {
+      const b = this.document.body[i];
+      if (b.type === 'image' || b.type === 'illustration') {
+        return b.data;
+      }
+    }
+    return undefined;
+  }
+
+  public wrapElement(mode: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const el = this.getElement(id);
+    if (el) {
+      el.wrapMode = mode as any;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public positionElement(pos: string | { x: number; y: number }, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const el = this.getElement(id);
+    if (el) {
+      if (typeof pos === 'string') {
+        const [v, h] = pos.includes('_') ? pos.split('_') : ['middle', pos];
+        el.position = {
+          alignV: v === 'top' ? 'top' : v === 'bottom' ? 'bottom' : 'middle',
+          alignH: h === 'left' ? 'left' : h === 'right' ? 'right' : 'center',
+        };
+      } else {
+        el.position = { x: pos.x, y: pos.y };
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public rotateElement(deg: number, flip?: 'x' | 'y', id?: string, isAbsolute?: boolean): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const el = this.getElement(id);
+    if (el) {
+      if (flip === 'x') {
+        el.flipH = !el.flipH;
+      } else if (flip === 'y') {
+        el.flipV = !el.flipV;
+      } else {
+        if (isAbsolute || (deg === 0 && !flip)) {
+          el.rotation = ((deg % 360) + 360) % 360;
+        } else {
+          el.rotation = (((el.rotation || 0) + deg) % 360 + 360) % 360;
+        }
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public setElementRotation(deg: number, id?: string): PageDisplayList[] {
+    return this.rotateElement(deg, undefined, id, true);
+  }
+
+  public alignElement(align: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const el = this.getElement(id);
+    if (el) {
+      if (!el.position) el.position = {};
+      if (['left', 'center', 'right'].includes(align)) {
+        el.position.alignH = align;
+      } else if (['top', 'middle', 'bottom'].includes(align)) {
+        el.position.alignV = align;
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public arrangeElementLayer(direction: 'forward' | 'backward' | 'front' | 'back', id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const idx = this.document.body.findIndex(
+      (b) => (b.type === 'image' || b.type === 'illustration') && (!id || b.data.id === id)
+    );
+    if (idx !== -1) {
+      const [item] = this.document.body.splice(idx, 1);
+      if (direction === 'front') {
+        this.document.body.push(item);
+      } else if (direction === 'back') {
+        this.document.body.unshift(item);
+      } else if (direction === 'forward') {
+        this.document.body.splice(Math.min(this.document.body.length, idx + 1), 0, item);
+      } else if (direction === 'backward') {
+        this.document.body.splice(Math.max(0, idx - 1), 0, item);
+      }
+      this.refreshLayout();
+    }
     return this.pages;
   }
 
@@ -3944,8 +5433,60 @@ export class NativeDocxEngine {
   }
 
   public insertHtml(html: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
-    const parsed = htmlToDocx(html, 'Snippet');
+    const clean = html.trim();
+    if (!clean) return this.pages;
+
+    // If pure text or symbols/emojis without HTML tags, insert inline via insertText
+    if (!/<[a-z][\s\S]*>/i.test(clean)) {
+      this.insertText(clean);
+      return this.pages;
+    }
+
+    this.pushUndoSnapshot('Insert HTML');
+    const parsed = htmlToDocx(clean, 'Snippet');
+    if (!parsed.body || parsed.body.length === 0) {
+      return this.pages;
+    }
+
+    // If the parsed HTML consists of a single paragraph with runs, insert them inline into current paragraph
+    if (parsed.body.length === 1 && parsed.body[0].type === 'paragraph') {
+      const incomingRuns = parsed.body[0].data.runs;
+      if (incomingRuns && incomingRuns.length > 0) {
+        const block = this.document.body[this.caret.block_idx];
+        if (block && block.type === 'paragraph') {
+          if (block.data.runs.length === 0) {
+            block.data.runs.push(createDefaultRun(''));
+          }
+          const curRun = block.data.runs[this.caret.run_idx] || block.data.runs[0];
+          const offset = Math.min(this.caret.char_offset, curRun.text.length);
+          const beforeText = curRun.text.substring(0, offset);
+          const afterText = curRun.text.substring(offset);
+
+          curRun.text = beforeText;
+          const tailRun: Run = {
+            ...curRun,
+            id: `run-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            text: afterText,
+          };
+
+          block.data.runs.splice(this.caret.run_idx + 1, 0, ...incomingRuns, tailRun);
+          this.caret.run_idx += incomingRuns.length;
+          const lastInserted = incomingRuns[incomingRuns.length - 1];
+          this.caret.char_offset = lastInserted ? lastInserted.text.length : 0;
+
+          // Remove empty runs except caret
+          block.data.runs = block.data.runs.filter((r, idx) => r.text.length > 0 || idx === this.caret.run_idx);
+          if (block.data.runs.length === 0) {
+            block.data.runs.push(createDefaultRun(''));
+          }
+
+          this.refreshLayout();
+          return this.pages;
+        }
+      }
+    }
+
+    // Multiple blocks or non-paragraph: insert at block level
     this.document.body.splice(this.caret.block_idx + 1, 0, ...parsed.body);
     this.caret.block_idx += parsed.body.length;
     this.refreshLayout();
@@ -4408,11 +5949,35 @@ export class NativeDocxEngine {
 
       if (direction === 'left') {
         if (this.caret.char_offset > 0) {
-          this.caret.char_offset -= 1;
+          let step = 1;
+          if (run && this.caret.char_offset >= 2) {
+            const high = run.text.charCodeAt(this.caret.char_offset - 2);
+            const low = run.text.charCodeAt(this.caret.char_offset - 1);
+            if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+              step = 2;
+            }
+          }
+          this.caret.char_offset -= step;
         } else if (this.caret.run_idx > 0) {
           this.caret.run_idx -= 1;
           const prevRun = block.data.runs[this.caret.run_idx];
-          this.caret.char_offset = prevRun ? Math.max(0, prevRun.text.length - 1) : 0;
+          if (prevRun) {
+            let offset = prevRun.text.length;
+            if (offset >= 2) {
+              const high = prevRun.text.charCodeAt(offset - 2);
+              const low = prevRun.text.charCodeAt(offset - 1);
+              if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+                offset -= 2;
+              } else {
+                offset -= 1;
+              }
+            } else {
+              offset = Math.max(0, offset - 1);
+            }
+            this.caret.char_offset = offset;
+          } else {
+            this.caret.char_offset = 0;
+          }
         } else if (this.caret.block_idx > 0) {
           this.caret.block_idx -= 1;
           const prevBlock = this.document.body[this.caret.block_idx];
@@ -4430,7 +5995,15 @@ export class NativeDocxEngine {
         }
       } else if (direction === 'right') {
         if (this.caret.char_offset < runLen) {
-          this.caret.char_offset += 1;
+          let step = 1;
+          if (run && this.caret.char_offset + 1 < run.text.length) {
+            const high = run.text.charCodeAt(this.caret.char_offset);
+            const low = run.text.charCodeAt(this.caret.char_offset + 1);
+            if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
+              step = 2;
+            }
+          }
+          this.caret.char_offset += step;
         } else if (this.caret.run_idx + 1 < block.data.runs.length) {
           this.caret.run_idx += 1;
           this.caret.char_offset = 0;
@@ -4715,6 +6288,1645 @@ export class NativeDocxEngine {
       }
     }
 
+    this.refreshLayout();
+    return this.pages;
+  }
+
+
+  public setHeaderFooter(
+    headerText?: string,
+    footerText?: string,
+    showHeader: boolean = true,
+    showFooter: boolean = true
+  ): PageDisplayList[] {
+    this.pushUndoSnapshot('Header & Footer');
+    if (headerText !== undefined) this.document.section.header_text = headerText;
+    if (footerText !== undefined) this.document.section.footer_text = footerText;
+    this.document.section.show_header = showHeader;
+    this.document.section.show_footer = showFooter;
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public insertTextBox(style: string = 'simple'): PageDisplayList[] {
+    this.pushUndoSnapshot('Insert Text Box');
+
+    let borderColor = '#CBD5E1';
+    let bgColor = '#FFFFFF';
+    let borderWidth = 1.5;
+    let borderEdges = { top: true, bottom: true, left: true, right: true };
+    let borderType: any = 'box';
+    let placeholderText = 'Type your text here...';
+    let fontFamily = 'Calibri';
+    let fontSizePt = 11;
+    let isItalic = false;
+    let textColor = '#1E293B';
+
+    if (style === 'sidebar') {
+      borderColor = '#2563EB';
+      bgColor = '#F0F7FF';
+      borderWidth = 4.5;
+      borderEdges = { top: false, bottom: false, left: true, right: false };
+      borderType = 'custom';
+      placeholderText = 'Type sidebar note or callout here...';
+      fontFamily = 'Segoe UI';
+      textColor = '#1E3A8A';
+    } else if (style === 'quote') {
+      borderColor = '#475569';
+      bgColor = '#F8FAFC';
+      borderWidth = 4;
+      borderEdges = { top: false, bottom: false, left: true, right: false };
+      borderType = 'custom';
+      placeholderText = '“Type quotation here…”';
+      fontFamily = 'Georgia';
+      fontSizePt = 12.5;
+      isItalic = true;
+      textColor = '#334155';
+    } else if (style === 'warning') {
+      borderColor = '#F59E0B';
+      bgColor = '#FFFBEB';
+      borderWidth = 1.5;
+      borderEdges = { top: true, bottom: true, left: true, right: true };
+      borderType = 'box';
+      placeholderText = 'Type notice or warning content here...';
+      fontFamily = 'Segoe UI';
+      textColor = '#92400E';
+    }
+
+    const runs: Run[] = [
+      {
+        id: `run-${Date.now()}-1`,
+        text: '',
+        placeholder: placeholderText,
+        font_family: fontFamily,
+        font_size_pt: fontSizePt,
+        bold: false,
+        italic: isItalic,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: textColor,
+        highlight: null,
+        text_effect: null,
+        wordart_preset: null,
+      },
+    ];
+
+    const boxParagraph: BlockElement = {
+      type: 'paragraph',
+      data: {
+        id: `textbox-${Date.now()}`,
+        alignment: 'left',
+        indent_left_twips: 0,
+        indent_right_twips: 0,
+        first_line_twips: 0,
+        spacing_before_twips: 160,
+        spacing_after_twips: 160,
+        line_spacing_multiplier: 1.15,
+        border: borderType,
+        border_color: borderColor,
+        border_width_pt: borderWidth,
+        border_edges: borderEdges,
+        background_color: bgColor,
+        padding_pt: 12,
+        is_textbox: true,
+        textbox_style: style,
+        placeholder: placeholderText,
+        runs,
+      },
+    };
+
+    this.document.body.splice(this.caret.block_idx + 1, 0, boxParagraph, {
+      type: 'paragraph',
+      data: createDefaultParagraph(''),
+    });
+
+    this.caret.block_idx += 1;
+    this.caret.run_idx = 0;
+    this.caret.char_offset = 0;
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public previewWordArt(preset: string = 'blue_gradient'): PageDisplayList[] {
+    const cfg = WORDART_CONFIGS[preset] || WORDART_CONFIGS.blue_gradient;
+    const selected = this.getSelectedText();
+    if (this.selection && selected && selected.trim()) {
+      this.formatSelection('fontName', cfg.font);
+      this.formatSelection('fontSize', String(cfg.size));
+      if (cfg.bold) this.formatSelection('bold');
+      if (cfg.italic) this.formatSelection('italic');
+      this.formatSelection('foreColor', cfg.color);
+      this.refreshLayout();
+      return this.pages;
+    }
+
+    const wordArtBlock: BlockElement = {
+      type: 'paragraph',
+      data: {
+        id: 'docx-preview-wordart-block',
+        alignment: 'center',
+        indent_left_twips: 0,
+        indent_right_twips: 0,
+        first_line_twips: 0,
+        spacing_before_twips: 200,
+        spacing_after_twips: 200,
+        line_spacing_multiplier: 1.15,
+        runs: [
+          {
+            id: 'docx-preview-wordart-run',
+            text: 'WordArt',
+            font_family: cfg.font,
+            font_size_pt: cfg.size,
+            bold: cfg.bold,
+            italic: Boolean(cfg.italic),
+            underline: false,
+            strikethrough: false,
+            subscript: false,
+            superscript: false,
+            color: cfg.color,
+            highlight: null,
+            text_effect: cfg.effect,
+            wordart_preset: preset,
+          },
+        ],
+      },
+    };
+    this.document.body.splice(this.caret.block_idx + 1, 0, wordArtBlock);
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public applyWordArt(preset: string = 'blue_gradient'): PageDisplayList[] {
+    const cfg = WORDART_CONFIGS[preset] || WORDART_CONFIGS.blue_gradient;
+    const selected = this.getSelectedText();
+    if (this.selection && selected && selected.trim()) {
+      this.pushUndoSnapshot(`WordArt: ${cfg.label}`);
+      this.formatSelection('fontName', cfg.font);
+      this.formatSelection('fontSize', String(cfg.size));
+      if (cfg.bold) this.formatSelection('bold');
+      if (cfg.italic) this.formatSelection('italic');
+      this.formatSelection('foreColor', cfg.color);
+      this.refreshLayout();
+      return this.pages;
+    }
+
+    this.pushUndoSnapshot(`Insert WordArt: ${cfg.label}`);
+    const wordArtBlock: BlockElement = {
+      type: 'paragraph',
+      data: {
+        id: `wa-${Date.now()}`,
+        alignment: 'center',
+        indent_left_twips: 0,
+        indent_right_twips: 0,
+        first_line_twips: 0,
+        spacing_before_twips: 240,
+        spacing_after_twips: 240,
+        line_spacing_multiplier: 1.15,
+        runs: [
+          {
+            id: `run-${Date.now()}`,
+            text: 'WordArt',
+            font_family: cfg.font,
+            font_size_pt: cfg.size,
+            bold: cfg.bold,
+            italic: Boolean(cfg.italic),
+            underline: false,
+            strikethrough: false,
+            subscript: false,
+            superscript: false,
+            color: cfg.color,
+            highlight: null,
+            text_effect: cfg.effect,
+            wordart_preset: preset,
+          },
+        ],
+      },
+    };
+    this.document.body.splice(this.caret.block_idx + 1, 0, wordArtBlock);
+    this.caret.block_idx += 1;
+    this.caret.run_idx = 0;
+    this.caret.char_offset = 'WordArt'.length;
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  // -------------------------------------------------------------
+  // References Tab Engine Support (Table of Contents, Footnotes, Citations, Captions, Index)
+  // -------------------------------------------------------------
+
+  public getPageOfBlock(blockIdx: number): number {
+    for (const page of this.pages) {
+      if (page.items.some((it) => (it as any).block_idx === blockIdx)) {
+        return page.page_index + 1;
+      }
+    }
+    return 1;
+  }
+
+  public getBookmarks(): { id: string; name: string; text?: string; block_idx?: number }[] {
+    const map = new Map<string, { id: string; name: string; text?: string; block_idx?: number }>();
+
+    // 1. Check document.bookmarks
+    if (this.document.bookmarks) {
+      for (const [name, bm] of Object.entries(this.document.bookmarks)) {
+        if (name && !map.has(name)) {
+          map.set(name, { id: bm.id || name, name, text: bm.text, block_idx: bm.block_idx });
+        }
+      }
+    }
+
+    // 2. Scan paragraphs and runs
+    for (let bIdx = 0; bIdx < this.document.body.length; bIdx++) {
+      const block = this.document.body[bIdx];
+      if (block.type === 'paragraph') {
+        if (block.data.bookmark && !map.has(block.data.bookmark)) {
+          map.set(block.data.bookmark, {
+            id: block.data.bookmark,
+            name: block.data.bookmark,
+            block_idx: bIdx,
+          });
+        }
+        for (const run of block.data.runs) {
+          if (run.bookmark_name && !map.has(run.bookmark_name)) {
+            map.set(run.bookmark_name, {
+              id: run.bookmark_name,
+              name: run.bookmark_name,
+              text: run.text,
+              block_idx: bIdx,
+            });
+          }
+        }
+      }
+    }
+
+    return Array.from(map.values());
+  }
+
+  public insertBookmark(name: string): PageDisplayList[] {
+    const clean = name.trim().replace(/\s+/g, '_');
+    if (!clean) return this.pages;
+    this.pushUndoSnapshot('Insert Bookmark');
+
+    if (!this.document.bookmarks) {
+      this.document.bookmarks = {};
+    }
+    this.document.bookmarks[clean] = {
+      id: clean,
+      name: clean,
+      block_idx: this.caret.block_idx,
+      run_idx: this.caret.run_idx,
+    };
+
+    const block = this.document.body[this.caret.block_idx];
+    if (block && block.type === 'paragraph') {
+      block.data.bookmark = clean;
+
+      if (this.selection) {
+        const { start, end } = this.selection;
+        const startB = Math.min(start.block_idx, end.block_idx);
+        const endB = Math.max(start.block_idx, end.block_idx);
+        for (let b = startB; b <= endB; b++) {
+          const blk = this.document.body[b];
+          if (blk && blk.type === 'paragraph') {
+            for (let r = 0; r < blk.data.runs.length; r++) {
+              blk.data.runs[r].bookmark_name = clean;
+            }
+          }
+        }
+        this.clearSelection();
+      } else {
+        const tagText = `[🔖 ${clean}]`;
+        const tagRun: Run = {
+          ...createDefaultRun(tagText),
+          font_family: 'monospace',
+          font_size_pt: 10,
+          bold: true,
+          color: '#185ABD',
+          bookmark_name: clean,
+        };
+
+        const currentRun = block.data.runs[this.caret.run_idx];
+        if (currentRun && currentRun.bookmark_name) {
+          const oldName = currentRun.bookmark_name;
+          if (oldName && this.document.bookmarks && oldName !== clean) {
+            delete this.document.bookmarks[oldName];
+          }
+          currentRun.bookmark_name = clean;
+          currentRun.text = tagText;
+          this.refreshLayout();
+          return this.pages;
+        }
+        if (currentRun && currentRun.text.length > 0) {
+          const beforeText = currentRun.text.substring(0, this.caret.char_offset);
+          const afterText = currentRun.text.substring(this.caret.char_offset);
+          currentRun.text = beforeText;
+
+          const afterRun: Run = {
+            ...currentRun,
+            id: `run-${Date.now()}-after`,
+            text: afterText,
+            bookmark_name: undefined,
+          };
+
+          block.data.runs.splice(this.caret.run_idx + 1, 0, tagRun, afterRun);
+          this.caret.run_idx += 2;
+          this.caret.char_offset = 0;
+        } else {
+          const afterRun: Run = {
+            ...createDefaultRun(''),
+            id: `run-${Date.now()}-after`,
+          };
+          block.data.runs.splice(this.caret.run_idx + 1, 0, tagRun, afterRun);
+          this.caret.run_idx += 2;
+          this.caret.char_offset = 0;
+        }
+      }
+    }
+
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public addBookmark(name: string): void {
+    this.insertBookmark(name);
+  }
+
+  public deleteBookmark(name: string): PageDisplayList[] {
+    this.pushUndoSnapshot('Delete Bookmark');
+    if (this.document.bookmarks && this.document.bookmarks[name]) {
+      delete this.document.bookmarks[name];
+    }
+
+    for (const block of this.document.body) {
+      if (block.type === 'paragraph') {
+        if (block.data.bookmark === name) {
+          block.data.bookmark = undefined;
+        }
+        for (let i = block.data.runs.length - 1; i >= 0; i--) {
+          const run = block.data.runs[i];
+          if (run.bookmark_name === name) {
+            run.bookmark_name = undefined;
+            if (run.text.includes(name)) {
+              block.data.runs.splice(i, 1);
+            }
+          }
+        }
+        if (block.data.runs.length === 0) {
+          block.data.runs.push(createDefaultRun(''));
+        }
+      }
+    }
+
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public insertComment(commentText: string, author: string = 'Reviewer'): PageDisplayList[] {
+    const cleanText = commentText.trim();
+    if (!cleanText) return this.pages;
+    this.pushUndoSnapshot('Insert Comment');
+    const commentId = `comment-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (!this.document.comments) this.document.comments = {};
+    let selectedText = '';
+
+    if (this.selection) {
+      selectedText = this.getSelectedText().trim();
+      this.formatSelection('comment', commentId);
+      this.clearSelection();
+    } else {
+      const block = this.document.body[this.caret.block_idx];
+      if (block && block.type === 'paragraph') {
+        const commentRun: Run = {
+          ...createDefaultRun('Note'),
+          id: `run-${Date.now()}-comment`,
+          comment_id: commentId,
+          highlight: '#FEF08A',
+        };
+        selectedText = 'Note';
+        const afterRun: Run = { ...createDefaultRun(''), id: `run-${Date.now()}-after` };
+        block.data.runs.splice(this.caret.run_idx + 1, 0, commentRun, afterRun);
+        this.caret.run_idx += 2;
+        this.caret.char_offset = 0;
+      }
+    }
+
+    this.document.comments[commentId] = {
+      id: commentId,
+      author: author || 'Reviewer',
+      date: now,
+      text: cleanText,
+      selectedText,
+    };
+
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public deleteComment(commentId: string): PageDisplayList[] {
+    this.pushUndoSnapshot('Delete Comment');
+    if (this.document.comments && this.document.comments[commentId]) {
+      delete this.document.comments[commentId];
+    }
+    for (const block of this.document.body) {
+      if (block.type === 'paragraph') {
+        for (const run of block.data.runs) {
+          if (run.comment_id === commentId) {
+            run.comment_id = undefined;
+            if (run.highlight === '#FEF08A') {
+              run.highlight = null;
+            }
+          }
+        }
+      }
+    }
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public goToBookmark(name: string): CaretRect {
+    for (let bIdx = 0; bIdx < this.document.body.length; bIdx++) {
+      const block = this.document.body[bIdx];
+      if (block.type === 'paragraph') {
+        if (block.data.bookmark === name) {
+          this.caret = { block_idx: bIdx, run_idx: 0, char_offset: 0 };
+          return this.getCaretRect();
+        }
+        for (let rIdx = 0; rIdx < block.data.runs.length; rIdx++) {
+          if (block.data.runs[rIdx].bookmark_name === name) {
+            this.caret = { block_idx: bIdx, run_idx: rIdx, char_offset: 0 };
+            return this.getCaretRect();
+          }
+        }
+      }
+    }
+    return this.getCaretRect();
+  }
+
+  public insertLink(url: string, displayText?: string): PageDisplayList[] {
+    const cleanUrl = url.trim();
+    if (!cleanUrl) return this.pages;
+    this.pushUndoSnapshot('Insert Hyperlink');
+
+    const block = this.document.body[this.caret.block_idx];
+    if (block && block.type === 'paragraph') {
+      if (this.selection) {
+        const { start, end } = this.selection;
+        const startB = Math.min(start.block_idx, end.block_idx);
+        const endB = Math.max(start.block_idx, end.block_idx);
+        for (let b = startB; b <= endB; b++) {
+          const blk = this.document.body[b];
+          if (blk && blk.type === 'paragraph') {
+            for (let r = 0; r < blk.data.runs.length; r++) {
+              blk.data.runs[r].link_url = cleanUrl;
+              blk.data.runs[r].color = '#185ABD';
+              blk.data.runs[r].underline = true;
+            }
+          }
+        }
+        this.clearSelection();
+      } else {
+        const text = displayText?.trim() || cleanUrl;
+        const linkRun: Run = {
+          ...createDefaultRun(text),
+          font_family: 'Calibri',
+          font_size_pt: 11,
+          underline: true,
+          color: '#185ABD',
+          link_url: cleanUrl,
+        };
+
+        const currentRun = block.data.runs[this.caret.run_idx];
+        if (currentRun && currentRun.link_url) {
+          currentRun.link_url = cleanUrl;
+          currentRun.text = text;
+          currentRun.underline = true;
+          currentRun.color = '#185ABD';
+          this.refreshLayout();
+          return this.pages;
+        }
+        if (currentRun && currentRun.text.length > 0) {
+          const beforeText = currentRun.text.substring(0, this.caret.char_offset);
+          const afterText = currentRun.text.substring(this.caret.char_offset);
+          currentRun.text = beforeText;
+
+          const afterRun: Run = {
+            ...currentRun,
+            id: `run-${Date.now()}-after`,
+            text: afterText,
+            link_url: undefined,
+            underline: false,
+            color: '#000000',
+          };
+
+          block.data.runs.splice(this.caret.run_idx + 1, 0, linkRun, afterRun);
+          this.caret.run_idx += 2;
+          this.caret.char_offset = 0;
+        } else {
+          const afterRun: Run = {
+            ...createDefaultRun(''),
+            id: `run-${Date.now()}-after`,
+          };
+          block.data.runs.splice(this.caret.run_idx + 1, 0, linkRun, afterRun);
+          this.caret.run_idx += 2;
+          this.caret.char_offset = 0;
+        }
+      }
+    }
+
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public insertTableOfContents(options?: {
+    source?: 'headings' | 'bookmarks';
+    stylePreset?: 'classic' | 'modern' | 'formal' | 'simple';
+    title?: string;
+    tabLeader?: 'dots' | 'dashes' | 'line' | 'none';
+    showPageNumbers?: boolean;
+    rightAlign?: boolean;
+    maxLevels?: number;
+  }): PageDisplayList[] {
+    this.pushUndoSnapshot('Insert Table of Contents');
+    const source = options?.source || 'headings';
+    const tocTitle = options?.title || (source === 'bookmarks' ? 'Table of Contents' : 'Contents');
+    const tabLeader = options?.tabLeader || 'dots';
+    const showPageNumbers = options?.showPageNumbers !== false;
+    const maxLevels = options?.maxLevels || 3;
+
+    this.removeTableOfContentsInternal();
+
+    interface TocEntryItem {
+      title: string;
+      level: number;
+      page: number;
+      targetBlockIdx: number;
+    }
+    const entries: TocEntryItem[] = [];
+
+    if (source === 'bookmarks') {
+      const bmMap = this.document.bookmarks || {};
+      for (const [name, bmVal] of Object.entries(bmMap)) {
+        const bm = bmVal as { name?: string; block_idx: number };
+        const page = this.getPageOfBlock(bm.block_idx);
+        entries.push({
+          title: bm.name || name,
+          level: 1,
+          page,
+          targetBlockIdx: bm.block_idx,
+        });
+      }
+      this.document.body.forEach((block, idx) => {
+        if (block.type === 'paragraph' && block.data.bookmark) {
+          if (!entries.some((e) => e.title === block.data.bookmark)) {
+            entries.push({
+              title: block.data.bookmark,
+              level: 1,
+              page: this.getPageOfBlock(idx),
+              targetBlockIdx: idx,
+            });
+          }
+        }
+      });
+      if (entries.length === 0) {
+        entries.push({ title: 'Bookmark_Introduction', level: 1, page: 1, targetBlockIdx: 0 });
+        entries.push({ title: 'Bookmark_Methodology', level: 1, page: 1, targetBlockIdx: 0 });
+        entries.push({ title: 'Bookmark_Results', level: 1, page: 1, targetBlockIdx: 0 });
+      }
+    } else {
+      this.document.body.forEach((block, idx) => {
+        if (block.type === 'paragraph') {
+          const p = block.data;
+          const isHeading =
+            (p.heading_level && p.heading_level >= 1 && p.heading_level <= maxLevels) ||
+            (p.style_name && /^heading\s*[1-3]/i.test(p.style_name));
+          if (isHeading) {
+            let level = p.heading_level || 1;
+            if (p.style_name) {
+              const m = p.style_name.match(/heading\s*(\d)/i);
+              if (m) level = parseInt(m[1], 10);
+            }
+            const fullText = p.runs.map((r) => r.text).join('').trim();
+            if (fullText) {
+              entries.push({
+                title: fullText,
+                level: Math.min(maxLevels, Math.max(1, level)),
+                page: this.getPageOfBlock(idx),
+                targetBlockIdx: idx,
+              });
+            }
+          }
+        }
+      });
+      if (entries.length === 0) {
+        entries.push({ title: '1. Executive Summary', level: 1, page: 1, targetBlockIdx: 0 });
+        entries.push({ title: '    1.1 Background & Objectives', level: 2, page: 1, targetBlockIdx: 0 });
+        entries.push({ title: '    1.2 Scope & Methodology', level: 2, page: 1, targetBlockIdx: 0 });
+        entries.push({ title: '2. Detailed Findings', level: 1, page: 2, targetBlockIdx: 0 });
+        entries.push({ title: '3. Strategic Recommendations', level: 1, page: 2, targetBlockIdx: 0 });
+      }
+    }
+
+    let leaderChar = '.';
+    if (tabLeader === 'dashes') leaderChar = '-';
+    else if (tabLeader === 'line') leaderChar = '_';
+    else if (tabLeader === 'none') leaderChar = ' ';
+
+    const tocBlocks: BlockElement[] = [];
+
+    const headerP = createDefaultParagraph('');
+    headerP.is_toc_header = true;
+    headerP.toc_source = source;
+    headerP.style_name = 'TOC_Header';
+    headerP.spacing_before_twips = 200;
+    headerP.spacing_after_twips = 240;
+    headerP.runs = [
+      {
+        id: `run-${Date.now()}-toc-h`,
+        text: tocTitle,
+        font_family: 'Calibri',
+        font_size_pt: 16,
+        bold: true,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#1E3A8A',
+      },
+    ];
+    tocBlocks.push({ type: 'paragraph', data: headerP });
+
+    entries.forEach((entry, i) => {
+      const p = createDefaultParagraph('');
+      p.is_toc_item = true;
+      p.toc_source = source;
+      p.toc_target_block_idx = entry.targetBlockIdx;
+      p.indent_left_twips = (entry.level - 1) * 288;
+      p.spacing_before_twips = entry.level === 1 ? 90 : 40;
+      p.spacing_after_twips = 50;
+      p.line_spacing_multiplier = 1.15;
+
+      const titleRun: Run = {
+        id: `run-${Date.now()}-toc-t-${i}`,
+        text: entry.title,
+        font_family: 'Calibri',
+        font_size_pt: entry.level === 1 ? 11 : 10.5,
+        bold: entry.level === 1,
+        italic: entry.level === 3,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#1E293B',
+      };
+
+      const dotsCount = Math.max(8, 70 - Math.floor(entry.title.length * 1.1) - (entry.level - 1) * 6);
+      const dotsStr = tabLeader !== 'none' ? ` ${leaderChar.repeat(dotsCount)} ` : '    ';
+
+      const leaderRun: Run = {
+        id: `run-${Date.now()}-toc-l-${i}`,
+        text: dotsStr,
+        font_family: 'Calibri',
+        font_size_pt: 10,
+        bold: false,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#94A3B8',
+      };
+
+      const pageRun: Run = {
+        id: `run-${Date.now()}-toc-p-${i}`,
+        text: showPageNumbers ? String(entry.page) : '',
+        font_family: 'Calibri',
+        font_size_pt: entry.level === 1 ? 11 : 10.5,
+        bold: entry.level === 1,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#1E3A8A',
+      };
+
+      p.runs = [titleRun, leaderRun, pageRun];
+      tocBlocks.push({ type: 'paragraph', data: p });
+    });
+
+    const spacerP = createDefaultParagraph('');
+    spacerP.spacing_after_twips = 260;
+    tocBlocks.push({ type: 'paragraph', data: spacerP });
+
+    const insertIdx = Math.min(this.caret.block_idx, this.document.body.length);
+    this.document.body.splice(insertIdx, 0, ...tocBlocks);
+    this.caret.block_idx = insertIdx + tocBlocks.length;
+    this.caret.run_idx = 0;
+    this.caret.char_offset = 0;
+
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public updateTableOfContents(): PageDisplayList[] {
+    const tocHeaderIdx = this.document.body.findIndex(
+      (b) => b.type === 'paragraph' && b.data.is_toc_header
+    );
+    const source =
+      tocHeaderIdx !== -1
+        ? (this.document.body[tocHeaderIdx] as any).data.toc_source || 'headings'
+        : 'headings';
+    return this.insertTableOfContents({ source });
+  }
+
+  public removeTableOfContents(): PageDisplayList[] {
+    this.pushUndoSnapshot('Remove Table of Contents');
+    this.removeTableOfContentsInternal();
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  private removeTableOfContentsInternal(): void {
+    this.document.body = this.document.body.filter(
+      (b) => !(b.type === 'paragraph' && (b.data.is_toc_header || b.data.is_toc_item))
+    );
+    if (this.document.body.length === 0) {
+      this.document.body.push({
+        type: 'paragraph',
+        data: createDefaultParagraph(''),
+      });
+    }
+  }
+
+  
+  public setParagraphIndent(
+    type: 'left' | 'right' | 'first_line' | 'hanging',
+    inches: number
+  ): PageDisplayList[] {
+    const block = this.document.body[this.caret.block_idx];
+    if (block && block.type === 'paragraph') {
+      const twips = Math.round(inches * 1440);
+      if (type === 'left') {
+        block.data.indent_left_twips = Math.max(0, twips);
+      } else if (type === 'right') {
+        block.data.indent_right_twips = Math.max(0, twips);
+      } else if (type === 'first_line') {
+        block.data.first_line_twips = twips;
+      } else if (type === 'hanging') {
+        block.data.first_line_twips = -Math.abs(twips);
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public getCurrentParagraphIndent(): {
+    leftInches: number;
+    rightInches: number;
+    firstLineInches: number;
+    hangingInches: number;
+  } {
+    const block = this.document.body[this.caret.block_idx];
+    if (block && block.type === 'paragraph') {
+      const fl = (block.data.first_line_twips || 0) / 1440;
+      return {
+        leftInches: (block.data.indent_left_twips || 0) / 1440,
+        rightInches: (block.data.indent_right_twips || 0) / 1440,
+        firstLineInches: fl > 0 ? fl : 0,
+        hangingInches: fl < 0 ? Math.abs(fl) : 0,
+      };
+    }
+    return { leftInches: 0, rightInches: 0, firstLineInches: 0, hangingInches: 0 };
+  }
+
+  public setParagraphHeadingLevel(level: number | null): PageDisplayList[] {
+    this.pushUndoSnapshot('Set Heading Level');
+    const block = this.document.body[this.caret.block_idx];
+    if (block && block.type === 'paragraph') {
+      const p = block.data;
+      if (level === null || level === 0) {
+        p.heading_level = null;
+        p.style_name = 'Normal';
+        for (const r of p.runs) {
+          r.font_size_pt = 11;
+          r.bold = false;
+          r.color = '#000000';
+        }
+      } else {
+        p.heading_level = level;
+        p.style_name = `Heading ${level}`;
+        for (const r of p.runs) {
+          r.bold = true;
+          if (level === 1) {
+            r.font_size_pt = 20;
+            r.color = '#1E3A8A';
+          } else if (level === 2) {
+            r.font_size_pt = 16;
+            r.color = '#2563EB';
+          } else if (level === 3) {
+            r.font_size_pt = 13;
+            r.color = '#3B82F6';
+          }
+        }
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public insertFootnote(noteText?: string): PageDisplayList[] {
+    this.pushUndoSnapshot('Insert Footnote');
+    let count = 1;
+    for (const b of this.document.body) {
+      if (b.type === 'paragraph' && b.data.is_footnote) {
+        count++;
+      }
+    }
+    const supChars = ['¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹', '¹⁰'];
+    const supChar = count <= 10 ? supChars[count - 1] : `[${count}]`;
+
+    const curBlock = this.document.body[this.caret.block_idx];
+    if (curBlock && curBlock.type === 'paragraph') {
+      const p = curBlock.data;
+      const refRun: Run = {
+        id: `run-fnref-${Date.now()}`,
+        text: supChar,
+        font_family: 'Calibri',
+        font_size_pt: 9,
+        bold: true,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: true,
+        color: '#DC2626',
+      };
+      p.runs.splice(this.caret.run_idx + 1, 0, refRun);
+    }
+
+    const fnP = createDefaultParagraph('');
+    fnP.is_footnote = true;
+    fnP.note_index = count;
+    fnP.spacing_before_twips = count === 1 ? 240 : 80;
+    fnP.spacing_after_twips = 80;
+    if (count === 1) {
+      fnP.border = 'top';
+      fnP.border_color = '#CBD5E1';
+      fnP.border_width_pt = 1;
+      fnP.border_edges = { top: true, bottom: false, left: false, right: false };
+    }
+    fnP.runs = [
+      {
+        id: `run-fn-num-${Date.now()}`,
+        text: `${supChar} `,
+        font_family: 'Calibri',
+        font_size_pt: 9,
+        bold: true,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#DC2626',
+      },
+      {
+        id: `run-fn-txt-${Date.now()}`,
+        text: noteText || 'Footnote description or citation...',
+        font_family: 'Calibri',
+        font_size_pt: 9.5,
+        bold: false,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#475569',
+      },
+    ];
+
+    this.document.body.push({ type: 'paragraph', data: fnP });
+    this.refreshLayout();
+
+    this.caret = {
+      block_idx: this.document.body.length - 1,
+      run_idx: 1,
+      char_offset: (noteText || 'Footnote description or citation...').length,
+    };
+
+    return this.pages;
+  }
+
+  public insertEndnote(noteText?: string): PageDisplayList[] {
+    this.pushUndoSnapshot('Insert Endnote');
+    let count = 1;
+    for (const b of this.document.body) {
+      if (b.type === 'paragraph' && b.data.is_endnote) {
+        count++;
+      }
+    }
+    const romanNumerals = ['ⅰ', 'ⅱ', 'ⅲ', 'ⅳ', 'ⅴ', 'ⅵ', 'ⅶ', 'ⅷ', 'ⅸ', 'ⅹ'];
+    const roman = count <= 10 ? romanNumerals[count - 1] : `[${count}]`;
+
+    const curBlock = this.document.body[this.caret.block_idx];
+    if (curBlock && curBlock.type === 'paragraph') {
+      const p = curBlock.data;
+      const refRun: Run = {
+        id: `run-enref-${Date.now()}`,
+        text: roman,
+        font_family: 'Georgia',
+        font_size_pt: 9,
+        bold: true,
+        italic: true,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: true,
+        color: '#2563EB',
+      };
+      p.runs.splice(this.caret.run_idx + 1, 0, refRun);
+    }
+
+    const enP = createDefaultParagraph('');
+    enP.is_endnote = true;
+    enP.note_index = count;
+    enP.spacing_before_twips = count === 1 ? 280 : 80;
+    enP.spacing_after_twips = 80;
+    if (count === 1) {
+      enP.border = 'top';
+      enP.border_color = '#2563EB';
+      enP.border_width_pt = 1.5;
+      enP.border_edges = { top: true, bottom: false, left: false, right: false };
+    }
+    enP.runs = [
+      {
+        id: `run-en-num-${Date.now()}`,
+        text: `[${roman}] `,
+        font_family: 'Georgia',
+        font_size_pt: 9,
+        bold: true,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#2563EB',
+      },
+      {
+        id: `run-en-txt-${Date.now()}`,
+        text: noteText || 'Endnote text and bibliographic reference...',
+        font_family: 'Calibri',
+        font_size_pt: 9.5,
+        bold: false,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#334155',
+      },
+    ];
+
+    this.document.body.push({ type: 'paragraph', data: enP });
+    this.refreshLayout();
+
+    this.caret = {
+      block_idx: this.document.body.length - 1,
+      run_idx: 1,
+      char_offset: (noteText || 'Endnote text and bibliographic reference...').length,
+    };
+
+    return this.pages;
+  }
+
+  public navigateFootnote(direction: 'next' | 'prev' | 'next_endnote' | 'prev_endnote'): CaretRect {
+    const isEndnote = direction.includes('endnote');
+    const isNext = direction.startsWith('next');
+    const matchingIndices: number[] = [];
+    this.document.body.forEach((b, idx) => {
+      if (b.type === 'paragraph') {
+        if (isEndnote ? b.data.is_endnote : b.data.is_footnote) {
+          matchingIndices.push(idx);
+        }
+      }
+    });
+    if (matchingIndices.length > 0) {
+      let target = matchingIndices[0];
+      if (isNext) {
+        target = matchingIndices.find((idx) => idx > this.caret.block_idx) ?? matchingIndices[0];
+      } else {
+        const rev = [...matchingIndices].reverse();
+        target = rev.find((idx) => idx < this.caret.block_idx) ?? rev[0];
+      }
+      this.caret = { block_idx: target, run_idx: 0, char_offset: 0 };
+    }
+    return this.getCaretRect();
+  }
+
+  public showNotes(): CaretRect {
+    const curBlock = this.document.body[this.caret.block_idx];
+    if (curBlock && curBlock.type === 'paragraph' && (curBlock.data.is_footnote || curBlock.data.is_endnote)) {
+      this.caret = { block_idx: 0, run_idx: 0, char_offset: 0 };
+    } else {
+      const fnIdx = this.document.body.findIndex(
+        (b) => b.type === 'paragraph' && (b.data.is_footnote || b.data.is_endnote)
+      );
+      if (fnIdx !== -1) {
+        this.caret = { block_idx: fnIdx, run_idx: 0, char_offset: 0 };
+      }
+    }
+    return this.getCaretRect();
+  }
+
+  public insertCaption(
+    label: string = 'Figure',
+    text: string = '',
+    position: 'below' | 'above' = 'below'
+  ): PageDisplayList[] {
+    this.pushUndoSnapshot('Insert Caption');
+    let count = 1;
+    for (const b of this.document.body) {
+      if (b.type === 'paragraph' && b.data.is_caption && b.data.caption_label === label) {
+        count++;
+      }
+    }
+    const capP = createDefaultParagraph('');
+    capP.is_caption = true;
+    capP.caption_label = label;
+    capP.alignment = 'center';
+    capP.spacing_before_twips = position === 'below' ? 120 : 60;
+    capP.spacing_after_twips = position === 'below' ? 180 : 120;
+    capP.runs = [
+      {
+        id: `run-cap-lbl-${Date.now()}`,
+        text: `${label} ${count}: `,
+        font_family: 'Calibri',
+        font_size_pt: 10,
+        bold: true,
+        italic: true,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#475569',
+      },
+      {
+        id: `run-cap-txt-${Date.now()}`,
+        text: text || 'Caption title description',
+        font_family: 'Calibri',
+        font_size_pt: 10,
+        bold: false,
+        italic: true,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#475569',
+      },
+    ];
+
+    const insertIdx = position === 'above' ? this.caret.block_idx : this.caret.block_idx + 1;
+    this.document.body.splice(insertIdx, 0, { type: 'paragraph', data: capP });
+    this.caret.block_idx = insertIdx;
+    this.caret.run_idx = 1;
+    this.caret.char_offset = (text || 'Caption title description').length;
+
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public insertTableOfFigures(label: string = 'Figure', tabLeader: string = 'dots'): PageDisplayList[] {
+    this.pushUndoSnapshot('Insert Table of Figures');
+    const entries: { title: string; page: number; targetIdx: number }[] = [];
+    this.document.body.forEach((b, idx) => {
+      if (b.type === 'paragraph' && b.data.is_caption && (!label || b.data.caption_label === label)) {
+        const fullText = b.data.runs.map((r) => r.text).join('').trim();
+        entries.push({
+          title: fullText,
+          page: this.getPageOfBlock(idx),
+          targetIdx: idx,
+        });
+      }
+    });
+
+    if (entries.length === 0) {
+      entries.push({ title: `${label} 1: Sample Diagram`, page: 1, targetIdx: 0 });
+      entries.push({ title: `${label} 2: System Architecture`, page: 1, targetIdx: 0 });
+    }
+
+    const leaderChar = tabLeader === 'dashes' ? '-' : tabLeader === 'line' ? '_' : '.';
+    const blocks: BlockElement[] = [];
+
+    const hP = createDefaultParagraph('');
+    hP.spacing_before_twips = 200;
+    hP.spacing_after_twips = 160;
+    hP.runs = [
+      {
+        id: `run-tof-h-${Date.now()}`,
+        text: `Table of ${label}s`,
+        font_family: 'Calibri',
+        font_size_pt: 14,
+        bold: true,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#1E3A8A',
+      },
+    ];
+    blocks.push({ type: 'paragraph', data: hP });
+
+    entries.forEach((ent: any, i: number) => {
+      const p = createDefaultParagraph('');
+      p.spacing_after_twips = 60;
+      const dotsCount = Math.max(8, 65 - Math.floor(ent.title.length * 1.1));
+      p.runs = [
+        {
+          id: `run-tof-t-${Date.now()}-${i}`,
+          text: ent.title,
+          font_family: 'Calibri',
+          font_size_pt: 10.5,
+          bold: false,
+          italic: false,
+          underline: false,
+          strikethrough: false,
+          subscript: false,
+          superscript: false,
+          color: '#1E293B',
+        },
+        {
+          id: `run-tof-l-${Date.now()}-${i}`,
+          text: ` ${leaderChar.repeat(dotsCount)} `,
+          font_family: 'Calibri',
+          font_size_pt: 10,
+          bold: false,
+          italic: false,
+          underline: false,
+          strikethrough: false,
+          subscript: false,
+          superscript: false,
+          color: '#94A3B8',
+        },
+        {
+          id: `run-tof-p-${Date.now()}-${i}`,
+          text: String(ent.page),
+          font_family: 'Calibri',
+          font_size_pt: 10.5,
+          bold: true,
+          italic: false,
+          underline: false,
+          strikethrough: false,
+          subscript: false,
+          superscript: false,
+          color: '#1E3A8A',
+        },
+      ];
+      blocks.push({ type: 'paragraph', data: p });
+    });
+
+    const insertIdx = this.caret.block_idx + 1;
+    this.document.body.splice(insertIdx, 0, ...blocks);
+    this.caret.block_idx = insertIdx + blocks.length;
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public addCitationSource(source: CitationSource): void {
+    if (!this.document.citations) {
+      this.document.citations = {};
+    }
+    this.document.citations[source.id] = source;
+  }
+
+  public setCitationStyle(style: string): void {
+    this.document.citation_style = style;
+  }
+
+  public insertCitation(sourceId: string, style?: string): PageDisplayList[] {
+    this.pushUndoSnapshot('Insert Citation');
+    const st = style || this.document.citation_style || 'APA';
+    const source = this.document.citations?.[sourceId] || {
+      id: sourceId,
+      type: 'book',
+      author: 'Smith, John',
+      title: 'General Documentation',
+      year: '2024',
+    };
+
+    let citeStr = `(${source.author || 'Author'}, ${source.year || '2024'})`;
+    if (st === 'IEEE') {
+      const idx = Object.keys(this.document.citations || {}).indexOf(sourceId);
+      citeStr = `[${idx >= 0 ? idx + 1 : 1}]`;
+    } else if (st === 'MLA') {
+      const surname = (source.author || '').split(',')[0].trim() || 'Author';
+      citeStr = `(${surname})`;
+    } else if (st === 'Chicago') {
+      const surname = (source.author || '').split(',')[0].trim() || 'Author';
+      citeStr = `(${surname} ${source.year || '2024'})`;
+    }
+
+    const curBlock = this.document.body[this.caret.block_idx];
+    if (curBlock && curBlock.type === 'paragraph') {
+      const run: Run = {
+        id: `run-cite-${Date.now()}`,
+        text: ` ${citeStr} `,
+        font_family: 'Calibri',
+        font_size_pt: 11,
+        bold: false,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#1E40AF',
+      };
+      curBlock.data.runs.splice(this.caret.run_idx + 1, 0, run);
+      this.caret.run_idx += 1;
+      this.caret.char_offset = citeStr.length + 2;
+    }
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public insertBibliography(
+    format: 'bibliography' | 'references' | 'works_cited' = 'bibliography',
+    style?: string
+  ): PageDisplayList[] {
+    this.pushUndoSnapshot('Insert Bibliography');
+    const st = style || this.document.citation_style || 'APA';
+    const titleText =
+      format === 'references'
+        ? 'References'
+        : format === 'works_cited'
+        ? 'Works Cited'
+        : 'Bibliography';
+
+    const sources = Object.values(this.document.citations || {});
+    if (sources.length === 0) {
+      sources.push(
+        {
+          id: 'smith2024',
+          type: 'book',
+          author: 'Smith, John',
+          title: 'Principles of Modern Document Architecture',
+          year: '2024',
+          publisher: 'Academic Press',
+          city: 'New York',
+        },
+        {
+          id: 'johnson2023',
+          type: 'journal',
+          author: 'Johnson, Eleanor & Davis, Robert',
+          title: 'Advanced Formatting and Typography in Digital Media',
+          year: '2023',
+          journalName: 'Journal of Computer Typography',
+          volume: '42',
+          issue: '3',
+          pages: '115-132',
+        }
+      );
+    }
+
+    sources.sort((a: any, b: any) => (a.author || '').localeCompare(b.author || ''));
+
+    const blocks: BlockElement[] = [];
+
+    const hP = createDefaultParagraph('');
+    hP.spacing_before_twips = 300;
+    hP.spacing_after_twips = 200;
+    hP.runs = [
+      {
+        id: `run-bib-h-${Date.now()}`,
+        text: titleText,
+        font_family: 'Calibri',
+        font_size_pt: 16,
+        bold: true,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#1E3A8A',
+      },
+    ];
+    blocks.push({ type: 'paragraph', data: hP });
+
+    sources.forEach((src: any, idx: number) => {
+      const p = createDefaultParagraph('');
+      p.is_bibliography = true;
+      p.indent_left_twips = 720;
+      p.first_line_twips = -720;
+      p.spacing_after_twips = 140;
+      p.line_spacing_multiplier = 1.15;
+
+      let formattedText = '';
+      if (st === 'APA') {
+        formattedText = `${src.author} (${src.year}). ${src.title}. ${
+          src.publisher ? `${src.publisher}.` : ''
+        } ${
+          src.journalName ? `${src.journalName}, ${src.volume}(${src.issue || 1}), ${src.pages}.` : ''
+        }`;
+      } else if (st === 'MLA') {
+        formattedText = `${src.author}. "${src.title}." ${
+          src.journalName || src.publisher || 'Print'
+        }, ${src.year}.`;
+      } else if (st === 'IEEE') {
+        formattedText = `[${idx + 1}] ${src.author}, "${src.title}," ${
+          src.journalName || src.publisher || ''
+        }, ${src.year}.`;
+      } else {
+        formattedText = `${src.author} (${src.year}). ${src.title}. ${src.publisher || ''}.`;
+      }
+
+      p.runs = [
+        {
+          id: `run-bib-s-${Date.now()}-${idx}`,
+          text: formattedText.trim(),
+          font_family: 'Calibri',
+          font_size_pt: 11,
+          bold: false,
+          italic: false,
+          underline: false,
+          strikethrough: false,
+          subscript: false,
+          superscript: false,
+          color: '#1E293B',
+        },
+      ];
+      blocks.push({ type: 'paragraph', data: p });
+    });
+
+    this.document.body.push(...blocks);
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public insertCrossReference(
+    refType: string,
+    targetText: string,
+    displayText?: string
+  ): PageDisplayList[] {
+    this.pushUndoSnapshot('Insert Cross-reference');
+    const label = displayText || `${refType} "${targetText}"`;
+    const curBlock = this.document.body[this.caret.block_idx];
+    if (curBlock && curBlock.type === 'paragraph') {
+      const run: Run = {
+        id: `run-xref-${Date.now()}`,
+        text: ` [see ${label}] `,
+        font_family: 'Calibri',
+        font_size_pt: 11,
+        bold: false,
+        italic: true,
+        underline: true,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#185ABD',
+      };
+      curBlock.data.runs.splice(this.caret.run_idx + 1, 0, run);
+      this.caret.run_idx += 1;
+      this.caret.char_offset = label.length + 8;
+    }
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public markIndexEntry(mainEntry: string, subentry?: string): void {
+    if (!this.document.index_entries) {
+      this.document.index_entries = [];
+    }
+    const page = this.getPageOfBlock(this.caret.block_idx);
+    this.document.index_entries.push({
+      id: `idx-${Date.now()}`,
+      mainEntry,
+      subentry,
+      page,
+    });
+  }
+
+  public insertIndex(): PageDisplayList[] {
+    this.pushUndoSnapshot('Insert Index');
+    const entries = this.document.index_entries || [];
+    if (entries.length === 0) {
+      entries.push(
+        { id: '1', mainEntry: 'Algorithms', subentry: 'sorting', page: 1 },
+        { id: '2', mainEntry: 'Data Structures', page: 2 },
+        { id: '3', mainEntry: 'Documentation', subentry: 'references', page: 1 },
+        { id: '4', mainEntry: 'Network Protocols', page: 3 }
+      );
+    }
+    entries.sort((a: IndexEntry, b: IndexEntry) => a.mainEntry.localeCompare(b.mainEntry));
+
+    const blocks: BlockElement[] = [];
+    const hP = createDefaultParagraph('');
+    hP.spacing_before_twips = 280;
+    hP.spacing_after_twips = 180;
+    hP.runs = [
+      {
+        id: `run-idx-h-${Date.now()}`,
+        text: 'Index',
+        font_family: 'Calibri',
+        font_size_pt: 16,
+        bold: true,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#1E3A8A',
+      },
+    ];
+    blocks.push({ type: 'paragraph', data: hP });
+
+    let currentLetter = '';
+    entries.forEach((ent, i) => {
+      const firstLetter = (ent.mainEntry[0] || 'A').toUpperCase();
+      if (firstLetter !== currentLetter) {
+        currentLetter = firstLetter;
+        const letterP = createDefaultParagraph('');
+        letterP.spacing_before_twips = 140;
+        letterP.spacing_after_twips = 60;
+        letterP.runs = [
+          {
+            id: `run-idx-l-${Date.now()}-${i}`,
+            text: currentLetter,
+            font_family: 'Calibri',
+            font_size_pt: 13,
+            bold: true,
+            italic: false,
+            underline: false,
+            strikethrough: false,
+            subscript: false,
+            superscript: false,
+            color: '#2563EB',
+          },
+        ];
+        blocks.push({ type: 'paragraph', data: letterP });
+      }
+
+      const p = createDefaultParagraph('');
+      p.indent_left_twips = ent.subentry ? 288 : 0;
+      p.spacing_after_twips = 40;
+      const text = ent.subentry ? `${ent.subentry}, ${ent.page || 1}` : `${ent.mainEntry}, ${ent.page || 1}`;
+      p.runs = [
+        {
+          id: `run-idx-e-${Date.now()}-${i}`,
+          text,
+          font_family: 'Calibri',
+          font_size_pt: 10.5,
+          bold: false,
+          italic: false,
+          underline: false,
+          strikethrough: false,
+          subscript: false,
+          superscript: false,
+          color: '#334155',
+        },
+      ];
+      blocks.push({ type: 'paragraph', data: p });
+    });
+
+    this.document.body.push(...blocks);
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public markCitationAuthority(
+    citation: string,
+    category: 'cases' | 'statutes' | 'rules' | 'other' = 'cases'
+  ): void {
+    if (!this.document.authorities) {
+      this.document.authorities = [];
+    }
+    const page = this.getPageOfBlock(this.caret.block_idx);
+    this.document.authorities.push({
+      id: `auth-${Date.now()}`,
+      citation,
+      category,
+      page,
+    });
+  }
+
+  public insertTableOfAuthorities(category?: string): PageDisplayList[] {
+    this.pushUndoSnapshot('Insert Table of Authorities');
+    const auths = this.document.authorities || [];
+    if (auths.length === 0) {
+      auths.push(
+        { id: '1', citation: 'Smith v. Hughes, 123 F.3d 456 (2020)', category: 'cases', page: 1 },
+        { id: '2', citation: 'Taylor v. State, 456 U.S. 789 (2018)', category: 'cases', page: 2 },
+        { id: '3', citation: '15 U.S.C. § 1125(a) Lanham Act', category: 'statutes', page: 2 }
+      );
+    }
+
+    const blocks: BlockElement[] = [];
+    const hP = createDefaultParagraph('');
+    hP.spacing_before_twips = 280;
+    hP.spacing_after_twips = 180;
+    hP.runs = [
+      {
+        id: `run-toa-h-${Date.now()}`,
+        text: 'Table of Authorities',
+        font_family: 'Calibri',
+        font_size_pt: 16,
+        bold: true,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        subscript: false,
+        superscript: false,
+        color: '#1E3A8A',
+      },
+    ];
+    blocks.push({ type: 'paragraph', data: hP });
+
+    const categories: ('cases' | 'statutes' | 'rules' | 'other')[] = category
+      ? [category as any]
+      : ['cases', 'statutes', 'rules', 'other'];
+    const catLabels: Record<string, string> = {
+      cases: 'Cases',
+      statutes: 'Statutes',
+      rules: 'Rules and Regulations',
+      other: 'Other Authorities',
+    };
+
+    categories.forEach((cat) => {
+      const items = auths.filter((a: AuthorityEntry) => a.category === cat);
+      if (items.length > 0) {
+        const catP = createDefaultParagraph('');
+        catP.spacing_before_twips = 160;
+        catP.spacing_after_twips = 80;
+        catP.runs = [
+          {
+            id: `run-toa-c-${Date.now()}-${cat}`,
+            text: catLabels[cat],
+            font_family: 'Calibri',
+            font_size_pt: 12.5,
+            bold: true,
+            italic: false,
+            underline: false,
+            strikethrough: false,
+            subscript: false,
+            superscript: false,
+            color: '#B45309',
+          },
+        ];
+        blocks.push({ type: 'paragraph', data: catP });
+
+        items.forEach((it: AuthorityEntry, i: number) => {
+          const p = createDefaultParagraph('');
+          p.spacing_after_twips = 60;
+          const dotsCount = Math.max(8, 65 - Math.floor(it.citation.length * 1.1));
+          p.runs = [
+            {
+              id: `run-toa-i-${Date.now()}-${i}`,
+              text: it.citation,
+              font_family: 'Calibri',
+              font_size_pt: 10.5,
+              bold: false,
+              italic: cat === 'cases',
+              underline: false,
+              strikethrough: false,
+              subscript: false,
+              superscript: false,
+              color: '#334155',
+            },
+            {
+              id: `run-toa-d-${Date.now()}-${i}`,
+              text: ` ${'.'.repeat(dotsCount)} `,
+              font_family: 'Calibri',
+              font_size_pt: 10,
+              bold: false,
+              italic: false,
+              underline: false,
+              strikethrough: false,
+              subscript: false,
+              superscript: false,
+              color: '#94A3B8',
+            },
+            {
+              id: `run-toa-p-${Date.now()}-${i}`,
+              text: String(it.page || 1),
+              font_family: 'Calibri',
+              font_size_pt: 10.5,
+              bold: true,
+              italic: false,
+              underline: false,
+              strikethrough: false,
+              subscript: false,
+              superscript: false,
+              color: '#B45309',
+            },
+          ];
+          blocks.push({ type: 'paragraph', data: p });
+        });
+      }
+    });
+
+    this.document.body.push(...blocks);
     this.refreshLayout();
     return this.pages;
   }

@@ -81,9 +81,9 @@ export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) =
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none animate-in fade-in duration-100 no-print">
-      <div className="bg-[#FBFBFA] rounded-lg shadow-2xl border border-slate-300 w-full max-w-xl overflow-hidden text-slate-800 text-xs">
+      <div className="bg-[#FBFBFA] dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] rounded-lg shadow-2xl border border-slate-300 w-full max-w-xl overflow-hidden text-slate-800 text-xs">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] text-white px-4 py-2 flex items-center justify-between">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Type className="w-4 h-4 text-white" />
             <span className="font-semibold text-xs">Font</span>
@@ -107,9 +107,9 @@ export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) =
                 type="text"
                 value={fontFamily}
                 onChange={(e) => setFontFamily(e.target.value)}
-                className="border border-slate-300 rounded px-2 py-1 text-xs bg-white outline-none mb-1"
+                className="border border-slate-300 dark:border-slate-700 rounded px-2 py-1 text-xs bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 outline-none mb-1"
               />
-              <div className="border border-slate-300 rounded bg-white h-28 overflow-y-auto">
+              <div className="border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 h-28 overflow-y-auto">
                 {fontFamilies.map((f) => (
                   <div
                     key={f}
@@ -132,9 +132,9 @@ export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) =
                 type="text"
                 value={fontStyle}
                 readOnly
-                className="border border-slate-300 rounded px-2 py-1 text-xs bg-white outline-none mb-1"
+                className="border border-slate-300 dark:border-slate-700 rounded px-2 py-1 text-xs bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 outline-none mb-1"
               />
-              <div className="border border-slate-300 rounded bg-white h-28 overflow-y-auto">
+              <div className="border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 h-28 overflow-y-auto">
                 {fontStyles.map((s) => (
                   <div
                     key={s}
@@ -156,9 +156,9 @@ export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) =
                 type="text"
                 value={fontSize}
                 onChange={(e) => setFontSize(e.target.value)}
-                className="border border-slate-300 rounded px-2 py-1 text-xs bg-white outline-none mb-1"
+                className="border border-slate-300 dark:border-slate-700 rounded px-2 py-1 text-xs bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 outline-none mb-1"
               />
-              <div className="border border-slate-300 rounded bg-white h-28 overflow-y-auto">
+              <div className="border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 h-28 overflow-y-auto">
                 {fontSizes.map((sz) => (
                   <div
                     key={sz}
@@ -178,7 +178,7 @@ export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) =
           <div className="grid grid-cols-3 gap-3 pt-2 border-t border-slate-200">
             <div>
               <label className="text-[11px] font-semibold text-slate-600 mb-1 block">Font color:</label>
-              <div className="flex items-center gap-1.5 border border-slate-300 rounded px-2 py-1 bg-white">
+              <div className="flex items-center gap-1.5 border border-slate-300 dark:border-slate-700 rounded px-2 py-1 bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100">
                 <input
                   type="color"
                   value={fontColor}
@@ -194,7 +194,7 @@ export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) =
               <select
                 value={underlineStyle}
                 onChange={(e) => setUnderlineStyle(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white text-xs outline-none"
+                className="w-full border border-slate-300 rounded px-2 py-1.5 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] text-xs outline-none"
               >
                 <option value="none">(none)</option>
                 <option value="solid">Single</option>
@@ -207,7 +207,7 @@ export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) =
 
             <div>
               <label className="text-[11px] font-semibold text-slate-600 mb-1 block">Underline color:</label>
-              <div className="flex items-center gap-1.5 border border-slate-300 rounded px-2 py-1 bg-white">
+              <div className="flex items-center gap-1.5 border border-slate-300 dark:border-slate-700 rounded px-2 py-1 bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100">
                 <input
                   type="color"
                   value={underlineColor}
@@ -280,7 +280,7 @@ export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) =
           {/* Live Preview Box */}
           <div className="pt-2 border-t border-slate-200">
             <span className="text-[11px] font-semibold text-slate-600 block mb-1">Preview</span>
-            <div className="border border-slate-300 rounded bg-white p-4 h-20 flex items-center justify-center overflow-hidden">
+            <div className="border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 p-4 h-20 flex items-center justify-center overflow-hidden">
               <span
                 style={{
                   fontFamily,
@@ -306,16 +306,16 @@ export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) =
         </div>
 
         {/* Footer Buttons */}
-        <div className="bg-[#F3F2F1] px-4 py-2.5 border-t border-slate-300 flex items-center justify-end gap-2">
+        <div className="bg-[#F3F2F1] dark:bg-[#252526] px-4 py-2.5 border-t border-slate-300 dark:border-slate-700 flex items-center justify-end gap-2">
           <button
             onClick={() => setFontDialogOpen(false)}
-            className="px-4 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 transition"
+            className="px-4 py-1.5 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#2A2A2A] hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition"
           >
             Cancel
           </button>
           <button
             onClick={handleApply}
-            className="px-5 py-1.5 rounded bg-[#185ABD] hover:bg-[#104A9B] text-white font-medium shadow-xs transition"
+            className="px-5 py-1.5 rounded bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white font-medium shadow-xs transition"
           >
             OK
           </button>

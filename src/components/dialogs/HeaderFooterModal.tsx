@@ -95,9 +95,9 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs select-none">
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]">
+      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-xl shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] text-white px-5 py-3 flex items-center justify-between shrink-0">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-5 py-3 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-6 h-6 rounded-md bg-white/20 flex items-center justify-center">
               <FileText className="w-4 h-4 text-white" />
@@ -159,7 +159,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
           {activeTab === 'header' && (
             <div className="space-y-4">
               {/* Header Toggle */}
-              <div className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg">
+              <div className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg dark:bg-[#252526] dark:border-slate-700">
                 <div>
                   <span className="font-semibold text-slate-800 block text-xs">Enable Document Header</span>
                   <span className="text-[11px] text-slate-500">
@@ -219,7 +219,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
                     value={headerText}
                     onChange={(e) => setHeaderText(e.target.value)}
                     placeholder="Enter document header text (e.g. Quarterly Strategic Report)"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white outline-none focus:border-[#185ABD] focus:ring-1 focus:ring-[#185ABD]"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD] focus:ring-1 focus:ring-[#185ABD]"
                   />
                 </div>
               ) : (
@@ -231,7 +231,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
                       value={headerLeft}
                       onChange={(e) => setHeaderLeft(e.target.value)}
                       placeholder="e.g. Company Name"
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:border-[#185ABD]"
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD]"
                     />
                   </div>
                   <div>
@@ -241,7 +241,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
                       value={headerText}
                       onChange={(e) => setHeaderText(e.target.value)}
                       placeholder="e.g. Document Title"
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:border-[#185ABD]"
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD]"
                     />
                   </div>
                   <div>
@@ -251,7 +251,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
                       value={headerRight}
                       onChange={(e) => setHeaderRight(e.target.value)}
                       placeholder="e.g. Department"
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:border-[#185ABD]"
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD]"
                     />
                   </div>
                 </div>
@@ -293,7 +293,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
           {activeTab === 'footer' && (
             <div className="space-y-4">
               {/* Footer Toggle */}
-              <div className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg">
+              <div className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-lg dark:bg-[#252526] dark:border-slate-700">
                 <div>
                   <span className="font-semibold text-slate-800 block text-xs">Enable Document Footer</span>
                   <span className="text-[11px] text-slate-500">
@@ -353,7 +353,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
                     value={footerText}
                     onChange={(e) => setFooterText(e.target.value)}
                     placeholder="Enter footer notice (e.g. Confidential · Internal Business Use Only)"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white outline-none focus:border-[#185ABD] focus:ring-1 focus:ring-[#185ABD]"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD] focus:ring-1 focus:ring-[#185ABD]"
                   />
                 </div>
               ) : (
@@ -365,7 +365,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
                       value={footerLeft}
                       onChange={(e) => setFooterLeft(e.target.value)}
                       placeholder="e.g. Confidential"
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:border-[#185ABD]"
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD]"
                     />
                   </div>
                   <div>
@@ -375,7 +375,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
                       value={footerText}
                       onChange={(e) => setFooterText(e.target.value)}
                       placeholder="e.g. DocuWord Suite"
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:border-[#185ABD]"
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD]"
                     />
                   </div>
                   <div>
@@ -385,7 +385,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
                       value={footerRight}
                       onChange={(e) => setFooterRight(e.target.value)}
                       placeholder="e.g. Draft 1.0"
-                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white outline-none focus:border-[#185ABD]"
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD]"
                     />
                   </div>
                 </div>
@@ -419,7 +419,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
           {/* TAB 3: OPTIONS & MARGINS */}
           {activeTab === 'options' && (
             <div className="space-y-4">
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-3 dark:bg-[#252526] dark:border-slate-700">
                 <label className="flex items-start gap-2.5 cursor-pointer">
                   <input
                     type="checkbox"
@@ -437,7 +437,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
               </div>
 
               <div className="grid grid-cols-2 gap-4">
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5 dark:bg-[#252526] dark:border-slate-700">
                   <label className="block font-semibold text-slate-700 text-xs">
                     Header from Top (inches):
                   </label>
@@ -448,12 +448,12 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
                     step="0.1"
                     value={headerTopDist}
                     onChange={(e) => setHeaderTopDist(parseFloat(e.target.value) || 0.5)}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white outline-none focus:border-[#185ABD]"
+                    className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD]"
                   />
                   <span className="text-[10px] text-slate-400">Default Word margin: 0.5"</span>
                 </div>
 
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5">
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5 dark:bg-[#252526] dark:border-slate-700">
                   <label className="block font-semibold text-slate-700 text-xs">
                     Footer from Bottom (inches):
                   </label>
@@ -464,7 +464,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
                     step="0.1"
                     value={footerBottomDist}
                     onChange={(e) => setFooterBottomDist(parseFloat(e.target.value) || 0.5)}
-                    className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white outline-none focus:border-[#185ABD]"
+                    className="w-full px-3 py-1.5 border border-slate-300 rounded bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD]"
                   />
                   <span className="text-[10px] text-slate-400">Default Word margin: 0.5"</span>
                 </div>
@@ -474,7 +474,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
         </div>
 
         {/* Footer Actions */}
-        <div className="bg-slate-50 border-t border-slate-200 px-5 py-3 flex items-center justify-between shrink-0">
+        <div className="bg-slate-50 border-t border-slate-200 px-5 py-3 flex items-center justify-between shrink-0 dark:bg-[#252526] dark:border-slate-700">
           <button
             onClick={handleClearAll}
             className="px-3 py-1.5 text-xs text-rose-600 hover:bg-rose-50 rounded-md transition flex items-center gap-1.5 font-medium border border-rose-200"
@@ -493,7 +493,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
             </button>
             <button
               onClick={handleApply}
-              className="px-4 py-1.5 text-xs font-semibold bg-[#185ABD] hover:bg-[#104A9B] text-white rounded-md shadow-sm flex items-center gap-1.5 transition"
+              className="px-4 py-1.5 text-xs font-semibold bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white rounded-md shadow-sm flex items-center gap-1.5 transition"
             >
               <Check className="w-3.5 h-3.5" />
               <span>Apply Formatting</span>

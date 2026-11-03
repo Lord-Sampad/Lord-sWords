@@ -173,7 +173,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                           className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex flex-col"
                         >
                           <span className="font-semibold text-xs text-slate-800">Dotted Page Break</span>
-                          <span className="text-[10px] text-slate-400 font-mono">Â·Â·Â·Â· Page Break Â·Â·Â·Â·</span>
+                          <span className="text-[10px] text-slate-400 font-mono">···· Page Break ····</span>
                         </button>
                         <button
                           onClick={() => {
@@ -183,7 +183,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                           className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex flex-col border-t border-slate-100 mt-1 pt-1"
                         >
                           <span className="font-semibold text-xs text-slate-800">Solid Page Break</span>
-                          <span className="text-[10px] text-slate-400 font-mono">â€”â€”â€”â€” Page Break â€”â€”â€”â€”</span>
+                          <span className="text-[10px] text-slate-400 font-mono">———— Page Break ————</span>
                         </button>
                       </div>
                     )}
@@ -238,8 +238,8 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                             Break Visual Style
                           </span>
                           {[
-                            { id: 'dotted', label: 'Dotted Line Divider', sample: 'Â·Â·Â·Â· Column Break Â·Â·Â·Â·' },
-                            { id: 'solid', label: 'Solid Line Divider', sample: 'â€”â€”â€”â€” Column Break â€”â€”â€”â€”' },
+                            { id: 'dotted', label: 'Dotted Line Divider', sample: '···· Column Break ····' },
+                            { id: 'solid', label: 'Solid Line Divider', sample: '———— Column Break ————' },
                             { id: 'dashed', label: 'Dashed Line Divider', sample: '- - - Column Break - - -' },
                             { id: 'clean', label: 'Clean (Invisible Break)', sample: 'Seamless column flow' },
                           ].map((st) => (
@@ -952,7 +952,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                 </span>
               </div>
 
-              {/* GROUP 11: SYMBOLS (Equation + Symbol âŒµ) */}
+              {/* GROUP 11: SYMBOLS (Equation + Symbol Ω) */}
               <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0 relative">
                 <div className="flex items-center gap-1">
                   {/* Equation Button */}
@@ -999,8 +999,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                             <button
                               key={sym}
                               onClick={() => {
-                                if (onInsertHtml) onInsertHtml(sym);
-                                else onExecuteCommand('insertText', sym);
+                                onExecuteCommand('insertText', sym);
                                 closeAllMenus();
                               }}
                               className="w-8 h-8 rounded border border-slate-200 hover:border-[#185ABD] hover:bg-blue-50 font-serif text-base flex items-center justify-center transition cursor-pointer"
@@ -1055,8 +1054,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                     isOpen={showEmojiPicker}
                     onClose={() => closeAllMenus()}
                     onInsertEmoji={(emojiChar) => {
-                      if (onInsertHtml) onInsertHtml(emojiChar);
-                      else onExecuteCommand('insertText', emojiChar);
+                      onExecuteCommand('insertText', emojiChar);
                     }}
                   />
                 </div>

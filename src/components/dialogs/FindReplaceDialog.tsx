@@ -17,9 +17,9 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({ onFind, onReplac
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 select-none animate-in fade-in duration-100 no-print">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-md overflow-hidden text-slate-800">
+      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-md overflow-hidden text-slate-800">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] text-white px-4 py-2 flex items-center justify-between">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Search className="w-4 h-4 text-white" />
             <span className="font-semibold text-xs">Find and Replace</span>
@@ -72,7 +72,7 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({ onFind, onReplac
         </div>
 
         {/* Buttons */}
-        <div className="bg-slate-50 px-4 py-2.5 border-t border-slate-200 flex items-center justify-end gap-2 text-xs">
+        <div className="bg-slate-50 px-4 py-2.5 border-t border-slate-200 flex items-center justify-end gap-2 text-xs dark:bg-[#252526] dark:border-slate-700">
           <button
             onClick={() => onFind(findText, matchCase)}
             className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium rounded transition"
@@ -87,7 +87,7 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({ onFind, onReplac
           </button>
           <button
             onClick={() => onReplace(findText, replaceText, true, matchCase)}
-            className="px-3 py-1.5 bg-[#185ABD] hover:bg-[#104A9B] text-white font-medium rounded transition"
+            className="px-3 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white font-medium rounded transition"
           >
             Replace All
           </button>

@@ -31,9 +31,9 @@ export const CommentModal: React.FC<CommentModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs select-none">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="bg-[#185ABD] text-white px-4 py-2.5 flex items-center justify-between">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2.5 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center">
               <MessageSquare className="w-3.5 h-3.5 text-white" />
@@ -94,7 +94,7 @@ export const CommentModal: React.FC<CommentModalProps> = ({
             <button
               type="submit"
               disabled={!commentText.trim()}
-              className="px-4 py-1.5 font-semibold bg-[#185ABD] hover:bg-[#104A9B] disabled:opacity-40 text-white rounded shadow-sm flex items-center gap-1.5 transition"
+              className="px-4 py-1.5 font-semibold bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] disabled:opacity-40 text-white rounded shadow-sm flex items-center gap-1.5 transition"
             >
               <Send className="w-3.5 h-3.5" />
               <span>Post Comment</span>

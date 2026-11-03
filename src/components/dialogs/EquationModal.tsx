@@ -190,9 +190,9 @@ export const EquationModal: React.FC<EquationModalProps> = ({ isOpen, onClose, o
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs select-none">
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]">
+      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-xl shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] text-white px-4 py-2.5 flex items-center justify-between shrink-0">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2.5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <span className="font-serif font-bold text-lg leading-none">∑</span>
             <span className="font-semibold text-sm">Word 365 LaTeX Math Equation Editor</span>
@@ -266,7 +266,7 @@ export const EquationModal: React.FC<EquationModalProps> = ({ isOpen, onClose, o
               <label className="block text-slate-700 font-semibold mb-1.5 uppercase tracking-wider text-[10px]">
                 Select a Standard Equation:
               </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-44 overflow-y-auto p-1 bg-slate-50 border border-slate-200 rounded-lg">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-44 overflow-y-auto p-1 bg-slate-50 border border-slate-200 rounded-lg dark:bg-[#252526] dark:border-slate-700">
                 {FORMULA_PRESETS.map((preset) => (
                   <button
                     key={preset.id}
@@ -294,7 +294,7 @@ export const EquationModal: React.FC<EquationModalProps> = ({ isOpen, onClose, o
             <label className="block text-slate-700 font-semibold mb-1 uppercase tracking-wider text-[10px]">
               Quick LaTeX Math Elements (Click to Insert):
             </label>
-            <div className="flex flex-wrap gap-1 p-1.5 bg-slate-50 border border-slate-200 rounded-lg max-h-24 overflow-y-auto">
+            <div className="flex flex-wrap gap-1 p-1.5 bg-slate-50 border border-slate-200 rounded-lg max-h-24 overflow-y-auto dark:bg-[#252526] dark:border-slate-700">
               {QUICK_LATEX_HELPERS.map((h) => (
                 <button
                   key={h.label}
@@ -322,7 +322,7 @@ export const EquationModal: React.FC<EquationModalProps> = ({ isOpen, onClose, o
               onChange={(e) => setLatexInput(e.target.value)}
               placeholder="e.g. \int_{0}^{\infty} e^{-x^2} dx = \frac{\sqrt{\pi}}{2}"
               rows={3}
-              className="w-full font-mono text-xs px-3 py-2 border border-slate-300 rounded-lg outline-none focus:border-[#185ABD] focus:ring-1 focus:ring-[#185ABD] bg-white text-slate-900 resize-none shadow-2xs"
+              className="w-full font-mono text-xs px-3 py-2 border border-slate-300 rounded-lg outline-none focus:border-[#185ABD] focus:ring-1 focus:ring-[#185ABD] bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] text-slate-900 resize-none shadow-2xs"
             />
             {renderError && (
               <div className="flex items-center gap-1.5 text-amber-700 bg-amber-50 border border-amber-200 px-2 py-1 rounded text-[11px] mt-1">
@@ -338,7 +338,7 @@ export const EquationModal: React.FC<EquationModalProps> = ({ isOpen, onClose, o
               <Sparkles className="w-3 h-3 text-blue-500" />
               <span>Live Rendered Math Preview:</span>
             </label>
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-center min-h-[70px] overflow-x-auto shadow-inner text-slate-900">
+            <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-center min-h-[70px] overflow-x-auto shadow-inner text-slate-900 dark:bg-[#252526] dark:border-slate-700">
               {renderedPreview ? (
                 <div
                   dangerouslySetInnerHTML={{ __html: renderedPreview }}
@@ -352,7 +352,7 @@ export const EquationModal: React.FC<EquationModalProps> = ({ isOpen, onClose, o
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex items-center justify-between shrink-0">
+        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex items-center justify-between shrink-0 dark:bg-[#252526] dark:border-slate-700">
           <span className="text-[11px] text-slate-500">
             Word 365 Math will be inserted at your current cursor position.
           </span>
@@ -366,7 +366,7 @@ export const EquationModal: React.FC<EquationModalProps> = ({ isOpen, onClose, o
             <button
               onClick={handleInsert}
               disabled={!latexInput.trim()}
-              className="px-4 py-1.5 text-xs font-semibold bg-[#185ABD] hover:bg-[#104A9B] text-white rounded shadow-sm flex items-center gap-1.5 transition disabled:opacity-40 disabled:cursor-not-allowed"
+              className="px-4 py-1.5 text-xs font-semibold bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white rounded shadow-sm flex items-center gap-1.5 transition disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Check className="w-3.5 h-3.5" />
               <span>Insert Equation</span>

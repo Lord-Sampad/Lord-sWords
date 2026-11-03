@@ -75,7 +75,11 @@ export const WindowsTitlebar: React.FC = () => {
       refreshHistory();
     };
     window.addEventListener('native-docx-undo-redo', handleUpdate);
-    return () => window.removeEventListener('native-docx-undo-redo', handleUpdate);
+    window.addEventListener('native-docx-history-changed', handleUpdate);
+    return () => {
+      window.removeEventListener('native-docx-undo-redo', handleUpdate);
+      window.removeEventListener('native-docx-history-changed', handleUpdate);
+    };
   }, [refreshHistory]);
 
   useEffect(() => {
@@ -187,10 +191,10 @@ export const WindowsTitlebar: React.FC = () => {
     <div
       data-tauri-drag-region
       onDoubleClick={handleToggleMaximize}
-      className="h-8 bg-[#185ABD] text-white flex items-center justify-between select-none text-xs border-b border-[#114B9D] shrink-0 no-print cursor-default pl-1.5 pr-0"
+      className="h-8 bg-[#185ABD] dark:bg-[#1E1E1E] text-white flex items-center justify-between select-none text-xs border-b border-[#114B9D] dark:border-[#2D2D2D] shrink-0 no-print cursor-default pl-1.5 pr-0 relative z-40 overflow-visible"
     >
       {/* Left: Brand Icon, Quick Access Toolbar, and Document Title */}
-      <div className="flex items-center gap-1.5 overflow-hidden" data-tauri-drag-region>
+      <div className="flex items-center gap-1.5 overflow-visible" data-tauri-drag-region>
         {/* Word 365 Logo */}
         <div className="flex items-center gap-1.5 pl-0.5 pr-1.5 border-r border-white/20 shrink-0" data-tauri-drag-region>
           <div className="w-5 h-5 bg-white rounded-[3px] shadow-[0_1px_2px_rgba(0,0,0,0.2)] flex items-center justify-center border border-white/40">
@@ -216,7 +220,7 @@ export const WindowsTitlebar: React.FC = () => {
         </button>
 
         {/* Quick Access Icons */}
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0 overflow-visible relative">
           <button
             onClick={() => saveDocumentLocally(false)}
             title="Save (Ctrl+S)"
@@ -228,10 +232,10 @@ export const WindowsTitlebar: React.FC = () => {
           <div className="relative flex items-center" ref={undoContainerRef}>
             <button
               onClick={() => undo()}
-              disabled={!canUndo()}
+              disabled={!canUndo}
               title="Undo (Ctrl+Z)"
               className={`h-6 px-1.5 flex items-center justify-center rounded-l-[3px] border border-transparent transition-colors ${
-                canUndo()
+                canUndo
                   ? 'hover:border-white/20 hover:bg-white/15 text-white active:bg-white/25 cursor-pointer'
                   : 'text-white/30 cursor-not-allowed'
               }`}
@@ -239,16 +243,14 @@ export const WindowsTitlebar: React.FC = () => {
               <Undo2 className="w-3 h-3" strokeWidth={2.2} />
             </button>
             <button
-              onClick={() => {
-                refreshHistory();
+              onClick={async () => {
+                await refreshHistory();
                 setIsUndoMenuOpen((prev) => !prev);
                 setIsRedoMenuOpen(false);
               }}
               title="Undo History - Move back to a point in document"
-              className={`h-6 px-0.5 flex items-center justify-center rounded-r-[3px] border-r border-y border-transparent transition-colors ${
-                canUndo() || undoHistory.length > 0
-                  ? 'hover:border-white/20 hover:bg-white/15 text-white active:bg-white/25 cursor-pointer'
-                  : 'text-white/30 cursor-not-allowed'
+              className={`h-6 px-0.5 flex items-center justify-center rounded-r-[3px] border-r border-y border-transparent transition-colors hover:border-white/20 hover:bg-white/15 text-white active:bg-white/25 cursor-pointer ${
+                isUndoMenuOpen ? 'bg-white/20 border-white/25' : ''
               }`}
             >
               <ChevronDown className="w-2.5 h-2.5" />
@@ -258,9 +260,9 @@ export const WindowsTitlebar: React.FC = () => {
             {isUndoMenuOpen && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute top-7 left-0 bg-white border border-slate-300 rounded-md shadow-2xl z-50 w-60 text-slate-800 text-xs overflow-hidden animate-in fade-in-50 zoom-in-95 duration-100"
+                className="absolute top-7 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-[#3E3E3E] rounded-md shadow-2xl z-50 w-60 text-slate-800 dark:text-slate-100 text-xs overflow-hidden animate-in fade-in-50 zoom-in-95 duration-100"
               >
-                <div className="bg-slate-100 px-3 py-1.5 border-b border-slate-200 flex items-center justify-between text-[11px] font-semibold text-slate-700">
+                <div className="bg-slate-100 dark:bg-[#2D2D2D] px-3 py-1.5 border-b border-slate-200 dark:border-[#3E3E3E] flex items-center justify-between text-[11px] font-semibold text-slate-700 dark:text-slate-200">
                   <span className="flex items-center gap-1.5">
                     <History className="w-3 h-3 text-[#185ABD]" />
                     Undo History
@@ -290,8 +292,8 @@ export const WindowsTitlebar: React.FC = () => {
                           }}
                           className={`w-full text-left px-3 py-1.5 flex items-center justify-between cursor-pointer transition-colors text-xs ${
                             isHovered
-                              ? 'bg-blue-100/90 text-[#185ABD] font-medium'
-                              : 'hover:bg-slate-50 text-slate-700'
+                              ? 'bg-blue-100/90 dark:bg-blue-900/40 text-[#185ABD] dark:text-blue-300 font-medium'
+                              : 'hover:bg-slate-50 dark:hover:bg-[#2E2E2E] text-slate-700 dark:text-slate-200'
                           }`}
                         >
                           <span className="truncate">{item.label}</span>
@@ -305,7 +307,7 @@ export const WindowsTitlebar: React.FC = () => {
                 </div>
 
                 {undoHistory.length > 0 && (
-                  <div className="bg-slate-50 px-3 py-1.5 border-t border-slate-200 text-center text-[10px] text-[#185ABD] font-semibold">
+                  <div className="bg-slate-50 dark:bg-[#202020] px-3 py-1.5 border-t border-slate-200 dark:border-[#3E3E3E] text-center text-[10px] text-[#185ABD] dark:text-blue-300 font-semibold">
                     {hoveredUndoIndex !== null
                       ? `Undo ${hoveredUndoIndex + 1} action${hoveredUndoIndex > 0 ? 's' : ''}`
                       : 'Hover to select point in document'}
@@ -319,10 +321,10 @@ export const WindowsTitlebar: React.FC = () => {
           <div className="relative flex items-center" ref={redoContainerRef}>
             <button
               onClick={() => redo()}
-              disabled={!canRedo()}
+              disabled={!canRedo}
               title="Redo (Ctrl+Y)"
               className={`h-6 px-1.5 flex items-center justify-center rounded-l-[3px] border border-transparent transition-colors ${
-                canRedo()
+                canRedo
                   ? 'hover:border-white/20 hover:bg-white/15 text-white active:bg-white/25 cursor-pointer'
                   : 'text-white/30 cursor-not-allowed'
               }`}
@@ -330,16 +332,14 @@ export const WindowsTitlebar: React.FC = () => {
               <Redo2 className="w-3 h-3" strokeWidth={2.2} />
             </button>
             <button
-              onClick={() => {
-                refreshHistory();
+              onClick={async () => {
+                await refreshHistory();
                 setIsRedoMenuOpen((prev) => !prev);
                 setIsUndoMenuOpen(false);
               }}
               title="Redo History - Move forward to a point in document"
-              className={`h-6 px-0.5 flex items-center justify-center rounded-r-[3px] border-r border-y border-transparent transition-colors ${
-                canRedo() || redoHistory.length > 0
-                  ? 'hover:border-white/20 hover:bg-white/15 text-white active:bg-white/25 cursor-pointer'
-                  : 'text-white/30 cursor-not-allowed'
+              className={`h-6 px-0.5 flex items-center justify-center rounded-r-[3px] border-r border-y border-transparent transition-colors hover:border-white/20 hover:bg-white/15 text-white active:bg-white/25 cursor-pointer ${
+                isRedoMenuOpen ? 'bg-white/20 border-white/25' : ''
               }`}
             >
               <ChevronDown className="w-2.5 h-2.5" />
@@ -349,9 +349,9 @@ export const WindowsTitlebar: React.FC = () => {
             {isRedoMenuOpen && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute top-7 left-0 bg-white border border-slate-300 rounded-md shadow-2xl z-50 w-60 text-slate-800 text-xs overflow-hidden animate-in fade-in-50 zoom-in-95 duration-100"
+                className="absolute top-7 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-[#3E3E3E] rounded-md shadow-2xl z-50 w-60 text-slate-800 dark:text-slate-100 text-xs overflow-hidden animate-in fade-in-50 zoom-in-95 duration-100"
               >
-                <div className="bg-slate-100 px-3 py-1.5 border-b border-slate-200 flex items-center justify-between text-[11px] font-semibold text-slate-700">
+                <div className="bg-slate-100 dark:bg-[#2D2D2D] px-3 py-1.5 border-b border-slate-200 dark:border-[#3E3E3E] flex items-center justify-between text-[11px] font-semibold text-slate-700 dark:text-slate-200">
                   <span className="flex items-center gap-1.5">
                     <History className="w-3 h-3 text-[#185ABD]" />
                     Redo History
@@ -381,8 +381,8 @@ export const WindowsTitlebar: React.FC = () => {
                           }}
                           className={`w-full text-left px-3 py-1.5 flex items-center justify-between cursor-pointer transition-colors text-xs ${
                             isHovered
-                              ? 'bg-blue-100/90 text-[#185ABD] font-medium'
-                              : 'hover:bg-slate-50 text-slate-700'
+                              ? 'bg-blue-100/90 dark:bg-blue-900/40 text-[#185ABD] dark:text-blue-300 font-medium'
+                              : 'hover:bg-slate-50 dark:hover:bg-[#2E2E2E] text-slate-700 dark:text-slate-200'
                           }`}
                         >
                           <span className="truncate">{item.label}</span>
@@ -396,7 +396,7 @@ export const WindowsTitlebar: React.FC = () => {
                 </div>
 
                 {redoHistory.length > 0 && (
-                  <div className="bg-slate-50 px-3 py-1.5 border-t border-slate-200 text-center text-[10px] text-[#185ABD] font-semibold">
+                  <div className="bg-slate-50 dark:bg-[#202020] px-3 py-1.5 border-t border-slate-200 dark:border-[#3E3E3E] text-center text-[10px] text-[#185ABD] dark:text-blue-300 font-semibold">
                     {hoveredRedoIndex !== null
                       ? `Redo ${hoveredRedoIndex + 1} action${hoveredRedoIndex > 0 ? 's' : ''}`
                       : 'Hover to select point in document'}

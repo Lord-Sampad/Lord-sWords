@@ -4,6 +4,7 @@ export type RibbonTab =
   | 'insert'
   | 'design'
   | 'layout'
+  | 'references'
   | 'mailings'
   | 'review'
   | 'view'
@@ -11,7 +12,46 @@ export type RibbonTab =
   | 'table_design'
   | 'smartart_design'
   | 'chart_design'
-  | 'picture_format';
+  | 'picture_format'
+  | 'drawing_tools';
+
+export interface CitationSource {
+  id: string;
+  type: 'book' | 'journal' | 'article' | 'conference' | 'report' | 'website' | 'misc';
+  author: string;
+  title: string;
+  year: string;
+  city?: string;
+  publisher?: string;
+  journalName?: string;
+  volume?: string;
+  issue?: string;
+  pages?: string;
+  url?: string;
+  accessedDate?: string;
+}
+
+export interface FootnoteItem {
+  id: string;
+  number: number;
+  text: string;
+  isEndnote: boolean;
+  blockIdx: number;
+}
+
+export interface IndexEntry {
+  id: string;
+  mainEntry: string;
+  subentry?: string;
+  page: number;
+}
+
+export interface AuthorityEntry {
+  id: string;
+  citation: string;
+  category: 'cases' | 'statutes' | 'rules' | 'other';
+  page: number;
+}
 
 export type ViewMode = 'print' | 'web' | 'read';
 
@@ -135,7 +175,7 @@ export interface WatermarkConfig {
 export interface TabStopItem {
   id: string;
   positionInches: number; // inches from left margin
-  type: 'left' | 'center' | 'right' | 'decimal';
+  type: 'left' | 'center' | 'right' | 'decimal' | 'bar';
 }
 
 export interface PageBorderConfig {

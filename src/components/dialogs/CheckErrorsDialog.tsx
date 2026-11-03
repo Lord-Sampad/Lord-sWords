@@ -74,7 +74,7 @@ export const CheckErrorsDialog: React.FC = () => {
     <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
       <div className="bg-[#FAF9F8] border border-slate-300 rounded-lg shadow-2xl w-full max-w-lg flex flex-col font-sans animate-in fade-in zoom-in-95 duration-100 overflow-hidden">
         {/* Title Bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200">
+        <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200 dark:bg-[#1E1E1E] dark:border-slate-700">
           <div className="flex items-center gap-2">
             <div className="w-5 h-5 rounded bg-[#185ABD] text-white flex items-center justify-center shadow-2xs">
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -211,19 +211,19 @@ export const CheckErrorsDialog: React.FC = () => {
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-end gap-2 px-4 py-2.5 bg-slate-100 border-t border-slate-200">
+        <div className="flex items-center justify-end gap-2 px-4 py-2.5 bg-slate-100 dark:bg-[#252526] border-t border-slate-200 dark:border-slate-700">
           <button
             onClick={() => {
               if (!testResult) handleRunTest();
               setCheckErrorsDialogOpen(false);
             }}
-            className="px-4 py-1.5 bg-[#185ABD] text-white hover:bg-[#114A9B] rounded text-xs font-medium transition cursor-pointer shadow-2xs"
+            className="px-4 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white hover:bg-[#114A9B] rounded text-xs font-medium transition cursor-pointer shadow-2xs"
           >
             OK
           </button>
           <button
             onClick={() => setCheckErrorsDialogOpen(false)}
-            className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs"
+            className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             Cancel
           </button>

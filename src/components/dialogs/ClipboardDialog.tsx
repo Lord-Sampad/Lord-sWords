@@ -28,9 +28,9 @@ export const ClipboardDialog: React.FC<ClipboardDialogProps> = ({ onPasteText })
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none animate-in fade-in duration-100 no-print">
-      <div className="bg-[#FBFBFA] rounded-lg shadow-2xl border border-slate-300 w-full max-w-md overflow-hidden text-slate-800 text-xs">
+      <div className="bg-[#FBFBFA] dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] rounded-lg shadow-2xl border border-slate-300 w-full max-w-md overflow-hidden text-slate-800 text-xs">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] text-white px-4 py-2 flex items-center justify-between">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Clipboard className="w-4 h-4 text-white" />
             <span className="font-semibold text-xs">Office Clipboard History</span>
@@ -89,10 +89,10 @@ export const ClipboardDialog: React.FC<ClipboardDialogProps> = ({ onPasteText })
         </div>
 
         {/* Footer */}
-        <div className="bg-[#F3F2F1] px-4 py-2 border-t border-slate-300 flex justify-end">
+        <div className="bg-[#F3F2F1] dark:bg-[#252526] px-4 py-2 border-t border-slate-300 dark:border-slate-700 flex justify-end">
           <button
             onClick={() => setClipboardDialogOpen(false)}
-            className="px-4 py-1.5 rounded bg-[#185ABD] hover:bg-[#104A9B] text-white font-medium text-xs shadow-xs transition"
+            className="px-4 py-1.5 rounded bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white font-medium text-xs shadow-xs transition"
           >
             Close
           </button>

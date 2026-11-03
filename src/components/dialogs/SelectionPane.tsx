@@ -157,9 +157,9 @@ export const SelectionPane: React.FC = () => {
   };
 
   return (
-    <div className="absolute right-0 top-0 bottom-0 w-72 bg-[#FBFBFA] border-l border-[#D2D0CE] shadow-xl z-30 flex flex-col select-none no-print animate-in slide-in-from-right duration-150 text-slate-800">
+    <div className="absolute right-0 top-0 bottom-0 w-72 bg-[#FBFBFA] dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] border-l border-[#D2D0CE] shadow-xl z-30 flex flex-col select-none no-print animate-in slide-in-from-right duration-150 text-slate-800">
       {/* Header */}
-      <div className="bg-[#185ABD] text-white px-3 py-2 flex items-center justify-between">
+      <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-3 py-2 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Layers className="w-4 h-4 text-white" />
           <span className="font-semibold text-xs">Selection</span>
@@ -179,13 +179,13 @@ export const SelectionPane: React.FC = () => {
         <div className="flex items-center gap-1.5">
           <button
             onClick={handleShowAll}
-            className="px-2 py-0.5 bg-white border border-slate-300 hover:bg-slate-50 rounded text-slate-700 transition cursor-pointer"
+            className="px-2 py-0.5 bg-white border border-slate-300 hover:bg-slate-50 rounded text-slate-700 transition cursor-pointer dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             Show All
           </button>
           <button
             onClick={handleHideAll}
-            className="px-2 py-0.5 bg-white border border-slate-300 hover:bg-slate-50 rounded text-slate-700 transition cursor-pointer"
+            className="px-2 py-0.5 bg-white border border-slate-300 hover:bg-slate-50 rounded text-slate-700 transition cursor-pointer dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             Hide All
           </button>

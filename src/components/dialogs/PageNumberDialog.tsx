@@ -63,9 +63,9 @@ export const PageNumberDialog: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none animate-in fade-in duration-100 no-print">
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-lg overflow-hidden text-slate-800">
+      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-xl shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-lg overflow-hidden text-slate-800">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] text-white px-5 py-3 flex items-center justify-between">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-5 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Hash className="w-4 h-4 text-white" />
             <span className="font-semibold text-xs">Page Numbering & Footer Settings</span>
@@ -177,11 +177,11 @@ export const PageNumberDialog: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-50 px-6 py-3 border-t border-slate-200 flex items-center justify-between">
+        <div className="bg-slate-50 px-6 py-3 border-t border-slate-200 flex items-center justify-between dark:bg-[#252526] dark:border-slate-700">
           <span className="text-[11px] text-slate-500">Changes apply instantly to document & print/PDF.</span>
           <button
             onClick={() => setPageNumberModalOpen(false)}
-            className="px-4 py-1.5 bg-[#185ABD] hover:bg-[#104A9B] text-white font-medium rounded-md text-xs transition"
+            className="px-4 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white font-medium rounded-md text-xs transition"
           >
             Apply & Close
           </button>

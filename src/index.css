@@ -1,15 +1,69 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   :root {
     --office-blue: #185ABD;
     --office-blue-dark: #104A9B;
     --office-blue-light: #2B78E4;
     --office-accent: #0F6CBD;
+    --icon-sheet-fill: #FFFFFF;
+    --icon-sheet-stroke: #605E5C;
+    --icon-sheet-substroke: #94A3B8;
+    --icon-text-color: #323130;
+    --icon-grid-fill: #F8FAFC;
+    --icon-circle-fill: #FFFFFF;
+    --icon-subtle-fill: #F1F5F9;
+    --icon-subtle-blue: #EFF6FF;
+    --icon-subtle-amber: #FFFBEB;
+    --icon-subtle-cyan: #F0F9FF;
+  }
+
+  .dark {
+    --icon-sheet-fill: #2D2D2D;
+    --icon-sheet-stroke: #A6A6A6;
+    --icon-sheet-substroke: #64748B;
+    --icon-text-color: #E2E8F0;
+    --icon-grid-fill: #222222;
+    --icon-circle-fill: #2A2A2A;
+    --icon-subtle-fill: #262626;
+    --icon-subtle-blue: #1E293B;
+    --icon-subtle-amber: #2E2315;
+    --icon-subtle-cyan: #162C3D;
   }
 
   body {
     font-family: 'Plus Jakarta Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  }
+
+  /* Universal Dark Mode Rules for Form Controls & Modals */
+  .dark input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+  .dark select,
+  .dark textarea {
+    background-color: #2A2A2A;
+    color: #F1F5F9;
+    border-color: #404040;
+  }
+
+  .dark input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):focus,
+  .dark select:focus,
+  .dark textarea:focus {
+    border-color: #3B82F6;
+    background-color: #303030;
+  }
+
+  .dark input::placeholder,
+  .dark textarea::placeholder {
+    color: #94A3B8;
+  }
+
+  .dark input:-webkit-autofill,
+  .dark input:-webkit-autofill:hover, 
+  .dark input:-webkit-autofill:focus {
+    -webkit-text-fill-color: #F1F5F9;
+    -webkit-box-shadow: 0 0 0px 1000px #2A2A2A inset;
+    transition: background-color 5000s ease-in-out 0s;
   }
 }
 
@@ -23,14 +77,27 @@
   background: #F3F2F1;
 }
 
+.dark ::-webkit-scrollbar-track {
+  background: #202020;
+}
+
 ::-webkit-scrollbar-thumb {
   background: #C8C6C4;
   border-radius: 5px;
   border: 2px solid #F3F2F1;
 }
 
+.dark ::-webkit-scrollbar-thumb {
+  background: #4E4E52;
+  border: 2px solid #202020;
+}
+
 ::-webkit-scrollbar-thumb:hover {
   background: #A19F9D;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #68686E;
 }
 
 /* Document Paper Surface */
@@ -154,6 +221,27 @@
   );
 }
 
+/* Dark mode ruler ticks */
+.dark .ruler-ticks {
+  background-image: repeating-linear-gradient(
+    to right,
+    #64748B 0,
+    #64748B 1px,
+    transparent 1px,
+    transparent 10px
+  );
+}
+
+.dark .ruler-major-ticks {
+  background-image: repeating-linear-gradient(
+    to right,
+    #94A3B8 0,
+    #94A3B8 1.5px,
+    transparent 1.5px,
+    transparent 50px
+  );
+}
+
 /* Print Handling for 100% Vector Quality PDF/Print Output */
 @media print {
   body {
@@ -272,5 +360,193 @@
   opacity: 0.8;
 }
 
+/* ========================================================================= */
+/* UNIVERSAL AUTHENTIC MICROSOFT WORD 365 DARK THEME STYLING FOR ALL DIALOGS */
+/* ========================================================================= */
 
+/* 1. Modal Dialog Windows & Containers */
+.dark .fixed.inset-0:not(.bg-white):not([data-tauri-drag-region]) > div:not(.document-page-container) {
+  background-color: #202020 !important;
+  color: #E2E8F0 !important;
+  border-color: #383838 !important;
+}
 
+.dark [role="dialog"],
+.dark .office-dialog-window {
+  background-color: #202020 !important;
+  color: #E2E8F0 !important;
+  border-color: #383838 !important;
+}
+
+/* 2. Dialog Headers / Titlebars */
+.dark .fixed.inset-0:not(.bg-white) .bg-\[\#185ABD\]:not(button):not(.pill-badge),
+.dark [role="dialog"] .bg-\[\#185ABD\]:not(button):not(.pill-badge),
+.dark .office-dialog-header {
+  background-color: #2B2B2B !important;
+  color: #F8FAFC !important;
+  border-bottom: 1px solid #383838 !important;
+}
+
+/* 3. Dialog Sub-panels, Group Boxes, and Preview Zones */
+.dark .fixed.inset-0:not(.bg-white) .bg-white:not(canvas):not(.document-page):not(.doc-page-canvas),
+.dark .fixed.inset-0:not(.bg-white) .bg-slate-50,
+.dark .fixed.inset-0:not(.bg-white) .bg-slate-100,
+.dark .fixed.inset-0:not(.bg-white) .bg-\[\#FBFBFA\],
+.dark .fixed.inset-0:not(.bg-white) .bg-\[\#F9FBFD\],
+.dark [role="dialog"] .bg-white:not(canvas):not(.document-page),
+.dark [role="dialog"] .bg-slate-50,
+.dark [role="dialog"] .bg-slate-100,
+.dark .office-dialog-panel {
+  background-color: #262626 !important;
+  color: #E2E8F0 !important;
+  border-color: #383838 !important;
+}
+
+/* 4. Dialog Inputs, Selects, and Textareas */
+.dark .fixed.inset-0:not(.bg-white) input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+.dark .fixed.inset-0:not(.bg-white) select,
+.dark .fixed.inset-0:not(.bg-white) textarea,
+.dark [role="dialog"] input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+.dark [role="dialog"] select,
+.dark [role="dialog"] textarea,
+.dark .office-dialog-input,
+.dark .office-dialog-select {
+  background-color: #2D2D2D !important;
+  color: #F8FAFC !important;
+  border-color: #484848 !important;
+}
+
+.dark .fixed.inset-0:not(.bg-white) input:focus,
+.dark .fixed.inset-0:not(.bg-white) select:focus,
+.dark .fixed.inset-0:not(.bg-white) textarea:focus,
+.dark [role="dialog"] input:focus,
+.dark [role="dialog"] select:focus,
+.dark [role="dialog"] textarea:focus {
+  border-color: #3B82F6 !important;
+  outline: none !important;
+}
+
+/* 5. Dialog Footers */
+.dark .fixed.inset-0:not(.bg-white) .border-t,
+.dark [role="dialog"] .border-t,
+.dark .office-dialog-footer {
+  border-color: #383838 !important;
+}
+
+/* 6. Dialog Secondary / Cancel Buttons */
+.dark .fixed.inset-0:not(.bg-white) button.bg-white,
+.dark .fixed.inset-0:not(.bg-white) button.bg-slate-50,
+.dark .fixed.inset-0:not(.bg-white) button.bg-slate-100,
+.dark [role="dialog"] button.bg-white,
+.dark [role="dialog"] button.bg-slate-50,
+.dark [role="dialog"] button.bg-slate-100,
+.dark .office-dialog-btn-secondary {
+  background-color: #2D2D2D !important;
+  color: #E2E8F0 !important;
+  border-color: #484848 !important;
+}
+
+.dark .fixed.inset-0:not(.bg-white) button.bg-white:hover,
+.dark .fixed.inset-0:not(.bg-white) button.bg-slate-100:hover,
+.dark [role="dialog"] button.bg-white:hover,
+.dark [role="dialog"] button.bg-slate-100:hover {
+  background-color: #383838 !important;
+  color: #FFFFFF !important;
+}
+
+/* 7. Dialog Primary Action Buttons */
+.dark .fixed.inset-0:not(.bg-white) button.bg-\[\#185ABD\],
+.dark [role="dialog"] button.bg-\[\#185ABD\] {
+  background-color: #185ABD !important;
+  color: #FFFFFF !important;
+}
+
+.dark .fixed.inset-0:not(.bg-white) button.bg-\[\#185ABD\]:hover,
+.dark [role="dialog"] button.bg-\[\#185ABD\]:hover {
+  background-color: #2563EB !important;
+}
+
+/* 8. Text colors inside Dialogs */
+.dark .fixed.inset-0:not(.bg-white) .text-slate-900,
+.dark .fixed.inset-0:not(.bg-white) .text-slate-800,
+.dark .fixed.inset-0:not(.bg-white) .text-slate-700,
+.dark [role="dialog"] .text-slate-900,
+.dark [role="dialog"] .text-slate-800,
+.dark [role="dialog"] .text-slate-700 {
+  color: #E2E8F0 !important;
+}
+
+.dark .fixed.inset-0:not(.bg-white) .text-slate-600,
+.dark .fixed.inset-0:not(.bg-white) .text-slate-500,
+.dark [role="dialog"] .text-slate-600,
+.dark [role="dialog"] .text-slate-500 {
+  color: #94A3B8 !important;
+}
+
+/* 9. List and Table items hover inside Dialogs */
+.dark .fixed.inset-0:not(.bg-white) .hover\:bg-slate-50:hover,
+.dark .fixed.inset-0:not(.bg-white) .hover\:bg-slate-100:hover,
+.dark .fixed.inset-0:not(.bg-white) .hover\:bg-slate-200:hover,
+.dark [role="dialog"] .hover\:bg-slate-50:hover,
+.dark [role="dialog"] .hover\:bg-slate-100:hover,
+.dark [role="dialog"] .hover\:bg-slate-200:hover {
+  background-color: #333333 !important;
+  color: #FFFFFF !important;
+}
+
+/* 10. Dialog Borders and Separators */
+.dark .fixed.inset-0:not(.bg-white) .border-slate-100,
+.dark .fixed.inset-0:not(.bg-white) .border-slate-200,
+.dark .fixed.inset-0:not(.bg-white) .border-slate-300,
+.dark [role="dialog"] .border-slate-100,
+.dark [role="dialog"] .border-slate-200,
+.dark [role="dialog"] .border-slate-300 {
+  border-color: #383838 !important;
+}
+
+/* 11. Backstage Options Panels in Dark Mode */
+.dark .bg-slate-50.border.border-slate-200 {
+  background-color: #202020 !important;
+  border-color: #383838 !important;
+  color: #E2E8F0 !important;
+}
+
+/* 12. Office Ribbon Command Toolbar in Dark Mode */
+.dark .h-24 {
+  background-color: #252526 !important;
+  color: #E2E8F0 !important;
+  border-color: #383838 !important;
+}
+
+.dark .h-24 .border-r,
+.dark .h-24 .border-slate-200,
+.dark .h-24 .border-slate-300,
+.dark .h-24 .border-\[\#E1DFDD\],
+.dark .h-24 .border-\[\#D2D0CE\] {
+  border-color: #383838 !important;
+}
+
+.dark .h-24 .hover\:bg-slate-100:hover,
+.dark .h-24 .hover\:bg-slate-200:hover,
+.dark .h-24 .hover\:bg-\[\#E1DFDD\]\/60:hover {
+  background-color: #333333 !important;
+  color: #FFFFFF !important;
+}
+
+.dark .h-24 .text-slate-700,
+.dark .h-24 .text-slate-800,
+.dark .h-24 .text-slate-900 {
+  color: #E2E8F0 !important;
+}
+
+.dark .h-24 .text-slate-500,
+.dark .h-24 .text-slate-400 {
+  color: #94A3B8 !important;
+}
+
+.dark .h-24 select,
+.dark .h-24 input {
+  background-color: #2D2D2D !important;
+  color: #F8FAFC !important;
+  border-color: #484848 !important;
+}

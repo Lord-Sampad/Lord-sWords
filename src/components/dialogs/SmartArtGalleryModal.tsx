@@ -151,7 +151,7 @@ export const SmartArtGalleryModal: React.FC<SmartArtGalleryModalProps> = ({ onSe
     >
       {/* Modal Dialog in crisp White Mode */}
       <div
-        className="bg-white text-slate-800 border border-slate-200/90 rounded-xl shadow-2xl p-5 w-[460px] select-none animate-in zoom-in-95 duration-150"
+        className="bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border border-slate-200/90 dark:border-[#383838] rounded-xl shadow-2xl p-5 w-[460px] select-none animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
         style={{ boxShadow: '0 20px 48px rgba(0, 0, 0, 0.16)' }}
       >

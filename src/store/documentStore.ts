@@ -24,6 +24,44 @@ import {
 } from '../types/document';
 import { DOCUMENT_TEMPLATES } from '../lib/templates';
 
+export type OfficeAppTheme = 'colorful' | 'dark' | 'light' | 'system';
+
+export const getStoredAppTheme = (): OfficeAppTheme => {
+  if (typeof window !== 'undefined') {
+    const saved = localStorage.getItem('word_office_theme');
+    if (saved === 'dark' || saved === 'light' || saved === 'colorful' || saved === 'system') {
+      return saved as OfficeAppTheme;
+    }
+  }
+  return 'colorful';
+};
+
+export const applyThemeToDom = (theme: OfficeAppTheme) => {
+  if (typeof document === 'undefined') return;
+  const isDark =
+    theme === 'dark' ||
+    (theme === 'system' && typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  if (isDark) {
+    document.documentElement.classList.add('dark');
+    document.documentElement.setAttribute('data-theme', 'dark');
+  } else {
+    document.documentElement.classList.remove('dark');
+    document.documentElement.setAttribute('data-theme', theme);
+  }
+};
+
+if (typeof window !== 'undefined') {
+  applyThemeToDom(getStoredAppTheme());
+  try {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      const cur = getStoredAppTheme();
+      if (cur === 'system') {
+        applyThemeToDom('system');
+      }
+    });
+  } catch {}
+}
+
 interface DocumentState {
   // Document data
   metadata: DocumentMetadata;
@@ -33,6 +71,8 @@ interface DocumentState {
   // History for Undo / Redo
   undoHistory: HistoryEntry[];
   redoHistory: HistoryEntry[];
+  canUndo: boolean;
+  canRedo: boolean;
   history: string[];
   historyIndex: number;
   maxHistorySteps: number;
@@ -48,6 +88,28 @@ interface DocumentState {
   isDesktopModalOpen: boolean;
   isRulerVisible: boolean;
   isDarkCanvas: boolean;
+  appTheme: OfficeAppTheme;
+  pageMovement: 'vertical' | 'side-to-side';
+  setPageMovement: (mode: 'vertical' | 'side-to-side') => void;
+  isGridlinesVisible: boolean;
+  toggleGridlines: () => void;
+  setGridlinesVisible: (visible: boolean) => void;
+  isNavigationPaneVisible: boolean;
+  toggleNavigationPane: () => void;
+  setNavigationPaneVisible: (visible: boolean) => void;
+  isImmersiveLearningActive: boolean;
+  toggleImmersiveLearning: () => void;
+  setImmersiveLearningActive: (active: boolean) => void;
+  isSplitWindowActive: boolean;
+  toggleSplitWindow: () => void;
+  setSplitWindowActive: (active: boolean) => void;
+  isZoomDialogOpen: boolean;
+  setZoomDialogOpen: (open: boolean) => void;
+  isMacrosDialogOpen: boolean;
+  setMacrosDialogOpen: (open: boolean) => void;
+  fitMode: 'custom' | 'one-page' | 'multiple-pages' | 'page-width';
+  setFitMode: (mode: 'custom' | 'one-page' | 'multiple-pages' | 'page-width') => void;
+  setAppTheme: (theme: OfficeAppTheme) => void;
   viewMode: ViewMode;
   setViewMode: (mode: ViewMode) => void;
   webViewport: 'desktop' | 'tablet' | 'mobile' | 'fluid';
@@ -101,6 +163,15 @@ interface DocumentState {
   setSelectionPaneOpen: (open: boolean) => void;
   toggleSelectionPane: () => void;
 
+  // Bookmarks & Hyperlinks dialog state
+  isBookmarksModalOpen: boolean;
+  selectedBookmarkForEdit?: string;
+  setBookmarksModalOpen: (open: boolean, initialBookmark?: string) => void;
+  isLinkModalOpen: boolean;
+  linkModalInitialUrl?: string;
+  linkModalInitialText?: string;
+  setLinkModalOpen: (open: boolean, initialUrl?: string, initialText?: string) => void;
+
   // Design Tab actions
   isWatermarkDialogOpen: boolean;
   setWatermarkDialogOpen: (open: boolean) => void;
@@ -115,6 +186,9 @@ interface DocumentState {
   setPageColor: (color: string) => void;
   setWatermark: (watermark: Partial<WatermarkConfig> | null) => void;
   insertSampleDesignDocument: () => void;
+  isSampleDocActive: boolean;
+  toggleSampleDoc: () => Promise<boolean>;
+  resetDesignToDefault: () => Promise<void>;
 
   // Layout Tab actions
   setColumns: (
@@ -190,8 +264,6 @@ interface DocumentState {
   undoMultiple: (count: number) => Promise<void>;
   redoMultiple: (count: number) => Promise<void>;
   refreshHistory: () => Promise<void>;
-  canUndo: () => boolean;
-  canRedo: () => boolean;
 
   setTitle: (title: string) => void;
   setZoom: (zoom: number) => void;
@@ -257,6 +329,8 @@ interface DocumentState {
   ) => void;
   tableThemeColor: string;
   setTableThemeColor: (color: string) => void;
+  tableStylePreset: string;
+  setTableStylePreset: (preset: string) => void;
 
   // Custom Columns Dialog
   isColumnsDialogOpen: boolean;
@@ -314,6 +388,20 @@ interface DocumentState {
   setChartDataEditorOpen: (open: boolean) => void;
   chartData: { categories: string[]; series: { name: string; values: number[]; color: string }[] };
   setChartData: (data: { categories: string[]; series: { name: string; values: number[]; color: string }[] }) => void;
+
+  // Illustration & Drawing State
+  activeIllustrationId: string | null;
+  setActiveIllustrationId: (id: string | null) => void;
+  isDrawingActive: boolean;
+  setIsDrawingActive: (active: boolean) => void;
+  drawingFillColor: string;
+  setDrawingFillColor: (color: string) => void;
+  drawingStrokeColor: string;
+  setDrawingStrokeColor: (color: string) => void;
+  drawingStrokeWidth: number;
+  setDrawingStrokeWidth: (width: number) => void;
+  drawingEffect: string;
+  setDrawingEffect: (effect: string) => void;
 
   // Auto-Save Configuration & State
   isAutoSaveEnabled: boolean;
@@ -485,6 +573,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   undoHistory: [],
   redoHistory: [],
+  canUndo: false,
+  canRedo: false,
   history: [initialContent],
   historyIndex: 0,
   maxHistorySteps: 25,
@@ -526,6 +616,27 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     })),
   isRulerVisible: true,
   isDarkCanvas: false,
+  pageMovement: 'vertical',
+  setPageMovement: (pageMovement) => set({ pageMovement }),
+  isGridlinesVisible: false,
+  toggleGridlines: () => set((s) => ({ isGridlinesVisible: !s.isGridlinesVisible })),
+  setGridlinesVisible: (isGridlinesVisible) => set({ isGridlinesVisible }),
+  isNavigationPaneVisible: false,
+  toggleNavigationPane: () => set((s) => ({ isNavigationPaneVisible: !s.isNavigationPaneVisible })),
+  setNavigationPaneVisible: (isNavigationPaneVisible) => set({ isNavigationPaneVisible }),
+  isImmersiveLearningActive: false,
+  toggleImmersiveLearning: () => set((s) => ({ isImmersiveLearningActive: !s.isImmersiveLearningActive })),
+  setImmersiveLearningActive: (isImmersiveLearningActive) => set({ isImmersiveLearningActive }),
+  isSplitWindowActive: false,
+  toggleSplitWindow: () => set((s) => ({ isSplitWindowActive: !s.isSplitWindowActive })),
+  setSplitWindowActive: (isSplitWindowActive) => set({ isSplitWindowActive }),
+  isZoomDialogOpen: false,
+  setZoomDialogOpen: (isZoomDialogOpen) => set({ isZoomDialogOpen }),
+  isMacrosDialogOpen: false,
+  setMacrosDialogOpen: (isMacrosDialogOpen) => set({ isMacrosDialogOpen }),
+  fitMode: 'custom',
+  setFitMode: (fitMode) => set({ fitMode }),
+  appTheme: getStoredAppTheme(),
   isReadMode: false,
   isSpellCheckEnabled: true,
   spellErrorCount: 0,
@@ -595,6 +706,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     })),
   tableThemeColor: '#185ABD',
   setTableThemeColor: (color) => set({ tableThemeColor: color }),
+  tableStylePreset: 'plain_grid',
+  setTableStylePreset: (preset) => set({ tableStylePreset: preset }),
 
   recentDocuments: loadInitialRecents(),
 
@@ -635,6 +748,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       hasUnsavedChanges: true,
       undoHistory: undoHist,
       redoHistory: redoHist,
+      canUndo: undoHist.length > 0,
+      canRedo: redoHist.length > 0,
     });
     window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
   },
@@ -647,6 +762,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       hasUnsavedChanges: true,
       undoHistory: undoHist,
       redoHistory: redoHist,
+      canUndo: undoHist.length > 0,
+      canRedo: redoHist.length > 0,
     });
     window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
   },
@@ -659,6 +776,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       hasUnsavedChanges: true,
       undoHistory: undoHist,
       redoHistory: redoHist,
+      canUndo: undoHist.length > 0,
+      canRedo: redoHist.length > 0,
     });
     window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
   },
@@ -671,6 +790,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       hasUnsavedChanges: true,
       undoHistory: undoHist,
       redoHistory: redoHist,
+      canUndo: undoHist.length > 0,
+      canRedo: redoHist.length > 0,
     });
     window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
   },
@@ -681,11 +802,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     set({
       undoHistory: undoHist,
       redoHistory: redoHist,
+      canUndo: undoHist.length > 0,
+      canRedo: redoHist.length > 0,
     });
   },
-
-  canUndo: () => TauriDocxService.canUndo(),
-  canRedo: () => TauriDocxService.canRedo(),
 
   setTitle: (title: string) => {
     const current = get();
@@ -696,11 +816,23 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   },
 
   setZoom: (zoom: number) => {
-    const clamped = Math.min(200, Math.max(50, zoom));
+    const clamped = Math.min(500, Math.max(10, zoom));
     set({
       metadata: { ...get().metadata, zoom: clamped },
     });
   },
+
+  // Bookmarks & Hyperlinks dialog state
+  isBookmarksModalOpen: false,
+  selectedBookmarkForEdit: undefined,
+  setBookmarksModalOpen: (open, initialBookmark) =>
+    set({ isBookmarksModalOpen: open, selectedBookmarkForEdit: initialBookmark }),
+
+  isLinkModalOpen: false,
+  linkModalInitialUrl: undefined,
+  linkModalInitialText: undefined,
+  setLinkModalOpen: (open, initialUrl, initialText) =>
+    set({ isLinkModalOpen: open, linkModalInitialUrl: initialUrl, linkModalInitialText: initialText }),
 
   // Design Tab actions
   isWatermarkDialogOpen: false,
@@ -749,11 +881,59 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       hasUnsavedChanges: true,
     }));
   },
-  insertSampleDesignDocument: () => {
-    TauriDocxService.insertSampleDesignDocument().then((updated) => {
-      window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+  isSampleDocActive: false,
+  toggleSampleDoc: async () => {
+    const res = await TauriDocxService.toggleSampleDesignDocument();
+    set({
+      isSampleDocActive: res.isActive,
+      hasUnsavedChanges: true,
     });
-    set({ hasUnsavedChanges: true });
+    window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+    return res.isActive;
+  },
+  resetDesignToDefault: async () => {
+    let defaults = {
+      theme: 'office',
+      styleSet: 'default',
+      colorPalette: 'office',
+      fontPairing: 'office',
+      paragraphSpacing: 'open',
+      effectsTheme: 'office',
+      pageColor: '#FFFFFF',
+    };
+    try {
+      const stored = localStorage.getItem('lords_words_default_design');
+      if (stored) {
+        defaults = { ...defaults, ...JSON.parse(stored) };
+      }
+    } catch {}
+
+    await TauriDocxService.setTheme(defaults.theme);
+    await TauriDocxService.setStyleSet(defaults.styleSet);
+    await TauriDocxService.setColorPalette(defaults.colorPalette);
+    await TauriDocxService.setFontPairing(defaults.fontPairing);
+    await TauriDocxService.setDocParagraphSpacing(defaults.paragraphSpacing as any);
+    await TauriDocxService.setEffectsTheme(defaults.effectsTheme);
+    await TauriDocxService.setPageColor(defaults.pageColor);
+
+    set((s) => ({
+      metadata: {
+        ...s.metadata,
+        theme: defaults.theme,
+        styleSet: defaults.styleSet,
+        colorPalette: defaults.colorPalette,
+        fontPairing: defaults.fontPairing,
+        paragraphSpacing: defaults.paragraphSpacing as any,
+        effectsTheme: defaults.effectsTheme,
+        pageColor: defaults.pageColor,
+        updatedAt: new Date().toISOString(),
+      },
+      hasUnsavedChanges: true,
+    }));
+    window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+  },
+  insertSampleDesignDocument: () => {
+    get().toggleSampleDoc();
   },
   setWatermark: (watermark) => {
     set((s) => {
@@ -858,6 +1038,16 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   toggleRuler: () => set((s) => ({ isRulerVisible: !s.isRulerVisible })),
 
   toggleDarkCanvas: () => set((s) => ({ isDarkCanvas: !s.isDarkCanvas })),
+  setAppTheme: (theme: OfficeAppTheme) => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('word_office_theme', theme);
+    }
+    applyThemeToDom(theme);
+    set({
+      appTheme: theme,
+      isDarkCanvas: theme === 'dark',
+    });
+  },
 
   viewMode: 'print',
   webViewport: 'desktop',
@@ -984,6 +1174,24 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   },
   setChartData: (chartData) => set({ chartData }),
 
+  // Illustration & Drawing State
+  activeIllustrationId: null,
+  setActiveIllustrationId: (activeIllustrationId: string | null) => set({ activeIllustrationId }),
+  isDrawingActive: false,
+  setIsDrawingActive: (isDrawingActive: boolean) =>
+    set((s) => ({
+      isDrawingActive,
+      activeTab: !isDrawingActive && s.activeTab === 'drawing_tools' ? 'insert' : s.activeTab,
+    })),
+  drawingFillColor: '#FFFFFF',
+  setDrawingFillColor: (drawingFillColor: string) => set({ drawingFillColor }),
+  drawingStrokeColor: '#0078D4',
+  setDrawingStrokeColor: (drawingStrokeColor: string) => set({ drawingStrokeColor }),
+  drawingStrokeWidth: 2,
+  setDrawingStrokeWidth: (drawingStrokeWidth: number) => set({ drawingStrokeWidth }),
+  drawingEffect: 'none',
+  setDrawingEffect: (drawingEffect: string) => set({ drawingEffect }),
+
   setColumns: (
     columns: number,
     gap = '0.5in',
@@ -1086,6 +1294,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         isChartActive: false,
         isPictureActive: false,
         isTableActive: false,
+        isDrawingActive: false,
+        activeIllustrationId: null,
         tabStops: [],
         activeFormatting: {
           fontName: 'Calibri',
@@ -1176,6 +1386,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         isChartActive: false,
         isPictureActive: false,
         isTableActive: false,
+        isDrawingActive: false,
+        activeIllustrationId: null,
         metadata: {
           ...defaultMetadata,
           id: newDocId,

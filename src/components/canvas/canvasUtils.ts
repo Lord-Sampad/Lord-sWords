@@ -26,7 +26,7 @@ export interface DocumentCanvasHandle {
   setTableCellShading: (color: string) => void;
   setTableCellAlignment: (align: string) => void;
   setTableBorders: (borderType: string) => void;
-  insertImage: (src: string) => void;
+  insertImage: (src: string, width?: number, height?: number) => void;
   getSelectedText: () => string;
   changeCase: (type: 'sentence' | 'lowercase' | 'uppercase' | 'capitalize' | 'toggle') => void;
   clearFormatting: () => void;
@@ -50,6 +50,8 @@ export interface DocumentCanvasHandle {
   revertPreview: () => void;
   // Multi-Page & Insert items
   insertBlankPage: () => void;
+  insertBookmark?: (name: string) => void;
+  insertLink?: (url: string, displayText?: string) => void;
   insertPageBreak: (style?: 'dotted' | 'solid') => void;
   insertColumnBreak: (options?: {
     style?: 'dotted' | 'solid' | 'dashed' | 'clean';
@@ -61,7 +63,7 @@ export interface DocumentCanvasHandle {
   // Layout & Arrange operations
   setParagraphIndent: (type: 'left' | 'right', valueInInches: number) => void;
   setParagraphSpacing: (type: 'before' | 'after', valueInPt: number) => void;
-  rotateElement: (deg: number, flip?: 'x' | 'y') => void;
+  rotateElement: (deg: number, flip?: 'x' | 'y', isAbsolute?: boolean) => void;
   alignElement: (align: string) => void;
   wrapTextElement: (mode: string) => void;
   positionElement: (pos: string) => void;
@@ -88,6 +90,9 @@ export interface DocumentCanvasHandle {
   promoteSmartArtItem: () => void;
   demoteSmartArtItem: () => void;
   resetSmartArt: () => void;
+  insertDrawing?: (dataUrl: string, width?: number, height?: number, drawingData?: any) => void;
+  updateActiveDrawing?: (updates?: any) => void;
+  deleteActiveIllustration?: () => void;
   // Picture Format
   applyPictureStyle: (styleId: string) => void;
   applyPictureBorder: (color: string, width?: number, style?: string) => void;
@@ -100,11 +105,15 @@ export interface DocumentCanvasHandle {
   setPictureAltText: (alt: string) => void;
   setPictureDimensions: (width?: number, height?: number) => void;
   applyPictureCrop: (type: string, value?: any) => void;
+  deleteImage?: (id?: string) => void;
+  deletePicture?: (id?: string) => void;
   findText?: (query: string, matchCase?: boolean, forward?: boolean) => boolean;
   replaceText?: (findText: string, replaceText: string, replaceAll?: boolean, matchCase?: boolean) => number;
   replaceWord?: (oldWord: string, newWord: string, replaceAll?: boolean) => void;
   applyFontSettings?: (settings: any) => void;
   applyParagraphSettings?: (settings: any) => void;
+  insertComment?: (commentText: string, author?: string) => void | Promise<any>;
+  deleteComment?: (commentId: string) => Promise<any>;
 }
 
 export function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -374,6 +383,108 @@ export function applyTableStylingToElement(
     });
   });
 }
+
+export interface WordArtConfig {
+  id: string;
+  label: string;
+  font: string;
+  size: number;
+  bold: boolean;
+  italic?: boolean;
+  color: string;
+  effect: 'shadow' | 'glow' | 'outline' | 'reflection';
+  gradientColors?: [string, string];
+  shadowColor?: string;
+  glowColor?: string;
+}
+
+export const WORDART_CONFIGS: Record<string, WordArtConfig> = {
+  blue_gradient: {
+    id: 'blue_gradient',
+    label: 'Blue Horizon',
+    font: 'Segoe UI',
+    size: 28,
+    bold: true,
+    color: '#185ABD',
+    effect: 'shadow',
+    gradientColors: ['#185ABD', '#3B82F6'],
+    shadowColor: 'rgba(24, 90, 189, 0.4)',
+  },
+  gold_3d: {
+    id: 'gold_3d',
+    label: '3D Gold',
+    font: 'Arial Black',
+    size: 28,
+    bold: true,
+    color: '#D97706',
+    effect: 'shadow',
+    gradientColors: ['#F59E0B', '#B45309'],
+    shadowColor: 'rgba(120, 53, 15, 0.7)',
+  },
+  neon_cyan: {
+    id: 'neon_cyan',
+    label: 'Neon Cyan',
+    font: 'Arial',
+    size: 26,
+    bold: true,
+    color: '#06B6D4',
+    effect: 'glow',
+    glowColor: '#06B6D4',
+  },
+  crimson: {
+    id: 'crimson',
+    label: 'Crimson',
+    font: 'Georgia',
+    size: 28,
+    bold: true,
+    color: '#DC2626',
+    effect: 'shadow',
+    gradientColors: ['#EF4444', '#991B1B'],
+    shadowColor: 'rgba(153, 27, 27, 0.4)',
+  },
+  emerald: {
+    id: 'emerald',
+    label: 'Emerald',
+    font: 'Segoe UI',
+    size: 26,
+    bold: true,
+    color: '#059669',
+    effect: 'shadow',
+    gradientColors: ['#10B981', '#047857'],
+    shadowColor: 'rgba(4, 120, 87, 0.4)',
+  },
+  stencil: {
+    id: 'stencil',
+    label: 'Stencil Outline',
+    font: 'Arial Black',
+    size: 26,
+    bold: true,
+    color: '#185ABD',
+    effect: 'outline',
+  },
+  classic_serif: {
+    id: 'classic_serif',
+    label: 'Classic Serif',
+    font: 'Garamond',
+    size: 28,
+    bold: true,
+    italic: true,
+    color: '#334155',
+    effect: 'shadow',
+    shadowColor: 'rgba(100, 116, 139, 0.4)',
+  },
+  purple_glow: {
+    id: 'purple_glow',
+    label: 'Purple Pop',
+    font: 'Segoe UI',
+    size: 26,
+    bold: true,
+    color: '#9333EA',
+    effect: 'glow',
+    gradientColors: ['#A855F7', '#EC4899'],
+    glowColor: '#C084FC',
+  },
+};
 
 export const WORDART_STYLES: Record<string, { label: string; style: string; sample: string }> = {
   blue_gradient: {

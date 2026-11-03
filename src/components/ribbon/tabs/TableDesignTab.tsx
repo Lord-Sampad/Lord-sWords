@@ -65,6 +65,8 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
     setTableStyleOptions,
     tableThemeColor,
     setTableThemeColor,
+    tableStylePreset,
+    setTableStylePreset,
   } = useDocumentStore();
 
   const showTableStylesMenu = activeMenu === 'tableStyles';
@@ -73,7 +75,13 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
   const showTableShadingMenu = activeMenu === 'tableShading';
   const showTableBordersMenu = activeMenu === 'tableBorders';
   const showTableDeleteMenu = activeMenu === 'tableDelete';
-  const [selectedTableStyle, setSelectedTableStyle] = React.useState<string>('plain_grid');
+  
+  const currentPreset = tableStylePreset || 'plain_grid';
+
+  const handleApplyPreset = (presetId: string) => {
+    setTableStylePreset(presetId);
+    onFormatTable?.(presetId);
+  };
 
   if (!isTableActive) return null;
 
@@ -205,17 +213,14 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
               <div className="flex flex-col justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0 relative">
                 <div className="flex items-center gap-1.5 pt-0.5">
                   {/* Framed white gallery box with 5 thumbnails + dropdown arrow */}
-                  <div className="flex items-center bg-white p-0.5 rounded border border-slate-300 shadow-2xs h-[56px] relative">
+                  <div className="flex items-center bg-white dark:bg-[#1E1E1E] p-0.5 rounded border border-slate-300 dark:border-[#383838] shadow-2xs h-[56px] relative">
                     {/* Thumbnail 1: Plain Grid */}
                     <button
-                      onClick={() => {
-                        setSelectedTableStyle('plain_grid');
-                        onFormatTable?.('plain_grid');
-                      }}
-                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 ${
-                        selectedTableStyle === 'plain_grid'
+                      onClick={() => handleApplyPreset('plain_grid')}
+                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 dark:hover:bg-[#2A2A2A] ${
+                        currentPreset === 'plain_grid'
                           ? 'ring-2 ring-[#185ABD] border-[#185ABD]'
-                          : 'border-transparent hover:border-slate-300'
+                          : 'border-transparent hover:border-slate-300 dark:hover:border-slate-600'
                       }`}
                       title="Table Grid (Plain Grid)"
                     >
@@ -224,14 +229,11 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
 
                     {/* Thumbnail 2: Light Shading */}
                     <button
-                      onClick={() => {
-                        setSelectedTableStyle('light_shading');
-                        onFormatTable?.('light_shading');
-                      }}
-                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 ${
-                        selectedTableStyle === 'light_shading'
+                      onClick={() => handleApplyPreset('light_shading')}
+                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 dark:hover:bg-[#2A2A2A] ${
+                        currentPreset === 'light_shading'
                           ? 'ring-2 ring-[#185ABD] border-[#185ABD]'
-                          : 'border-transparent hover:border-slate-300'
+                          : 'border-transparent hover:border-slate-300 dark:hover:border-slate-600'
                       }`}
                       title="Light Shading"
                     >
@@ -240,14 +242,11 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
 
                     {/* Thumbnail 3: Light Grid */}
                     <button
-                      onClick={() => {
-                        setSelectedTableStyle('light_grid');
-                        onFormatTable?.('light_grid');
-                      }}
-                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 ${
-                        selectedTableStyle === 'light_grid'
+                      onClick={() => handleApplyPreset('light_grid')}
+                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 dark:hover:bg-[#2A2A2A] ${
+                        currentPreset === 'light_grid'
                           ? 'ring-2 ring-[#185ABD] border-[#185ABD]'
-                          : 'border-transparent hover:border-slate-300'
+                          : 'border-transparent hover:border-slate-300 dark:hover:border-slate-600'
                       }`}
                       title="Light Grid"
                     >
@@ -256,14 +255,11 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
 
                     {/* Thumbnail 4: Horizontal Rules (List Table) */}
                     <button
-                      onClick={() => {
-                        setSelectedTableStyle('list_table');
-                        onFormatTable?.('list_table');
-                      }}
-                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 ${
-                        selectedTableStyle === 'list_table'
+                      onClick={() => handleApplyPreset('list_table')}
+                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 dark:hover:bg-[#2A2A2A] ${
+                        currentPreset === 'list_table'
                           ? 'ring-2 ring-[#185ABD] border-[#185ABD]'
-                          : 'border-transparent hover:border-slate-300'
+                          : 'border-transparent hover:border-slate-300 dark:hover:border-slate-600'
                       }`}
                       title="Horizontal Rules (List Table)"
                     >
@@ -272,14 +268,11 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
 
                     {/* Thumbnail 5: Header and First Column Rules */}
                     <button
-                      onClick={() => {
-                        setSelectedTableStyle('first_col_header');
-                        onFormatTable?.('first_col_header');
-                      }}
-                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 ${
-                        selectedTableStyle === 'first_col_header'
+                      onClick={() => handleApplyPreset('first_col_header')}
+                      className={`w-[48px] h-[46px] p-0.5 rounded border transition cursor-pointer flex items-center justify-center hover:bg-slate-50 dark:hover:bg-[#2A2A2A] ${
+                        currentPreset === 'first_col_header'
                           ? 'ring-2 ring-[#185ABD] border-[#185ABD]'
-                          : 'border-transparent hover:border-slate-300'
+                          : 'border-transparent hover:border-slate-300 dark:hover:border-slate-600'
                       }`}
                       title="First Column & Header Accent"
                     >
@@ -287,14 +280,14 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
                     </button>
 
                     {/* Gallery Down Arrow Button */}
-                    <div className="h-full border-l border-slate-200 ml-0.5 pl-0.5 flex items-center">
+                    <div className="h-full border-l border-slate-200 dark:border-slate-700 ml-0.5 pl-0.5 flex items-center">
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           toggleMenu('tableStylesMore');
                         }}
-                        className={`h-full px-1 rounded hover:bg-slate-100 flex items-center justify-center text-slate-500 hover:text-slate-800 transition ${
-                          showTableStylesMoreMenu ? 'bg-slate-200 text-slate-900' : ''
+                        className={`h-full px-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition ${
+                          showTableStylesMoreMenu ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-slate-100' : ''
                         }`}
                         title="More Table Styles Gallery"
                       >
@@ -306,7 +299,7 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
                     {showTableStylesMoreMenu && (
                       <div
                         onClick={(e) => e.stopPropagation()}
-                        className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-2.5 z-50 w-80 text-slate-800 text-xs animate-in fade-in duration-100"
+                        className="absolute top-14 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-2.5 z-50 w-80 text-slate-800 dark:text-slate-100 text-xs animate-in fade-in duration-100"
                       >
                         <span className="text-[10px] font-semibold text-slate-400 block mb-2 uppercase tracking-wider">
                           Built-in Table Styles:
@@ -362,12 +355,11 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
                             <button
                               key={item.id}
                               onClick={() => {
-                                setSelectedTableStyle(item.id);
-                                onFormatTable?.(item.id);
+                                handleApplyPreset(item.id);
                                 closeAllMenus();
                               }}
                               className={`p-1 rounded border text-left flex flex-col gap-1 items-center hover:bg-slate-50 transition cursor-pointer ${
-                                selectedTableStyle === item.id ? 'border-[#185ABD] ring-1 ring-[#185ABD]' : 'border-slate-200'
+                                currentPreset === item.id ? 'border-[#185ABD] ring-1 ring-[#185ABD]' : 'border-slate-200'
                               }`}
                             >
                               <div className="w-full h-7 flex items-center justify-center">{item.preview}</div>
@@ -401,7 +393,7 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
                     {showTableColorsMenu && (
                       <div
                         onClick={(e) => e.stopPropagation()}
-                        className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-2 z-50 w-56 text-slate-800 text-xs animate-in fade-in duration-100"
+                        className="absolute top-14 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-2 z-50 w-56 text-slate-800 dark:text-slate-100 text-xs animate-in fade-in duration-100"
                       >
                         <span className="text-[10px] font-semibold text-slate-400 block mb-1.5 uppercase tracking-wider">
                           Table Theme Palettes:
@@ -423,8 +415,8 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
                                 onSetTableThemeColor?.(pal.color);
                                 closeAllMenus();
                               }}
-                              className={`w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between transition ${
-                                tableThemeColor === pal.color ? 'bg-blue-50 font-semibold' : ''
+                              className={`w-full text-left px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded flex items-center justify-between transition ${
+                                tableThemeColor === pal.color ? 'bg-blue-50 dark:bg-blue-950/50 font-semibold' : ''
                               }`}
                             >
                               <div className="flex items-center gap-2">
@@ -470,7 +462,7 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
                   {showTableShadingMenu && (
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-2 z-50 w-56 text-slate-800 text-xs animate-in fade-in duration-100"
+                      className="absolute top-14 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-2 z-50 w-56 text-slate-800 dark:text-slate-100 text-xs animate-in fade-in duration-100"
                     >
                       <span className="text-[10px] font-semibold text-slate-400 block mb-1.5 uppercase tracking-wider">
                         Theme Colors:
@@ -497,13 +489,13 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
                         ))}
                       </div>
 
-                      <div className="pt-1.5 border-t border-slate-100">
+                      <div className="pt-1.5 border-t border-slate-100 dark:border-slate-700">
                         <button
                           onClick={() => {
                             onSetTableCellShading?.('transparent');
                             closeAllMenus();
                           }}
-                          className="w-full text-left px-2 py-1 text-slate-700 hover:bg-slate-100 rounded text-xs flex items-center gap-2"
+                          className="w-full text-left px-2 py-1 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 rounded text-xs flex items-center gap-2"
                         >
                           <span className="w-4 h-4 rounded border border-slate-300 bg-white flex items-center justify-center text-rose-500 font-bold text-[10px]">✕</span>
                           <span>No Color (Transparent)</span>
@@ -542,14 +534,14 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
                     {showTableDeleteMenu && (
                       <div
                         onClick={(e) => e.stopPropagation()}
-                        className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1 z-50 w-44 text-slate-800 text-xs animate-in fade-in duration-100"
+                        className="absolute top-14 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-1 z-50 w-44 text-slate-800 dark:text-slate-100 text-xs animate-in fade-in duration-100"
                       >
                         <button
                           onClick={() => {
                             onDeleteTableColumn?.();
                             closeAllMenus();
                           }}
-                          className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex items-center gap-2"
+                          className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded flex items-center gap-2"
                         >
                           <span className="text-slate-500 font-mono text-[11px] font-bold">|||</span>
                           <span>Delete Columns</span>
@@ -559,18 +551,18 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
                             onDeleteTableRow?.();
                             closeAllMenus();
                           }}
-                          className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex items-center gap-2"
+                          className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded flex items-center gap-2"
                         >
                           <span className="text-slate-500 font-mono text-[11px] font-bold">≡</span>
                           <span>Delete Rows</span>
                         </button>
-                        <div className="border-t border-slate-100 my-1" />
+                        <div className="border-t border-slate-100 dark:border-slate-700 my-1" />
                         <button
                           onClick={() => {
                             onDeleteTable?.();
                             closeAllMenus();
                           }}
-                          className="w-full text-left px-2.5 py-1.5 hover:bg-rose-50 text-rose-700 font-semibold rounded flex items-center gap-2"
+                          className="w-full text-left px-2.5 py-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-700 dark:text-rose-400 font-semibold rounded flex items-center gap-2"
                         >
                           <Trash2 className="w-3.5 h-3.5 text-rose-600" />
                           <span>Delete Table</span>
@@ -645,44 +637,168 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
                     {showTableBordersMenu && (
                       <div
                         onClick={(e) => e.stopPropagation()}
-                        className="absolute top-14 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-44 text-slate-800 text-xs animate-in fade-in duration-100"
+                        className="absolute top-14 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-1.5 z-50 w-52 text-slate-800 dark:text-slate-100 text-xs animate-in fade-in duration-100 max-h-[380px] overflow-y-auto"
                       >
-                        <button
-                          onClick={() => {
-                            onSetTableBorders?.('all');
-                            closeAllMenus();
-                          }}
-                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded"
-                        >
-                          All Borders
-                        </button>
-                        <button
-                          onClick={() => {
-                            onSetTableBorders?.('none');
-                            closeAllMenus();
-                          }}
-                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded"
-                        >
-                          No Borders
-                        </button>
-                        <button
-                          onClick={() => {
-                            onSetTableBorders?.('outside');
-                            closeAllMenus();
-                          }}
-                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded"
-                        >
-                          Outside Borders
-                        </button>
-                        <button
-                          onClick={() => {
-                            onSetTableBorders?.('top_bottom');
-                            closeAllMenus();
-                          }}
-                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded"
-                        >
-                          Top and Bottom Borders
-                        </button>
+                        <span className="text-[10px] font-semibold text-slate-400 block px-2 py-0.5 uppercase tracking-wider">
+                          Table Borders:
+                        </span>
+                        
+                        {/* Section 1: Single edge borders */}
+                        <div className="space-y-0.5 py-1 border-b border-slate-100">
+                          {[
+                            {
+                              id: 'bottom',
+                              label: 'Bottom Border',
+                              icon: (
+                                <div className="w-4 h-4 border border-dashed border-slate-300 relative shrink-0">
+                                  <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-slate-800" />
+                                </div>
+                              ),
+                            },
+                            {
+                              id: 'top',
+                              label: 'Top Border',
+                              icon: (
+                                <div className="w-4 h-4 border border-dashed border-slate-300 relative shrink-0">
+                                  <div className="absolute top-0 left-0 right-0 h-[2px] bg-slate-800" />
+                                </div>
+                              ),
+                            },
+                            {
+                              id: 'left',
+                              label: 'Left Border',
+                              icon: (
+                                <div className="w-4 h-4 border border-dashed border-slate-300 relative shrink-0">
+                                  <div className="absolute top-0 bottom-0 left-0 w-[2px] bg-slate-800" />
+                                </div>
+                              ),
+                            },
+                            {
+                              id: 'right',
+                              label: 'Right Border',
+                              icon: (
+                                <div className="w-4 h-4 border border-dashed border-slate-300 relative shrink-0">
+                                  <div className="absolute top-0 bottom-0 right-0 w-[2px] bg-slate-800" />
+                                </div>
+                              ),
+                            },
+                          ].map((b) => (
+                            <button
+                              key={b.id}
+                              onClick={() => {
+                                onSetTableBorders?.(b.id);
+                                closeAllMenus();
+                              }}
+                              className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center gap-2.5 transition"
+                            >
+                              {b.icon}
+                              <span>{b.label}</span>
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Section 2: Full & Outside borders */}
+                        <div className="space-y-0.5 py-1 border-b border-slate-100">
+                          {[
+                            {
+                              id: 'none',
+                              label: 'No Border',
+                              icon: <div className="w-4 h-4 border border-dashed border-slate-300 bg-white shrink-0" />,
+                            },
+                            {
+                              id: 'all',
+                              label: 'All Borders',
+                              icon: (
+                                <div className="w-4 h-4 border border-slate-800 grid grid-cols-2 grid-rows-2 shrink-0">
+                                  <div className="border-r border-b border-slate-800" />
+                                  <div className="border-b border-slate-800" />
+                                  <div className="border-r border-slate-800" />
+                                  <div />
+                                </div>
+                              ),
+                            },
+                            {
+                              id: 'outside',
+                              label: 'Outside Borders',
+                              icon: <div className="w-4 h-4 border-[1.5px] border-slate-800 bg-white shrink-0" />,
+                            },
+                            {
+                              id: 'thick_outside',
+                              label: 'Thick Outside Border',
+                              icon: <div className="w-4 h-4 border-[2.5px] border-slate-800 bg-white shrink-0" />,
+                            },
+                            {
+                              id: 'top_bottom',
+                              label: 'Top and Bottom Borders',
+                              icon: (
+                                <div className="w-4 h-4 border border-transparent relative shrink-0">
+                                  <div className="absolute top-0 left-0 right-0 h-[2px] bg-slate-800" />
+                                  <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-slate-800" />
+                                </div>
+                              ),
+                            },
+                          ].map((b) => (
+                            <button
+                              key={b.id}
+                              onClick={() => {
+                                onSetTableBorders?.(b.id);
+                                closeAllMenus();
+                              }}
+                              className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center gap-2.5 transition"
+                            >
+                              {b.icon}
+                              <span>{b.label}</span>
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Section 3: Interior dividers */}
+                        <div className="space-y-0.5 pt-1">
+                          {[
+                            {
+                              id: 'inside',
+                              label: 'Inside Borders',
+                              icon: (
+                                <div className="w-4 h-4 border border-dashed border-slate-300 grid grid-cols-2 grid-rows-2 shrink-0">
+                                  <div className="border-r border-b border-slate-800" />
+                                  <div className="border-b border-slate-800" />
+                                  <div className="border-r border-slate-800" />
+                                  <div />
+                                </div>
+                              ),
+                            },
+                            {
+                              id: 'inside_horizontal',
+                              label: 'Inside Horizontal Border',
+                              icon: (
+                                <div className="w-4 h-4 border border-dashed border-slate-300 flex items-center shrink-0">
+                                  <div className="w-full h-[1.5px] bg-slate-800" />
+                                </div>
+                              ),
+                            },
+                            {
+                              id: 'inside_vertical',
+                              label: 'Inside Vertical Border',
+                              icon: (
+                                <div className="w-4 h-4 border border-dashed border-slate-300 flex justify-center shrink-0">
+                                  <div className="h-full w-[1.5px] bg-slate-800" />
+                                </div>
+                              ),
+                            },
+                          ].map((b) => (
+                            <button
+                              key={b.id}
+                              onClick={() => {
+                                onSetTableBorders?.(b.id);
+                                closeAllMenus();
+                              }}
+                              className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded flex items-center gap-2.5 transition"
+                            >
+                              {b.icon}
+                              <span>{b.label}</span>
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>

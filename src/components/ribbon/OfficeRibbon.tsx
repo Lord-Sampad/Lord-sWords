@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Sparkles,
   ChevronDown,
@@ -7,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 import { RibbonTab, PageNumberFormat, PageNumberPosition } from '../../types/document';
+import { TauriDocxService } from '../../services/tauriDocxService';
 import { DrawingModal } from '../dialogs/DrawingModal';
 import { OnlineVideoModal } from '../dialogs/OnlineVideoModal';
 import { StockImagesModal } from '../dialogs/StockImagesModal';
@@ -15,6 +17,15 @@ import { CommentModal } from '../dialogs/CommentModal';
 import { HeaderFooterModal } from '../dialogs/HeaderFooterModal';
 import { EquationModal } from '../dialogs/EquationModal';
 import { SymbolModal } from '../dialogs/SymbolModal';
+import { TableOfContentsDialog } from '../dialogs/TableOfContentsDialog';
+import { SmartLookupModal } from '../dialogs/SmartLookupModal';
+import { CitationSourceModal } from '../dialogs/CitationSourceModal';
+import { CaptionDialog } from '../dialogs/CaptionDialog';
+import { CrossReferenceDialog } from '../dialogs/CrossReferenceDialog';
+import { MarkIndexDialog } from '../dialogs/MarkIndexDialog';
+import { MarkAuthorityDialog } from '../dialogs/MarkAuthorityDialog';
+import { FootnoteOptionsDialog } from '../dialogs/FootnoteOptionsDialog';
+
 
 // Modular Tabs
 import {
@@ -22,6 +33,7 @@ import {
   InsertTab,
   DesignTab,
   LayoutTab,
+  ReferencesTab,
   MailingsTab,
   ReviewTab,
   ViewTab,
@@ -30,6 +42,7 @@ import {
   SmartArtDesignTab,
   ChartDesignTab,
   PictureFormatTab,
+  DrawingToolsTab,
 } from './tabs';
 
 interface RibbonProps {
@@ -79,12 +92,14 @@ interface RibbonProps {
   onRevertPreview?: () => void;
   // Pages & Text elements
   onInsertBlankPage?: () => void;
+  onInsertBookmark?: (name: string) => void;
+  onInsertComment?: (commentText: string, author: string) => void;
   onInsertTextBox?: (style?: string) => void;
   onInsertWordArt?: (stylePreset?: string) => void;
   // Layout Tab handlers
   onSetParagraphIndent?: (type: 'left' | 'right', valueInInches: number) => void;
   onSetParagraphSpacing?: (type: 'before' | 'after', valueInPt: number) => void;
-  onRotateElement?: (deg: number, flip?: 'x' | 'y') => void;
+  onRotateElement?: (deg: number, flip?: 'x' | 'y', isAbsolute?: boolean) => void;
   onAlignElement?: (align: string) => void;
   onWrapTextElement?: (mode: string) => void;
   onPositionElement?: (pos: string) => void;
@@ -121,9 +136,13 @@ interface RibbonProps {
   onApplyPictureArtisticEffect?: (effectId: string) => void;
   onApplyPictureCrop?: (type: string, value?: any) => void;
   onResetPicture?: () => void;
+  onDeletePicture?: () => void;
   onChangePicture?: (newSrc: string) => void;
   onSetPictureAltText?: (alt: string) => void;
   onSetPictureDimensions?: (width?: number, height?: number) => void;
+  // Drawing Tools Contextual Tab
+  onUpdateDrawingStyle?: (updates: any) => void;
+  onDeleteDrawing?: () => void;
   // Mailings Tab
   onInsertMergeField?: (fieldName: string) => void;
   selectedText?: string;
@@ -143,6 +162,8 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   onInsertLink,
   onPageBreak,
   onInsertBlankPage,
+  onInsertBookmark,
+  onInsertComment,
   onInsertTextBox,
   onInsertWordArt,
   onInsertHtml,
@@ -201,9 +222,12 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   onApplyPictureArtisticEffect,
   onApplyPictureCrop,
   onResetPicture,
+  onDeletePicture,
   onChangePicture,
   onSetPictureAltText,
   onSetPictureDimensions,
+  onUpdateDrawingStyle,
+  onDeleteDrawing,
   onInsertMergeField,
   selectedText = '',
 }) => {
@@ -218,6 +242,9 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
     isSmartArtActive,
     isChartActive,
     isPictureActive,
+    isDrawingActive,
+    isBookmarksModalOpen,
+    setBookmarksModalOpen,
   } = useDocumentStore();
 
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
@@ -234,11 +261,23 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   const [isDrawingModalOpen, setIsDrawingModalOpen] = useState(false);
   const [isOnlineVideoModalOpen, setIsOnlineVideoModalOpen] = useState(false);
   const [isStockImagesModalOpen, setIsStockImagesModalOpen] = useState(false);
-  const [isBookmarksModalOpen, setIsBookmarksModalOpen] = useState(false);
   const [isCommentModalOpen, setIsCommentModalOpen] = useState(false);
   const [isHeaderFooterModalOpen, setIsHeaderFooterModalOpen] = useState(false);
   const [isEquationModalOpen, setIsEquationModalOpen] = useState(false);
   const [isSymbolModalOpen, setIsSymbolModalOpen] = useState(false);
+
+  // References Tab Modals State
+  const [isTocDialogOpen, setIsTocDialogOpen] = useState(false);
+  const [isSmartLookupOpen, setIsSmartLookupOpen] = useState(false);
+  const [smartLookupTab, setSmartLookupTab] = useState<'smart_lookup' | 'researcher'>('smart_lookup');
+  const [isManageSourcesOpen, setIsManageSourcesOpen] = useState(false);
+  const [sourceModalMode, setSourceModalMode] = useState<'manage' | 'create'>('manage');
+  const [isCaptionDialogOpen, setIsCaptionDialogOpen] = useState(false);
+  const [isCrossReferenceOpen, setIsCrossReferenceOpen] = useState(false);
+  const [isMarkIndexOpen, setIsMarkIndexOpen] = useState(false);
+  const [isMarkAuthorityOpen, setIsMarkAuthorityOpen] = useState(false);
+  const [isFootnoteOptionsOpen, setIsFootnoteOptionsOpen] = useState(false);
+
 
   // Picture Format Modal & File Input
   const [altTextModalOpen, setAltTextModalOpen] = useState(false);
@@ -263,6 +302,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
     { id: 'insert', label: 'Insert' },
     { id: 'design', label: 'Design' },
     { id: 'layout', label: 'Layout' },
+    { id: 'references', label: 'References' },
     { id: 'mailings', label: 'Mailings' },
     { id: 'review', label: 'Review' },
     { id: 'view', label: 'View' },
@@ -271,10 +311,10 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   return (
     <div
       ref={ribbonRef}
-      className="bg-[#F3F2F1] border-b border-[#E1DFDD] flex flex-col select-none relative z-30 shrink-0 font-sans shadow-2xs"
+      className="bg-[#F3F2F1] dark:bg-[#1E1E1E] border-b border-[#E1DFDD] dark:border-[#2D2D2D] flex flex-col select-none relative z-30 shrink-0 font-sans shadow-2xs"
     >
       {/* 1. Word Ribbon Tab Header Bar */}
-      <div className="flex items-center justify-between px-2 pt-1 border-b border-[#E1DFDD]/60 bg-[#F3F2F1]">
+      <div className="flex items-center justify-between px-2 pt-1 border-b border-[#E1DFDD]/60 dark:border-[#2D2D2D] bg-[#F3F2F1] dark:bg-[#1E1E1E]">
         <div className="flex items-center gap-0.5 overflow-x-auto no-scrollbar">
           {/* File Tab Button (Blue Accent, opens Backstage) */}
           <button
@@ -296,8 +336,8 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 }}
                 className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
                   isActive
-                    ? 'text-[#185ABD] font-semibold bg-white/60'
-                    : 'text-slate-700 hover:text-slate-900 hover:bg-slate-200/50'
+                    ? 'text-[#185ABD] dark:text-[#60A5FA] font-semibold bg-white/60 dark:bg-[#252526]'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-white/10'
                 }`}
               >
                 <span>{tab.label}</span>
@@ -318,8 +358,8 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 }}
                 className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'table_design'
-                    ? 'text-[#185ABD] font-semibold bg-white/60'
-                    : 'text-blue-700 hover:text-blue-900 hover:bg-blue-50/50'
+                    ? 'text-[#185ABD] dark:text-[#60A5FA] font-semibold bg-white/60 dark:bg-[#252526]'
+                    : 'text-blue-700 dark:text-blue-300 hover:text-blue-900 dark:hover:text-white hover:bg-blue-50/50 dark:hover:bg-blue-900/20'
                 }`}
               >
                 <span>Table Design</span>
@@ -340,8 +380,8 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 }}
                 className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'smartart_design'
-                    ? 'text-[#185ABD] font-semibold bg-white/60'
-                    : 'text-blue-700 hover:text-blue-900 hover:bg-blue-50/50'
+                    ? 'text-[#185ABD] dark:text-[#60A5FA] font-semibold bg-white/60 dark:bg-[#252526]'
+                    : 'text-blue-700 dark:text-blue-300 hover:text-blue-900 dark:hover:text-white hover:bg-blue-50/50 dark:hover:bg-blue-900/20'
                 }`}
               >
                 <span>SmartArt Design</span>
@@ -362,8 +402,8 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 }}
                 className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'chart_design'
-                    ? 'text-[#185ABD] font-semibold bg-white/60'
-                    : 'text-blue-700 hover:text-blue-900 hover:bg-blue-50/50'
+                    ? 'text-[#185ABD] dark:text-[#60A5FA] font-semibold bg-white/60 dark:bg-[#252526]'
+                    : 'text-blue-700 dark:text-blue-300 hover:text-blue-900 dark:hover:text-white hover:bg-blue-50/50 dark:hover:bg-blue-900/20'
                 }`}
               >
                 <span>Chart Design</span>
@@ -384,12 +424,34 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 }}
                 className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'picture_format'
-                    ? 'text-[#185ABD] font-semibold bg-white/60'
-                    : 'text-blue-700 hover:text-blue-900 hover:bg-blue-50/50'
+                    ? 'text-[#185ABD] dark:text-[#60A5FA] font-semibold bg-white/60 dark:bg-[#252526]'
+                    : 'text-blue-700 dark:text-blue-300 hover:text-blue-900 dark:hover:text-white hover:bg-blue-50/50 dark:hover:bg-blue-900/20'
                 }`}
               >
                 <span>Picture Format</span>
                 {activeTab === 'picture_format' && (
+                  <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-[#185ABD] rounded-full" />
+                )}
+              </button>
+            </div>
+          )}
+
+          {/* Contextual Tab: Drawing Tools / Shape Format */}
+          {isDrawingActive && (
+            <div className="flex items-center ml-1 pl-1 border-l border-slate-300 dark:border-slate-700">
+              <button
+                onClick={() => {
+                  setActiveTab('drawing_tools');
+                  closeAllMenus();
+                }}
+                className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
+                  activeTab === 'drawing_tools'
+                    ? 'text-[#185ABD] dark:text-[#60A5FA] font-semibold bg-white/60 dark:bg-[#252526]'
+                    : 'text-blue-700 dark:text-blue-300 hover:text-blue-900 dark:hover:text-white hover:bg-blue-50/50 dark:hover:bg-blue-900/20'
+                }`}
+              >
+                <span>Shape Format</span>
+                {activeTab === 'drawing_tools' && (
                   <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-[#185ABD] rounded-full" />
                 )}
               </button>
@@ -421,7 +483,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
 
       {/* 2. Ribbon Content Toolbar Body - Only visible when expanded */}
       {!isRibbonCollapsed && (
-        <div className="h-24 px-2 py-1 flex items-center gap-2 text-xs bg-[#F9FBFD] relative z-40 overflow-visible">
+        <div className="h-24 px-2 py-1 flex items-center gap-2 text-xs bg-[#F9FBFD] dark:bg-[#252526] text-slate-800 dark:text-slate-100 relative z-40 overflow-visible border-b dark:border-[#333333]">
           {activeTab === 'home' && (
             <HomeTab
               activeMenu={activeMenu}
@@ -469,7 +531,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
               onOpenDrawingModal={() => setIsDrawingModalOpen(true)}
               onOpenOnlineVideoModal={() => setIsOnlineVideoModalOpen(true)}
               onOpenStockImagesModal={() => setIsStockImagesModalOpen(true)}
-              onOpenBookmarksModal={() => setIsBookmarksModalOpen(true)}
+              onOpenBookmarksModal={() => setBookmarksModalOpen(true)}
               onOpenCommentModal={() => setIsCommentModalOpen(true)}
               onOpenHeaderFooterModal={() => setIsHeaderFooterModalOpen(true)}
               onOpenEquationModal={() => setIsEquationModalOpen(true)}
@@ -504,6 +566,33 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
               onInsertColumnBreak={onInsertColumnBreak}
               onPageBreak={onPageBreak}
               onInsertBlankPage={onInsertBlankPage}
+            />
+          )}
+
+          
+          {activeTab === 'references' && (
+            <ReferencesTab
+              activeMenu={activeMenu}
+              toggleMenu={toggleMenu}
+              closeAllMenus={closeAllMenus}
+              onOpenTocDialog={() => setIsTocDialogOpen(true)}
+              onOpenSmartLookup={(tab = 'smart_lookup') => {
+                setSmartLookupTab(tab);
+                setIsSmartLookupOpen(true);
+              }}
+              onOpenManageSources={() => {
+                setSourceModalMode('manage');
+                setIsManageSourcesOpen(true);
+              }}
+              onOpenNewSource={() => {
+                setSourceModalMode('create');
+                setIsManageSourcesOpen(true);
+              }}
+              onOpenCaptionDialog={() => setIsCaptionDialogOpen(true)}
+              onOpenCrossReferenceDialog={() => setIsCrossReferenceOpen(true)}
+              onOpenMarkIndexDialog={() => setIsMarkIndexOpen(true)}
+              onOpenMarkAuthorityDialog={() => setIsMarkAuthorityOpen(true)}
+              onOpenFootnoteOptionsDialog={() => setIsFootnoteOptionsOpen(true)}
             />
           )}
 
@@ -560,6 +649,12 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
               onUpdateSmartArtLayout={onUpdateSmartArtLayout}
               onUpdateSmartArtColorTheme={onUpdateSmartArtColorTheme}
               onResetSmartArt={onResetSmartArt}
+              onWrapTextElement={onWrapTextElement}
+              onPositionElement={onPositionElement}
+              onRotateElement={onRotateElement}
+              onBringForwardElement={onBringForwardElement}
+              onSendBackwardElement={onSendBackwardElement}
+              onAlignElement={onAlignElement}
             />
           )}
 
@@ -574,6 +669,12 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
               onUpdateChartDataLabels={onUpdateChartDataLabels}
               onUpdateChartDimensions={onUpdateChartDimensions}
               onOpenChartDataEditor={onOpenChartDataEditor}
+              onWrapTextElement={onWrapTextElement}
+              onPositionElement={onPositionElement}
+              onRotateElement={onRotateElement}
+              onBringForwardElement={onBringForwardElement}
+              onSendBackwardElement={onSendBackwardElement}
+              onAlignElement={onAlignElement}
             />
           )}
 
@@ -590,6 +691,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
               onApplyPictureArtisticEffect={onApplyPictureArtisticEffect}
               onApplyPictureCrop={onApplyPictureCrop}
               onResetPicture={onResetPicture}
+              onDeletePicture={onDeletePicture}
               onChangePicture={onChangePicture}
               onSetPictureDimensions={onSetPictureDimensions}
               onPositionElement={onPositionElement}
@@ -600,6 +702,17 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
               onRotateElement={onRotateElement}
               onOpenAltText={() => setAltTextModalOpen(true)}
               pictureFileInputRef={pictureFileInputRef}
+            />
+          )}
+
+          {activeTab === 'drawing_tools' && (
+            <DrawingToolsTab
+              activeMenu={activeMenu}
+              toggleMenu={toggleMenu}
+              closeAllMenus={closeAllMenus}
+              onOpenDrawingEditor={() => setIsDrawingModalOpen(true)}
+              onUpdateDrawingStyle={onUpdateDrawingStyle}
+              onDeleteDrawing={onDeleteDrawing}
             />
           )}
 
@@ -629,60 +742,108 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
         </div>
       )}
 
-      {/* Insert Tab Interactive Modals */}
-      <DrawingModal
-        isOpen={isDrawingModalOpen}
-        onClose={() => setIsDrawingModalOpen(false)}
-        onInsert={(html) => (onInsertHtml ? onInsertHtml(html) : onExecuteCommand('insertHTML', html))}
-      />
-      <OnlineVideoModal
-        isOpen={isOnlineVideoModalOpen}
-        onClose={() => setIsOnlineVideoModalOpen(false)}
-        onInsert={(html) => (onInsertHtml ? onInsertHtml(html) : onExecuteCommand('insertHTML', html))}
-      />
-      <StockImagesModal
-        isOpen={isStockImagesModalOpen}
-        onClose={() => setIsStockImagesModalOpen(false)}
-        onInsert={(html) => (onInsertHtml ? onInsertHtml(html) : onExecuteCommand('insertHTML', html))}
-      />
-      <BookmarksModal
-        isOpen={isBookmarksModalOpen}
-        onClose={() => setIsBookmarksModalOpen(false)}
-        onInsertBookmark={(name) => {
-          const html = `<span id="bookmark-${name}" data-bookmark-name="${name}" class="doc-bookmark" style="background: #EFF6FF; color: #185ABD; border: 1px solid #BFDBFE; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-family: monospace; display: inline-flex; align-items: center; gap: 2px;">ðŸ”– ${name}</span>&nbsp;`;
-          if (onInsertHtml) onInsertHtml(html);
-          else onExecuteCommand('insertHTML', html);
-        }}
-      />
-      <CommentModal
-        isOpen={isCommentModalOpen}
-        onClose={() => setIsCommentModalOpen(false)}
-        selectedText={selectedText || (typeof window !== 'undefined' ? window.getSelection()?.toString() || '' : '')}
-        onInsertComment={(commentText, author) => {
-          const sel = selectedText || (typeof window !== 'undefined' ? window.getSelection()?.toString() || '' : '');
-          const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          const html = `<span class="doc-comment-highlight" style="background-color: #FEF08A; border-bottom: 2px solid #EAB308; padding: 1px 3px; border-radius: 2px;" data-comment="${commentText}" data-author="${author}" data-date="${now}" title="Comment by ${author} (${now}): ${commentText}">${sel || 'Note'}<sup style="color: #CA8A04; font-weight: bold; margin-left: 2px;">💬</sup></span>&nbsp;`;
-          if (onInsertHtml) onInsertHtml(html);
-          else onExecuteCommand('insertHTML', html);
-        }}
-      />
-      <HeaderFooterModal
-        isOpen={isHeaderFooterModalOpen}
-        onClose={() => setIsHeaderFooterModalOpen(false)}
-      />
-      <EquationModal
-        isOpen={isEquationModalOpen}
-        onClose={() => setIsEquationModalOpen(false)}
-        onInsert={(html) => (onInsertHtml ? onInsertHtml(html) : onExecuteCommand('insertHTML', html))}
-      />
-      <SymbolModal
-        isOpen={isSymbolModalOpen}
-        onClose={() => setIsSymbolModalOpen(false)}
-        onInsertSymbol={(sym) => {
-          if (onInsertHtml) onInsertHtml(sym);
-          else onExecuteCommand('insertText', sym);
-        }}
-      />
+      {/* Insert Tab & References Tab Interactive Modals (Portaled directly to document.body to stay above ribbon, ruler and canvas) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <DrawingModal
+              isOpen={isDrawingModalOpen}
+              onClose={() => setIsDrawingModalOpen(false)}
+              onInsert={(html) => (onInsertHtml ? onInsertHtml(html) : onExecuteCommand('insertHTML', html))}
+            />
+            <OnlineVideoModal
+              isOpen={isOnlineVideoModalOpen}
+              onClose={() => setIsOnlineVideoModalOpen(false)}
+              onInsert={(html) => (onInsertHtml ? onInsertHtml(html) : onExecuteCommand('insertHTML', html))}
+            />
+            <StockImagesModal
+              isOpen={isStockImagesModalOpen}
+              onClose={() => setIsStockImagesModalOpen(false)}
+              onInsert={(html) => (onInsertHtml ? onInsertHtml(html) : onExecuteCommand('insertHTML', html))}
+            />
+            <BookmarksModal
+              isOpen={isBookmarksModalOpen}
+              onClose={() => setBookmarksModalOpen(false)}
+              onInsertBookmark={(name) => {
+                if (onInsertBookmark) {
+                  onInsertBookmark(name);
+                } else {
+                  TauriDocxService.insertBookmark(name);
+                }
+              }}
+            />
+            <CommentModal
+              isOpen={isCommentModalOpen}
+              onClose={() => setIsCommentModalOpen(false)}
+              selectedText={selectedText || (typeof window !== 'undefined' ? window.getSelection()?.toString() || '' : '')}
+              onInsertComment={(commentText, author) => {
+                if (onInsertComment) {
+                  onInsertComment(commentText, author);
+                } else {
+                  const sel = selectedText || (typeof window !== 'undefined' ? window.getSelection()?.toString() || '' : '');
+                  const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  const html = `<span class="doc-comment-highlight" style="background-color: #FEF08A; border-bottom: 2px solid #EAB308; padding: 1px 3px; border-radius: 2px;" data-comment="${commentText}" data-author="${author}" data-date="${now}" title="Comment by ${author} (${now}): ${commentText}">${sel || 'Note'}<sup style="color: #CA8A04; font-weight: bold; margin-left: 2px;">💬</sup></span>&nbsp;`;
+                  if (onInsertHtml) onInsertHtml(html);
+                  else onExecuteCommand('insertHTML', html);
+                }
+              }}
+            />
+            <HeaderFooterModal
+              isOpen={isHeaderFooterModalOpen}
+              onClose={() => setIsHeaderFooterModalOpen(false)}
+            />
+            <EquationModal
+              isOpen={isEquationModalOpen}
+              onClose={() => setIsEquationModalOpen(false)}
+              onInsert={(html) => (onInsertHtml ? onInsertHtml(html) : onExecuteCommand('insertHTML', html))}
+            />
+            
+            {/* References Tab Dialogs */}
+            <TableOfContentsDialog
+              isOpen={isTocDialogOpen}
+              onClose={() => setIsTocDialogOpen(false)}
+            />
+            <SmartLookupModal
+              isOpen={isSmartLookupOpen}
+              onClose={() => setIsSmartLookupOpen(false)}
+              defaultTab={smartLookupTab}
+            />
+            <CitationSourceModal
+              isOpen={isManageSourcesOpen}
+              onClose={() => setIsManageSourcesOpen(false)}
+              initialMode={sourceModalMode}
+            />
+            <CaptionDialog
+              isOpen={isCaptionDialogOpen}
+              onClose={() => setIsCaptionDialogOpen(false)}
+            />
+            <CrossReferenceDialog
+              isOpen={isCrossReferenceOpen}
+              onClose={() => setIsCrossReferenceOpen(false)}
+            />
+            <MarkIndexDialog
+              isOpen={isMarkIndexOpen}
+              onClose={() => setIsMarkIndexOpen(false)}
+            />
+            <MarkAuthorityDialog
+              isOpen={isMarkAuthorityOpen}
+              onClose={() => setIsMarkAuthorityOpen(false)}
+            />
+            <FootnoteOptionsDialog
+              isOpen={isFootnoteOptionsOpen}
+              onClose={() => setIsFootnoteOptionsOpen(false)}
+            />
+
+            <SymbolModal
+              isOpen={isSymbolModalOpen}
+              onClose={() => setIsSymbolModalOpen(false)}
+              onInsertSymbol={(sym) => {
+                onExecuteCommand('insertText', sym);
+              }}
+            />
+          </>,
+          document.body
+        )}
 
       {/* Hidden File Input for Picture Replacement */}
       <input

@@ -149,9 +149,9 @@ export const SymbolModal: React.FC<SymbolModalProps> = ({ isOpen, onClose, onIns
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs select-none">
-      <div className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="bg-[#185ABD] text-white px-4 py-2.5 flex items-center justify-between">
+        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2.5 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="font-serif font-bold text-lg leading-none">Ω</span>
             <span className="font-semibold text-sm">Special Symbol Character Map</span>
@@ -162,7 +162,7 @@ export const SymbolModal: React.FC<SymbolModalProps> = ({ isOpen, onClose, onIns
         </div>
 
         {/* Search & Tabs */}
-        <div className="p-3 bg-slate-50 border-b border-slate-200 space-y-2">
+        <div className="p-3 bg-slate-50 border-b border-slate-200 space-y-2 dark:bg-[#252526] dark:border-slate-700">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
             <input
@@ -170,7 +170,7 @@ export const SymbolModal: React.FC<SymbolModalProps> = ({ isOpen, onClose, onIns
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search symbols by name (e.g. copyright, degree, alpha)..."
-              className="w-full text-xs pl-8 pr-3 py-1.5 border border-slate-300 rounded bg-white outline-none focus:border-[#185ABD]"
+              className="w-full text-xs pl-8 pr-3 py-1.5 border border-slate-300 rounded bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD]"
             />
           </div>
 
@@ -221,7 +221,7 @@ export const SymbolModal: React.FC<SymbolModalProps> = ({ isOpen, onClose, onIns
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex items-center justify-between text-xs text-slate-500">
+        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex items-center justify-between text-xs text-slate-500 dark:bg-[#252526] dark:border-slate-700">
           <span>Click any symbol to insert directly at the cursor location.</span>
           <button
             onClick={onClose}

@@ -157,7 +157,7 @@ export const FinishMergeDialog: React.FC = () => {
     <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
       <div className="bg-[#FAF9F8] border border-slate-300 rounded-lg shadow-2xl w-full max-w-lg flex flex-col font-sans animate-in fade-in zoom-in-95 duration-100 overflow-hidden">
         {/* Title Bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200">
+        <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200 dark:bg-[#1E1E1E] dark:border-slate-700">
           <div className="flex items-center gap-2">
             <div className="w-5 h-5 rounded bg-[#185ABD] text-white flex items-center justify-center shadow-2xs">
               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -173,7 +173,7 @@ export const FinishMergeDialog: React.FC = () => {
         </div>
 
         {/* Tab Headers */}
-        <div className="flex border-b border-slate-200 bg-slate-50 text-xs font-medium">
+        <div className="flex border-b border-slate-200 bg-slate-50 text-xs font-medium dark:bg-[#252526] dark:border-slate-700">
           <button
             onClick={() => {
               setActiveTab('edit');
@@ -182,7 +182,7 @@ export const FinishMergeDialog: React.FC = () => {
             className={`flex-1 py-2 px-3 flex items-center justify-center gap-1.5 border-b-2 transition ${
               activeTab === 'edit'
                 ? 'border-[#185ABD] text-[#185ABD] bg-white font-semibold'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
@@ -196,7 +196,7 @@ export const FinishMergeDialog: React.FC = () => {
             className={`flex-1 py-2 px-3 flex items-center justify-center gap-1.5 border-b-2 transition ${
               activeTab === 'print'
                 ? 'border-[#185ABD] text-[#185ABD] bg-white font-semibold'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <Printer className="w-3.5 h-3.5" />
@@ -210,7 +210,7 @@ export const FinishMergeDialog: React.FC = () => {
             className={`flex-1 py-2 px-3 flex items-center justify-center gap-1.5 border-b-2 transition ${
               activeTab === 'email'
                 ? 'border-[#185ABD] text-[#185ABD] bg-white font-semibold'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <Mail className="w-3.5 h-3.5" />
@@ -228,7 +228,7 @@ export const FinishMergeDialog: React.FC = () => {
                 <select
                   value={emailField}
                   onChange={(e) => setEmailField(e.target.value)}
-                  className="w-full border border-slate-300 rounded px-2 py-1 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#185ABD]"
+                  className="w-full border border-slate-300 rounded px-2 py-1 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] text-xs text-slate-800 focus:outline-none focus:border-[#185ABD]"
                 >
                   <option value="email">Email</option>
                   <option value="firstName">First Name</option>
@@ -243,7 +243,7 @@ export const FinishMergeDialog: React.FC = () => {
                   value={emailSubject}
                   onChange={(e) => setEmailSubject(e.target.value)}
                   placeholder="Enter email subject line..."
-                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#185ABD]"
+                  className="w-full border border-slate-300 rounded px-2.5 py-1.5 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] text-xs text-slate-800 focus:outline-none focus:border-[#185ABD]"
                 />
               </div>
 
@@ -367,7 +367,7 @@ export const FinishMergeDialog: React.FC = () => {
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between px-4 py-2.5 bg-slate-100 border-t border-slate-200">
+        <div className="flex items-center justify-between px-4 py-2.5 bg-slate-100 dark:bg-[#252526] border-t border-slate-200 dark:border-slate-700">
           <span className="text-[10px] text-slate-500 font-mono">
             {getTargetRecipients().length} recipient(s) selected
           </span>
@@ -379,7 +379,7 @@ export const FinishMergeDialog: React.FC = () => {
                 else if (activeTab === 'email') handleExecuteEmail();
               }}
               disabled={isProcessing || getTargetRecipients().length === 0 || (activeTab === 'email' && !emailSubject.trim())}
-              className="px-4 py-1.5 bg-[#185ABD] text-white hover:bg-[#114A9B] disabled:opacity-40 disabled:cursor-not-allowed rounded text-xs font-medium transition cursor-pointer shadow-2xs flex items-center gap-1.5"
+              className="px-4 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white hover:bg-[#114A9B] disabled:opacity-40 disabled:cursor-not-allowed rounded text-xs font-medium transition cursor-pointer shadow-2xs flex items-center gap-1.5"
             >
               {activeTab === 'email' ? <Send className="w-3.5 h-3.5" /> : null}
               <span>
@@ -392,7 +392,7 @@ export const FinishMergeDialog: React.FC = () => {
             </button>
             <button
               onClick={() => setFinishMergeDialogOpen(false)}
-              className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs"
+              className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {completedMessage ? 'Close' : 'Cancel'}
             </button>

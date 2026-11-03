@@ -63,7 +63,7 @@ export const ChartDataModal: React.FC<{ onApplyChartData?: (categories: string[]
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white border border-slate-300 rounded shadow-2xl w-[520px] max-w-[95vw] text-slate-800 text-xs flex flex-col overflow-hidden"
+        className="bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-[#383838] rounded shadow-2xl w-[520px] max-w-[95vw] text-xs flex flex-col overflow-hidden"
       >
         {/* Titlebar with Excel styling */}
         <div className="flex items-center justify-between px-3.5 py-2 border-b border-emerald-600 bg-[#107C41] text-white">
@@ -104,7 +104,7 @@ export const ChartDataModal: React.FC<{ onApplyChartData?: (categories: string[]
               </thead>
               <tbody>
                 {categories.map((cat, cIdx) => (
-                  <tr key={cIdx} className="border-b border-slate-200 hover:bg-slate-50">
+                  <tr key={cIdx} className="border-b border-slate-200 hover:bg-slate-50 dark:bg-[#252526] dark:border-slate-700">
                     <td className="p-1.5 border-r border-slate-300">
                       <input
                         type="text"
@@ -153,7 +153,7 @@ export const ChartDataModal: React.FC<{ onApplyChartData?: (categories: string[]
         </div>
 
         {/* Footer actions */}
-        <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-50 border-t border-slate-200">
+        <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-50 border-t border-slate-200 dark:bg-[#252526] dark:border-slate-700">
           <span className="text-[11px] text-slate-500">Changes update the active chart in real-time.</span>
           <div className="flex items-center gap-2">
             <button
