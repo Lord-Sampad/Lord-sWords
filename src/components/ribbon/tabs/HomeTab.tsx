@@ -380,6 +380,12 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                       {showFontFamilyMenu && (
                         <div
                           onClick={(e) => e.stopPropagation()}
+                          onMouseLeave={() => {
+                            if (isPreviewingFontRef.current) {
+                              isPreviewingFontRef.current = false;
+                              onRevertPreview?.();
+                            }
+                          }}
                           className="absolute top-7 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-1 z-50 w-48 text-slate-800 dark:text-slate-100 text-xs max-h-64 overflow-y-auto"
                         >
                           <span className="text-[10px] font-semibold text-slate-400 px-2 py-1 block">Theme Fonts:</span>
@@ -389,12 +395,6 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                               onMouseEnter={() => {
                                 isPreviewingFontRef.current = true;
                                 onPreviewFont?.(f);
-                              }}
-                              onMouseLeave={() => {
-                                if (isPreviewingFontRef.current) {
-                                  isPreviewingFontRef.current = false;
-                                  onRevertPreview?.();
-                                }
                               }}
                               onClick={() => {
                                 isPreviewingFontRef.current = false;
@@ -431,6 +431,12 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                       {showFontSizeMenu && (
                         <div
                           onClick={(e) => e.stopPropagation()}
+                          onMouseLeave={() => {
+                            if (isPreviewingFontSizeRef.current) {
+                              isPreviewingFontSizeRef.current = false;
+                              onRevertPreview?.();
+                            }
+                          }}
                           className="absolute top-7 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-1 z-50 w-24 text-slate-800 dark:text-slate-100 text-xs max-h-56 overflow-y-auto"
                         >
                           {fontSizes.map((s) => (
@@ -439,12 +445,6 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                               onMouseEnter={() => {
                                 isPreviewingFontSizeRef.current = true;
                                 onPreviewFontSize?.(s);
-                              }}
-                              onMouseLeave={() => {
-                                if (isPreviewingFontSizeRef.current) {
-                                  isPreviewingFontSizeRef.current = false;
-                                  onRevertPreview?.();
-                                }
                               }}
                               onClick={() => {
                                 isPreviewingFontSizeRef.current = false;
@@ -1306,17 +1306,26 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                       )}
                     </div>
 
-                    {/* Borders Dropdown */}
-                    <div className="relative">
+                    {/* Borders Split Button */}
+                    <div className="relative flex items-center">
+                      <button
+                        onClick={() => {
+                          onSetParagraphBorder?.('box');
+                          closeAllMenus();
+                        }}
+                        className="p-1 hover:bg-slate-200 rounded-l flex items-center justify-center text-slate-700"
+                        title="Outside Border (Click to apply border directly)"
+                      >
+                        <Square className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           toggleMenu('borders');
                         }}
-                        className="p-1 hover:bg-slate-200 rounded flex items-center gap-0.5 text-slate-700"
-                        title="Borders"
+                        className="p-1 hover:bg-slate-200 rounded-r flex items-center justify-center text-slate-700 border-l border-slate-300 dark:border-slate-600"
+                        title="Border Options"
                       >
-                        <Square className="w-3.5 h-3.5" />
                         <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
                       </button>
 

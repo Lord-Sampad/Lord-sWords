@@ -129,6 +129,7 @@ export interface TableCell {
   shading?: string | null;
   border_color?: string;
   border_width_pt?: number;
+  border_edges?: { top?: boolean; bottom?: boolean; left?: boolean; right?: boolean } | null;
 }
 
 export interface TableRow {
@@ -873,19 +874,64 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           const cell = row.cells[cIdx];
           const cellX = startX + cIdx * colWidth;
 
+          const preset = tbl.style_preset || 'plain_grid';
+          const isHeader = (styleOptions.headerRow !== false && rIdx === 0);
+          const isTotal = (Boolean(styleOptions.totalRow) && rIdx === tbl.rows.length - 1);
+          const isFirstCol = (Boolean(styleOptions.firstColumn) && cIdx === 0);
+          const isLastCol = (Boolean(styleOptions.lastColumn) && cIdx === row.cells.length - 1);
+          const isBandedRow = (Boolean(styleOptions.bandedRows) && rIdx % 2 === 1 && !isHeader && !isTotal);
+          const isBandedCol = (Boolean(styleOptions.bandedColumns) && cIdx % 2 === 1 && !isFirstCol && !isLastCol);
+
           let cellFill = cell.shading;
           if (!cellFill) {
-            if (styleOptions.headerRow !== false && rIdx === 0) {
-              cellFill = `${themeColor}22`;
-            } else if (styleOptions.totalRow && rIdx === tbl.rows.length - 1) {
-              cellFill = `${themeColor}15`;
-            } else if (styleOptions.bandedRows && rIdx % 2 === 1) {
-              cellFill = '#F8FAFC';
-            } else if (styleOptions.firstColumn && cIdx === 0) {
-              cellFill = `${themeColor}0D`;
+            if (isHeader) {
+              if (preset === 'accent_header' || preset === 'accent_banded') {
+                cellFill = themeColor;
+              } else if (preset === 'dark_slate') {
+                cellFill = '#1E293B';
+              } else if (preset === 'light_grid') {
+                cellFill = `${themeColor}18`;
+              } else if (preset === 'list_table') {
+                cellFill = `${themeColor}10`;
+              } else if (preset === 'borderless') {
+                cellFill = 'transparent';
+              } else {
+                cellFill = `${themeColor}22`;
+              }
+            } else if (isTotal) {
+              cellFill = `${themeColor}18`;
+            } else if (isFirstCol) {
+              cellFill = `${themeColor}0F`;
+            } else if (isLastCol) {
+              cellFill = `${themeColor}14`;
+            } else if (isBandedRow) {
+              if (preset === 'accent_banded') {
+                cellFill = `${themeColor}10`;
+              } else if (preset === 'dark_slate') {
+                cellFill = '#F1F5F9';
+              } else if (preset === 'light_shading') {
+                cellFill = `${themeColor}0A`;
+              } else {
+                cellFill = '#F8FAFC';
+              }
+            } else if (isBandedCol) {
+              cellFill = `${themeColor}0A`;
             } else {
-              cellFill = '#FFFFFF';
+              cellFill = preset === 'borderless' ? 'transparent' : '#FFFFFF';
             }
+          }
+
+          let defaultEdges: { top?: boolean; bottom?: boolean; left?: boolean; right?: boolean } | null = null;
+          let defaultStroke = cell.border_color || '#CBD5E1';
+          let defaultWidth = cell.border_width_pt || 1;
+
+          if (preset === 'borderless') {
+            defaultStroke = 'transparent';
+            defaultEdges = { top: false, bottom: false, left: false, right: false };
+          } else if (preset === 'list_table') {
+            defaultEdges = { top: true, bottom: true, left: false, right: false };
+          } else if (preset === 'light_grid') {
+            defaultStroke = `${themeColor}38`;
           }
 
           currentPage.items.push({
@@ -895,8 +941,9 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             width: colWidth,
             height: rowHeight,
             fill_color: cellFill,
-            stroke_color: cell.border_color || '#CBD5E1',
-            stroke_width: cell.border_width_pt || 1,
+            stroke_color: defaultStroke,
+            stroke_width: defaultWidth,
+            border_edges: cell.border_edges ?? defaultEdges,
             block_idx: blockIdx,
             table_cell: { row_idx: rIdx, col_idx: cIdx },
           });
@@ -938,7 +985,13 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             const isHeaderBold = (rIdx === 0 && styleOptions.headerRow !== false);
             const isTotalBold = (rIdx === tbl.rows.length - 1 && styleOptions.totalRow);
             const isFirstColBold = (cIdx === 0 && styleOptions.firstColumn);
-            const runBold = Boolean(r.bold || isHeaderBold || isTotalBold || isFirstColBold);
+            const isLastColBold = (cIdx === row.cells.length - 1 && styleOptions.lastColumn);
+            const runBold = Boolean(r.bold || isHeaderBold || isTotalBold || isFirstColBold || isLastColBold);
+
+            let runColor = r.color || '#1E293B';
+            if (isHeader && (preset === 'accent_header' || preset === 'accent_banded' || preset === 'dark_slate')) {
+              runColor = '#FFFFFF';
+            }
             const fontPt = r.font_size_pt || 10.5;
             const fontPx = ptToPx(fontPt);
             const runW = r.text
@@ -957,7 +1010,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
               italic: Boolean(r.italic),
               underline: Boolean(r.underline),
               strikethrough: Boolean(r.strikethrough),
-              color: r.color || '#1E293B',
+              color: runColor,
               highlight: r.highlight || null,
               text_effect: r.text_effect || null,
               bookmark_name: r.bookmark_name || null,
@@ -1133,7 +1186,8 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           run.bookmark_name &&
           run.text &&
           (
-            (run.text.startsWith('[') && run.text.endsWith(']')) ||
+            run.text.startsWith('[') ||
+            run.text.endsWith(']') ||
             run.text.includes('🔖') ||
             run.text.includes('🏷')
           )
@@ -3192,6 +3246,22 @@ export class NativeDocxEngine {
         } else {
           this.caret.char_offset = 0;
         }
+      } else if (this.caret.run_idx === 0 && this.caret.char_offset === 0 && block.data.indent_left_twips && block.data.indent_left_twips > 0) {
+        // Backspace at beginning of indented paragraph decreases indent by 720 twips (0.5 in)
+        block.data.indent_left_twips = Math.max(0, block.data.indent_left_twips - 720);
+        this.refreshLayout();
+        return {
+          caret: this.getCaretRect(),
+          pages: this.pages,
+        };
+      } else if (this.caret.run_idx === 0 && this.caret.char_offset === 0 && block.data.list_type) {
+        // Backspace at beginning of bulleted/numbered paragraph removes list formatting
+        block.data.list_type = null;
+        this.refreshLayout();
+        return {
+          caret: this.getCaretRect(),
+          pages: this.pages,
+        };
       } else if (this.caret.block_idx > 0) {
         const prevBlock = this.document.body[this.caret.block_idx - 1];
         if (prevBlock && prevBlock.type === 'page_break') {
@@ -4589,26 +4659,42 @@ export class NativeDocxEngine {
 
   public setParagraphBorder(borderType: string | any): PageDisplayList[] {
     this.pushUndoSnapshot();
-    const block = this.document.body[this.caret.block_idx];
-    if (block && block.type === 'paragraph') {
+    const applyBorderToBlock = (blockData: Paragraph) => {
       if (typeof borderType === 'string') {
-        block.data.border = borderType === 'none' ? null : (borderType as any);
+        blockData.border = borderType === 'none' ? null : (borderType as any);
         if (borderType === 'none') {
-          block.data.border_edges = null;
+          blockData.border_edges = null;
         } else {
-          block.data.border_color = block.data.border_color || '#185ABD';
-          block.data.border_width_pt = block.data.border_width_pt || 1;
-          block.data.border_style = block.data.border_style || 'solid';
+          blockData.border_color = blockData.border_color || '#185ABD';
+          blockData.border_width_pt = blockData.border_width_pt || 1;
+          blockData.border_style = blockData.border_style || 'solid';
         }
       } else if (borderType && typeof borderType === 'object') {
-        block.data.border = borderType.setting === 'none' ? null : (borderType.setting || 'box');
-        block.data.border_color = borderType.color || '#185ABD';
-        block.data.border_width_pt = borderType.widthPt || 1;
-        block.data.border_style = borderType.lineStyle || 'solid';
-        block.data.border_edges = borderType.edges || { top: true, bottom: true, left: true, right: true };
+        blockData.border = borderType.setting === 'none' ? null : (borderType.setting || 'box');
+        blockData.border_color = borderType.color || '#185ABD';
+        blockData.border_width_pt = borderType.widthPt || 1;
+        blockData.border_style = borderType.lineStyle || 'solid';
+        blockData.border_edges = borderType.edges || { top: true, bottom: true, left: true, right: true };
       }
-      this.refreshLayout();
+    };
+
+    if (this.selection) {
+      const { start, end } = this.selection;
+      const startB = Math.min(start.block_idx, end.block_idx);
+      const endB = Math.max(start.block_idx, end.block_idx);
+      for (let b = startB; b <= endB; b++) {
+        const blk = this.document.body[b];
+        if (blk && blk.type === 'paragraph') {
+          applyBorderToBlock(blk.data);
+        }
+      }
+    } else {
+      const block = this.document.body[this.caret.block_idx];
+      if (block && block.type === 'paragraph') {
+        applyBorderToBlock(block.data);
+      }
     }
+    this.refreshLayout();
     return this.pages;
   }
 
@@ -5772,10 +5858,71 @@ export class NativeDocxEngine {
     if (tableInfo) {
       const block = tableInfo.block;
       this.pushUndoSnapshot();
-      for (const row of block.data.rows) {
-        for (const cell of row.cells) {
-          cell.border_color = borderType === 'none' ? 'transparent' : (borderType === 'box' ? '#000000' : '#CBD5E1');
-          cell.border_width_pt = borderType === 'thick' ? 2 : 1;
+      const numRows = block.data.rows.length;
+      for (let r = 0; r < numRows; r++) {
+        const row = block.data.rows[r];
+        const numCols = row.cells.length;
+        for (let c = 0; c < numCols; c++) {
+          const cell = row.cells[c];
+          let edges: { top?: boolean; bottom?: boolean; left?: boolean; right?: boolean } | null = null;
+          let bColor = '#CBD5E1';
+          let bWidth = 1;
+
+          if (borderType === 'none') {
+            edges = { top: false, bottom: false, left: false, right: false };
+            bColor = 'transparent';
+            bWidth = 0;
+          } else if (borderType === 'all') {
+            edges = { top: true, bottom: true, left: true, right: true };
+            bColor = '#CBD5E1';
+            bWidth = 1;
+          } else if (borderType === 'outside') {
+            edges = { top: r === 0, bottom: r === numRows - 1, left: c === 0, right: c === numCols - 1 };
+            bColor = '#0F172A';
+            bWidth = 1.5;
+          } else if (borderType === 'thick_outside') {
+            edges = { top: r === 0, bottom: r === numRows - 1, left: c === 0, right: c === numCols - 1 };
+            bColor = '#0F172A';
+            bWidth = 2.5;
+          } else if (borderType === 'top') {
+            edges = { top: r === 0, bottom: false, left: false, right: false };
+            bColor = '#0F172A';
+            bWidth = 1.5;
+          } else if (borderType === 'bottom') {
+            edges = { top: false, bottom: r === numRows - 1, left: false, right: false };
+            bColor = '#0F172A';
+            bWidth = 1.5;
+          } else if (borderType === 'left') {
+            edges = { top: false, bottom: false, left: c === 0, right: false };
+            bColor = '#0F172A';
+            bWidth = 1.5;
+          } else if (borderType === 'right') {
+            edges = { top: false, bottom: false, left: false, right: c === numCols - 1 };
+            bColor = '#0F172A';
+            bWidth = 1.5;
+          } else if (borderType === 'top_bottom') {
+            edges = { top: r === 0, bottom: r === numRows - 1, left: false, right: false };
+            bColor = '#0F172A';
+            bWidth = 1.5;
+          } else if (borderType === 'inside') {
+            edges = { top: r > 0, bottom: r < numRows - 1, left: c > 0, right: c < numCols - 1 };
+            bColor = '#CBD5E1';
+            bWidth = 1;
+          } else if (borderType === 'inside_horizontal') {
+            edges = { top: r > 0, bottom: r < numRows - 1, left: false, right: false };
+            bColor = '#CBD5E1';
+            bWidth = 1;
+          } else if (borderType === 'inside_vertical') {
+            edges = { top: false, bottom: false, left: c > 0, right: c < numCols - 1 };
+            bColor = '#CBD5E1';
+            bWidth = 1;
+          } else {
+            edges = { top: true, bottom: true, left: true, right: true };
+          }
+
+          cell.border_edges = edges;
+          cell.border_color = bColor;
+          cell.border_width_pt = bWidth;
         }
       }
       this.refreshLayout();

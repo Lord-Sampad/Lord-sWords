@@ -43,7 +43,7 @@ export const BookmarksModal: React.FC<BookmarksModalProps> = ({ isOpen, onClose,
       const name =
         el.getAttribute('data-bookmark-name') ||
         el.id.replace('bookmark-', '') ||
-        el.textContent?.replace('🔖', '').replace(/[[\]]/g, '').trim() ||
+        el.textContent?.replace(/[🔖🏷️🏷]/gu, '').replace(/[[\]]/g, '').trim() ||
         `Bookmark_${index + 1}`;
       if (!list.some((b) => b.name === name)) {
         list.push({ id: el.id || `bm_${index}`, name });

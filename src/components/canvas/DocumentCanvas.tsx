@@ -420,7 +420,28 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
             if (item.stroke_color && item.stroke_color !== 'transparent' && item.stroke_width > 0) {
               ctx.strokeStyle = item.stroke_color;
               ctx.lineWidth = item.stroke_width;
-              ctx.strokeRect(item.x, item.y, item.width, item.height);
+              if (item.border_edges) {
+                ctx.beginPath();
+                if (item.border_edges.top) {
+                  ctx.moveTo(item.x, item.y);
+                  ctx.lineTo(item.x + item.width, item.y);
+                }
+                if (item.border_edges.bottom) {
+                  ctx.moveTo(item.x, item.y + item.height);
+                  ctx.lineTo(item.x + item.width, item.y + item.height);
+                }
+                if (item.border_edges.left) {
+                  ctx.moveTo(item.x, item.y);
+                  ctx.lineTo(item.x, item.y + item.height);
+                }
+                if (item.border_edges.right) {
+                  ctx.moveTo(item.x + item.width, item.y);
+                  ctx.lineTo(item.x + item.width, item.y + item.height);
+                }
+                ctx.stroke();
+              } else {
+                ctx.strokeRect(item.x, item.y, item.width, item.height);
+              }
             }
           }
           ctx.restore();
@@ -576,70 +597,70 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       const textItemsWithContent = page.items
         .filter((it): it is ({ type: 'Text' } & TextItem) => it.type === 'Text' && Boolean(it.text && it.text.length > 0));
 
-      // 1. Unified Bookmark Spans: Group by bookmark_name and line Y (within 4px)
-      const bmGroups = new Map<string, ({ type: 'Text' } & TextItem)[]>();
-      for (const it of textItemsWithContent) {
-        if (it.bookmark_name) {
-          const lineKey = `${it.bookmark_name}__line_${Math.round(it.y / 4) * 4}`;
-          let group = bmGroups.get(lineKey);
-          if (!group) {
-            group = [];
-            bmGroups.set(lineKey, group);
-          }
-          group.push(it);
+      // 1. Unified Bookmark Spans: Group by bookmark_name and cluster by line
+      const bmItems = textItemsWithContent.filter((it) => Boolean(it.bookmark_name));
+      const bmByGroup = new Map<string, typeof bmItems>();
+      for (const it of bmItems) {
+        const key = it.bookmark_name!;
+        let group = bmByGroup.get(key);
+        if (!group) {
+          group = [];
+          bmByGroup.set(key, group);
         }
+        group.push(it);
       }
 
-      for (const [, group] of bmGroups) {
-        if (group.length === 0) continue;
-        group.sort((a, b) => a.x - b.x);
-
-        let curSpan: CanvasSpan | null = null;
+      for (const [key, group] of bmByGroup) {
+        group.sort((a, b) => a.y - b.y || a.x - b.x);
+        let curCluster: CanvasSpan | null = null;
         for (const it of group) {
           const w = it.width_px || 30;
-          if (curSpan && it.x <= curSpan.maxX + 16) {
-            curSpan.maxX = Math.max(curSpan.maxX, it.x + w);
-            curSpan.fontSizePx = Math.max(curSpan.fontSizePx, it.font_size_px);
+          if (curCluster && Math.abs(it.y - curCluster.y) <= Math.max(it.font_size_px, curCluster.fontSizePx, 14) * 0.85) {
+            curCluster.minX = Math.min(curCluster.minX, it.x);
+            curCluster.maxX = Math.max(curCluster.maxX, it.x + w);
+            curCluster.fontSizePx = Math.max(curCluster.fontSizePx, it.font_size_px);
           } else {
-            curSpan = {
+            curCluster = {
               type: 'bookmark',
-              key: it.bookmark_name!,
+              key,
               minX: it.x,
               maxX: it.x + w,
               y: it.y,
               fontSizePx: it.font_size_px,
             };
-            bookmarkSpans.push(curSpan);
+            bookmarkSpans.push(curCluster);
           }
         }
       }
 
-      // 2. Unified Link Spans: Group by link_url and line Y (within 4px)
-      const linkGroups = new Map<string, ({ type: 'Text' } & TextItem)[]>();
-      for (const it of textItemsWithContent) {
-        if (it.link_url) {
-          const lineKey = `${it.link_url}__line_${Math.round(it.y / 4) * 4}`;
-          let group = linkGroups.get(lineKey);
-          if (!group) {
-            group = [];
-            linkGroups.set(lineKey, group);
-          }
-          group.push(it);
+      // 2. Unified Link Spans: Group by (block_idx + link_url) and cluster consecutive words on the same line
+      const linkItems = textItemsWithContent.filter((it) => Boolean(it.link_url));
+      const linkByGroup = new Map<string, typeof linkItems>();
+      for (const it of linkItems) {
+        const key = `${it.block_idx ?? 0}__${it.link_url}`;
+        let group = linkByGroup.get(key);
+        if (!group) {
+          group = [];
+          linkByGroup.set(key, group);
         }
+        group.push(it);
       }
 
-      for (const [, group] of linkGroups) {
-        if (group.length === 0) continue;
-        group.sort((a, b) => a.x - b.x);
-
-        let curSpan: CanvasSpan | null = null;
+      for (const [, group] of linkByGroup) {
+        group.sort((a, b) => a.y - b.y || a.x - b.x);
+        let curCluster: CanvasSpan | null = null;
         for (const it of group) {
           const w = it.width_px || 30;
-          if (curSpan && it.x <= curSpan.maxX + 18) {
-            curSpan.maxX = Math.max(curSpan.maxX, it.x + w);
-            curSpan.fontSizePx = Math.max(curSpan.fontSizePx, it.font_size_px);
+          if (
+            curCluster &&
+            Math.abs(it.y - curCluster.y) <= Math.max(it.font_size_px, curCluster.fontSizePx, 14) * 0.85 &&
+            it.x <= curCluster.maxX + 48
+          ) {
+            curCluster.minX = Math.min(curCluster.minX, it.x);
+            curCluster.maxX = Math.max(curCluster.maxX, it.x + w);
+            curCluster.fontSizePx = Math.max(curCluster.fontSizePx, it.font_size_px);
           } else {
-            curSpan = {
+            curCluster = {
               type: 'link',
               key: it.link_url!,
               minX: it.x,
@@ -647,19 +668,24 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
               y: it.y,
               fontSizePx: it.font_size_px,
             };
-            linkSpans.push(curSpan);
+            linkSpans.push(curCluster);
           }
         }
       }
 
-      // 3. Post-coalesce: Merge any spans of the same type on the same line that touch or overlap
+      // 3. Post-coalesce: Merge any spans of the same type & same key on the same line that touch or overlap
       const coalesceSpans = (spans: CanvasSpan[], padTolerance: number): CanvasSpan[] => {
         if (spans.length <= 1) return spans;
         spans.sort((a, b) => a.y - b.y || a.minX - b.minX);
         const merged: CanvasSpan[] = [];
         for (const span of spans) {
           const prev = merged[merged.length - 1];
-          if (prev && Math.abs(prev.y - span.y) < 4 && span.minX <= prev.maxX + padTolerance) {
+          if (
+            prev &&
+            prev.key === span.key &&
+            Math.abs(prev.y - span.y) <= Math.max(prev.fontSizePx, span.fontSizePx, 14) * 0.85 &&
+            span.minX <= prev.maxX + padTolerance
+          ) {
             prev.maxX = Math.max(prev.maxX, span.maxX);
             prev.fontSizePx = Math.max(prev.fontSizePx, span.fontSizePx);
           } else {
@@ -669,8 +695,8 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
         return merged;
       };
 
-      bookmarkSpans = coalesceSpans(bookmarkSpans, 12);
-      linkSpans = coalesceSpans(linkSpans, 10);
+      bookmarkSpans = coalesceSpans(bookmarkSpans, 24);
+      linkSpans = coalesceSpans(linkSpans, 24);
 
       // Render Bookmark Tag Boxes (single unified box with border like a tag)
       for (const span of bookmarkSpans) {
@@ -2187,6 +2213,14 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       setPages(res.pages);
       syncFormatting(res.formatting);
       useDocumentStore.getState().refreshHistory();
+      setCaret(TauriDocxService.getEngine().getCaretRect());
+      setIsCaretVisible(true);
+      requestAnimationFrame(() => {
+        res.pages.forEach((p, idx) => {
+          const c = canvasRefs.current[idx];
+          if (c) renderPageCanvas(p, c);
+        });
+      });
     }
   };
 

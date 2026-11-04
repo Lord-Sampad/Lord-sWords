@@ -7,6 +7,7 @@ import {
   twipsToPx,
   measureText,
   HistoryEntry,
+  SelectionRange,
 } from './nativeDocxEngine';
 import { CitationSource } from '../types/document';
 import {
@@ -123,6 +124,12 @@ export interface RectItem {
   stroke_width: number;
   radius?: number;
   shadow?: boolean;
+  border_edges?: {
+    top?: boolean;
+    bottom?: boolean;
+    left?: boolean;
+    right?: boolean;
+  } | null;
   block_idx?: number;
   table_cell?: {
     row_idx: number;
@@ -237,8 +244,33 @@ export const isTauriEnvironment = (): boolean => {
 
 // Pure TypeScript DOCX Engine Instance for in-browser client execution
 const localEngine = new NativeDocxEngine();
-let previewSnapshot: DocxDocument | null = null;
+interface PreviewSnapshotState {
+  document: DocxDocument;
+  caret: DocPosition;
+  selection: SelectionRange | null;
+}
+
+let previewSnapshot: PreviewSnapshotState | null = null;
 let sampleDocBackup: DocxDocument | null = null;
+
+function restorePreviewSnapshot() {
+  if (!previewSnapshot) return;
+  localEngine.document = JSON.parse(JSON.stringify(previewSnapshot.document));
+  localEngine.caret = JSON.parse(JSON.stringify(previewSnapshot.caret));
+  localEngine.selection = previewSnapshot.selection ? JSON.parse(JSON.stringify(previewSnapshot.selection)) : null;
+}
+
+function savePreviewSnapshot() {
+  if (!previewSnapshot) {
+    previewSnapshot = {
+      document: JSON.parse(JSON.stringify(localEngine.document)),
+      caret: JSON.parse(JSON.stringify(localEngine.caret)),
+      selection: localEngine.selection ? JSON.parse(JSON.stringify(localEngine.selection)) : null,
+    };
+  } else {
+    restorePreviewSnapshot();
+  }
+}
 
 export const TauriDocxService = {
   getEngine(): NativeDocxEngine {
@@ -278,7 +310,7 @@ export const TauriDocxService = {
     value: string = ''
   ): Promise<{ formatting: ActiveFormattingDto; pages: PageDisplayList[] }> {
     if (previewSnapshot) {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
+      restorePreviewSnapshot();
       previewSnapshot = null;
     }
     return localEngine.applyFormat(command, value);
@@ -453,38 +485,40 @@ export const TauriDocxService = {
   },
 
   async previewFont(fontFamily: string): Promise<PageDisplayList[]> {
-    if (!previewSnapshot) {
-      previewSnapshot = JSON.parse(JSON.stringify(localEngine.document));
-    } else {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
-    }
-    const block = localEngine.document.body[localEngine.caret.block_idx];
-    if (block && block.type === 'paragraph') {
-      const run = block.data.runs[localEngine.caret.run_idx];
-      if (run) run.font_family = fontFamily;
+    savePreviewSnapshot();
+    if (localEngine.selection) {
+      localEngine.formatSelection('fontName', fontFamily);
       localEngine.refreshLayout();
+    } else {
+      const block = localEngine.document.body[localEngine.caret.block_idx];
+      if (block && block.type === 'paragraph') {
+        const run = block.data.runs[localEngine.caret.run_idx];
+        if (run) run.font_family = fontFamily;
+        localEngine.refreshLayout();
+      }
     }
     return localEngine.pages;
   },
 
   async previewFontSize(fontSize: string): Promise<PageDisplayList[]> {
-    if (!previewSnapshot) {
-      previewSnapshot = JSON.parse(JSON.stringify(localEngine.document));
-    } else {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
-    }
-    const block = localEngine.document.body[localEngine.caret.block_idx];
-    if (block && block.type === 'paragraph') {
-      const run = block.data.runs[localEngine.caret.run_idx];
-      if (run) run.font_size_pt = parseFloat(fontSize) || 11;
+    savePreviewSnapshot();
+    if (localEngine.selection) {
+      localEngine.formatSelection('fontSize', fontSize);
       localEngine.refreshLayout();
+    } else {
+      const block = localEngine.document.body[localEngine.caret.block_idx];
+      if (block && block.type === 'paragraph') {
+        const run = block.data.runs[localEngine.caret.run_idx];
+        if (run) run.font_size_pt = parseFloat(fontSize) || 11;
+        localEngine.refreshLayout();
+      }
     }
     return localEngine.pages;
   },
 
   setTextEffect(effectType: string): PageDisplayList[] {
     if (previewSnapshot) {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
+      restorePreviewSnapshot();
       previewSnapshot = null;
     }
     return localEngine.setTextEffect(effectType);
@@ -492,7 +526,7 @@ export const TauriDocxService = {
 
   applyStyle(styleName: string): { caret: CaretRect; pages: PageDisplayList[]; formatting: ActiveFormattingDto } {
     if (previewSnapshot) {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
+      restorePreviewSnapshot();
       previewSnapshot = null;
     }
     return localEngine.applyStyle(styleName, true);
@@ -503,11 +537,7 @@ export const TauriDocxService = {
   },
 
   async previewStyle(styleName: string): Promise<PageDisplayList[]> {
-    if (!previewSnapshot) {
-      previewSnapshot = JSON.parse(JSON.stringify(localEngine.document));
-    } else {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
-    }
+    savePreviewSnapshot();
     localEngine.applyStyle(styleName, false);
     return localEngine.pages;
   },
@@ -516,7 +546,7 @@ export const TauriDocxService = {
     if (!previewSnapshot) {
       return null;
     }
-    localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
+    restorePreviewSnapshot();
     previewSnapshot = null;
     localEngine.refreshLayout();
     return {
@@ -572,7 +602,7 @@ export const TauriDocxService = {
 
   async setTheme(theme: string): Promise<PageDisplayList[]> {
     if (previewSnapshot) {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
+      restorePreviewSnapshot();
       previewSnapshot = null;
     }
     return localEngine.setTheme(theme);
@@ -580,7 +610,7 @@ export const TauriDocxService = {
 
   async setStyleSet(styleSetId: string): Promise<PageDisplayList[]> {
     if (previewSnapshot) {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
+      restorePreviewSnapshot();
       previewSnapshot = null;
     }
     return localEngine.setStyleSet(styleSetId);
@@ -588,7 +618,7 @@ export const TauriDocxService = {
 
   async setColorPalette(paletteId: string): Promise<PageDisplayList[]> {
     if (previewSnapshot) {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
+      restorePreviewSnapshot();
       previewSnapshot = null;
     }
     return localEngine.setColorPalette(paletteId);
@@ -596,7 +626,7 @@ export const TauriDocxService = {
 
   async setFontPairing(pairingId: string): Promise<PageDisplayList[]> {
     if (previewSnapshot) {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
+      restorePreviewSnapshot();
       previewSnapshot = null;
     }
     return localEngine.setFontPairing(pairingId);
@@ -604,7 +634,7 @@ export const TauriDocxService = {
 
   async setDocParagraphSpacing(spacingId: string): Promise<PageDisplayList[]> {
     if (previewSnapshot) {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
+      restorePreviewSnapshot();
       previewSnapshot = null;
     }
     return localEngine.setDocParagraphSpacing(spacingId);
@@ -612,7 +642,7 @@ export const TauriDocxService = {
 
   async setEffectsTheme(effectsId: string): Promise<PageDisplayList[]> {
     if (previewSnapshot) {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
+      restorePreviewSnapshot();
       previewSnapshot = null;
     }
     return localEngine.setEffectsTheme(effectsId);
@@ -665,47 +695,27 @@ export const TauriDocxService = {
   },
 
   async previewTheme(themeId: string): Promise<PageDisplayList[]> {
-    if (!previewSnapshot) {
-      previewSnapshot = JSON.parse(JSON.stringify(localEngine.document));
-    } else {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
-    }
+    savePreviewSnapshot();
     return localEngine.setTheme(themeId, false);
   },
 
   async previewStyleSet(styleSetId: string): Promise<PageDisplayList[]> {
-    if (!previewSnapshot) {
-      previewSnapshot = JSON.parse(JSON.stringify(localEngine.document));
-    } else {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
-    }
+    savePreviewSnapshot();
     return localEngine.setStyleSet(styleSetId, false);
   },
 
   async previewColorPalette(paletteId: string): Promise<PageDisplayList[]> {
-    if (!previewSnapshot) {
-      previewSnapshot = JSON.parse(JSON.stringify(localEngine.document));
-    } else {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
-    }
+    savePreviewSnapshot();
     return localEngine.setColorPalette(paletteId, false);
   },
 
   async previewFontPairing(pairingId: string): Promise<PageDisplayList[]> {
-    if (!previewSnapshot) {
-      previewSnapshot = JSON.parse(JSON.stringify(localEngine.document));
-    } else {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
-    }
+    savePreviewSnapshot();
     return localEngine.setFontPairing(pairingId, false);
   },
 
   async previewDocParagraphSpacing(spacingId: string): Promise<PageDisplayList[]> {
-    if (!previewSnapshot) {
-      previewSnapshot = JSON.parse(JSON.stringify(localEngine.document));
-    } else {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
-    }
+    savePreviewSnapshot();
     return localEngine.setDocParagraphSpacing(spacingId, false);
   },
 
@@ -790,16 +800,12 @@ export const TauriDocxService = {
     return localEngine.insertTextBox(style);
   },
   async previewWordArt(preset: string): Promise<PageDisplayList[]> {
-    if (!previewSnapshot) {
-      previewSnapshot = JSON.parse(JSON.stringify(localEngine.document));
-    } else {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
-    }
+    savePreviewSnapshot();
     return localEngine.previewWordArt(preset);
   },
   async insertWordArt(preset: string = 'blue_gradient'): Promise<PageDisplayList[]> {
     if (previewSnapshot) {
-      localEngine.document = JSON.parse(JSON.stringify(previewSnapshot));
+      restorePreviewSnapshot();
       previewSnapshot = null;
     }
     return localEngine.applyWordArt(preset);
