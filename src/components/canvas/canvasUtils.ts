@@ -97,7 +97,7 @@ export interface DocumentCanvasHandle {
   applyPictureStyle: (styleId: string) => void;
   applyPictureBorder: (color: string, width?: number, style?: string) => void;
   applyPictureEffect: (effectId: string) => void;
-  applyPictureCorrection: (brightness: number, contrast: number) => void;
+  applyPictureCorrection: (brightness: number, contrast: number, isDelta?: boolean) => void;
   applyPictureColor: (preset: string) => void;
   applyPictureArtisticEffect: (effectId: string) => void;
   resetPicture: () => void;
@@ -108,6 +108,8 @@ export interface DocumentCanvasHandle {
   deleteImage?: (id?: string) => void;
   deletePicture?: (id?: string) => void;
   findText?: (query: string, matchCase?: boolean, forward?: boolean) => boolean;
+  findNext?: (forward?: boolean) => boolean;
+  clearSearch?: () => void;
   replaceText?: (findText: string, replaceText: string, replaceAll?: boolean, matchCase?: boolean) => number;
   replaceWord?: (oldWord: string, newWord: string, replaceAll?: boolean) => void;
   applyFontSettings?: (settings: any) => void;

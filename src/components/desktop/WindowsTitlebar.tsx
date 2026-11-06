@@ -16,11 +16,13 @@ import {
 } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useDocumentStore } from '../../store/documentStore';
-import { exportToPdf } from '../../lib/exportEngine';
+import { exportToPdf, exportToDocx } from '../../lib/exportEngine';
+import { TauriDocxService } from '../../services/tauriDocxService';
 
 export const WindowsTitlebar: React.FC = () => {
   const {
     metadata,
+    content,
     setTitle,
     saveDocumentLocally,
     hasUnsavedChanges,
@@ -222,7 +224,13 @@ export const WindowsTitlebar: React.FC = () => {
         {/* Quick Access Icons */}
         <div className="flex items-center gap-0.5 shrink-0 overflow-visible relative">
           <button
-            onClick={() => saveDocumentLocally(false)}
+            onClick={() => {
+              saveDocumentLocally(false);
+              exportToDocx(metadata.title, TauriDocxService.getEngine().toHtml() || content, {
+                margins: metadata.margins,
+                orientation: metadata.orientation as any,
+              }).catch((err) => console.warn('Save document error:', err));
+            }}
             title="Save (Ctrl+S)"
             className="w-6 h-6 flex items-center justify-center rounded-[3px] border border-transparent hover:border-white/20 hover:bg-white/15 text-white active:bg-white/25 transition-colors cursor-pointer"
           >

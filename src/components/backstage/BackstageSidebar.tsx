@@ -1,0 +1,135 @@
+import React from 'react';
+import {
+  ArrowLeft,
+  Home,
+  Info,
+  FilePlus,
+  FolderOpen,
+  Save,
+  Download,
+  Printer,
+  Share2,
+  X,
+  User,
+  Sliders,
+} from 'lucide-react';
+import { BackstageSection } from '../../types/document';
+
+interface BackstageSidebarProps {
+  activeSection: BackstageSection;
+  onClose: () => void;
+  onSelectSection: (id: BackstageSection) => void;
+  onImmediateSave: () => void;
+}
+
+export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
+  activeSection,
+  onClose,
+  onSelectSection,
+  onImmediateSave,
+}) => {
+  const navItems: {
+    id: BackstageSection;
+    label: string;
+    icon: React.ReactNode;
+    isActionOnly?: boolean;
+  }[] = [
+    { id: 'home', label: 'Home', icon: <Home className="w-4 h-4 text-sky-300" /> },
+    { id: 'new', label: 'New', icon: <FilePlus className="w-4 h-4 text-emerald-300" /> },
+    { id: 'open', label: 'Open', icon: <FolderOpen className="w-4 h-4 text-amber-300" /> },
+    { id: 'info', label: 'Info', icon: <Info className="w-4 h-4 text-cyan-300" /> },
+    { id: 'save', label: 'Save', icon: <Save className="w-4 h-4 text-blue-200" />, isActionOnly: true },
+    { id: 'save_as', label: 'Save As', icon: <Download className="w-4 h-4 text-indigo-300" /> },
+    { id: 'print', label: 'Print', icon: <Printer className="w-4 h-4 text-teal-300" /> },
+    { id: 'share', label: 'Share', icon: <Share2 className="w-4 h-4 text-pink-300" /> },
+    { id: 'export', label: 'Export', icon: <Download className="w-4 h-4 text-purple-300" /> },
+    { id: 'close', label: 'Close', icon: <X className="w-4 h-4 text-rose-300" /> },
+  ];
+
+  const bottomNavItems: {
+    id: BackstageSection;
+    label: string;
+    icon: React.ReactNode;
+  }[] = [
+    { id: 'account', label: 'Account', icon: <User className="w-4 h-4 text-amber-300" /> },
+    { id: 'options', label: 'Options', icon: <Sliders className="w-4 h-4 text-cyan-300" /> },
+  ];
+
+  return (
+    <div className="w-48 bg-[#185ABD] dark:bg-[#1F1F1F] flex flex-col justify-between py-4 px-2.5 border-r border-[#124B9E] dark:border-[#333333] shrink-0">
+      <div>
+        {/* Circular Back Button (←) - Authentically Styled */}
+        <div className="px-2 mb-6">
+          <button
+            onClick={onClose}
+            className="w-10 h-10 rounded-full border border-white/80 hover:border-white hover:bg-white/15 flex items-center justify-center text-white transition shadow-sm cursor-pointer"
+            title="Return to document (Esc)"
+          >
+            <ArrowLeft className="w-5 h-5 stroke-[2.5]" />
+          </button>
+        </div>
+
+        {/* Primary Navigation Items */}
+        <nav className="space-y-0.5">
+          {navItems.map((item) => {
+            const isActive = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => {
+                  if (item.id === 'save') {
+                    onImmediateSave();
+                  } else {
+                    onSelectSection(item.id);
+                  }
+                }}
+                className={`w-full text-left px-3 py-2 rounded-md text-[13px] tracking-wide transition flex items-center gap-3 cursor-pointer ${
+                  isActive
+                    ? 'bg-[#104A9B] text-white font-medium shadow-2xs'
+                    : 'text-white/90 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <span className="shrink-0">{item.icon}</span>
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Bottom Section (Account, Options) */}
+      <div className="pt-2">
+        <div className="h-px bg-white/25 mx-2 my-2" />
+
+        <nav className="space-y-1">
+          {bottomNavItems.map((item) => {
+            const isActive = activeSection === item.id;
+            const isOptions = item.id === 'options';
+            return (
+              <button
+                key={item.id}
+                onClick={() => onSelectSection(item.id)}
+                className={`w-full text-left px-3 py-2 text-[13px] tracking-wide transition flex items-center gap-3 cursor-pointer ${
+                  isOptions
+                    ? isActive
+                      ? 'border-2 border-white bg-[#104A9B] text-white font-semibold rounded-md'
+                      : 'border border-white/60 hover:border-white text-white/95 hover:bg-white/10 rounded-md'
+                    : isActive
+                    ? 'bg-[#104A9B] text-white font-medium rounded-md'
+                    : 'text-white/90 hover:bg-white/10 hover:text-white rounded-md'
+                }`}
+              >
+                <span className="shrink-0">{item.icon}</span>
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="text-[10px] text-white/50 px-3 pt-3">
+          <span>DocuWord Pro</span>
+        </div>
+      </div>
+    </div>
+  );
+};

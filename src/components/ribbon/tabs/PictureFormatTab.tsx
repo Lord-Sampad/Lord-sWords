@@ -156,14 +156,14 @@ export const PictureFormatTab: React.FC<PictureFormatTabProps> = React.memo(({
                 </span>
                 <div className="grid grid-cols-2 gap-1.5">
                   {[
-                    { label: 'Normal (Default)', b: 100, c: 100 },
-                    { label: 'Brighter (+20%)', b: 120, c: 100 },
-                    { label: 'Brighter (+40%)', b: 140, c: 100 },
-                    { label: 'Darker (-20%)', b: 80, c: 100 },
-                    { label: 'Darker (-40%)', b: 60, c: 100 },
-                    { label: 'High Contrast', b: 100, c: 140 },
-                    { label: 'Low Contrast', b: 100, c: 70 },
-                    { label: 'High Key Soft', b: 115, c: 115 },
+                    { label: 'Normal (Default)', b: 0, c: 0 },
+                    { label: 'Brighter (+20%)', b: 20, c: 0 },
+                    { label: 'Brighter (+40%)', b: 40, c: 0 },
+                    { label: 'Darker (-20%)', b: -20, c: 0 },
+                    { label: 'Darker (-40%)', b: -40, c: 0 },
+                    { label: 'High Contrast (+30%)', b: 0, c: 30 },
+                    { label: 'Low Contrast (-30%)', b: 0, c: -30 },
+                    { label: 'High Key Soft', b: 15, c: 15 },
                   ].map((item) => (
                     <button
                       key={item.label}
@@ -267,6 +267,10 @@ export const PictureFormatTab: React.FC<PictureFormatTabProps> = React.memo(({
                     { id: 'pencil', label: 'Pencil Sketch', desc: 'Monochrome line drawing' },
                     { id: 'vintage', label: 'Vintage Film', desc: 'Aged sepia contrast' },
                     { id: 'xray', label: 'X-Ray Film', desc: 'Inverted film negative' },
+                    { id: 'watercolor', label: 'Watercolor', desc: 'Rich saturation and soft brush' },
+                    { id: 'glow_diffuse', label: 'Diffuse Glow', desc: 'Luminous highlights' },
+                    { id: 'cement', label: 'Cement Texture', desc: 'High texture monochrome' },
+                    { id: 'photocopier', label: 'Photocopy', desc: 'High contrast black and white' },
                   ].map((item) => (
                     <button
                       key={item.id}

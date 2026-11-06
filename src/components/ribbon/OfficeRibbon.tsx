@@ -615,7 +615,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
             />
           )}
 
-          {activeTab === 'view' && <ViewTab />}
+          {activeTab === 'view' && (
+            <ViewTab
+              activeMenu={activeMenu}
+              toggleMenu={toggleMenu}
+              closeAllMenus={closeAllMenus}
+            />
+          )}
 
           {activeTab === 'copilot' && <CopilotTab />}
 

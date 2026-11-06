@@ -1,0 +1,1091 @@
+import katex from 'katex';
+import {
+  PageDisplayList,
+  DisplayItem,
+  TextItem,
+  RectItem,
+  LineItem,
+  BulletItem,
+  ImageItem,
+  PageBorderDisplay,
+} from '../tauriDocxService';
+import {
+  DocxDocument,
+  Paragraph,
+  Run,
+  TableCell,
+  TableBlock,
+  ImageBlock,
+  IllustrationBlock,
+} from './docxTypes';
+import {
+  ptToPx,
+  pxToPt,
+  twipsToPx,
+  getPageDimensionsPx,
+  measureText,
+  cleanFontFamily,
+} from './docxUnits';
+import { createDefaultRun, createDefaultParagraph } from './docxFactory';
+import {
+  generateSmartArtHtml,
+  generateChartHtml,
+} from '../../lib/graphicsGenerators';
+
+interface LineFragment {
+  run: Run;
+  text: string;
+  block_idx: number;
+  run_idx: number;
+  char_start: number;
+  width: number;
+  fontSizePx: number;
+}
+
+interface LayoutLine {
+  fragments: LineFragment[];
+  width: number;
+  height: number;
+  ascent: number;
+  block_idx: number;
+  align: 'left' | 'center' | 'right' | 'justify';
+  isBullet?: boolean;
+  bulletText?: string;
+  bulletFontSizePx?: number;
+}
+
+function isColorDark(hex: string): boolean {
+  if (!hex || hex === 'transparent') return false;
+  const clean = hex.replace('#', '');
+  if (clean.length < 6) return false;
+  const r = parseInt(clean.substring(0, 2), 16) || 0;
+  const g = parseInt(clean.substring(2, 4), 16) || 0;
+  const b = parseInt(clean.substring(4, 6), 16) || 0;
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum < 0.65;
+}
+
+export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
+  const { width: pageWidthPx, height: pageHeightPx } = getPageDimensionsPx(
+    doc.section.page_size,
+    doc.section.orientation
+  );
+
+  const marginLeftPx = Math.max(36, twipsToPx(doc.section.margins.left_twips));
+  const marginRightPx = Math.max(36, twipsToPx(doc.section.margins.right_twips));
+  const marginTopPx = Math.max(36, twipsToPx(doc.section.margins.top_twips));
+  const marginBottomPx = Math.max(36, twipsToPx(doc.section.margins.bottom_twips));
+
+  const totalContentWidth = Math.max(200, pageWidthPx - marginLeftPx - marginRightPx);
+  const totalContentHeight = Math.max(200, pageHeightPx - marginTopPx - marginBottomPx);
+
+  const numColumns = Math.max(1, doc.section.columns || 1);
+  const columnGapPx = twipsToPx(doc.section.column_gap_twips || 720);
+  const columnWidthPx =
+    numColumns > 1
+      ? (totalContentWidth - columnGapPx * (numColumns - 1)) / numColumns
+      : totalContentWidth;
+
+  const pages: PageDisplayList[] = [];
+
+  function createNewPage(): PageDisplayList {
+    const pageIndex = pages.length;
+    const newPage: PageDisplayList = {
+      page_index: pageIndex,
+      width_px: pageWidthPx,
+      height_px: pageHeightPx,
+      bg_color: doc.section.page_color || '#FFFFFF',
+      header_text: doc.section.show_header ? doc.section.header_text : '',
+      footer_text: doc.section.show_footer ? doc.section.footer_text : '',
+      page_number_text: '',
+      page_number_x: pageWidthPx - marginRightPx,
+      page_number_y: pageHeightPx - marginBottomPx / 2,
+      comments: [],
+      items: [],
+    };
+
+    // Watermark
+    if (doc.section.watermark && doc.section.watermark.enabled && doc.section.watermark.text) {
+      newPage.watermark = {
+        text: doc.section.watermark.text,
+        font: doc.section.watermark.font || 'Calibri',
+        font_size_px: ptToPx(doc.section.watermark.fontSize || 72),
+        color: doc.section.watermark.color || '#CBD5E1',
+        opacity: doc.section.watermark.opacity ?? 0.15,
+        layout: doc.section.watermark.layout || 'diagonal',
+        x: pageWidthPx / 2,
+        y: pageHeightPx / 2,
+        angle_rad: doc.section.watermark.layout === 'diagonal' ? -Math.PI / 4 : 0,
+      };
+    }
+
+    // Page Border with full options (applyTo, measureFrom, independent margin distances, art frame)
+    if (doc.section.page_border && doc.section.page_border.enabled) {
+      const pb = doc.section.page_border;
+      const applyTo = pb.applyTo || 'all_pages';
+      const pageIndex = pages.length; // 0-based index of this new page
+      const shouldApply =
+        applyTo === 'all_pages' ||
+        (applyTo === 'first_page' && pageIndex === 0) ||
+        (applyTo === 'except_first' && pageIndex > 0);
+
+      if (shouldApply && pb.style !== 'none') {
+        const measureFrom = pb.measureFrom || 'edge';
+        const topPt = pb.topDistancePt ?? pb.distancePt ?? 18;
+        const btmPt = pb.bottomDistancePt ?? pb.distancePt ?? 18;
+        const leftPt = pb.leftDistancePt ?? pb.distancePt ?? 18;
+        const rightPt = pb.rightDistancePt ?? pb.distancePt ?? 18;
+
+        let borderX = ptToPx(leftPt);
+        let borderY = ptToPx(topPt);
+        let borderW = pageWidthPx - borderX - ptToPx(rightPt);
+        let borderH = pageHeightPx - borderY - ptToPx(btmPt);
+
+        if (measureFrom === 'text') {
+          const marginLPx = twipsToPx(doc.section.margins.left_twips);
+          const marginRPx = twipsToPx(doc.section.margins.right_twips);
+          const marginTPx = twipsToPx(doc.section.margins.top_twips);
+          const marginBPx = twipsToPx(doc.section.margins.bottom_twips);
+
+          borderX = Math.max(12, marginLPx - ptToPx(leftPt));
+          borderY = Math.max(12, marginTPx - ptToPx(topPt));
+          const rightEdge = Math.min(pageWidthPx - 12, pageWidthPx - marginRPx + ptToPx(rightPt));
+          const btmEdge = Math.min(pageHeightPx - 12, pageHeightPx - marginBPx + ptToPx(btmPt));
+          borderW = Math.max(50, rightEdge - borderX);
+          borderH = Math.max(50, btmEdge - borderY);
+        }
+
+        newPage.page_border = {
+          x: borderX,
+          y: borderY,
+          width: borderW,
+          height: borderH,
+          color: pb.color || '#000000',
+          width_px: ptToPx(pb.widthPt || 1.5),
+          style: pb.lineStyle || pb.style || 'solid',
+          artStyle: pb.style === 'art' ? (pb.artStyle || 'gold_frame') : undefined,
+          edges: pb.edges || { top: true, bottom: true, left: true, right: true },
+          shadow: pb.style === 'shadow',
+          threeD: pb.style === '3d',
+        };
+      }
+    }
+
+    pages.push(newPage);
+    return newPage;
+  }
+
+  let currentPage = createNewPage();
+  let currentColumn = 0;
+  let cursorY = marginTopPx;
+
+  function advanceToNextPageOrColumn() {
+    if (currentColumn + 1 < numColumns) {
+      currentColumn += 1;
+      cursorY = marginTopPx;
+    } else {
+      currentPage = createNewPage();
+      currentColumn = 0;
+      cursorY = marginTopPx;
+    }
+  }
+
+  function getColumnLeft(colIdx: number): number {
+    return marginLeftPx + colIdx * (columnWidthPx + columnGapPx);
+  }
+
+  // Iterate Block Elements
+  let listNumberCounter = 0;
+  for (let blockIdx = 0; blockIdx < doc.body.length; blockIdx++) {
+    const block = doc.body[blockIdx];
+
+    if (block.type === 'paragraph') {
+      if (block.data.list_type === 'number') {
+        listNumberCounter++;
+      } else {
+        listNumberCounter = 0;
+      }
+    } else {
+      listNumberCounter = 0;
+    }
+
+    if (block.type === 'page_break') {
+      if (block.breakPage) {
+        currentPage = createNewPage();
+        currentColumn = 0;
+        cursorY = marginTopPx;
+        continue;
+      } else {
+        // Visual Page Break Divider Line
+        const style = block.style || 'dotted';
+        if (cursorY + 32 > marginTopPx + totalContentHeight) {
+          advanceToNextPageOrColumn();
+        }
+        const colLeft = getColumnLeft(currentColumn);
+        const colW = columnWidthPx;
+        const lineY = cursorY + 14;
+
+        // Customizable badge text (can be edited by typing)
+        const badgeText = block.label !== undefined ? block.label : (style === 'solid' ? '— Page Break —' : '··· Page Break ···');
+        const textFontPt = pxToPt(10);
+        const textW = measureText(badgeText || ' ', 'monospace', textFontPt, true, false);
+        const badgeW = Math.max(90, Math.round(textW + 20));
+        const badgeH = 20;
+        const badgeX = Math.round(colLeft + (colW - badgeW) / 2);
+        const badgeY = Math.round(lineY - badgeH / 2);
+
+        // Left line segment
+        currentPage.items.push({
+          type: 'Line',
+          x1: colLeft,
+          y1: lineY,
+          x2: badgeX - 8,
+          y2: lineY,
+          stroke_color: '#94a3b8',
+          stroke_width: style === 'solid' ? 2 : 1.5,
+          dashed: style === 'dotted',
+        });
+
+        // Centered badge background
+        currentPage.items.push({
+          type: 'Rect',
+          id: `pb_bg_${blockIdx}`,
+          x: badgeX,
+          y: badgeY,
+          width: badgeW,
+          height: badgeH,
+          fill_color: '#f8fafc',
+          stroke_color: '#cbd5e1',
+          stroke_width: 1,
+          radius: 4,
+          block_idx: blockIdx,
+        });
+
+        // Centered badge text
+        currentPage.items.push({
+          type: 'Text',
+          id: `pb_${blockIdx}`,
+          x: badgeX + 10,
+          y: badgeY + 14,
+          text: badgeText,
+          placeholder: !badgeText ? 'Page Break' : undefined,
+          font_family: 'monospace',
+          font_size_px: 10,
+          bold: true,
+          italic: false,
+          underline: false,
+          strikethrough: false,
+          color: '#475569',
+          block_idx: blockIdx,
+          run_idx: 0,
+          char_start: 0,
+          width_px: textW,
+          height_px: badgeH,
+        });
+
+        // Right line segment
+        currentPage.items.push({
+          type: 'Line',
+          x1: badgeX + badgeW + 8,
+          y1: lineY,
+          x2: colLeft + colW,
+          y2: lineY,
+          stroke_color: '#94a3b8',
+          stroke_width: style === 'solid' ? 2 : 1.5,
+          dashed: style === 'dotted',
+        });
+
+        cursorY = lineY + 18;
+        continue;
+      }
+    }
+
+    if (block.type === 'column_break') {
+      if (doc.section.columns < 2) {
+        doc.section.columns = 2;
+      }
+      advanceToNextPageOrColumn();
+      continue;
+    }
+
+    if (block.type === 'image') {
+      const img = block.data;
+      const displayW = Math.min(img.width_px, columnWidthPx);
+      const displayH = (img.height_px * displayW) / (img.width_px || 1);
+      const wrap = img.wrapMode || 'inline';
+
+      let imgX = getColumnLeft(currentColumn);
+      let imgY = cursorY;
+
+      if (img.position) {
+        if (img.position.alignH === 'left') {
+          imgX = marginLeftPx;
+        } else if (img.position.alignH === 'center') {
+          imgX = Math.round((pageWidthPx - displayW) / 2);
+        } else if (img.position.alignH === 'right') {
+          imgX = pageWidthPx - marginRightPx - displayW;
+        } else if (img.position.x !== undefined) {
+          imgX = img.position.x;
+        }
+
+        if (img.position.alignV === 'top') {
+          imgY = marginTopPx;
+        } else if (img.position.alignV === 'middle') {
+          imgY = Math.round((pageHeightPx - displayH) / 2);
+        } else if (img.position.alignV === 'bottom') {
+          imgY = pageHeightPx - marginBottomPx - displayH;
+        } else if (img.position.y !== undefined) {
+          imgY = img.position.y;
+        }
+      }
+
+      if (wrap !== 'behind' && wrap !== 'in_front') {
+        if (cursorY + displayH > marginTopPx + totalContentHeight) {
+          advanceToNextPageOrColumn();
+          imgY = cursorY;
+        }
+      }
+
+      currentPage.items.push({
+        type: 'Image',
+        id: img.id,
+        x: imgX,
+        y: imgY,
+        width: displayW,
+        height: displayH,
+        src: img.src,
+        alt: img.alt || '',
+        styleId: img.styleId,
+        borderColor: img.borderColor,
+        borderWidth: img.borderWidth,
+        borderStyle: img.borderStyle,
+        effectId: img.effectId,
+        brightness: img.brightness,
+        contrast: img.contrast,
+        colorPreset: img.colorPreset,
+        artisticEffect: img.artisticEffect,
+        crop: img.crop,
+        wrapMode: wrap,
+        rotation: img.rotation,
+        flipH: img.flipH,
+        flipV: img.flipV,
+        opacity: img.opacity,
+        zIndex: img.zIndex,
+        vectorSvg: img.vectorSvg,
+      });
+
+      if (wrap !== 'behind' && wrap !== 'in_front') {
+        cursorY = Math.max(cursorY, imgY + displayH + 16);
+      }
+      continue;
+    }
+
+    if (block.type === 'illustration') {
+      const ill = block.data;
+      const displayW = ill.wrapMode === 'inline' && !ill.position?.x
+        ? Math.min(ill.width_px || 540, columnWidthPx)
+        : (ill.width_px || 540);
+      const displayH = ill.height_px || 240;
+      const wrap = ill.wrapMode || 'inline';
+
+      let illX = getColumnLeft(currentColumn);
+      let illY = cursorY;
+
+      if (ill.position) {
+        if (ill.position.alignH === 'left') {
+          illX = marginLeftPx;
+        } else if (ill.position.alignH === 'center') {
+          illX = Math.round((pageWidthPx - displayW) / 2);
+        } else if (ill.position.alignH === 'right') {
+          illX = pageWidthPx - marginRightPx - displayW;
+        } else if (ill.position.x !== undefined) {
+          illX = ill.position.x;
+        }
+
+        if (ill.position.alignV === 'top') {
+          illY = marginTopPx;
+        } else if (ill.position.alignV === 'middle') {
+          illY = Math.round((pageHeightPx - displayH) / 2);
+        } else if (ill.position.alignV === 'bottom') {
+          illY = pageHeightPx - marginBottomPx - displayH;
+        } else if (ill.position.y !== undefined) {
+          illY = ill.position.y;
+        }
+      }
+
+      if (wrap !== 'behind' && wrap !== 'in_front') {
+        if (cursorY + displayH > marginTopPx + totalContentHeight) {
+          advanceToNextPageOrColumn();
+          illY = cursorY;
+        }
+      }
+
+      currentPage.items.push({
+        type: 'Illustration',
+        id: ill.id,
+        illustrationType: ill.illustrationType,
+        x: illX,
+        y: illY,
+        width: displayW,
+        height: displayH,
+        html: ill.html,
+        data: ill.data,
+        wrapMode: wrap,
+        rotation: ill.rotation,
+        flipH: ill.flipH,
+        flipV: ill.flipV,
+        opacity: ill.opacity,
+        zIndex: ill.zIndex,
+        vectorSvg: ill.vectorSvg,
+      });
+
+      if (wrap !== 'behind' && wrap !== 'in_front') {
+        cursorY = Math.max(cursorY, illY + displayH + 16);
+      }
+      continue;
+    }
+
+    if (block.type === 'table') {
+      const tbl = block.data;
+      const numCols = Math.max(1, tbl.rows[0]?.cells.length || 1);
+      const colWidth = columnWidthPx / numCols;
+      const themeColor = tbl.theme_color || '#185ABD';
+      const styleOptions = tbl.style_options || { headerRow: true, bandedRows: true };
+
+      for (let rIdx = 0; rIdx < tbl.rows.length; rIdx++) {
+        const row = tbl.rows[rIdx];
+        const rowHeight = 28;
+
+        if (cursorY + rowHeight > marginTopPx + totalContentHeight) {
+          advanceToNextPageOrColumn();
+        }
+
+        const startX = getColumnLeft(currentColumn);
+
+        for (let cIdx = 0; cIdx < row.cells.length; cIdx++) {
+          const cell = row.cells[cIdx];
+          const cellX = startX + cIdx * colWidth;
+
+          const preset = tbl.style_preset || 'plain_grid';
+          const isHeader = (styleOptions.headerRow !== false && rIdx === 0);
+          const isTotal = (Boolean(styleOptions.totalRow) && rIdx === tbl.rows.length - 1);
+          const isFirstCol = (Boolean(styleOptions.firstColumn) && cIdx === 0);
+          const isLastCol = (Boolean(styleOptions.lastColumn) && cIdx === row.cells.length - 1);
+          const isBandedRow = (Boolean(styleOptions.bandedRows) && rIdx % 2 === 1 && !isHeader && !isTotal);
+          const isBandedCol = (Boolean(styleOptions.bandedColumns) && cIdx % 2 === 1 && !isFirstCol && !isLastCol);
+
+          let cellFill = cell.shading;
+          if (!cellFill) {
+            if (isHeader) {
+              if (preset === 'borderless') {
+                cellFill = 'transparent';
+              } else if (preset === 'dark_slate') {
+                cellFill = '#1E293B';
+              } else if (preset === 'list_table') {
+                cellFill = 'transparent';
+              } else {
+                // Table Theme Palette decides the header color - fully opaque & rich!
+                cellFill = themeColor;
+              }
+            } else if (isTotal) {
+              cellFill = '#F1F5F9';
+            } else if (isFirstCol) {
+              cellFill = '#F8FAFC';
+            } else if (isLastCol) {
+              cellFill = '#F8FAFC';
+            } else if (isBandedRow && isBandedCol) {
+              cellFill = '#E2E8F0';
+            } else if (isBandedRow || isBandedCol) {
+              // Banded columns have the same light greyish color as banded rows
+              cellFill = '#F1F5F9';
+            } else {
+              cellFill = preset === 'borderless' ? 'transparent' : '#FFFFFF';
+            }
+          }
+
+          let defaultEdges: { top?: boolean; bottom?: boolean; left?: boolean; right?: boolean } | null = null;
+          let defaultStroke = cell.border_color || '#CBD5E1';
+          let defaultWidth = cell.border_width_pt || 1;
+
+          if (preset === 'borderless') {
+            defaultStroke = 'transparent';
+            defaultEdges = { top: false, bottom: false, left: false, right: false };
+          } else if (preset === 'list_table') {
+            defaultEdges = { top: true, bottom: true, left: false, right: false };
+          } else if (preset === 'light_grid') {
+            defaultStroke = `${themeColor}38`;
+          }
+
+          currentPage.items.push({
+            type: 'Rect',
+            x: cellX,
+            y: cursorY,
+            width: colWidth,
+            height: rowHeight,
+            fill_color: cellFill,
+            stroke_color: defaultStroke,
+            stroke_width: defaultWidth,
+            border_edges: cell.border_edges ?? defaultEdges,
+            block_idx: blockIdx,
+            table_cell: { row_idx: rIdx, col_idx: cIdx },
+          });
+
+          if (!cell.paragraphs || cell.paragraphs.length === 0) {
+            cell.paragraphs = [createDefaultParagraph('')];
+          }
+          const primaryP = cell.paragraphs[0];
+          if (!primaryP.runs || primaryP.runs.length === 0) {
+            primaryP.runs = [createDefaultRun('')];
+          }
+
+          let totalW = 0;
+          for (const r of primaryP.runs) {
+            if (r.text) {
+              totalW += measureText(
+                r.text,
+                r.font_family || 'Calibri',
+                r.font_size_pt || 11,
+                Boolean(r.bold || (rIdx === 0 && styleOptions.headerRow !== false)),
+                Boolean(r.italic)
+              );
+            }
+          }
+
+          let startRunX = cellX + 6;
+          if (primaryP.alignment === 'center') {
+            startRunX = cellX + Math.max(6, (colWidth - totalW) / 2);
+          } else if (primaryP.alignment === 'right') {
+            startRunX = cellX + Math.max(6, colWidth - 6 - totalW);
+          }
+
+          let cellCharOffset = 0;
+          let currentRunX = startRunX;
+          const baselineY = cursorY + 18;
+
+          for (let runIdx = 0; runIdx < primaryP.runs.length; runIdx++) {
+            const r = primaryP.runs[runIdx];
+            const isHeaderBold = (rIdx === 0 && styleOptions.headerRow !== false);
+            const isTotalBold = (rIdx === tbl.rows.length - 1 && styleOptions.totalRow);
+            const isFirstColBold = (cIdx === 0 && styleOptions.firstColumn);
+            const isLastColBold = (cIdx === row.cells.length - 1 && styleOptions.lastColumn);
+            const runBold = Boolean(r.bold || isHeaderBold || isTotalBold || isFirstColBold || isLastColBold);
+
+            let runColor = r.color || '#1E293B';
+            if (isHeader && cellFill && cellFill !== 'transparent') {
+              runColor = isColorDark(cellFill) ? '#FFFFFF' : '#0F172A';
+            }
+            const fontPt = r.font_size_pt || 10.5;
+            const fontPx = ptToPx(fontPt);
+            const runW = r.text
+              ? measureText(r.text, r.font_family || 'Calibri', fontPt, runBold, Boolean(r.italic))
+              : 0;
+
+            currentPage.items.push({
+              type: 'Text',
+              id: `${cell.id}-r${runIdx}`,
+              x: currentRunX,
+              y: baselineY,
+              text: r.text || '',
+              font_family: r.font_family || 'Calibri',
+              font_size_px: fontPx,
+              bold: runBold,
+              italic: Boolean(r.italic),
+              underline: Boolean(r.underline),
+              strikethrough: Boolean(r.strikethrough),
+              color: runColor,
+              highlight: r.highlight || null,
+              text_effect: r.text_effect || null,
+              bookmark_name: r.bookmark_name || null,
+              link_url: r.link_url || null,
+              comment_id: r.comment_id || null,
+              block_idx: blockIdx,
+              run_idx: runIdx,
+              char_start: cellCharOffset,
+              width_px: runW,
+              height_px: 16,
+              table_cell: { row_idx: rIdx, col_idx: cIdx },
+            });
+
+            currentRunX += runW;
+            cellCharOffset += (r.text || '').length;
+          }
+        }
+
+        cursorY += rowHeight;
+      }
+
+      cursorY += 12;
+      continue;
+    }
+
+    if (block.type === 'paragraph') {
+      const p = block.data;
+      let indentLeft = twipsToPx(p.indent_left_twips || 0);
+      if (p.list_type && indentLeft < 24) {
+        indentLeft = 24;
+      }
+      const indentRight = twipsToPx(p.indent_right_twips || 0);
+      const firstLineIndent = twipsToPx(p.first_line_twips || 0);
+      const spaceBefore = twipsToPx(p.spacing_before_twips !== undefined ? p.spacing_before_twips : 0);
+      const spaceAfter = twipsToPx(p.spacing_after_twips !== undefined ? p.spacing_after_twips : 0);
+      const lineMultiplier = Math.max(1.0, p.line_spacing_multiplier || 1.15);
+
+      cursorY += spaceBefore;
+
+      const hasBorderEdges = Boolean(p.border_edges && (p.border_edges.top || p.border_edges.bottom || p.border_edges.left || p.border_edges.right));
+      const hasBorder = Boolean(p.border && p.border !== 'none') || hasBorderEdges;
+      const isBoxed = Boolean(p.is_textbox || p.background_color || hasBorder);
+      const padX = isBoxed ? (p.padding_pt ? ptToPx(p.padding_pt) : (p.is_textbox ? 16 : 8)) : 0;
+      const padY = isBoxed ? (p.padding_pt ? ptToPx(p.padding_pt) * 0.75 : (p.is_textbox ? 12 : 4)) : 0;
+
+      const hasAnyText = p.runs.some((r) => r.text.replace(/\r?\n/g, '').length > 0);
+      if (!hasAnyText) {
+        const primaryRun = p.runs[0] || createDefaultRun('');
+        const fontSizePx = ptToPx(primaryRun.font_size_pt);
+        const lineHeight = fontSizePx * lineMultiplier;
+        const totalBoxHeight = lineHeight + padY * 2;
+
+        if (cursorY + totalBoxHeight > marginTopPx + totalContentHeight) {
+          advanceToNextPageOrColumn();
+        }
+
+        const colLeft = getColumnLeft(currentColumn);
+        const boxLeft = colLeft + indentLeft;
+        const boxRight = colLeft + columnWidthPx - indentRight;
+        const boxWidth = Math.max(80, boxRight - boxLeft);
+
+        if (isBoxed) {
+          const strokeWidth = p.border_width_pt ? ptToPx(p.border_width_pt) : (p.is_textbox ? 1.5 : 1);
+          const strokeColor = hasBorder ? (p.border_color || '#185ABD') : (p.is_textbox ? '#CBD5E1' : null);
+          const fillColor = p.background_color || (p.is_textbox ? '#FFFFFF' : null);
+
+          let effectiveEdges = p.border_edges;
+          if (!effectiveEdges && p.border && p.border !== 'none') {
+            if (p.border === 'bottom') effectiveEdges = { top: false, bottom: true, left: false, right: false };
+            else if (p.border === 'top') effectiveEdges = { top: true, bottom: false, left: false, right: false };
+            else if (p.border === 'left') effectiveEdges = { top: false, bottom: false, left: true, right: false };
+            else if (p.border === 'right') effectiveEdges = { top: false, bottom: false, left: false, right: true };
+            else effectiveEdges = { top: true, bottom: true, left: true, right: true };
+          }
+
+          currentPage.items.push({
+            type: 'Rect',
+            x: boxLeft,
+            y: cursorY,
+            width: boxWidth,
+            height: totalBoxHeight,
+            fill_color: fillColor,
+            stroke_color: strokeColor,
+            stroke_width: strokeWidth,
+            radius: p.is_textbox ? 8 : 0,
+            border_edges: effectiveEdges,
+            shadow: Boolean(p.is_textbox),
+            block_idx: blockIdx,
+          });
+
+          // Draw left accent bar if sidebar or quote style
+          const edges = p.border_edges;
+          if (edges && edges.left && !edges.top && !edges.bottom && !edges.right) {
+            const accentColor = p.border_color || '#2563EB';
+            const accentWidth = Math.max(3.5, strokeWidth);
+            currentPage.items.push({
+              type: 'Rect',
+              x: boxLeft,
+              y: cursorY,
+              width: accentWidth,
+              height: totalBoxHeight,
+              fill_color: accentColor,
+              stroke_color: null,
+              stroke_width: 0,
+              radius: p.is_textbox ? 4 : 0,
+              block_idx: blockIdx,
+            });
+          }
+        }
+
+        const startX = boxLeft + padX;
+        const baselineY = cursorY + padY + fontSizePx * 0.85;
+
+        if (p.list_type) {
+          const bulletStr = p.list_type === 'number' ? `${listNumberCounter}.` : '•';
+          const bulletW = measureText(bulletStr, 'Calibri', 11, false, false);
+          currentPage.items.push({
+            type: 'Bullet',
+            x: Math.max(marginLeftPx, startX - bulletW - 6),
+            y: baselineY,
+            text: bulletStr,
+            font_size_px: fontSizePx,
+            color: '#1E293B',
+          });
+        }
+
+        const placeholderText = primaryRun.placeholder || p.placeholder || (p.is_textbox ? 'Type your text here...' : null);
+
+        currentPage.items.push({
+          type: 'Text',
+          id: `${p.id}-empty`,
+          x: startX,
+          y: baselineY,
+          text: '',
+          placeholder: placeholderText,
+          font_family: primaryRun.font_family,
+          font_size_px: fontSizePx,
+          bold: primaryRun.bold,
+          italic: primaryRun.italic,
+          underline: primaryRun.underline,
+          strikethrough: primaryRun.strikethrough,
+          color: primaryRun.color,
+          highlight: primaryRun.highlight,
+          text_effect: primaryRun.text_effect || null,
+          block_idx: blockIdx,
+          run_idx: 0,
+          char_start: 0,
+          width_px: 0,
+          height_px: lineHeight,
+        });
+
+        cursorY += totalBoxHeight + spaceAfter;
+        continue;
+      }
+
+      const lines: LayoutLine[] = [];
+      let curLineFrags: LineFragment[] = [];
+      let curLineWidth = 0;
+      let curLineMaxFontSize = 14;
+
+      const isFirstLine = lines.length === 0;
+      let effectiveMaxWidth = columnWidthPx - indentLeft - indentRight - padX * 2 - (isFirstLine ? firstLineIndent : 0);
+      effectiveMaxWidth = Math.max(100, effectiveMaxWidth);
+
+      for (let rIdx = 0; rIdx < p.runs.length; rIdx++) {
+        const run = p.runs[rIdx];
+        const fontSizePx = ptToPx(run.font_size_pt);
+        const text = run.text;
+        let charStart = 0;
+
+        if (text.length === 0) {
+          curLineFrags.push({
+            run,
+            text: '',
+            block_idx: blockIdx,
+            run_idx: rIdx,
+            char_start: 0,
+            width: 0,
+            fontSizePx,
+          });
+          continue;
+        }
+
+        const isBookmarkTag = Boolean(
+          run.bookmark_name &&
+          run.text &&
+          (
+            run.text.startsWith('[') ||
+            run.text.endsWith(']') ||
+            run.text.includes('🔖') ||
+            run.text.includes('🏷')
+          )
+        );
+        const textLines = isBookmarkTag ? [text] : text.split('\n');
+
+        for (let lIdx = 0; lIdx < textLines.length; lIdx++) {
+          if (lIdx > 0) {
+            // Explicit soft line break: flush current line
+            const lineHeight = curLineMaxFontSize * lineMultiplier;
+            const isBulletLine = lines.length === 0 && (p.list_type === 'bullet' || p.list_type === 'number');
+            const bulletStr = p.list_type === 'number' ? `${listNumberCounter}.` : '•';
+            lines.push({
+              fragments: curLineFrags.length > 0 ? curLineFrags : [{
+                run,
+                text: '',
+                block_idx: blockIdx,
+                run_idx: rIdx,
+                char_start: charStart,
+                width: 0,
+                fontSizePx,
+              }],
+              width: curLineWidth,
+              height: lineHeight,
+              ascent: curLineMaxFontSize * 0.85,
+              block_idx: blockIdx,
+              align: p.alignment,
+              isBullet: isBulletLine,
+              bulletText: bulletStr,
+              bulletFontSizePx: curLineMaxFontSize,
+            });
+
+            curLineFrags = [];
+            curLineWidth = 0;
+            curLineMaxFontSize = fontSizePx;
+            effectiveMaxWidth = Math.max(100, columnWidthPx - indentLeft - indentRight);
+          }
+
+          const lineSegment = textLines[lIdx];
+          if (!lineSegment) continue;
+
+          const words = isBookmarkTag ? [lineSegment] : lineSegment.split(/(?<=\s)/);
+
+          for (const word of words) {
+            if (!word) continue;
+            const wordWidth = measureText(
+              word,
+              run.font_family,
+              run.font_size_pt,
+              run.bold,
+              run.italic
+            );
+
+            if (curLineWidth + wordWidth > effectiveMaxWidth && curLineFrags.length > 0) {
+              const lineHeight = curLineMaxFontSize * lineMultiplier;
+              const isBulletLine = lines.length === 0 && (p.list_type === 'bullet' || p.list_type === 'number');
+              const bulletStr = p.list_type === 'number' ? `${listNumberCounter}.` : '•';
+              lines.push({
+                fragments: curLineFrags,
+                width: curLineWidth,
+                height: lineHeight,
+                ascent: curLineMaxFontSize * 0.85,
+                block_idx: blockIdx,
+                align: p.alignment,
+                isBullet: isBulletLine,
+                bulletText: bulletStr,
+                bulletFontSizePx: curLineMaxFontSize,
+              });
+
+              curLineFrags = [];
+              curLineWidth = 0;
+              curLineMaxFontSize = 14;
+              effectiveMaxWidth = Math.max(100, columnWidthPx - indentLeft - indentRight);
+            }
+
+            curLineFrags.push({
+              run,
+              text: word,
+              block_idx: blockIdx,
+              run_idx: rIdx,
+              char_start: charStart,
+              width: wordWidth,
+              fontSizePx,
+            });
+
+            curLineWidth += wordWidth;
+            curLineMaxFontSize = Math.max(curLineMaxFontSize, fontSizePx);
+            charStart += word.length;
+          }
+        }
+      }
+
+      if (curLineFrags.length > 0) {
+        const lineHeight = curLineMaxFontSize * lineMultiplier;
+        const isBulletLine = lines.length === 0 && (p.list_type === 'bullet' || p.list_type === 'number');
+        const bulletStr = p.list_type === 'number' ? `${listNumberCounter}.` : '•';
+        lines.push({
+          fragments: curLineFrags,
+          width: curLineWidth,
+          height: lineHeight,
+          ascent: curLineMaxFontSize * 0.85,
+          block_idx: blockIdx,
+          align: p.alignment,
+          isBullet: isBulletLine,
+          bulletText: bulletStr,
+          bulletFontSizePx: curLineMaxFontSize,
+        });
+      }
+
+      const colLeft = getColumnLeft(currentColumn);
+      const boxLeft = colLeft + indentLeft;
+      const boxRight = colLeft + columnWidthPx - indentRight;
+      const boxWidth = Math.max(80, boxRight - boxLeft);
+      const totalLinesHeight = lines.reduce((acc, l) => acc + l.height, 0);
+      const totalBoxHeight = isBoxed ? (totalLinesHeight + padY * 2) : totalLinesHeight;
+
+      if (cursorY + totalBoxHeight > marginTopPx + totalContentHeight) {
+        advanceToNextPageOrColumn();
+      }
+
+      if (isBoxed) {
+        const strokeWidth = p.border_width_pt ? ptToPx(p.border_width_pt) : (p.is_textbox ? 1.5 : 1);
+        const strokeColor = hasBorder ? (p.border_color || '#185ABD') : (p.is_textbox ? '#CBD5E1' : null);
+        const fillColor = p.background_color || (p.is_textbox ? '#FFFFFF' : null);
+
+        let effectiveEdges = p.border_edges;
+        if (!effectiveEdges && p.border && p.border !== 'none') {
+          if (p.border === 'bottom') effectiveEdges = { top: false, bottom: true, left: false, right: false };
+          else if (p.border === 'top') effectiveEdges = { top: true, bottom: false, left: false, right: false };
+          else if (p.border === 'left') effectiveEdges = { top: false, bottom: false, left: true, right: false };
+          else if (p.border === 'right') effectiveEdges = { top: false, bottom: false, left: false, right: true };
+          else effectiveEdges = { top: true, bottom: true, left: true, right: true };
+        }
+
+        currentPage.items.push({
+          type: 'Rect',
+          x: boxLeft,
+          y: cursorY,
+          width: boxWidth,
+          height: totalBoxHeight,
+          fill_color: fillColor,
+          stroke_color: strokeColor,
+          stroke_width: strokeWidth,
+          radius: p.is_textbox ? 8 : 0,
+          border_edges: effectiveEdges,
+          shadow: Boolean(p.is_textbox),
+          block_idx: blockIdx,
+        });
+
+        // Draw left accent bar if sidebar or quote style
+        const edges = p.border_edges;
+        if (edges && edges.left && !edges.top && !edges.bottom && !edges.right) {
+          const accentColor = p.border_color || '#2563EB';
+          const accentWidth = Math.max(3.5, strokeWidth);
+          currentPage.items.push({
+            type: 'Rect',
+            x: boxLeft,
+            y: cursorY,
+            width: accentWidth,
+            height: totalBoxHeight,
+            fill_color: accentColor,
+            stroke_color: null,
+            stroke_width: 0,
+            radius: p.is_textbox ? 4 : 0,
+            block_idx: blockIdx,
+          });
+        }
+      }
+
+      let lineCursorY = cursorY + padY;
+      for (let lIdx = 0; lIdx < lines.length; lIdx++) {
+        const line = lines[lIdx];
+
+        let lineX = colLeft + indentLeft + padX + (lIdx === 0 ? firstLineIndent : 0);
+
+        const availWidth = columnWidthPx - indentLeft - indentRight - padX * 2 - (lIdx === 0 ? firstLineIndent : 0);
+        if (line.align === 'center') {
+          lineX += Math.max(0, (availWidth - line.width) / 2);
+        } else if (line.align === 'right') {
+          lineX += Math.max(0, availWidth - line.width);
+        }
+
+        if (line.isBullet) {
+          const bulletStr = p.list_type === 'number' ? `${listNumberCounter}.` : '•';
+          const bulletW = measureText(bulletStr, 'Calibri', 11, false, false);
+          currentPage.items.push({
+            type: 'Bullet',
+            x: Math.max(marginLeftPx, lineX - bulletW - 6),
+            y: lineCursorY + line.ascent,
+            text: bulletStr,
+            font_size_px: line.bulletFontSizePx || 14,
+            color: '#1E293B',
+          });
+        }
+
+        let fragX = lineX;
+        for (let fIdx = 0; fIdx < line.fragments.length; fIdx++) {
+          const frag = line.fragments[fIdx];
+          const baselineY = lineCursorY + line.ascent;
+
+          currentPage.items.push({
+            type: 'Text',
+            id: `${frag.run.id}-${lIdx}-${fIdx}`,
+            x: fragX,
+            y: baselineY,
+            text: frag.text,
+            font_family: frag.run.font_family,
+            font_size_px: frag.fontSizePx,
+            bold: frag.run.bold,
+            italic: frag.run.italic,
+            underline: frag.run.underline,
+            strikethrough: frag.run.strikethrough,
+            color: frag.run.color,
+            highlight: frag.run.highlight,
+            text_effect: frag.run.text_effect || null,
+            bookmark_name: frag.run.bookmark_name || null,
+            link_url: frag.run.link_url || null,
+            comment_id: frag.run.comment_id || null,
+            block_idx: frag.block_idx,
+            run_idx: frag.run_idx,
+            char_start: frag.char_start,
+            width_px: frag.width,
+            height_px: line.height,
+          });
+
+          if (frag.run.comment_id) {
+            const cId = frag.run.comment_id;
+            if (!currentPage.comments) currentPage.comments = [];
+            const existing = currentPage.comments.find((c) => c.id === cId);
+            const anchorX = Math.round(fragX + frag.width + 4);
+            const anchorY = Math.round(baselineY - frag.fontSizePx * 0.4);
+            if (!existing) {
+              const meta = doc.comments ? doc.comments[cId] : null;
+              currentPage.comments.push({
+                id: cId,
+                x: anchorX,
+                y: anchorY,
+                author: meta?.author || 'Reviewer',
+                date: meta?.date || 'Just now',
+                text: meta?.text || 'Comment',
+                selectedText: meta?.selectedText || (frag.text ? frag.text.trim() : undefined),
+              });
+            } else {
+              existing.x = Math.max(existing.x, anchorX);
+              existing.y = anchorY;
+            }
+          }
+
+          fragX += frag.width;
+        }
+
+        lineCursorY += line.height;
+      }
+
+      cursorY += totalBoxHeight + spaceAfter;
+    }
+  }
+
+  // Update Page Numbering across all generated pages
+  const totalPageCount = pages.length;
+  const numFmt = doc.section.page_number_format || 'none';
+  const numPos = doc.section.page_number_position || 'right';
+
+  pages.forEach((pg, index) => {
+    if (numFmt && numFmt !== 'none') {
+      if (numFmt === 'page_x_of_y') {
+        pg.page_number_text = `Page ${index + 1} of ${totalPageCount}`;
+      } else if (numFmt === 'page_x') {
+        pg.page_number_text = `Page ${index + 1}`;
+      } else if (numFmt === 'dashes') {
+        pg.page_number_text = `- ${index + 1} -`;
+      } else if (numFmt === 'roman') {
+        const toRoman = (num: number) => {
+          const lookup: Record<string, number> = {
+            M: 1000, CM: 900, D: 500, CD: 400,
+            C: 100, XC: 90, L: 50, XL: 40,
+            X: 10, IX: 9, V: 5, IV: 4, I: 1
+          };
+          let roman = '';
+          for (const i in lookup) {
+            while (num >= lookup[i]) {
+              roman += i;
+              num -= lookup[i];
+            }
+          }
+          return roman || 'I';
+        };
+        pg.page_number_text = `Page ${toRoman(index + 1)} of ${toRoman(totalPageCount)}`;
+      } else {
+        pg.page_number_text = `${index + 1}`;
+      }
+
+      if (numPos === 'left') {
+        pg.page_number_x = marginLeftPx;
+      } else if (numPos === 'center') {
+        pg.page_number_x = pageWidthPx / 2;
+      } else {
+        pg.page_number_x = pageWidthPx - marginRightPx;
+      }
+      pg.page_number_y = pageHeightPx - marginBottomPx / 2;
+    } else {
+      pg.page_number_text = '';
+    }
+  });
+
+  return pages;
+}

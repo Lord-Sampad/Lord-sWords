@@ -44,6 +44,76 @@ interface SmartArtDataModel {
   items: { id: string; text: string; level: number }[];
 }
 
+interface NumberingDefs {
+  formatFor: (numId: string, ilvl: number) => { prefix: string; isBullet: boolean };
+}
+
+function parseNumberingXml(doc: Document): NumberingDefs {
+  const abstractMap = new Map<string, Map<number, { numFmt: string; lvlText: string }>>();
+  const abstractNums = findDescendants(doc, 'abstractNum');
+  for (const an of abstractNums) {
+    const aId = getAttr(an, 'abstractNumId') || '';
+    const lvlMap = new Map<number, { numFmt: string; lvlText: string }>();
+    const lvls = findDescendants(an, 'lvl');
+    for (const lvl of lvls) {
+      const ilvl = parseInt(getAttr(lvl, 'ilvl') || '0', 10);
+      const numFmt = getAttr(findChild(lvl, 'numFmt'), 'val') || 'bullet';
+      const lvlText = getAttr(findChild(lvl, 'lvlText'), 'val') || '•';
+      lvlMap.set(ilvl, { numFmt, lvlText });
+    }
+    abstractMap.set(aId, lvlMap);
+  }
+
+  const numToAbstract = new Map<string, string>();
+  const nums = findDescendants(doc, 'num');
+  for (const n of nums) {
+    const numId = getAttr(n, 'numId') || '';
+    const aId = getAttr(findChild(n, 'abstractNumId'), 'val') || '';
+    if (numId && aId) {
+      numToAbstract.set(numId, aId);
+    }
+  }
+
+  const counters = new Map<string, number>();
+
+  return {
+    formatFor: (numId: string, ilvl: number) => {
+      const aId = numToAbstract.get(numId) || numId;
+      const lvlMap = abstractMap.get(aId);
+      const fmt = lvlMap?.get(ilvl);
+      const numFmt = (fmt?.numFmt || 'bullet').toLowerCase();
+
+      if (numFmt === 'bullet') {
+        const bulletChar = fmt?.lvlText && fmt.lvlText.length === 1 ? fmt.lvlText : '•';
+        return { prefix: `${bulletChar} `, isBullet: true };
+      }
+
+      const key = `${numId}_${ilvl}`;
+      const current = (counters.get(key) || 0) + 1;
+      counters.set(key, current);
+
+      if (numFmt === 'lowerletter') {
+        const letter = String.fromCharCode(96 + ((current - 1) % 26) + 1);
+        return { prefix: `${letter}. `, isBullet: false };
+      }
+      if (numFmt === 'upperletter') {
+        const letter = String.fromCharCode(64 + ((current - 1) % 26) + 1);
+        return { prefix: `${letter}. `, isBullet: false };
+      }
+      if (numFmt === 'lowerroman') {
+        const romans = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
+        return { prefix: `${romans[current - 1] || current}. `, isBullet: false };
+      }
+
+      return { prefix: `${current}. `, isBullet: false };
+    },
+  };
+}
+
+const defaultNumberingDefs: NumberingDefs = {
+  formatFor: (_numId: string, _ilvl: number) => ({ prefix: '• ', isBullet: true }),
+};
+
 const DEFAULT_CHART_COLORS = ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47', '#264478', '#9E480E'];
 
 /**
@@ -229,6 +299,19 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
     }
   }
 
+  // 4b. Parse numbering definitions (word/numbering.xml)
+  let numberingDefs: NumberingDefs = defaultNumberingDefs;
+  const numFile = zip.file('word/numbering.xml');
+  if (numFile) {
+    try {
+      const numXmlText = await numFile.async('text');
+      const numDoc = parseXmlDocument(numXmlText);
+      numberingDefs = parseNumberingXml(numDoc);
+    } catch (err) {
+      console.warn('Failed to parse numbering XML in docx:', err);
+    }
+  }
+
   // 5. Parse word/document.xml
   const docFile = zip.file('word/document.xml');
   if (!docFile) {
@@ -239,7 +322,7 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
   const docXml = parseXmlDocument(docXmlText);
 
   // Extract Section Properties (margins, orientation, page sizes)
-  let margins = { top: 96, right: 96, bottom: 96, left: 96 };
+  let margins = { top: 1, right: 1, bottom: 1, left: 1 };
   let orientation: 'portrait' | 'landscape' = 'portrait';
   let pageSize = 'letter';
 
@@ -252,10 +335,10 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
       const bottomTwips = parseInt(getAttr(pgMar, 'bottom') || '1440', 10);
       const leftTwips = parseInt(getAttr(pgMar, 'left') || '1440', 10);
       margins = {
-        top: Math.round(topTwips / 15),
-        right: Math.round(rightTwips / 15),
-        bottom: Math.round(bottomTwips / 15),
-        left: Math.round(leftTwips / 15),
+        top: Math.round((topTwips / 1440) * 100) / 100,
+        right: Math.round((rightTwips / 1440) * 100) / 100,
+        bottom: Math.round((bottomTwips / 1440) * 100) / 100,
+        left: Math.round((leftTwips / 1440) * 100) / 100,
       };
     }
     const pgSz = findDescendant(sectPr, 'pgSz');
@@ -286,17 +369,17 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
 
     // A. Paragraphs
     if (tagName === 'p') {
-      const pHtml = processParagraphElement(el, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum);
+      const pHtml = processParagraphElement(el, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum, numberingDefs);
       if (pHtml) htmlParts.push(pHtml);
     }
     // B. Tables
     else if (tagName === 'tbl') {
-      const tblHtml = processTableElement(el, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum);
+      const tblHtml = processTableElement(el, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum, numberingDefs);
       if (tblHtml) htmlParts.push(tblHtml);
     }
   }
 
-  const htmlContent = htmlParts.join('\n');
+  const htmlContent = htmlParts.join('');
   const cleanTitle = fileName.replace(/\.[^/.]+$/, '') || 'Document';
 
   return {
@@ -446,22 +529,35 @@ function processParagraphElement(
   mediaMap: Map<string, string>,
   chartModels: Map<string, ChartDataModel>,
   diagramModels: Map<string, SmartArtDataModel>,
-  textRunsAccum: string[]
+  textRunsAccum: string[],
+  numberingDefs: NumberingDefs = defaultNumberingDefs
 ): string {
-  // Check standalone drawing or pict
-  const drawings = findDescendants(pEl, 'drawing');
-  if (drawings.length > 0) {
-    for (const drawing of drawings) {
-      const illHtml = processDrawingElement(drawing, relsMap, mediaMap, chartModels, diagramModels);
-      if (illHtml) return illHtml;
-    }
+  // Check if paragraph contains text runs
+  const allT = findDescendants(pEl, 't');
+  const hasTextContent = allT.some((t) => Boolean(t.textContent && t.textContent.trim().length > 0));
+
+  // Check if paragraph is solely a page break
+  const pageBrs = findDescendants(pEl, 'br').filter((b) => getAttr(b, 'type') === 'page');
+  if (pageBrs.length > 0 && !hasTextContent) {
+    return '<div class="page-break" data-break-page="true" style="page-break-before: always;"></div>';
   }
 
-  const picts = findDescendants(pEl, 'pict');
-  if (picts.length > 0) {
-    for (const pict of picts) {
-      const pictHtml = processPictElement(pict, relsMap, mediaMap);
-      if (pictHtml) return pictHtml;
+  // If paragraph ONLY contains a drawing or pict without text, return block illustration
+  if (!hasTextContent) {
+    const drawings = findDescendants(pEl, 'drawing');
+    if (drawings.length > 0) {
+      for (const drawing of drawings) {
+        const illHtml = processDrawingElement(drawing, relsMap, mediaMap, chartModels, diagramModels);
+        if (illHtml) return illHtml;
+      }
+    }
+
+    const picts = findDescendants(pEl, 'pict');
+    if (picts.length > 0) {
+      for (const pict of picts) {
+        const pictHtml = processPictElement(pict, relsMap, mediaMap);
+        if (pictHtml) return pictHtml;
+      }
     }
   }
 
@@ -470,7 +566,7 @@ function processParagraphElement(
   let headingLevel = 0;
   let lineSpacing = '1.25';
   let spaceBeforePx = 0;
-  let spaceAfterPx = 6;
+  let spaceAfterPx = 0;
   let indentLeftPx = 0;
   let textIndentPx = 0;
   let bgColor = '';
@@ -479,7 +575,22 @@ function processParagraphElement(
   let borderLeft = '';
   let borderRight = '';
 
+  let listPrefix = '';
+  let listIndentPx = 0;
+  let isListItem = false;
+
   if (pPr) {
+    // Numbering / List checking
+    const numPr = findChild(pPr, 'numPr');
+    if (numPr) {
+      const ilvl = parseInt(getAttr(findChild(numPr, 'ilvl'), 'val') || '0', 10);
+      const numId = getAttr(findChild(numPr, 'numId'), 'val') || '1';
+      const info = numberingDefs.formatFor(numId, ilvl);
+      listPrefix = info.prefix;
+      listIndentPx = (ilvl + 1) * 24;
+      isListItem = true;
+    }
+
     const jc = getAttr(findChild(pPr, 'jc'), 'val');
     if (jc === 'center') alignment = 'center';
     else if (jc === 'right') alignment = 'right';
@@ -494,7 +605,7 @@ function processParagraphElement(
     const spacing = findChild(pPr, 'spacing');
     if (spacing) {
       const beforeTwips = parseInt(getAttr(spacing, 'before') || '0', 10);
-      const afterTwips = parseInt(getAttr(spacing, 'after') || '120', 10);
+      const afterTwips = parseInt(getAttr(spacing, 'after') || '0', 10);
       spaceBeforePx = Math.round(beforeTwips / 15);
       spaceAfterPx = Math.round(afterTwips / 15);
 
@@ -552,6 +663,12 @@ function processParagraphElement(
       return ill || '';
     }
 
+    const pict = findChild(rEl, 'pict');
+    if (pict) {
+      const pictHtml = processPictElement(pict, relsMap, mediaMap);
+      if (pictHtml) return pictHtml;
+    }
+
     const br = findChild(rEl, 'br');
     if (br) {
       const brType = getAttr(br, 'type');
@@ -561,11 +678,15 @@ function processParagraphElement(
       if (brType === 'column') {
         return '<div class="column-break" style="break-after: column; -webkit-column-break-after: always; height: 1px;"></div>';
       }
+      return '<br/>';
     }
 
-    const textNode = findChild(rEl, 't');
-    const text = textNode?.textContent || '';
-    if (!text && !findChild(rEl, 'tab') && !findChild(rEl, 'br')) return '';
+    const tElements = findChildren(rEl, 't');
+    let text = tElements.map((t) => t.textContent || '').join('');
+    if (findChild(rEl, 'tab')) {
+      text = '    ' + text;
+    }
+    if (!text && !findChild(rEl, 'br')) return '';
 
     if (text) textRunsAccum.push(text);
 
@@ -683,7 +804,7 @@ function processParagraphElement(
   const pStyles: string[] = [];
   if (alignment !== 'left') pStyles.push(`text-align: ${alignment};`);
   if (spaceBeforePx > 0) pStyles.push(`margin-top: ${spaceBeforePx}px;`);
-  if (spaceAfterPx !== 6) pStyles.push(`margin-bottom: ${spaceAfterPx}px;`);
+  pStyles.push(`margin-bottom: ${spaceAfterPx}px;`);
   if (lineSpacing !== '1.25') pStyles.push(`line-height: ${lineSpacing};`);
   if (indentLeftPx > 0) pStyles.push(`padding-left: ${indentLeftPx}px;`);
   if (textIndentPx !== 0) pStyles.push(`text-indent: ${textIndentPx}px;`);
@@ -697,14 +818,20 @@ function processParagraphElement(
     if (borderRight) pStyles.push(`border-right: ${borderRight}; padding-right: 10px;`);
   }
 
+  // Prepend list numbering / bullet marker if list item
+  let innerHtml = spanParts.join('');
+  if (isListItem && listPrefix) {
+    pStyles.push(`padding-left: ${listIndentPx}px; text-indent: -20px;`);
+    innerHtml = `<span class="doc-list-marker" style="display: inline-block; min-width: 20px; font-weight: 500; user-select: none;">${listPrefix}</span>${innerHtml}`;
+  }
+
   const styleAttr = pStyles.length > 0 ? ` style="${pStyles.join(' ')}"` : '';
-  const innerHtml = spanParts.join('');
 
   if (headingLevel === 1) return `<h1${styleAttr}>${innerHtml}</h1>`;
   if (headingLevel === 2) return `<h2${styleAttr}>${innerHtml}</h2>`;
   if (headingLevel === 3) return `<h3${styleAttr}>${innerHtml}</h3>`;
 
-  return `<p${styleAttr}>${innerHtml || '&nbsp;'}</p>`;
+  return `<p${styleAttr}>${innerHtml}</p>`;
 }
 
 /**
@@ -954,7 +1081,8 @@ function processTableElement(
   mediaMap: Map<string, string>,
   chartModels: Map<string, ChartDataModel>,
   diagramModels: Map<string, SmartArtDataModel>,
-  textRunsAccum: string[]
+  textRunsAccum: string[],
+  numberingDefs: NumberingDefs = defaultNumberingDefs
 ): string {
   const tblPr = findChild(tblEl, 'tblPr');
   let tblAlignment = 'center';
@@ -962,6 +1090,17 @@ function processTableElement(
     const jc = getAttr(findChild(tblPr, 'jc'), 'val');
     if (jc === 'left') tblAlignment = 'left';
     else if (jc === 'right') tblAlignment = 'right';
+  }
+
+  // Extract table grid column widths
+  const tblGrid = findChild(tblEl, 'tblGrid');
+  const gridColWidths: number[] = [];
+  if (tblGrid) {
+    const gridCols = findChildren(tblGrid, 'gridCol');
+    gridCols.forEach((col) => {
+      const wTwips = parseInt(getAttr(col, 'w') || '1800', 10);
+      gridColWidths.push(Math.max(40, Math.round(wTwips / 15)));
+    });
   }
 
   const rows: string[] = [];
@@ -972,10 +1111,13 @@ function processTableElement(
     const cells: string[] = [];
     const tcElements = findChildren(tr, 'tc');
 
-    tcElements.forEach((tc) => {
+    tcElements.forEach((tc, cIdx) => {
       const tcPr = findChild(tc, 'tcPr');
       let bgColor = '';
-      let cellWidthPx = 120;
+      let cellWidthPx = gridColWidths[cIdx] || 120;
+      let colSpan = 1;
+      let vAlignCss = 'vertical-align: top;';
+      let borderCss = 'border: 1px solid #CBD5E1;';
 
       if (tcPr) {
         const shd = findChild(tcPr, 'shd');
@@ -987,8 +1129,41 @@ function processTableElement(
         }
         const tcW = findChild(tcPr, 'tcW');
         if (tcW) {
-          const wTwips = parseInt(getAttr(tcW, 'w') || '1800', 10);
-          cellWidthPx = Math.max(40, Math.round(wTwips / 15));
+          const wTwips = parseInt(getAttr(tcW, 'w') || '', 10);
+          if (!isNaN(wTwips) && wTwips > 0) {
+            cellWidthPx = Math.max(40, Math.round(wTwips / 15));
+          }
+        }
+        const gridSpan = parseInt(getAttr(findChild(tcPr, 'gridSpan'), 'val') || '1', 10);
+        if (gridSpan > 1) {
+          colSpan = gridSpan;
+        }
+
+        const vAlign = getAttr(findChild(tcPr, 'vAlign'), 'val');
+        if (vAlign === 'center') vAlignCss = 'vertical-align: middle;';
+        else if (vAlign === 'bottom') vAlignCss = 'vertical-align: bottom;';
+
+        const tcBorders = findChild(tcPr, 'tcBorders');
+        if (tcBorders) {
+          const parseSide = (side: string) => {
+            const sideEl = findChild(tcBorders, side);
+            if (!sideEl) return null;
+            const val = getAttr(sideEl, 'val');
+            if (val === 'none' || val === 'nil') return 'none';
+            const col = getAttr(sideEl, 'color') || 'CBD5E1';
+            const sz = parseInt(getAttr(sideEl, 'sz') || '4', 10);
+            return `${Math.max(1, Math.round(sz / 8))}px solid #${col}`;
+          };
+          const topB = parseSide('top');
+          const btmB = parseSide('bottom');
+          const lftB = parseSide('left');
+          const rgtB = parseSide('right');
+          const bdrParts: string[] = [];
+          if (topB) bdrParts.push(`border-top: ${topB};`);
+          if (btmB) bdrParts.push(`border-bottom: ${btmB};`);
+          if (lftB) bdrParts.push(`border-left: ${lftB};`);
+          if (rgtB) bdrParts.push(`border-right: ${rgtB};`);
+          if (bdrParts.length > 0) borderCss = bdrParts.join(' ');
         }
       }
 
@@ -998,18 +1173,20 @@ function processTableElement(
 
       const pElements = findChildren(tc, 'p');
       const cellParagraphs = pElements.map((p) =>
-        processParagraphElement(p, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum)
+        processParagraphElement(p, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum, numberingDefs)
       );
 
       const cellStyles: string[] = [
-        'border: 1px solid #CBD5E1;',
+        borderCss,
         'padding: 8px 12px;',
         `min-width: ${cellWidthPx}px;`,
+        vAlignCss,
       ];
       if (bgColor) cellStyles.push(`background-color: ${bgColor};`);
 
+      const colSpanAttr = colSpan > 1 ? ` colspan="${colSpan}"` : '';
       const cellTag = isHeader ? 'th' : 'td';
-      cells.push(`<${cellTag} style="${cellStyles.join(' ')}">${cellParagraphs.join('') || '&nbsp;'}</${cellTag}>`);
+      cells.push(`<${cellTag}${colSpanAttr} style="${cellStyles.join(' ')}">${cellParagraphs.join('') || '&nbsp;'}</${cellTag}>`);
     });
 
     if (cells.length > 0) {

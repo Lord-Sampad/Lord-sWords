@@ -8,6 +8,8 @@ import {
   measureText,
   HistoryEntry,
   SelectionRange,
+  SearchMatchHighlight,
+  SearchResultInfo,
 } from './nativeDocxEngine';
 import { CitationSource } from '../types/document';
 import {
@@ -16,7 +18,7 @@ import {
   DEFAULT_SMARTART_ITEMS,
 } from '../lib/graphicsGenerators';
 
-export type { HistoryEntry };
+export type { HistoryEntry, SearchMatchHighlight, SearchResultInfo };
 
 export interface CommentDisplay {
   id: string;
@@ -115,6 +117,7 @@ export interface TextItem {
 }
 
 export interface RectItem {
+  id?: string;
   x: number;
   y: number;
   width: number;
@@ -463,8 +466,24 @@ export const TauriDocxService = {
     return localEngine.setParagraphBorder(borderType);
   },
 
-  findText(query: string, matchCase?: boolean, forward?: boolean): { found: boolean; caret?: CaretRect } {
+  findText(query: string, matchCase?: boolean, forward?: boolean): { found: boolean; caret?: CaretRect; total?: number; activeIndex?: number } {
     return localEngine.findText(query, matchCase, forward);
+  },
+
+  searchDocument(query: string, matchCase?: boolean): SearchResultInfo {
+    return localEngine.searchDocument(query, matchCase);
+  },
+
+  findNextMatch(forward?: boolean): { total: number; activeIndex: number; activeMatch?: SearchMatchHighlight; caret?: CaretRect } {
+    return localEngine.findNextMatch(forward);
+  },
+
+  clearSearchHighlights(): void {
+    localEngine.clearSearchHighlights();
+  },
+
+  getSearchHighlights(): SearchMatchHighlight[] {
+    return localEngine.getSearchHighlights();
   },
 
   replaceText(findText: string, replaceText: string, replaceAll?: boolean, matchCase?: boolean): { count: number; pages: PageDisplayList[] } {
@@ -887,8 +906,8 @@ export const TauriDocxService = {
   async applyPictureEffect(effectId: string, id?: string): Promise<PageDisplayList[]> {
     return localEngine.applyPictureEffect(effectId, id);
   },
-  async applyPictureCorrection(brightness: number, contrast: number, id?: string): Promise<PageDisplayList[]> {
-    return localEngine.applyPictureCorrection(brightness, contrast, id);
+  async applyPictureCorrection(brightness: number, contrast: number, id?: string, isDelta: boolean = true): Promise<PageDisplayList[]> {
+    return localEngine.applyPictureCorrection(brightness, contrast, id, isDelta);
   },
   async applyPictureColor(preset: string, id?: string): Promise<PageDisplayList[]> {
     return localEngine.applyPictureColor(preset, id);

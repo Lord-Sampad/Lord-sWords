@@ -11,6 +11,19 @@ export interface ImageOverlayProps {
     height: number;
     src?: string;
     rotation?: number;
+    styleId?: string;
+    borderColor?: string;
+    borderWidth?: number;
+    borderStyle?: string;
+    effectId?: string;
+    brightness?: number;
+    contrast?: number;
+    colorPreset?: string;
+    artisticEffect?: string;
+    crop?: any;
+    flipH?: boolean;
+    flipV?: boolean;
+    opacity?: number;
   };
   isRotating?: boolean;
   rotationAngle?: number;
@@ -46,6 +59,85 @@ export const ImageOverlay: React.FC<ImageOverlayProps> = React.memo(({
   onOpenPictureFormat,
   onOpenCrop,
 }) => {
+  // Filters (brightness, contrast, saturation, grayscale, sepia, artistic effects)
+  const filters: string[] = [];
+  if (overlay.brightness !== undefined && overlay.brightness !== 0) {
+    filters.push(`brightness(${Math.round(100 + overlay.brightness)}%)`);
+  }
+  if (overlay.contrast !== undefined && overlay.contrast !== 0) {
+    filters.push(`contrast(${Math.round(100 + overlay.contrast)}%)`);
+  }
+  if (overlay.colorPreset === 'grayscale') filters.push('grayscale(100%)');
+  else if (overlay.colorPreset === 'sepia') filters.push('sepia(100%)');
+  else if (overlay.colorPreset === 'invert') filters.push('invert(100%)');
+  else if (overlay.colorPreset === 'warm') filters.push('sepia(30%) saturate(140%)');
+  else if (overlay.colorPreset === 'cool') filters.push('hue-rotate(180deg) saturate(90%)');
+  else if (overlay.colorPreset === 'saturated') filters.push('saturate(200%)');
+  else if (overlay.colorPreset === 'desaturated') filters.push('saturate(40%)');
+
+  if (overlay.artisticEffect === 'blur') filters.push('blur(4px)');
+  else if (overlay.artisticEffect === 'sharpen') filters.push('contrast(175%) saturate(125%) brightness(105%)');
+  else if (overlay.artisticEffect === 'pencil') filters.push('grayscale(100%) contrast(300%) brightness(125%)');
+  else if (overlay.artisticEffect === 'vintage') filters.push('sepia(85%) contrast(125%) brightness(90%) hue-rotate(-15deg)');
+  else if (overlay.artisticEffect === 'xray') filters.push('invert(100%) grayscale(100%) contrast(160%)');
+  else if (overlay.artisticEffect === 'watercolor') filters.push('contrast(140%) saturate(190%) blur(1px)');
+  else if (overlay.artisticEffect === 'glow_diffuse') filters.push('brightness(130%) contrast(90%) blur(1px)');
+  else if (overlay.artisticEffect === 'cement') filters.push('grayscale(100%) contrast(200%) brightness(85%)');
+  else if (overlay.artisticEffect === 'photocopier') filters.push('grayscale(100%) contrast(600%) brightness(95%)');
+
+  const filterStr = filters.join(' ') || undefined;
+
+  // Effects / Shadows
+  let boxShadow: string | undefined;
+  if (overlay.effectId === 'shadow_soft') {
+    boxShadow = '2px 8px 16px rgba(0, 0, 0, 0.28)';
+  } else if (overlay.effectId === 'shadow_hard') {
+    boxShadow = '5px 6px 4px rgba(0, 0, 0, 0.6)';
+  } else if (overlay.effectId === 'glow_blue') {
+    boxShadow = '0 0 20px #2563EB';
+  } else if (overlay.effectId === 'glow_amber') {
+    boxShadow = '0 0 20px #F59E0B';
+  } else if (overlay.effectId === 'glow_emerald') {
+    boxShadow = '0 0 20px #10B981';
+  } else if (overlay.effectId === 'shadow' || overlay.styleId === 'drop_shadow_rect' || overlay.styleId === 'matte_frame') {
+    boxShadow = overlay.styleId === 'drop_shadow_rect' ? '0 6px 14px rgba(0, 0, 0, 0.35)' : '0 3px 8px rgba(0, 0, 0, 0.35)';
+  } else if (overlay.effectId === 'glow' || overlay.styleId === 'glow_accent') {
+    boxShadow = '0 0 14px #185ABD';
+  }
+
+  // Shape clipping & crop
+  const isOval = overlay.styleId === 'beveled_oval' || overlay.styleId === 'circle_photo' || overlay.effectId === 'rounded_full' || overlay.crop?.type === 'shape_circle';
+  const isRounded = overlay.styleId === 'soft_edge_rect' || overlay.styleId === 'rounded_diagonal' || overlay.effectId === 'rounded_lg' || overlay.crop?.type === 'shape_rounded';
+  const isDiamond = overlay.crop?.type === 'shape_diamond';
+  const isHexagon = overlay.crop?.type === 'shape_hexagon';
+
+  let borderRadius: string | undefined;
+  if (isOval) borderRadius = '9999px';
+  else if (isRounded) borderRadius = '16px';
+
+  let clipPath: string | undefined;
+  if (isDiamond) {
+    clipPath = 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)';
+  } else if (isHexagon) {
+    clipPath = 'polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)';
+  } else if (overlay.crop?.type === 'inset' && overlay.crop.value) {
+    const { top = 0, bottom = 0, left = 0, right = 0 } = overlay.crop.value;
+    clipPath = `inset(${top}% ${right}% ${bottom}% ${left}%)`;
+  }
+
+  // Borders
+  const bWidth = overlay.borderWidth ?? (overlay.styleId?.includes('frame') ? 4 : overlay.styleId === 'simple_white' ? 2 : 0);
+  const bColor = overlay.borderColor || (overlay.styleId === 'simple_white' ? '#FFFFFF' : overlay.styleId === 'matte_frame' ? '#E2E8F0' : overlay.styleId === 'compound_black' ? '#0F172A' : '#185ABD');
+  const bStyle = overlay.borderStyle || 'solid';
+
+  // Rotation & Flipping
+  const currentRotation = rotationAngle ?? overlay.rotation ?? 0;
+  const transforms: string[] = [];
+  if (currentRotation) transforms.push(`rotate(${currentRotation}deg)`);
+  if (overlay.flipH) transforms.push('scaleX(-1)');
+  if (overlay.flipV) transforms.push('scaleY(-1)');
+  const transformStr = transforms.length > 0 ? transforms.join(' ') : undefined;
+
   return (
     <div
       className="absolute pointer-events-none z-30 transition-none"
@@ -54,18 +146,72 @@ export const ImageOverlay: React.FC<ImageOverlayProps> = React.memo(({
         left: `${overlay.left}px`,
         width: `${overlay.width}px`,
         height: `${overlay.height}px`,
+        transform: transformStr,
+        transformOrigin: 'center center',
       }}
     >
+      {/* Live Image Container - scales dynamically during resize/drag at 60 FPS */}
+      <div
+        className="absolute inset-0 overflow-hidden pointer-events-none select-none"
+        style={{
+          borderRadius,
+          clipPath,
+          boxShadow,
+          border: bWidth > 0 ? `${bWidth}px ${bStyle} ${bColor}` : undefined,
+          opacity: overlay.opacity ?? 1,
+        }}
+      >
+        {overlay.src && (
+          <img
+            src={overlay.src}
+            alt=""
+            draggable={false}
+            className="w-full h-full pointer-events-none select-none block"
+            style={{
+              filter: filterStr,
+              objectFit: overlay.crop?.type?.startsWith('ratio_') ? 'cover' : 'fill',
+            }}
+          />
+        )}
+      </div>
+
+      {/* Reflection preview below image */}
+      {(overlay.effectId === 'reflection' || overlay.styleId === 'reflected_rounded') && overlay.src && (
+        <div
+          className="absolute left-0 pointer-events-none overflow-hidden select-none"
+          style={{
+            top: '100%',
+            width: '100%',
+            height: `${Math.min(overlay.height * 0.45, 55)}px`,
+            opacity: 0.35,
+            transform: 'scaleY(-1)',
+            filter: filterStr,
+            maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.8), rgba(0,0,0,0))',
+            WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.8), rgba(0,0,0,0))',
+          }}
+        >
+          <img
+            src={overlay.src}
+            alt=""
+            draggable={false}
+            className="w-full h-full object-fill pointer-events-none select-none block"
+          />
+        </div>
+      )}
+
+      {/* Selection outline border */}
+      <div className="absolute inset-0 border-2 border-[#185ABD] pointer-events-none z-40" />
+
       {/* Draggable surface for freely moving the image anywhere */}
       {onDragStart && (
         <div
           onMouseDown={onDragStart}
-          className="absolute inset-0 cursor-move pointer-events-auto"
+          className="absolute inset-0 cursor-move pointer-events-auto z-40"
           title="Click and drag to move image freely"
         />
       )}
 
-      {/* Floating Quick Action Toolbar - Positioned collision-free from rotation handle */}
+      {/* Floating Quick Action Toolbar */}
       <div
         className={`docx-image-overlay-toolbar absolute flex items-center gap-1.5 bg-white dark:bg-[#252526] text-slate-700 dark:text-slate-200 px-2.5 py-1 rounded-md shadow-lg pointer-events-auto select-none text-[11px] border border-slate-200/90 dark:border-slate-700 whitespace-nowrap z-50 transition-opacity duration-150 ${
           isRotating ? 'opacity-0 pointer-events-none' : 'opacity-100'

@@ -1,0 +1,538 @@
+import { PageDisplayList } from '../../tauriDocxService';
+import { ImageBlock, IllustrationBlock } from '../docxTypes';
+import { pxToPt } from '../docxUnits';
+import {
+  generateSmartArtHtml,
+  generateChartHtml,
+  DEFAULT_SMARTART_ITEMS,
+} from '../../../lib/graphicsGenerators';
+import { DocxTableEngine } from './docxTableEngine';
+
+export class DocxMediaEngine extends DocxTableEngine {
+  public getImage(id?: string): ImageBlock | undefined {
+    if (id) {
+      const b = this.document.body.find((item) => item.type === 'image' && item.data.id === id);
+      if (b && b.type === 'image') return b.data;
+    }
+    const images = this.document.body.filter((item): item is { type: 'image'; data: ImageBlock } => item.type === 'image');
+    return images.length > 0 ? images[images.length - 1].data : undefined;
+  }
+
+  public insertImage(
+    src: string,
+    width: number = 350,
+    height: number = 220,
+    options?: {
+      alt?: string;
+      wrapMode?: 'inline' | 'square' | 'tight' | 'top_bottom' | 'behind' | 'in_front';
+      styleId?: string;
+      rotation?: number;
+      vectorSvg?: string;
+    }
+  ): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    this.document.body.splice(this.caret.block_idx + 1, 0, {
+      type: 'image',
+      data: {
+        id: `img-${Date.now()}`,
+        src,
+        width_px: width,
+        height_px: height,
+        alt: options?.alt || 'Embedded Image',
+        wrapMode: options?.wrapMode || 'inline',
+        styleId: options?.styleId,
+        rotation: options?.rotation,
+        vectorSvg: options?.vectorSvg,
+      },
+    });
+
+    this.caret.block_idx += 1;
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public deleteImage(id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    let idx = -1;
+    if (id) {
+      idx = this.document.body.findIndex((b) => b.type === 'image' && b.data.id === id);
+    }
+    if (idx === -1) {
+      const target = this.getImage(id);
+      if (target) {
+        idx = this.document.body.findIndex((b) => b.type === 'image' && b.data.id === target.id);
+      }
+    }
+    if (idx === -1) {
+      for (let i = this.document.body.length - 1; i >= 0; i--) {
+        if (this.document.body[i].type === 'image') {
+          idx = i;
+          break;
+        }
+      }
+    }
+    if (idx !== -1) {
+      this.document.body.splice(idx, 1);
+      if (this.caret.block_idx >= this.document.body.length) {
+        this.caret.block_idx = Math.max(0, this.document.body.length - 1);
+        this.caret.char_offset = 0;
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public applyPictureStyle(styleId: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.styleId = styleId;
+      if (styleId === 'simple_white') {
+        img.borderColor = '#FFFFFF';
+        img.borderWidth = 2;
+        img.borderStyle = 'solid';
+        img.effectId = 'shadow';
+      } else if (styleId === 'matte_frame') {
+        img.borderColor = '#E2E8F0';
+        img.borderWidth = 8;
+        img.borderStyle = 'solid';
+        img.effectId = 'shadow';
+      } else if (styleId === 'compound_black') {
+        img.borderColor = '#0F172A';
+        img.borderWidth = 4;
+        img.borderStyle = 'solid';
+        img.effectId = 'shadow';
+      } else if (styleId === 'drop_shadow_rect') {
+        img.borderColor = '#CBD5E1';
+        img.borderWidth = 1;
+        img.borderStyle = 'solid';
+        img.effectId = 'shadow';
+      } else if (styleId === 'soft_edge_rect') {
+        img.borderColor = undefined;
+        img.borderWidth = 0;
+        img.effectId = 'soft_edge';
+      } else if (styleId === 'beveled_oval' || styleId === 'circle_photo') {
+        img.borderColor = '#FFFFFF';
+        img.borderWidth = 3;
+        img.effectId = 'shadow';
+      } else if (styleId === 'metal_frame') {
+        img.borderColor = '#64748B';
+        img.borderWidth = 6;
+        img.borderStyle = 'solid';
+        img.effectId = 'shadow';
+      } else if (styleId === 'glow_accent') {
+        img.borderColor = '#185ABD';
+        img.borderWidth = 2;
+        img.effectId = 'glow';
+      } else if (styleId === 'double_frame') {
+        img.borderColor = '#1E293B';
+        img.borderWidth = 4;
+        img.borderStyle = 'solid';
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public applyPictureBorder(color: string, width?: number, style?: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.borderColor = color;
+      if (width !== undefined) img.borderWidth = width;
+      if (style !== undefined) img.borderStyle = style;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public applyPictureEffect(effectId: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.effectId = effectId;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public applyPictureCorrection(brightness: number, contrast: number, id?: string, isDelta: boolean = true): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      if (!isDelta || (brightness === 0 && contrast === 0)) {
+        img.brightness = brightness;
+        img.contrast = contrast;
+      } else {
+        img.brightness = Math.min(150, Math.max(-100, Math.round((img.brightness || 0) + brightness)));
+        img.contrast = Math.min(150, Math.max(-100, Math.round((img.contrast || 0) + contrast)));
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public applyPictureColor(preset: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.colorPreset = preset;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public applyPictureArtisticEffect(effectId: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.artisticEffect = effectId;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public resetPicture(id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.styleId = undefined;
+      img.borderColor = undefined;
+      img.borderWidth = 0;
+      img.borderStyle = 'solid';
+      img.effectId = undefined;
+      img.brightness = 0;
+      img.contrast = 0;
+      img.colorPreset = undefined;
+      img.artisticEffect = undefined;
+      img.crop = undefined;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public changePicture(newSrc: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      img.src = newSrc;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public setPictureDimensions(width?: number, height?: number, id?: string, position?: { x: number; y: number }): PageDisplayList[] {
+    this.pushUndoSnapshot('Resize Picture');
+    const img = this.getImage(id);
+    if (img) {
+      if (width !== undefined && width > 0) img.width_px = width;
+      if (height !== undefined && height > 0) img.height_px = height;
+      if (position) {
+        img.position = { ...(img.position || {}), ...position };
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public applyPictureCrop(type: string, value?: any, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const img = this.getImage(id);
+    if (img) {
+      if (type === 'reset') {
+        img.crop = undefined;
+      } else {
+        img.crop = { type, value };
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public getIllustration(id: string): IllustrationBlock | undefined {
+    for (const b of this.document.body) {
+      if (b.type === 'illustration' && b.data.id === id) {
+        return b.data;
+      }
+    }
+    return undefined;
+  }
+
+  public insertIllustration(block: IllustrationBlock): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    this.document.body.splice(this.caret.block_idx + 1, 0, {
+      type: 'illustration',
+      data: block,
+    });
+    this.caret.block_idx += 1;
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public deleteIllustration(id: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const idx = this.document.body.findIndex(
+      (b) => b.type === 'illustration' && b.data.id === id
+    );
+    if (idx !== -1) {
+      this.document.body.splice(idx, 1);
+      if (this.caret.block_idx >= this.document.body.length) {
+        this.caret.block_idx = Math.max(0, this.document.body.length - 1);
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public updateIllustration(id: string, updates: Partial<IllustrationBlock>): PageDisplayList[] {
+    this.pushUndoSnapshot('Update Illustration');
+    const ill = this.getIllustration(id);
+    if (ill) {
+      Object.assign(ill, updates);
+      if (updates.position) {
+        ill.position = { ...(ill.position || {}), ...updates.position };
+      }
+      const w = updates.width_px || ill.width_px || 540;
+      const h = updates.height_px || ill.height_px || 240;
+      if (ill.illustrationType === 'smartart' && ill.data) {
+        ill.html = generateSmartArtHtml(
+          ill.data.layout || 'basic_list',
+          ill.data.theme || 'colorful',
+          ill.data.items || DEFAULT_SMARTART_ITEMS,
+          w,
+          h
+        );
+      } else if (ill.illustrationType === 'chart' && ill.data) {
+        ill.html = generateChartHtml(
+          ill.data.type || 'column',
+          ill.data.title,
+          ill.data.showLegend,
+          ill.data.legendPos,
+          ill.data.showDataLabels,
+          pxToPt(w),
+          pxToPt(h),
+          ill.data.data
+        );
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public updateSmartArt(id?: string, layout?: string, theme?: string, items?: any[]): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    let target: IllustrationBlock | undefined;
+    if (id) {
+      target = this.getIllustration(id);
+    }
+    if (!target) {
+      target = this.document.body
+        .filter((b): b is { type: 'illustration'; data: IllustrationBlock } => b.type === 'illustration' && b.data.illustrationType === 'smartart')
+        .map((b) => b.data)
+        .pop();
+    }
+    if (target) {
+      const currentData = target.data || {};
+      const newLayout = (layout || currentData.layout || 'basic_list') as any;
+      const newTheme = theme || currentData.theme || 'colorful';
+      const newItems = items || currentData.items || DEFAULT_SMARTART_ITEMS;
+      const newHtml = generateSmartArtHtml(newLayout, newTheme, newItems, target.width_px || 540, target.height_px || 240);
+      target.html = newHtml;
+      target.data = {
+        ...currentData,
+        layout: newLayout,
+        theme: newTheme,
+        items: newItems,
+      };
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public updateChart(id?: string, updates?: any): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    let target: IllustrationBlock | undefined;
+    if (id) {
+      target = this.getIllustration(id);
+    } else {
+      target = this.document.body
+        .filter((b): b is { type: 'illustration'; data: IllustrationBlock } => b.type === 'illustration' && b.data.illustrationType === 'chart')
+        .map((b) => b.data)
+        .pop();
+    }
+    if (target) {
+      const currentData = target.data || {};
+      const chartType = updates?.type || currentData.type || 'column';
+      const title = updates?.title !== undefined ? updates.title : (currentData.title ?? 'Sales Performance');
+      const showLegend = updates?.showLegend !== undefined ? updates.showLegend : (currentData.showLegend ?? true);
+      const legendPos = updates?.legendPos || currentData.legendPos || 'right';
+      const showDataLabels = updates?.showDataLabels !== undefined ? updates.showDataLabels : Boolean(currentData.showDataLabels);
+      const categories = updates?.categories || currentData.categories || ['Q1', 'Q2', 'Q3', 'Q4'];
+      const series = updates?.series || currentData.series || [
+        { name: 'Series 1', values: [4.3, 2.5, 3.5, 4.5], color: '#4472C4' },
+        { name: 'Series 2', values: [2.4, 4.4, 1.8, 2.8], color: '#ED7D31' },
+        { name: 'Series 3', values: [2.0, 2.0, 3.0, 5.0], color: '#A5A5A5' },
+      ];
+      const widthPt = (target.width_px || 566) / 1.33;
+      const heightPt = (target.height_px || 283) / 1.33;
+
+      const newHtml = generateChartHtml(chartType, title, showLegend, legendPos, showDataLabels, widthPt, heightPt, { categories, series });
+      target.html = newHtml;
+      target.data = {
+        ...currentData,
+        type: chartType,
+        title,
+        showLegend,
+        legendPos,
+        showDataLabels,
+        categories,
+        series,
+      };
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public updateDrawing(id?: string, updates?: any): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    let target: IllustrationBlock | undefined;
+    if (id) {
+      target = this.getIllustration(id);
+    } else {
+      target = this.document.body
+        .filter((b): b is { type: 'illustration'; data: IllustrationBlock } => b.type === 'illustration' && b.data.illustrationType === 'drawing')
+        .map((b) => b.data)
+        .pop();
+    }
+    if (target) {
+      const currentData = target.data || {};
+      const dataUrl = updates?.dataUrl || currentData.dataUrl;
+      const fill = updates?.fill !== undefined ? updates.fill : (currentData.fill || '#FFFFFF');
+      const stroke = updates?.stroke !== undefined ? updates.stroke : (currentData.stroke || '#0078D4');
+      const strokeWidth = updates?.strokeWidth !== undefined ? updates.strokeWidth : (currentData.strokeWidth || 2);
+      const shadow = updates?.shadow !== undefined ? updates.shadow : (currentData.shadow ?? true);
+
+      target.data = {
+        ...currentData,
+        dataUrl,
+        fill,
+        stroke,
+        strokeWidth,
+        shadow,
+      };
+
+      const shadowCss = shadow ? 'box-shadow: 0 4px 12px rgba(0,0,0,0.12);' : '';
+      const borderCss = `border: ${strokeWidth}px solid ${stroke};`;
+      const bgCss = fill ? `background-color: ${fill};` : '';
+
+      target.html = `<div class="doc-drawing-wrapper" style="text-align: center; margin: 8px 0; ${bgCss}"><img src="${dataUrl}" alt="Drawing Canvas" style="max-width: 100%; height: auto; border-radius: 4px; ${borderCss} ${shadowCss}" /></div>`;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public getElement(id?: string): ImageBlock | IllustrationBlock | undefined {
+    if (id) {
+      for (const b of this.document.body) {
+        if ((b.type === 'image' || b.type === 'illustration') && b.data.id === id) {
+          return b.data;
+        }
+      }
+    }
+    for (let i = this.document.body.length - 1; i >= 0; i--) {
+      const b = this.document.body[i];
+      if (b.type === 'image' || b.type === 'illustration') {
+        return b.data;
+      }
+    }
+    return undefined;
+  }
+
+  public wrapElement(mode: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const el = this.getElement(id);
+    if (el) {
+      el.wrapMode = mode as any;
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public positionElement(pos: string | { x: number; y: number }, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const el = this.getElement(id);
+    if (el) {
+      if (typeof pos === 'string') {
+        const [v, h] = pos.includes('_') ? pos.split('_') : ['middle', pos];
+        el.position = {
+          alignV: v === 'top' ? 'top' : v === 'bottom' ? 'bottom' : 'middle',
+          alignH: h === 'left' ? 'left' : h === 'right' ? 'right' : 'center',
+        };
+      } else {
+        el.position = { x: pos.x, y: pos.y };
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public rotateElement(deg: number, flip?: 'x' | 'y', id?: string, isAbsolute?: boolean): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const el = this.getElement(id);
+    if (el) {
+      if (flip === 'x') {
+        el.flipH = !el.flipH;
+      } else if (flip === 'y') {
+        el.flipV = !el.flipV;
+      } else {
+        if (isAbsolute || (deg === 0 && !flip)) {
+          el.rotation = ((deg % 360) + 360) % 360;
+        } else {
+          el.rotation = (((el.rotation || 0) + deg) % 360 + 360) % 360;
+        }
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public setElementRotation(deg: number, id?: string): PageDisplayList[] {
+    return this.rotateElement(deg, undefined, id, true);
+  }
+
+  public alignElement(align: string, id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const el = this.getElement(id);
+    if (el) {
+      if (!el.position) el.position = {};
+      if (['left', 'center', 'right'].includes(align)) {
+        el.position.alignH = align;
+      } else if (['top', 'middle', 'bottom'].includes(align)) {
+        el.position.alignV = align;
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public arrangeElementLayer(direction: 'forward' | 'backward' | 'front' | 'back', id?: string): PageDisplayList[] {
+    this.pushUndoSnapshot();
+    const idx = this.document.body.findIndex(
+      (b) => (b.type === 'image' || b.type === 'illustration') && (!id || b.data.id === id)
+    );
+    if (idx !== -1) {
+      const [item] = this.document.body.splice(idx, 1);
+      if (direction === 'front') {
+        this.document.body.push(item);
+      } else if (direction === 'back') {
+        this.document.body.unshift(item);
+      } else if (direction === 'forward') {
+        this.document.body.splice(Math.min(this.document.body.length, idx + 1), 0, item);
+      } else if (direction === 'backward') {
+        this.document.body.splice(Math.max(0, idx - 1), 0, item);
+      }
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+}

@@ -590,9 +590,33 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       }
     }
 
+    if (e.key === 'Home') {
+      e.preventDefault();
+      const res = TauriDocxService.moveCaret('home');
+      setCaret(res);
+      syncTableState();
+      setIsCaretVisible(true);
+      return;
+    }
+    if (e.key === 'End') {
+      e.preventDefault();
+      const res = TauriDocxService.moveCaret('end');
+      setCaret(res);
+      syncTableState();
+      setIsCaretVisible(true);
+      return;
+    }
+
     if (e.key === 'Backspace') {
       e.preventDefault();
       const res = await TauriDocxService.backspace();
+      setCaret(res.caret);
+      setPages(res.pages);
+      syncContentFromPages(res.pages);
+      setIsCaretVisible(true);
+    } else if (e.key === 'Delete') {
+      e.preventDefault();
+      const res = await TauriDocxService.deleteForward();
       setCaret(res.caret);
       setPages(res.pages);
       syncContentFromPages(res.pages);

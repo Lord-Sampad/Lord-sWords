@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Crop, X, Check, RotateCcw, Maximize2 } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
+import { TauriDocxService } from '../../services/tauriDocxService';
 
 export interface PictureCropDialogProps {
   onApplyCrop: (type: string, value?: any) => void;
@@ -10,6 +11,8 @@ export const PictureCropDialog: React.FC<PictureCropDialogProps> = React.memo(({
   const isCropDialogOpen = useDocumentStore((state) => state.isCropDialogOpen);
   const setCropDialogOpen = useDocumentStore((state) => state.setCropDialogOpen);
   const activePictureSrc = useDocumentStore((state) => state.activePictureSrc);
+  const engineImgSrc = TauriDocxService.getEngine().getImage()?.src;
+  const resolvedPictureSrc = activePictureSrc || engineImgSrc || null;
 
   const [topInset, setTopInset] = useState(0);
   const [bottomInset, setBottomInset] = useState(0);
@@ -119,9 +122,9 @@ export const PictureCropDialog: React.FC<PictureCropDialogProps> = React.memo(({
               Live Preview
             </span>
             <div className="flex items-center justify-center w-full h-full max-h-[200px] overflow-hidden">
-              {activePictureSrc ? (
+              {resolvedPictureSrc ? (
                 <img
-                  src={activePictureSrc}
+                  src={resolvedPictureSrc}
                   alt="Picture Preview"
                   className="max-h-[190px] max-w-[280px] object-contain shadow-md transition-all duration-150"
                   style={getPreviewClipStyle()}

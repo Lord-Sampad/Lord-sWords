@@ -103,6 +103,18 @@ interface DocumentState {
   isSplitWindowActive: boolean;
   toggleSplitWindow: () => void;
   setSplitWindowActive: (active: boolean) => void;
+  isSynchronousScrolling: boolean;
+  toggleSynchronousScrolling: () => void;
+  splitRatio: number;
+  setSplitRatio: (ratio: number) => void;
+  immersiveColumnWidth: 'very-narrow' | 'narrow' | 'moderate' | 'wide';
+  setImmersiveColumnWidth: (w: 'very-narrow' | 'narrow' | 'moderate' | 'wide') => void;
+  immersivePageColor: 'none' | 'sepia' | 'dark' | 'mint';
+  setImmersivePageColor: (c: 'none' | 'sepia' | 'dark' | 'mint') => void;
+  immersiveTextSpacing: boolean;
+  toggleImmersiveTextSpacing: () => void;
+  immersiveSyllables: boolean;
+  toggleImmersiveSyllables: () => void;
   isZoomDialogOpen: boolean;
   setZoomDialogOpen: (open: boolean) => void;
   isMacrosDialogOpen: boolean;
@@ -119,6 +131,8 @@ interface DocumentState {
   toggleReadMode: () => void;
   findQuery: string;
   replaceQuery: string;
+  searchMatchIndex: number;
+  searchMatchTotal: number;
 
   // Formatting state of current cursor selection
   activeFormatting: ActiveFormatting;
@@ -303,6 +317,7 @@ interface DocumentState {
 
   setFindQuery: (q: string) => void;
   setReplaceQuery: (q: string) => void;
+  setSearchMatchInfo: (index: number, total: number) => void;
 
   setActiveFormatting: (formatting: Partial<ActiveFormatting>) => void;
 
@@ -331,6 +346,8 @@ interface DocumentState {
   setTableThemeColor: (color: string) => void;
   tableStylePreset: string;
   setTableStylePreset: (preset: string) => void;
+  tableBorderType: string;
+  setTableBorderType: (borderType: string) => void;
 
   // Custom Columns Dialog
   isColumnsDialogOpen: boolean;
@@ -414,7 +431,7 @@ interface DocumentState {
   setAutoSaveCountdown: (seconds: number) => void;
 
   loadTemplate: (templateId: string) => void;
-  loadDocument: (title: string, htmlContent: string) => void;
+  loadDocument: (title: string, htmlContent: string, metadataUpdates?: Partial<DocumentMetadata>) => void;
   saveDocumentLocally: (isAutoSave?: boolean) => void;
   deleteRecentDocument: (id: string) => void;
 }
@@ -581,7 +598,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setMaxHistorySteps: (steps: number) => set({ maxHistorySteps: Math.max(5, steps) }),
 
   // Auto-Save Management
-  isAutoSaveEnabled: true,
+  isAutoSaveEnabled: false,
   lastAutoSavedAt: savedDoc?.savedAt || null,
   isAutoSaving: false,
   autoSaveCountdownSeconds: 30,
@@ -599,8 +616,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isFontDialogOpen: false,
   isParagraphDialogOpen: false,
   isStylesPaneOpen: false,
-  isBackstageOpen: false,
-  backstageActiveSection: 'info',
+  isBackstageOpen: true,
+  backstageActiveSection: 'home',
   isCopilotOpen: false,
   isFindReplaceOpen: false,
   isStatsOpen: false,
@@ -630,6 +647,18 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isSplitWindowActive: false,
   toggleSplitWindow: () => set((s) => ({ isSplitWindowActive: !s.isSplitWindowActive })),
   setSplitWindowActive: (isSplitWindowActive) => set({ isSplitWindowActive }),
+  isSynchronousScrolling: true,
+  toggleSynchronousScrolling: () => set((s) => ({ isSynchronousScrolling: !s.isSynchronousScrolling })),
+  splitRatio: 50,
+  setSplitRatio: (splitRatio) => set({ splitRatio }),
+  immersiveColumnWidth: 'moderate',
+  setImmersiveColumnWidth: (immersiveColumnWidth) => set({ immersiveColumnWidth }),
+  immersivePageColor: 'none',
+  setImmersivePageColor: (immersivePageColor) => set({ immersivePageColor }),
+  immersiveTextSpacing: false,
+  toggleImmersiveTextSpacing: () => set((s) => ({ immersiveTextSpacing: !s.immersiveTextSpacing })),
+  immersiveSyllables: false,
+  toggleImmersiveSyllables: () => set((s) => ({ immersiveSyllables: !s.immersiveSyllables })),
   isZoomDialogOpen: false,
   setZoomDialogOpen: (isZoomDialogOpen) => set({ isZoomDialogOpen }),
   isMacrosDialogOpen: false,
@@ -644,6 +673,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isCropDialogOpen: false,
   findQuery: '',
   replaceQuery: '',
+  searchMatchIndex: -1,
+  searchMatchTotal: 0,
 
   tabStops: [
     { id: 'tab-default-1', positionInches: 0.5, type: 'left' },
@@ -708,17 +739,21 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setTableThemeColor: (color) => set({ tableThemeColor: color }),
   tableStylePreset: 'plain_grid',
   setTableStylePreset: (preset) => set({ tableStylePreset: preset }),
+  tableBorderType: 'all',
+  setTableBorderType: (borderType) => set({ tableBorderType: borderType }),
 
   recentDocuments: loadInitialRecents(),
 
   setContent: (newContent: string, addToHistory = true) => {
-    const stats = computeStats(newContent);
     const state = get();
+    if (newContent === state.content) return;
+
+    const stats = computeStats(newContent);
 
     let newHistory = state.history;
     let newIndex = state.historyIndex;
 
-    if (addToHistory && newContent !== state.content) {
+    if (addToHistory) {
       // Truncate future if branched and enforce configurable max steps (default 25)
       const historySlice = state.history.slice(0, state.historyIndex + 1);
       newHistory = [...historySlice, newContent].slice(-state.maxHistorySteps);
@@ -729,10 +764,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       content: newContent,
       history: newHistory,
       historyIndex: newIndex,
-      hasUnsavedChanges: true,
+      ...(addToHistory ? { hasUnsavedChanges: true } : {}),
       metadata: {
         ...state.metadata,
-        updatedAt: new Date().toISOString(),
+        ...(addToHistory ? { updatedAt: new Date().toISOString() } : {}),
         wordCount: stats.wordCount,
         charCount: stats.charCount,
         readingTimeMinutes: stats.readingTimeMinutes,
@@ -1022,7 +1057,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   setActiveTab: (activeTab: RibbonTab) => set({ activeTab }),
 
-  setBackstageOpen: (isBackstageOpen: boolean, section: BackstageSection = 'info') =>
+  setBackstageOpen: (isBackstageOpen: boolean, section: BackstageSection = 'home') =>
     set({ isBackstageOpen, backstageActiveSection: section }),
 
   setCopilotOpen: (isCopilotOpen: boolean) => set({ isCopilotOpen }),
@@ -1270,6 +1305,14 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   setReplaceQuery: (replaceQuery: string) => set({ replaceQuery }),
 
+  setSearchMatchInfo: (searchMatchIndex: number, searchMatchTotal: number) =>
+    set((state) => {
+      if (state.searchMatchIndex === searchMatchIndex && state.searchMatchTotal === searchMatchTotal) {
+        return state;
+      }
+      return { searchMatchIndex, searchMatchTotal };
+    }),
+
   setActiveFormatting: (partial: Partial<ActiveFormatting>) =>
     set((s) => ({ activeFormatting: { ...s.activeFormatting, ...partial } })),
 
@@ -1401,7 +1444,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     }
   },
 
-  loadDocument: (title: string, htmlContent: string) => {
+  loadDocument: (title: string, htmlContent: string, metadataUpdates?: Partial<DocumentMetadata>) => {
     const stats = computeStats(htmlContent);
     const newDocId = `doc-${Date.now()}`;
 
@@ -1419,22 +1462,33 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         wordCount: stats.wordCount,
         charCount: stats.charCount,
         readingTimeMinutes: stats.readingTimeMinutes,
+        ...(metadataUpdates || {}),
       },
     });
 
-    // Add to recents
+    // Add to recents with actual content snapshot
     const newItem: RecentDocumentItem = {
       id: newDocId,
       title,
       updatedAt: new Date().toLocaleDateString(),
       wordCount: stats.wordCount,
       previewSnippet: htmlContent.replace(/<[^>]*>?/gm, ' ').slice(0, 100),
+      content: htmlContent,
     };
     const recents = [newItem, ...get().recentDocuments.filter((d) => d.title !== title)].slice(0, 10);
     try {
       localStorage.setItem(STORAGE_KEY_RECENT, JSON.stringify(recents));
     } catch (e) {}
     set({ recentDocuments: recents });
+
+    // Instantly sync Tauri DOCX Native Engine and notify canvas to render
+    try {
+      TauriDocxService.loadHtml(htmlContent, title).then(() => {
+        window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+      }).catch((err) => {
+        console.warn('Native engine loadHtml note:', err);
+      });
+    } catch (err) {}
   },
 
   saveDocumentLocally: (isAutoSave = false) => {
@@ -1456,6 +1510,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       updatedAt: new Date().toLocaleDateString(),
       wordCount: stats.wordCount,
       previewSnippet: content.replace(/<[^>]*>?/gm, ' ').slice(0, 100),
+      content,
     };
 
     const newRecents = [updatedItem, ...recentDocuments.filter((d) => d.id !== metadata.id)].slice(0, 10);

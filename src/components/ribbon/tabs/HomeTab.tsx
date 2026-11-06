@@ -1388,17 +1388,6 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                           >
                             No Border
                           </button>
-                          <div className="border-t border-slate-100 my-1 pt-1">
-                            <button
-                              onClick={() => {
-                                closeAllMenus();
-                                setPageBorderDialogOpen(true);
-                              }}
-                              className="w-full text-left px-2 py-1 text-slate-700 hover:bg-slate-100 rounded text-[11px] font-medium"
-                            >
-                              Borders and Shading...
-                            </button>
-                          </div>
                         </div>
                       )}
                     </div>

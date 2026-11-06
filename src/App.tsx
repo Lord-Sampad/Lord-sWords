@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { WindowsTitlebar } from './components/desktop/WindowsTitlebar';
 import { OfficeRibbon } from './components/ribbon/OfficeRibbon';
 import { HorizontalRuler } from './components/canvas/HorizontalRuler';
@@ -11,38 +11,14 @@ import { DocumentCanvas, DocumentCanvasHandle } from './components/canvas/Docume
 import { StatusBar } from './components/statusbar/StatusBar';
 import { BackstageView } from './components/backstage/BackstageView';
 import { CopilotDrawer } from './components/copilot/CopilotDrawer';
-import { FindReplaceDialog } from './components/dialogs/FindReplaceDialog';
-import { WordCountDialog } from './components/dialogs/WordCountDialog';
-import { NativeDesktopModal } from './components/dialogs/NativeDesktopModal';
-import { PageNumberDialog } from './components/dialogs/PageNumberDialog';
-import { FontDialog } from './components/dialogs/FontDialog';
-import { ParagraphDialog } from './components/dialogs/ParagraphDialog';
-import { ClipboardDialog } from './components/dialogs/ClipboardDialog';
-import { StylesDialog } from './components/dialogs/StylesDialog';
-import { SpellingDialog } from './components/dialogs/SpellingDialog';
-import { LinkModal } from './components/dialogs/LinkModal';
-import { PageSetupDialog } from './components/dialogs/PageSetupDialog';
 import { SelectionPane } from './components/dialogs/SelectionPane';
-import { ColumnsDialog } from './components/dialogs/ColumnsDialog';
-import { IconLibraryModal } from './components/dialogs/IconLibraryModal';
-import { ChartDataModal } from './components/dialogs/ChartDataModal';
-import { PictureCropDialog } from './components/dialogs/PictureCropDialog';
-import { WatermarkDialog } from './components/dialogs/WatermarkDialog';
-import { PageBorderDialog } from './components/dialogs/PageBorderDialog';
-import { SmartArtTextPane } from './components/dialogs/SmartArtTextPane';
-import { SmartArtGalleryModal } from './components/dialogs/SmartArtGalleryModal';
-import { EnvelopesLabelsDialog } from './components/dialogs/EnvelopesLabelsDialog';
-import { MailMergeRecipientsDialog } from './components/dialogs/MailMergeRecipientsDialog';
-import { AddressBlockDialog } from './components/dialogs/AddressBlockDialog';
-import { GreetingLineDialog } from './components/dialogs/GreetingLineDialog';
-import { InsertMergeFieldDialog } from './components/dialogs/InsertMergeFieldDialog';
-import { MatchFieldsDialog } from './components/dialogs/MatchFieldsDialog';
-import { FindRecipientDialog } from './components/dialogs/FindRecipientDialog';
-import { CheckErrorsDialog } from './components/dialogs/CheckErrorsDialog';
-import { FinishMergeDialog } from './components/dialogs/FinishMergeDialog';
+import { AppDialogContainer } from './components/dialogs/AppDialogContainer';
+import { NavigationPane } from './components/navigation/NavigationPane';
 import { BookOpen } from 'lucide-react';
 import { useDocumentStore } from './store/documentStore';
 import { useAutoSave } from './hooks/useAutoSave';
+import { exportToDocx } from './lib/exportEngine';
+import { TauriDocxService } from './services/tauriDocxService';
 
 export default function App() {
   useAutoSave();
@@ -55,14 +31,27 @@ export default function App() {
   const linkModalInitialText = useDocumentStore((state) => state.linkModalInitialText);
   const isReadMode = useDocumentStore((state) => state.isReadMode);
   const setReadMode = useDocumentStore((state) => state.setReadMode);
+  const isRulerVisible = useDocumentStore((state) => state.isRulerVisible);
+  const isSplitWindowActive = useDocumentStore((state) => state.isSplitWindowActive);
+  const splitRatio = useDocumentStore((state) => state.splitRatio);
+  const setSplitRatio = useDocumentStore((state) => state.setSplitRatio);
   const setContent = useDocumentStore((state) => state.setContent);
 
-  // Listen for Ctrl+K / Cmd+K to open Link Dialog
+  // Listen for Ctrl+K (Link Dialog) and Ctrl+S (Save DOCX)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setLinkModalOpen(true);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        const state = useDocumentStore.getState();
+        state.saveDocumentLocally(false);
+        const currentHtml = TauriDocxService.getEngine().toHtml() || state.content;
+        exportToDocx(state.metadata.title, currentHtml, {
+          margins: state.metadata.margins,
+          orientation: state.metadata.orientation as any,
+        }).catch((err) => console.warn('Save document error:', err));
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -247,18 +236,31 @@ export default function App() {
   };
 
   // Find & Replace Handlers
-  const handleFind = (query: string, matchCase: boolean) => {
-    if (!query) return;
+  const handleFind = useCallback((query: string, matchCase: boolean, forward: boolean = true) => {
+    if (!query) {
+      canvasRef.current?.clearSearch?.();
+      return;
+    }
     if (canvasRef.current?.findText) {
-      canvasRef.current.findText(query, matchCase);
+      canvasRef.current.findText(query, matchCase, forward);
     } else if (typeof window !== 'undefined' && 'find' in window) {
       // Browser native window.find
       // @ts-ignore
       window.find(query, matchCase, false, true, false, false, false);
     }
-  };
+  }, []);
 
-  const handleReplace = (findText: string, replaceText: string, replaceAll: boolean, matchCase: boolean) => {
+  const handleFindNext = useCallback((forward: boolean = true) => {
+    if (canvasRef.current?.findNext) {
+      canvasRef.current.findNext(forward);
+    }
+  }, []);
+
+  const handleClearSearch = useCallback(() => {
+    canvasRef.current?.clearSearch?.();
+  }, []);
+
+  const handleReplace = useCallback((findText: string, replaceText: string, replaceAll: boolean, matchCase: boolean) => {
     if (!findText) return;
 
     if (canvasRef.current?.replaceText) {
@@ -279,7 +281,7 @@ export default function App() {
       const newContent = docContent.replace(regex, replaceText);
       setContent(newContent);
     }
-  };
+  }, [setContent]);
 
   const handleInsertHtml = (html: string) => {
     if (html.includes('doc-drawing-wrapper') || html.includes('Drawing Canvas')) {
@@ -430,8 +432,8 @@ export default function App() {
   const handleApplyPictureEffect = (effectId: string) => {
     canvasRef.current?.applyPictureEffect(effectId);
   };
-  const handleApplyPictureCorrection = (brightness: number, contrast: number) => {
-    canvasRef.current?.applyPictureCorrection(brightness, contrast);
+  const handleApplyPictureCorrection = (brightness: number, contrast: number, isDelta?: boolean) => {
+    canvasRef.current?.applyPictureCorrection(brightness, contrast, isDelta);
   };
   const handleApplyPictureColor = (preset: string) => {
     canvasRef.current?.applyPictureColor(preset);
@@ -582,12 +584,48 @@ export default function App() {
         </div>
       )}
 
-      {/* 3. Horizontal Indent & Margin Ruler (Hidden in Read Mode) */}
-      {!isReadMode && <HorizontalRuler />}
+      {/* 3. Horizontal Indent & Margin Ruler (Hidden in Read Mode or when Ruler is toggled off) */}
+      {!isReadMode && isRulerVisible && <HorizontalRuler />}
 
-      {/* 4. Main Body: Document Canvas + Dockable Copilot Drawer + Selection Pane */}
+      {/* 4. Main Body: Navigation Pane + Document Canvas (with Split Window option) + Dockable Copilot Drawer + Selection Pane */}
       <div className="flex-1 flex overflow-hidden relative">
-        <DocumentCanvas ref={canvasRef} onSelectionChange={setSelectedText} />
+        <NavigationPane />
+
+        {isSplitWindowActive ? (
+          <div className="flex-1 flex flex-col overflow-hidden relative">
+            <div className="overflow-hidden" style={{ height: `${splitRatio}%` }}>
+              <DocumentCanvas ref={canvasRef} onSelectionChange={setSelectedText} />
+            </div>
+            {/* Draggable Splitter Bar */}
+            <div
+              className="h-2 bg-[#CBD5E1] dark:bg-slate-700 hover:bg-[#185ABD] dark:hover:bg-[#185ABD] cursor-row-resize transition-colors flex items-center justify-center select-none shrink-0"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                const startY = e.clientY;
+                const startRatio = splitRatio;
+                const onMouseMove = (ev: MouseEvent) => {
+                  const containerH = window.innerHeight - 200;
+                  const deltaPct = ((ev.clientY - startY) / containerH) * 100;
+                  setSplitRatio(Math.max(20, Math.min(80, Math.round(startRatio + deltaPct))));
+                };
+                const onMouseUp = () => {
+                  window.removeEventListener('mousemove', onMouseMove);
+                  window.removeEventListener('mouseup', onMouseUp);
+                };
+                window.addEventListener('mousemove', onMouseMove);
+                window.addEventListener('mouseup', onMouseUp);
+              }}
+              title="Splitter Bar: Drag to adjust split panes"
+            >
+              <div className="w-10 h-1 bg-slate-400 dark:bg-slate-500 rounded-full" />
+            </div>
+            <div className="flex-1 overflow-hidden">
+              <DocumentCanvas onSelectionChange={setSelectedText} />
+            </div>
+          </div>
+        ) : (
+          <DocumentCanvas ref={canvasRef} onSelectionChange={setSelectedText} />
+        )}
 
         <CopilotDrawer
           onInsertHtml={(html) => canvasRef.current?.insertHtml(html)}
@@ -604,11 +642,11 @@ export default function App() {
       <BackstageView />
 
       {/* Dialog Modals */}
-      <FindReplaceDialog onFind={handleFind} onReplace={handleReplace} />
-      <WordCountDialog />
-      <NativeDesktopModal />
-      <PageNumberDialog />
-      <FontDialog
+      <AppDialogContainer
+        onFind={handleFind}
+        onFindNext={handleFindNext}
+        onClearSearch={handleClearSearch}
+        onReplace={handleReplace}
         onApplyFontSettings={(settings) => {
           if (canvasRef.current?.applyFontSettings) {
             canvasRef.current.applyFontSettings(settings);
@@ -622,8 +660,6 @@ export default function App() {
             if (settings.color) handleExecuteCommand('foreColor', settings.color);
           }
         }}
-      />
-      <ParagraphDialog
         onApplyParagraphSettings={(settings) => {
           if (canvasRef.current?.applyParagraphSettings) {
             canvasRef.current.applyParagraphSettings(settings);
@@ -637,20 +673,13 @@ export default function App() {
             canvasRef.current?.setParagraphSpacing('after', settings.spaceAfter);
           }
         }}
-      />
-      <PageSetupDialog />
-      <ClipboardDialog />
-      <StylesDialog
         onApplyStyle={handleApplyStyle}
         onPreviewStyle={handlePreviewStyle}
         onRevertPreview={handleRevertPreview}
-      />
-      <SpellingDialog />
-      <LinkModal
-        isOpen={isLinkModalOpen}
-        onClose={() => setLinkModalOpen(false)}
-        initialText={linkModalInitialText || canvasRef.current?.getSelectedText() || ''}
-        initialUrl={linkModalInitialUrl}
+        isLinkModalOpen={isLinkModalOpen}
+        onCloseLinkModal={() => setLinkModalOpen(false)}
+        linkModalInitialText={linkModalInitialText || canvasRef.current?.getSelectedText() || ''}
+        linkModalInitialUrl={linkModalInitialUrl}
         onInsertLink={(url, displayText, openNewTab) => {
           if (canvasRef.current?.insertLink) {
             canvasRef.current.insertLink(url, displayText);
@@ -661,26 +690,13 @@ export default function App() {
             handleInsertHtml(linkHtml);
           }
         }}
+        onInsertIcon={handleInsertIcon}
+        onApplyChartData={handleApplyChartData}
+        onApplyPictureCrop={handleApplyPictureCrop}
+        onUpdateSmartArtItems={handleUpdateSmartArtItems}
+        onSelectSmartArtLayout={handleSelectSmartArtLayout}
+        onInsertMergeField={handleInsertMergeField}
       />
-      <ColumnsDialog />
-      <IconLibraryModal onInsertIcon={handleInsertIcon} />
-      <ChartDataModal onApplyChartData={handleApplyChartData} />
-      <PictureCropDialog onApplyCrop={handleApplyPictureCrop} />
-      <WatermarkDialog />
-      <PageBorderDialog />
-      <SmartArtTextPane onItemsChange={handleUpdateSmartArtItems} />
-      <SmartArtGalleryModal onSelectLayout={handleSelectSmartArtLayout} />
-
-      {/* Mailings & Mail Merge Dialogs */}
-      <EnvelopesLabelsDialog />
-      <MailMergeRecipientsDialog />
-      <AddressBlockDialog onInsertText={handleInsertMergeField} />
-      <GreetingLineDialog onInsertText={handleInsertMergeField} />
-      <InsertMergeFieldDialog onInsertText={handleInsertMergeField} />
-      <MatchFieldsDialog />
-      <FindRecipientDialog />
-      <CheckErrorsDialog />
-      <FinishMergeDialog />
     </div>
   );
 }

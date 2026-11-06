@@ -53,7 +53,7 @@ export interface AuthorityEntry {
   page: number;
 }
 
-export type ViewMode = 'print' | 'web' | 'read';
+export type ViewMode = 'print' | 'web' | 'read' | 'outline' | 'draft';
 
 export type SmartArtLayoutType =
   | 'basic_list'
@@ -80,6 +80,7 @@ export interface SmartArtItem {
 }
 
 export type BackstageSection =
+  | 'home'
   | 'info'
   | 'new'
   | 'open'
@@ -228,6 +229,7 @@ export interface RecentDocumentItem {
   updatedAt: string;
   wordCount: number;
   previewSnippet: string;
+  content?: string;
 }
 
 // Mailings & Mail Merge Types
