@@ -29,6 +29,14 @@ import { CheckErrorsDialog } from './CheckErrorsDialog';
 import { FinishMergeDialog } from './FinishMergeDialog';
 import { ZoomDialog } from './ZoomDialog';
 import { MacrosDialog } from './MacrosDialog';
+import { CopilotSettingsDialog } from '../copilot/CopilotSettingsDialog';
+import { OfficeMessageDialog } from './OfficeMessageDialog';
+import { UnsavedChangesDialog } from './UnsavedChangesDialog';
+import { InsertTableDialog } from './InsertTableDialog';
+import { InsertPictureUrlDialog } from './InsertPictureUrlDialog';
+import { CommentModal } from './CommentModal';
+import { useDocumentStore } from '../../store/documentStore';
+import { TauriDocxService } from '../../services/tauriDocxService';
 
 export interface AppDialogContainerProps {
   onFind: (query: string, matchCase: boolean, forward?: boolean) => void;
@@ -51,6 +59,9 @@ export interface AppDialogContainerProps {
   onUpdateSmartArtItems: (items: any) => void;
   onSelectSmartArtLayout: (layout: any) => void;
   onInsertMergeField: (fieldName: string) => void;
+  onInsertTable?: (rows: number, cols: number, style?: string) => void;
+  onInsertPicture?: (url: string) => void;
+  onInsertComment?: (commentText: string, author: string) => void;
 }
 
 export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
@@ -74,9 +85,27 @@ export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
   onUpdateSmartArtItems,
   onSelectSmartArtLayout,
   onInsertMergeField,
+  onInsertTable,
+  onInsertPicture,
+  onInsertComment,
 }) => {
+  const isCommentModalOpen = useDocumentStore((s) => s.isCommentModalOpen);
+  const setCommentModalOpen = useDocumentStore((s) => s.setCommentModalOpen);
+
   return (
-    <>
+    <div className="no-print" style={{ display: 'contents' }}>
+      <OfficeMessageDialog />
+      <UnsavedChangesDialog />
+      {onInsertTable && <InsertTableDialog onInsertTable={onInsertTable} />}
+      {onInsertPicture && <InsertPictureUrlDialog onInsertPicture={onInsertPicture} />}
+      {onInsertComment && (
+        <CommentModal
+          isOpen={isCommentModalOpen}
+          onClose={() => setCommentModalOpen(false)}
+          onInsertComment={onInsertComment}
+          selectedText={TauriDocxService.getSelectedText() || ''}
+        />
+      )}
       <FindReplaceDialog onFind={onFind} onFindNext={onFindNext} onClearSearch={onClearSearch} onReplace={onReplace} />
       <WordCountDialog />
       <NativeDesktopModal />
@@ -119,6 +148,7 @@ export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
       <FinishMergeDialog />
       <ZoomDialog />
       <MacrosDialog />
-    </>
+      <CopilotSettingsDialog />
+    </div>
   );
 };

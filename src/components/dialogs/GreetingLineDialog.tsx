@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { X, ChevronLeft, ChevronRight, MessageSquareQuote } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
@@ -21,6 +21,12 @@ export const GreetingLineDialog: React.FC<GreetingLineDialogProps> = ({ onInsert
   const [punctuation, setPunctuation] = useState<',' | ':' | 'none'>(',');
   const [fallbackGreeting, setFallbackGreeting] = useState('Dear Sir or Madam,');
   const [previewIndex, setPreviewIndex] = useState(currentRecipientIndex || 0);
+
+  useEffect(() => {
+    if (isGreetingLineDialogOpen) {
+      setPreviewIndex(currentRecipientIndex || 0);
+    }
+  }, [isGreetingLineDialogOpen, currentRecipientIndex]);
 
   if (!isGreetingLineDialogOpen) return null;
 

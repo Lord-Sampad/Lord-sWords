@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, LayoutGrid } from 'lucide-react';
+import { X, LayoutGrid, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 import { SmartArtLayoutType } from '../../types/document';
 
@@ -188,12 +188,15 @@ export const SmartArtGalleryModal: React.FC<SmartArtGalleryModalProps> = ({ onSe
               <button
                 key={lo.id}
                 onClick={() => handleSelect(lo.id)}
-                className={`flex flex-col items-center justify-center p-3 rounded-lg border transition cursor-pointer group text-center ${
+                className={`relative flex flex-col items-center justify-center p-3 rounded-lg border transition cursor-pointer group text-center ${
                   isSelected
                     ? 'bg-blue-50/90 border-[#185ABD] ring-2 ring-[#185ABD]/30 shadow-xs'
                     : 'bg-slate-50/80 border-slate-200 hover:bg-blue-50/40 hover:border-blue-300'
                 }`}
               >
+                {isSelected && (
+                  <Check className="w-3.5 h-3.5 text-[#185ABD] absolute top-1.5 right-1.5" />
+                )}
                 <div className="flex items-center justify-center h-12 w-full group-hover:scale-105 transition-transform">
                   {lo.iconSvg}
                 </div>

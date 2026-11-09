@@ -158,12 +158,16 @@ export const BookmarksModal: React.FC<BookmarksModalProps> = ({ isOpen, onClose,
                     }}
                     className={`p-2 rounded flex items-center justify-between cursor-pointer transition ${
                       selectedBookmark === bm.name
-                        ? 'bg-blue-100/70 dark:bg-blue-900/40 text-[#185ABD] dark:text-blue-300 font-semibold'
+                        ? 'bg-blue-50/80 border border-[#185ABD] text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
                         : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     <div className="flex items-center gap-2">
-                      <Bookmark className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                      {selectedBookmark === bm.name ? (
+                        <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />
+                      ) : (
+                        <Bookmark className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                      )}
                       <span>{bm.name}</span>
                     </div>
                     <div className="flex items-center gap-1">

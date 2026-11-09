@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 
 // --- Bespoke SVG Icons for Edge Controls ---
 export const TopBorderIcon: React.FC<{ active?: boolean }> = ({ active }) => (

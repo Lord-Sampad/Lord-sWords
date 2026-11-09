@@ -41,6 +41,7 @@ export const WindowsTitlebar: React.FC = () => {
     redoHistory,
     refreshHistory,
     setDesktopModalOpen,
+    setExitConfirmOpen,
   } = useDocumentStore();
 
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -175,8 +176,8 @@ export const WindowsTitlebar: React.FC = () => {
   const handleClose = async (e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (hasUnsavedChanges) {
-      const proceed = confirm('You have unsaved changes. Are you sure you want to exit DocuWord Pro?');
-      if (!proceed) return;
+      setExitConfirmOpen(true);
+      return;
     }
     if (typeof window !== 'undefined' && Boolean((window as any).__TAURI_INTERNALS__)) {
       try {
@@ -193,14 +194,14 @@ export const WindowsTitlebar: React.FC = () => {
     <div
       data-tauri-drag-region
       onDoubleClick={handleToggleMaximize}
-      className="h-8 bg-[#185ABD] dark:bg-[#1E1E1E] text-white flex items-center justify-between select-none text-xs border-b border-[#114B9D] dark:border-[#2D2D2D] shrink-0 no-print cursor-default pl-1.5 pr-0 relative z-40 overflow-visible"
+      className="h-8 bg-titlebar-bg text-titlebar-text flex items-center justify-between select-none text-xs border-b border-titlebar-border shrink-0 no-print cursor-default pl-1.5 pr-0 relative z-40 overflow-visible"
     >
       {/* Left: Brand Icon, Quick Access Toolbar, and Document Title */}
       <div className="flex items-center gap-1.5 overflow-visible" data-tauri-drag-region>
         {/* Word 365 Logo */}
         <div className="flex items-center gap-1.5 pl-0.5 pr-1.5 border-r border-white/20 shrink-0" data-tauri-drag-region>
           <div className="w-5 h-5 bg-white rounded-[3px] shadow-[0_1px_2px_rgba(0,0,0,0.2)] flex items-center justify-center border border-white/40">
-            <span className="text-[#185ABD] font-black text-xs leading-none font-sans select-none">W</span>
+            <span className="text-brand-primary font-black text-xs leading-none font-sans select-none">W</span>
           </div>
           <span className="font-semibold text-white text-[11px] tracking-tight hidden sm:inline select-none">DocuWord Pro</span>
         </div>
@@ -268,21 +269,21 @@ export const WindowsTitlebar: React.FC = () => {
             {isUndoMenuOpen && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute top-7 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-[#3E3E3E] rounded-md shadow-2xl z-50 w-60 text-slate-800 dark:text-slate-100 text-xs overflow-hidden animate-in fade-in-50 zoom-in-95 duration-100"
+                className="absolute top-7 left-0 bg-surface-primary border border-surface-border rounded-md shadow-2xl z-50 w-60 text-surface-text text-xs overflow-hidden animate-in fade-in-50 zoom-in-95 duration-100"
               >
-                <div className="bg-slate-100 dark:bg-[#2D2D2D] px-3 py-1.5 border-b border-slate-200 dark:border-[#3E3E3E] flex items-center justify-between text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                <div className="bg-surface-secondary px-3 py-1.5 border-b border-surface-border flex items-center justify-between text-[11px] font-semibold text-surface-text">
                   <span className="flex items-center gap-1.5">
-                    <History className="w-3 h-3 text-[#185ABD]" />
+                    <History className="w-3 h-3 text-brand-primary" />
                     Undo History
                   </span>
-                  <span className="text-[10px] text-slate-400 font-normal">
+                  <span className="text-[10px] text-surface-text-muted font-normal">
                     {undoHistory.length} {undoHistory.length === 1 ? 'action' : 'actions'}
                   </span>
                 </div>
 
                 <div className="max-h-56 overflow-y-auto py-1">
                   {undoHistory.length === 0 ? (
-                    <div className="px-3 py-3 text-center text-slate-400 text-[11px] italic">
+                    <div className="px-3 py-3 text-center text-surface-text-muted text-[11px] italic">
                       No actions to undo
                     </div>
                   ) : (
@@ -300,12 +301,12 @@ export const WindowsTitlebar: React.FC = () => {
                           }}
                           className={`w-full text-left px-3 py-1.5 flex items-center justify-between cursor-pointer transition-colors text-xs ${
                             isHovered
-                              ? 'bg-blue-100/90 dark:bg-blue-900/40 text-[#185ABD] dark:text-blue-300 font-medium'
-                              : 'hover:bg-slate-50 dark:hover:bg-[#2E2E2E] text-slate-700 dark:text-slate-200'
+                              ? 'bg-blue-100/90 dark:bg-blue-900/40 text-brand-primary dark:text-blue-300 font-medium'
+                              : 'hover:bg-surface-hover text-surface-text'
                           }`}
                         >
                           <span className="truncate">{item.label}</span>
-                          <span className="text-[9.5px] text-slate-400 ml-2 shrink-0">
+                          <span className="text-[9.5px] text-surface-text-muted ml-2 shrink-0">
                             {idx === 0 ? 'Latest' : `-${idx}`}
                           </span>
                         </button>
@@ -315,7 +316,7 @@ export const WindowsTitlebar: React.FC = () => {
                 </div>
 
                 {undoHistory.length > 0 && (
-                  <div className="bg-slate-50 dark:bg-[#202020] px-3 py-1.5 border-t border-slate-200 dark:border-[#3E3E3E] text-center text-[10px] text-[#185ABD] dark:text-blue-300 font-semibold">
+                  <div className="bg-surface-secondary px-3 py-1.5 border-t border-surface-border text-center text-[10px] text-brand-primary font-semibold">
                     {hoveredUndoIndex !== null
                       ? `Undo ${hoveredUndoIndex + 1} action${hoveredUndoIndex > 0 ? 's' : ''}`
                       : 'Hover to select point in document'}
@@ -357,21 +358,21 @@ export const WindowsTitlebar: React.FC = () => {
             {isRedoMenuOpen && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute top-7 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-[#3E3E3E] rounded-md shadow-2xl z-50 w-60 text-slate-800 dark:text-slate-100 text-xs overflow-hidden animate-in fade-in-50 zoom-in-95 duration-100"
+                className="absolute top-7 left-0 bg-surface-primary border border-surface-border rounded-md shadow-2xl z-50 w-60 text-surface-text text-xs overflow-hidden animate-in fade-in-50 zoom-in-95 duration-100"
               >
-                <div className="bg-slate-100 dark:bg-[#2D2D2D] px-3 py-1.5 border-b border-slate-200 dark:border-[#3E3E3E] flex items-center justify-between text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                <div className="bg-surface-secondary px-3 py-1.5 border-b border-surface-border flex items-center justify-between text-[11px] font-semibold text-surface-text">
                   <span className="flex items-center gap-1.5">
-                    <History className="w-3 h-3 text-[#185ABD]" />
+                    <History className="w-3 h-3 text-brand-primary" />
                     Redo History
                   </span>
-                  <span className="text-[10px] text-slate-400 font-normal">
+                  <span className="text-[10px] text-surface-text-muted font-normal">
                     {redoHistory.length} {redoHistory.length === 1 ? 'action' : 'actions'}
                   </span>
                 </div>
 
                 <div className="max-h-56 overflow-y-auto py-1">
                   {redoHistory.length === 0 ? (
-                    <div className="px-3 py-3 text-center text-slate-400 text-[11px] italic">
+                    <div className="px-3 py-3 text-center text-surface-text-muted text-[11px] italic">
                       No actions to redo
                     </div>
                   ) : (
@@ -389,12 +390,12 @@ export const WindowsTitlebar: React.FC = () => {
                           }}
                           className={`w-full text-left px-3 py-1.5 flex items-center justify-between cursor-pointer transition-colors text-xs ${
                             isHovered
-                              ? 'bg-blue-100/90 dark:bg-blue-900/40 text-[#185ABD] dark:text-blue-300 font-medium'
-                              : 'hover:bg-slate-50 dark:hover:bg-[#2E2E2E] text-slate-700 dark:text-slate-200'
+                              ? 'bg-blue-100/90 dark:bg-blue-900/40 text-brand-primary dark:text-blue-300 font-medium'
+                              : 'hover:bg-surface-hover text-surface-text'
                           }`}
                         >
                           <span className="truncate">{item.label}</span>
-                          <span className="text-[9.5px] text-slate-400 ml-2 shrink-0">
+                          <span className="text-[9.5px] text-surface-text-muted ml-2 shrink-0">
                             {idx === 0 ? 'Next' : `+${idx}`}
                           </span>
                         </button>
@@ -404,7 +405,7 @@ export const WindowsTitlebar: React.FC = () => {
                 </div>
 
                 {redoHistory.length > 0 && (
-                  <div className="bg-slate-50 dark:bg-[#202020] px-3 py-1.5 border-t border-slate-200 dark:border-[#3E3E3E] text-center text-[10px] text-[#185ABD] dark:text-blue-300 font-semibold">
+                  <div className="bg-surface-secondary px-3 py-1.5 border-t border-surface-border text-center text-[10px] text-brand-primary font-semibold">
                     {hoveredRedoIndex !== null
                       ? `Redo ${hoveredRedoIndex + 1} action${hoveredRedoIndex > 0 ? 's' : ''}`
                       : 'Hover to select point in document'}

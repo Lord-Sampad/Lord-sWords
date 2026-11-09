@@ -82,34 +82,60 @@ export const CaptionDialog: React.FC<CaptionDialogProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Label
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Label Type:
               </label>
-              <select
-                value={label}
-                onChange={(e) => setLabel(e.target.value as any)}
-                className="w-full px-2.5 py-1.5 bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="Figure">Figure</option>
-                <option value="Table">Table</option>
-                <option value="Equation">Equation</option>
-              </select>
+              <div className="grid grid-cols-3 gap-2">
+                {(['Figure', 'Table', 'Equation'] as const).map((lbl) => {
+                  const isSelected = label === lbl;
+                  return (
+                    <button
+                      key={lbl}
+                      type="button"
+                      onClick={() => setLabel(lbl)}
+                      className={`p-2 rounded-lg border text-center transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                        isSelected
+                          ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20 shadow-xs'
+                          : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {isSelected && <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />}
+                      <span>{lbl}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Position
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Position:
               </label>
-              <select
-                value={position}
-                onChange={(e) => setPosition(e.target.value as any)}
-                className="w-full px-2.5 py-1.5 bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="below">Below selected item</option>
-                <option value="above">Above selected item</option>
-              </select>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: 'below', label: 'Below selected item' },
+                  { id: 'above', label: 'Above selected item' },
+                ].map((pos) => {
+                  const isSelected = position === pos.id;
+                  return (
+                    <button
+                      key={pos.id}
+                      type="button"
+                      onClick={() => setPosition(pos.id as any)}
+                      className={`p-2 rounded-lg border text-center transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                        isSelected
+                          ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20 shadow-xs'
+                          : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {isSelected && <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />}
+                      <span>{pos.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

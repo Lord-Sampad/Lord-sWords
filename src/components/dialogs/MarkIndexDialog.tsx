@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { X, BookmarkPlus, Check, Hash } from 'lucide-react';
 import { TauriDocxService } from '../../services/tauriDocxService';
 

@@ -268,13 +268,14 @@ export const IconLibraryModal: React.FC<IconLibraryModalProps> = ({ onInsertIcon
               <button
                 key={cat}
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap transition cursor-pointer ${
+                className={`px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap transition cursor-pointer flex items-center gap-1 ${
                   selectedCategory === cat
                     ? 'bg-[#185ABD] text-white font-medium shadow-2xs'
                     : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
                 }`}
               >
-                {cat}
+                {selectedCategory === cat && <Check className="w-3 h-3 text-white" />}
+                <span>{cat}</span>
               </button>
             ))}
           </div>
@@ -292,13 +293,16 @@ export const IconLibraryModal: React.FC<IconLibraryModalProps> = ({ onInsertIcon
                   key={item.name}
                   onClick={() => setSelectedIconName(item.name)}
                   onDoubleClick={handleInsert}
-                  className={`flex flex-col items-center justify-center p-2 rounded-lg border transition cursor-pointer ${
+                  className={`relative flex flex-col items-center justify-center p-2 rounded-lg border transition cursor-pointer ${
                     isSelected
-                      ? 'bg-blue-50 border-[#185ABD] ring-2 ring-blue-300'
+                      ? 'bg-blue-50 border-[#185ABD] ring-2 ring-[#185ABD]/30 font-medium'
                       : 'border-slate-100 hover:border-slate-300 hover:bg-slate-50'
                   }`}
                   title={item.name}
                 >
+                  {isSelected && (
+                    <Check className="w-3.5 h-3.5 text-[#185ABD] absolute top-1 right-1" />
+                  )}
                   <IconComp className="w-6 h-6 text-slate-700" style={isSelected ? { color: iconColor } : {}} />
                   <span className="text-[10px] text-slate-500 mt-1 truncate max-w-full">{item.name}</span>
                 </button>

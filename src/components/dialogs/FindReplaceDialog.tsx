@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Search, Replace as ReplaceIcon, ChevronLeft, ChevronRight } from 'lucide-react';
+import { X, Search, Replace as ReplaceIcon, ChevronLeft, ChevronRight, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 interface FindReplaceProps {
@@ -17,6 +17,7 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
 }) => {
   const {
     isFindReplaceOpen,
+    findReplaceInitialTab,
     setFindReplaceOpen,
     searchMatchIndex,
     searchMatchTotal,
@@ -26,6 +27,12 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
   const [findText, setFindText] = useState('');
   const [replaceText, setReplaceText] = useState('');
   const [matchCase, setMatchCase] = useState(false);
+
+  useEffect(() => {
+    if (isFindReplaceOpen) {
+      setActiveTab(findReplaceInitialTab || 'find');
+    }
+  }, [isFindReplaceOpen, findReplaceInitialTab]);
 
   const onClearSearchRef = React.useRef(onClearSearch);
   useEffect(() => {
@@ -81,9 +88,9 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
   };
 
   return (
-    <div className="fixed top-36 right-6 z-40 w-92 bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] overflow-hidden select-none animate-in fade-in slide-in-from-right-4 duration-150 no-print">
+    <div className="fixed top-36 right-6 z-40 w-92 bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border overflow-hidden select-none animate-in fade-in slide-in-from-right-4 duration-150 no-print">
       {/* Titlebar */}
-      <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] px-3.5 py-2 flex items-center justify-between cursor-move">
+      <div className="bg-dialog-header-bg text-dialog-header-text px-3.5 py-2 flex items-center justify-between cursor-move">
         <div className="flex items-center gap-2">
           {activeTab === 'find' ? <Search className="w-3.5 h-3.5" /> : <ReplaceIcon className="w-3.5 h-3.5" />}
           <span className="font-semibold text-xs tracking-tight">Navigation & Search</span>
@@ -98,43 +105,45 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
       </div>
 
       {/* Mode Tabs */}
-      <div className="flex border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#252526] text-xs">
+      <div className="flex border-b border-dialog-border bg-dialog-panel-bg text-xs">
         <button
           onClick={() => setActiveTab('find')}
           className={`flex-1 py-1.5 px-3 font-medium transition flex items-center justify-center gap-1.5 cursor-pointer ${
             activeTab === 'find'
-              ? 'text-[#185ABD] dark:text-blue-400 border-b-2 border-[#185ABD] dark:border-blue-400 bg-white dark:bg-[#1E1E1E]'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              ? 'text-brand-primary border-b-2 border-brand-primary bg-dialog-bg font-semibold shadow-2xs'
+              : 'text-dialog-text-muted hover:text-dialog-text'
           }`}
         >
           <Search className="w-3 h-3" />
-          Find
+          <span>Find</span>
+          {activeTab === 'find' && <Check className="w-3 h-3 text-brand-primary ml-0.5" />}
         </button>
         <button
           onClick={() => setActiveTab('replace')}
           className={`flex-1 py-1.5 px-3 font-medium transition flex items-center justify-center gap-1.5 cursor-pointer ${
             activeTab === 'replace'
-              ? 'text-[#185ABD] dark:text-blue-400 border-b-2 border-[#185ABD] dark:border-blue-400 bg-white dark:bg-[#1E1E1E]'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              ? 'text-brand-primary border-b-2 border-brand-primary bg-dialog-bg font-semibold shadow-2xs'
+              : 'text-dialog-text-muted hover:text-dialog-text'
           }`}
         >
           <ReplaceIcon className="w-3 h-3" />
-          Replace
+          <span>Replace</span>
+          {activeTab === 'replace' && <Check className="w-3 h-3 text-brand-primary ml-0.5" />}
         </button>
       </div>
 
       {/* Form Body */}
-      <div className="p-3.5 space-y-3 text-xs">
+      <div className="p-3.5 space-y-3 text-xs bg-dialog-bg">
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="text-slate-600 dark:text-slate-300 font-medium">Find what:</label>
+            <label className="text-dialog-text-muted font-medium">Find what:</label>
             {findText.trim() && searchMatchTotal > 0 && (
-              <span className="text-[10px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/40 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-700">
+              <span className="text-[10px] font-semibold text-brand-primary bg-brand-primary/10 px-2 py-0.5 rounded border border-brand-primary/20">
                 {searchMatchIndex >= 0 ? `${searchMatchIndex + 1} of ${searchMatchTotal}` : `${searchMatchTotal} matches`}
               </span>
             )}
             {findText.trim() && searchMatchTotal === 0 && (
-              <span className="text-[10px] font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800">
+              <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
                 No matches
               </span>
             )}
@@ -145,7 +154,7 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
               value={findText}
               onChange={(e) => handleFindTextChange(e.target.value)}
               placeholder="Search in document..."
-              className="w-full border border-slate-300 dark:border-slate-600 dark:bg-[#2A2A2A] rounded px-2.5 py-1.5 pr-14 outline-none focus:border-[#185ABD] text-xs font-sans text-slate-800 dark:text-slate-100"
+              className="w-full border border-input-border bg-input-bg rounded px-2.5 py-1.5 pr-14 outline-none focus:border-brand-primary text-xs font-sans text-input-text placeholder-input-placeholder"
               autoFocus
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
@@ -162,7 +171,7 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
               {findText && (
                 <button
                   onClick={() => handleFindTextChange('')}
-                  className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded cursor-pointer"
+                  className="p-1 text-dialog-text-muted hover:text-dialog-text rounded cursor-pointer"
                   title="Clear"
                 >
                   <X className="w-3 h-3" />
@@ -171,7 +180,7 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
               <button
                 onClick={handleFindPrev}
                 disabled={searchMatchTotal === 0}
-                className="p-1 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 rounded disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                className="p-1 text-dialog-text-muted hover:text-dialog-text hover:bg-surface-hover rounded disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
                 title="Previous Match (Shift+Enter)"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -179,7 +188,7 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
               <button
                 onClick={handleFindNext}
                 disabled={searchMatchTotal === 0}
-                className="p-1 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 rounded disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                className="p-1 text-dialog-text-muted hover:text-dialog-text hover:bg-surface-hover rounded disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
                 title="Next Match (Enter)"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -190,13 +199,13 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
 
         {activeTab === 'replace' && (
           <div>
-            <label className="block text-slate-600 dark:text-slate-300 font-medium mb-1">Replace with:</label>
+            <label className="block text-dialog-text-muted font-medium mb-1">Replace with:</label>
             <input
               type="text"
               value={replaceText}
               onChange={(e) => setReplaceText(e.target.value)}
               placeholder="Replacement text..."
-              className="w-full border border-slate-300 dark:border-slate-600 dark:bg-[#2A2A2A] rounded px-2.5 py-1.5 outline-none focus:border-[#185ABD] text-xs font-sans text-slate-800 dark:text-slate-100"
+              className="w-full border border-input-border bg-input-bg rounded px-2.5 py-1.5 outline-none focus:border-brand-primary text-xs font-sans text-input-text placeholder-input-placeholder"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
@@ -208,12 +217,12 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
         )}
 
         <div className="flex items-center justify-between pt-0.5">
-          <label className="flex items-center gap-1.5 cursor-pointer text-slate-600 dark:text-slate-300 text-xs">
+          <label className="flex items-center gap-1.5 cursor-pointer text-dialog-text-muted text-xs">
             <input
               type="checkbox"
               checked={matchCase}
               onChange={(e) => handleMatchCaseChange(e.target.checked)}
-              className="accent-[#185ABD] rounded"
+              className="accent-brand-primary rounded"
             />
             <span>Match case</span>
           </label>
@@ -221,11 +230,11 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
       </div>
 
       {/* Buttons */}
-      <div className="bg-slate-50 dark:bg-[#252526] px-3.5 py-2.5 border-t border-slate-200 dark:border-slate-700 flex items-center justify-end gap-2 text-xs">
+      <div className="bg-dialog-footer-bg px-3.5 py-2.5 border-t border-dialog-footer-border flex items-center justify-end gap-2 text-xs">
         <button
           onClick={handleFindPrev}
           disabled={searchMatchTotal === 0}
-          className="px-2.5 py-1.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-medium rounded transition flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+          className="px-2.5 py-1.5 bg-dialog-btn-secondary-bg hover:bg-dialog-btn-secondary-hover text-dialog-btn-secondary-text border border-dialog-btn-secondary-border font-medium rounded transition flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
           title="Previous Match"
         >
           <ChevronLeft className="w-3 h-3" />
@@ -233,7 +242,7 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
         </button>
         <button
           onClick={handleFindNext}
-          className="px-3 py-1.5 bg-[#185ABD] hover:bg-[#104A9B] text-white font-medium rounded shadow-xs transition flex items-center gap-1 cursor-pointer"
+          className="px-3 py-1.5 bg-brand-primary hover:bg-brand-primary-hover text-white font-medium rounded shadow-xs transition flex items-center gap-1 cursor-pointer"
           title="Next Match"
         >
           <span>Find Next</span>
@@ -244,14 +253,14 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
             <button
               onClick={() => onReplace(findText, replaceText, false, matchCase)}
               disabled={!findText.trim()}
-              className="px-3 py-1.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-medium rounded transition cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              className="px-3 py-1.5 bg-dialog-btn-secondary-bg hover:bg-dialog-btn-secondary-hover text-dialog-btn-secondary-text border border-dialog-btn-secondary-border font-medium rounded transition cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
             >
               Replace
             </button>
             <button
               onClick={() => onReplace(findText, replaceText, true, matchCase)}
               disabled={!findText.trim()}
-              className="px-3 py-1.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-medium rounded transition cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+              className="px-3 py-1.5 bg-dialog-btn-secondary-bg hover:bg-dialog-btn-secondary-hover text-dialog-btn-secondary-text border border-dialog-btn-secondary-border font-medium rounded transition cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
             >
               Replace All
             </button>
@@ -259,7 +268,7 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
         )}
         <button
           onClick={handleClose}
-          className="px-2.5 py-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition cursor-pointer"
+          className="px-2.5 py-1.5 text-dialog-text-muted hover:text-dialog-text transition cursor-pointer"
         >
           Done
         </button>

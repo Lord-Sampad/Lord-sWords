@@ -16,6 +16,13 @@ export const ChartDataModal: React.FC<{ onApplyChartData?: (categories: string[]
     ]
   );
 
+  React.useEffect(() => {
+    if (isChartDataEditorOpen && chartData) {
+      if (chartData.categories) setCategories(chartData.categories);
+      if (chartData.series) setSeries(chartData.series);
+    }
+  }, [isChartDataEditorOpen, chartData]);
+
   if (!isChartDataEditorOpen) return null;
 
   const handleValueChange = (sIdx: number, cIdx: number, val: string) => {

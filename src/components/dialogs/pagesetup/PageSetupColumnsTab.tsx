@@ -1,4 +1,5 @@
-import React from 'react';
+﻿import React from 'react';
+import { Check } from 'lucide-react';
 
 interface PageSetupColumnsTabProps {
   columnsVal: number;
@@ -39,12 +40,15 @@ export const PageSetupColumnsTab: React.FC<PageSetupColumnsTabProps> = ({
           <button
             type="button"
             onClick={() => onPresetSelect('one')}
-            className={`flex flex-col items-center gap-1.5 p-2 rounded border transition cursor-pointer ${
+            className={`relative flex flex-col items-center gap-1.5 p-2 rounded border transition cursor-pointer ${
               columnPresetVal === 'one' && columnsVal === 1
-                ? 'border-[#185ABD] bg-blue-50/60 ring-1 ring-[#185ABD] text-[#185ABD]'
+                ? 'border-[#185ABD] bg-blue-50/70 ring-2 ring-[#185ABD]/20 text-[#185ABD] font-semibold'
                 : 'border-slate-200 hover:bg-slate-50 text-slate-700'
             }`}
           >
+            {columnPresetVal === 'one' && columnsVal === 1 && (
+              <Check className="w-3.5 h-3.5 text-[#185ABD] absolute top-1 right-1" />
+            )}
             <div className="w-8 h-10 border border-slate-400 bg-white p-1 flex flex-col justify-center gap-0.5 shadow-2xs">
               <div className="w-full h-1 bg-slate-300" />
               <div className="w-full h-1 bg-slate-200" />
@@ -58,12 +62,15 @@ export const PageSetupColumnsTab: React.FC<PageSetupColumnsTabProps> = ({
           <button
             type="button"
             onClick={() => onPresetSelect('two')}
-            className={`flex flex-col items-center gap-1.5 p-2 rounded border transition cursor-pointer ${
+            className={`relative flex flex-col items-center gap-1.5 p-2 rounded border transition cursor-pointer ${
               columnPresetVal === 'two' && columnsVal === 2
-                ? 'border-[#185ABD] bg-blue-50/60 ring-1 ring-[#185ABD] text-[#185ABD]'
+                ? 'border-[#185ABD] bg-blue-50/70 ring-2 ring-[#185ABD]/20 text-[#185ABD] font-semibold'
                 : 'border-slate-200 hover:bg-slate-50 text-slate-700'
             }`}
           >
+            {columnPresetVal === 'two' && columnsVal === 2 && (
+              <Check className="w-3.5 h-3.5 text-[#185ABD] absolute top-1 right-1" />
+            )}
             <div className="w-8 h-10 border border-slate-400 bg-white p-1 flex justify-between gap-1 shadow-2xs">
               <div className="flex-1 flex flex-col justify-center gap-0.5">
                 <div className="w-full h-1 bg-slate-300" />
@@ -83,12 +90,15 @@ export const PageSetupColumnsTab: React.FC<PageSetupColumnsTabProps> = ({
           <button
             type="button"
             onClick={() => onPresetSelect('three')}
-            className={`flex flex-col items-center gap-1.5 p-2 rounded border transition cursor-pointer ${
+            className={`relative flex flex-col items-center gap-1.5 p-2 rounded border transition cursor-pointer ${
               columnPresetVal === 'three' && columnsVal === 3
-                ? 'border-[#185ABD] bg-blue-50/60 ring-1 ring-[#185ABD] text-[#185ABD]'
+                ? 'border-[#185ABD] bg-blue-50/70 ring-2 ring-[#185ABD]/20 text-[#185ABD] font-semibold'
                 : 'border-slate-200 hover:bg-slate-50 text-slate-700'
             }`}
           >
+            {columnPresetVal === 'three' && columnsVal === 3 && (
+              <Check className="w-3.5 h-3.5 text-[#185ABD] absolute top-1 right-1" />
+            )}
             <div className="w-8 h-10 border border-slate-400 bg-white p-0.5 flex justify-between gap-0.5 shadow-2xs">
               <div className="flex-1 flex flex-col justify-center gap-0.5">
                 <div className="w-full h-1 bg-slate-300" />
@@ -110,12 +120,15 @@ export const PageSetupColumnsTab: React.FC<PageSetupColumnsTabProps> = ({
           <button
             type="button"
             onClick={() => onPresetSelect('left')}
-            className={`flex flex-col items-center gap-1.5 p-2 rounded border transition cursor-pointer ${
+            className={`relative flex flex-col items-center gap-1.5 p-2 rounded border transition cursor-pointer ${
               columnPresetVal === 'left'
-                ? 'border-[#185ABD] bg-blue-50/60 ring-1 ring-[#185ABD] text-[#185ABD]'
+                ? 'border-[#185ABD] bg-blue-50/70 ring-2 ring-[#185ABD]/20 text-[#185ABD] font-semibold'
                 : 'border-slate-200 hover:bg-slate-50 text-slate-700'
             }`}
           >
+            {columnPresetVal === 'left' && (
+              <Check className="w-3.5 h-3.5 text-[#185ABD] absolute top-1 right-1" />
+            )}
             <div className="w-8 h-10 border border-slate-400 bg-white p-1 flex justify-between gap-1 shadow-2xs">
               <div className="w-2 flex flex-col justify-center gap-0.5">
                 <div className="w-full h-1 bg-slate-300" />
@@ -133,12 +146,15 @@ export const PageSetupColumnsTab: React.FC<PageSetupColumnsTabProps> = ({
           <button
             type="button"
             onClick={() => onPresetSelect('right')}
-            className={`flex flex-col items-center gap-1.5 p-2 rounded border transition cursor-pointer ${
+            className={`relative flex flex-col items-center gap-1.5 p-2 rounded border transition cursor-pointer ${
               columnPresetVal === 'right'
-                ? 'border-[#185ABD] bg-blue-50/60 ring-1 ring-[#185ABD] text-[#185ABD]'
+                ? 'border-[#185ABD] bg-blue-50/70 ring-2 ring-[#185ABD]/20 text-[#185ABD] font-semibold'
                 : 'border-slate-200 hover:bg-slate-50 text-slate-700'
             }`}
           >
+            {columnPresetVal === 'right' && (
+              <Check className="w-3.5 h-3.5 text-[#185ABD] absolute top-1 right-1" />
+            )}
             <div className="w-8 h-10 border border-slate-400 bg-white p-1 flex justify-between gap-1 shadow-2xs">
               <div className="flex-1 flex flex-col justify-center gap-0.5">
                 <div className="w-full h-1 bg-slate-300" />

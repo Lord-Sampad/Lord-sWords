@@ -458,7 +458,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
             <button
               onClick={() => {
                 if (!hasRecipients || mailMergeType !== 'labels') return;
-                alert('Labels have been updated across the page with current merge fields.');
+                useDocumentStore.getState().showMessageBox({ title: 'Mail Merge', message: 'Labels have been updated across the page with current merge fields.', type: 'info' });
               }}
               disabled={!hasRecipients || mailMergeType !== 'labels'}
               className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] select-none transition ${

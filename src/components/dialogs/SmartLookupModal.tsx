@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Search, BookOpen, Globe, Quote, Plus, ExternalLink, Bookmark, Sparkles, GraduationCap } from 'lucide-react';
+import { X, Search, BookOpen, Globe, Quote, Plus, ExternalLink, Bookmark, Sparkles, GraduationCap, Check } from 'lucide-react';
 import { TauriDocxService } from '../../services/tauriDocxService';
 import { useDocumentStore } from '../../store/documentStore';
 
@@ -195,13 +195,13 @@ export const SmartLookupModal: React.FC<SmartLookupModalProps> = ({
                 setActiveTab('smart_lookup');
                 executeLookup(query, 'smart_lookup');
               }}
-              className={`px-3 py-1 text-xs font-semibold rounded transition flex items-center gap-1.5 ${
+              className={`px-3 py-1 text-xs font-semibold rounded transition flex items-center gap-1.5 cursor-pointer ${
                 activeTab === 'smart_lookup'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
-              <Search className="w-3.5 h-3.5" />
+              {activeTab === 'smart_lookup' ? <Check className="w-3.5 h-3.5 text-white" /> : <Search className="w-3.5 h-3.5" />}
               <span>Smart Lookup (Explore & Define)</span>
             </button>
             <button
@@ -209,13 +209,13 @@ export const SmartLookupModal: React.FC<SmartLookupModalProps> = ({
                 setActiveTab('researcher');
                 executeLookup(query, 'researcher');
               }}
-              className={`px-3 py-1 text-xs font-semibold rounded transition flex items-center gap-1.5 ${
+              className={`px-3 py-1 text-xs font-semibold rounded transition flex items-center gap-1.5 cursor-pointer ${
                 activeTab === 'researcher'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
-              <GraduationCap className="w-3.5 h-3.5" />
+              {activeTab === 'researcher' ? <Check className="w-3.5 h-3.5 text-white" /> : <GraduationCap className="w-3.5 h-3.5" />}
               <span>Researcher (Academic Topics)</span>
             </button>
           </div>

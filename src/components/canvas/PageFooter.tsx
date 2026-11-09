@@ -27,7 +27,7 @@ export const PageFooter: React.FC<PageFooterProps> = React.memo(({
 
   const stylePreset = metadata.footerStyle || 'classic';
   let borderClass = 'border-t border-slate-200/70 pt-1';
-  if (stylePreset === 'accent_bar') borderClass = 'border-t-2 border-[#185ABD] pt-1';
+  if (stylePreset === 'accent_bar') borderClass = 'border-t-2 border-brand-primary pt-1';
   else if (stylePreset === 'banded') borderClass = 'bg-slate-100/80 px-2.5 py-1 rounded';
   else if (stylePreset === 'minimal') borderClass = 'pt-1';
 
@@ -44,7 +44,7 @@ export const PageFooter: React.FC<PageFooterProps> = React.memo(({
       {hasPageNumber && (
         <button
           onClick={onOpenPageNumberModal}
-          className={`font-mono text-slate-500 hover:text-[#185ABD] hover:bg-slate-100 px-1.5 py-0.5 rounded transition ${
+          className={`font-mono text-slate-500 hover:text-brand-primary hover:bg-slate-100 px-1.5 py-0.5 rounded transition ${
             metadata.pageNumberPosition === 'left'
               ? 'order-first'
               : metadata.pageNumberPosition === 'center'

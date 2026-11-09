@@ -1,5 +1,5 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { X, Check } from 'lucide-react';
 
 interface BorderOptionsModalProps {
   isOpen: boolean;
@@ -42,13 +42,13 @@ export const BorderOptionsModal: React.FC<BorderOptionsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/40 backdrop-blur-[1px] p-4">
-      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-[420px] overflow-hidden text-slate-800 text-xs animate-in zoom-in-95 duration-100">
+      <div className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-full max-w-[420px] overflow-hidden text-xs animate-in zoom-in-95 duration-100">
         {/* Header */}
-        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2 flex items-center justify-between">
+        <div className="bg-dialog-header-bg text-dialog-header-text px-4 py-2 flex items-center justify-between border-b border-dialog-border">
           <span className="font-semibold tracking-wide">Borders and Shading Options</span>
           <button
             onClick={onClose}
-            className="text-white/80 hover:text-white rounded p-0.5"
+            className="text-dialog-text-muted hover:text-dialog-text rounded p-0.5 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -57,75 +57,90 @@ export const BorderOptionsModal: React.FC<BorderOptionsModalProps> = ({
         {/* Content */}
         <div className="p-4 flex flex-col gap-3.5">
           <div>
-            <span className="font-bold text-slate-700 block mb-1.5">Margin Distances (pt):</span>
-            <div className="grid grid-cols-2 gap-3 bg-slate-50 p-2.5 rounded border border-slate-200 dark:bg-[#252526] dark:border-slate-700">
+            <span className="font-bold text-dialog-text block mb-1.5">Margin Distances (pt):</span>
+            <div className="grid grid-cols-2 gap-3 bg-dialog-panel-bg p-2.5 rounded border border-dialog-panel-border">
               <div className="flex items-center justify-between">
-                <span className="text-slate-600">Top:</span>
+                <span className="text-dialog-text-muted">Top:</span>
                 <input
                   type="number"
                   value={topDistancePt}
                   onChange={(e) => setTopDistancePt(Math.max(1, parseInt(e.target.value) || 18))}
-                  className="w-16 px-1.5 py-1 border border-slate-300 dark:border-slate-700 rounded text-right bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 shadow-2xs"
+                  className="w-16 px-1.5 py-1 border border-input-border rounded text-right bg-input-bg text-input-text shadow-2xs"
                 />
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-slate-600">Bottom:</span>
+                <span className="text-dialog-text-muted">Bottom:</span>
                 <input
                   type="number"
                   value={bottomDistancePt}
                   onChange={(e) => setBottomDistancePt(Math.max(1, parseInt(e.target.value) || 18))}
-                  className="w-16 px-1.5 py-1 border border-slate-300 dark:border-slate-700 rounded text-right bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 shadow-2xs"
+                  className="w-16 px-1.5 py-1 border border-input-border rounded text-right bg-input-bg text-input-text shadow-2xs"
                 />
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-slate-600">Left:</span>
+                <span className="text-dialog-text-muted">Left:</span>
                 <input
                   type="number"
                   value={leftDistancePt}
                   onChange={(e) => setLeftDistancePt(Math.max(1, parseInt(e.target.value) || 18))}
-                  className="w-16 px-1.5 py-1 border border-slate-300 dark:border-slate-700 rounded text-right bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 shadow-2xs"
+                  className="w-16 px-1.5 py-1 border border-input-border rounded text-right bg-input-bg text-input-text shadow-2xs"
                 />
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-slate-600">Right:</span>
+                <span className="text-dialog-text-muted">Right:</span>
                 <input
                   type="number"
                   value={rightDistancePt}
                   onChange={(e) => setRightDistancePt(Math.max(1, parseInt(e.target.value) || 18))}
-                  className="w-16 px-1.5 py-1 border border-slate-300 dark:border-slate-700 rounded text-right bg-white dark:bg-[#2A2A2A] text-slate-800 dark:text-slate-100 shadow-2xs"
+                  className="w-16 px-1.5 py-1 border border-input-border rounded text-right bg-input-bg text-input-text shadow-2xs"
                 />
               </div>
             </div>
           </div>
 
           <div>
-            <span className="font-bold text-slate-700 block mb-1">Measure from:</span>
-            <select
-              value={measureFrom}
-              onChange={(e) => setMeasureFrom(e.target.value as any)}
-              className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD] shadow-2xs cursor-pointer"
-            >
-              <option value="edge">Edge of page</option>
-              <option value="text">Text margins</option>
-            </select>
+            <span className="font-bold text-dialog-text block mb-1.5">Measure from:</span>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { id: 'edge', label: 'Edge of page' },
+                { id: 'text', label: 'Text margins' },
+              ].map((opt) => {
+                const isSelected = measureFrom === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setMeasureFrom(opt.id as any)}
+                    className={`p-2 rounded-lg border text-center transition cursor-pointer flex items-center justify-between text-xs ${
+                      isSelected
+                        ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-semibold ring-1 ring-brand-primary/20 shadow-xs'
+                        : 'border-dialog-panel-border bg-dialog-panel-bg hover:bg-surface-hover text-dialog-text'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {isSelected && <Check className="w-3.5 h-3.5 text-brand-primary shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="bg-slate-50 p-2.5 rounded border border-slate-200 flex flex-col gap-2 dark:bg-[#252526] dark:border-slate-700">
-            <label className="flex items-center gap-2 cursor-pointer text-slate-700">
+          <div className="bg-dialog-panel-bg p-2.5 rounded border border-dialog-panel-border flex flex-col gap-2">
+            <label className="flex items-center gap-2 cursor-pointer text-dialog-text">
               <input
                 type="checkbox"
                 checked={surroundHeader}
                 onChange={(e) => setSurroundHeader(e.target.checked)}
-                className="rounded text-[#185ABD] cursor-pointer"
+                className="rounded accent-brand-primary text-brand-primary cursor-pointer"
               />
               <span>Surround header</span>
             </label>
-            <label className="flex items-center gap-2 cursor-pointer text-slate-700">
+            <label className="flex items-center gap-2 cursor-pointer text-dialog-text">
               <input
                 type="checkbox"
                 checked={surroundFooter}
                 onChange={(e) => setSurroundFooter(e.target.checked)}
-                className="rounded text-[#185ABD] cursor-pointer"
+                className="rounded accent-brand-primary text-brand-primary cursor-pointer"
               />
               <span>Surround footer</span>
             </label>
@@ -133,10 +148,10 @@ export const BorderOptionsModal: React.FC<BorderOptionsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-100 dark:bg-[#252526] px-4 py-2.5 border-t border-slate-200 dark:border-slate-700 flex justify-end gap-2">
+        <div className="bg-dialog-footer-bg px-4 py-2.5 border-t border-dialog-footer-border flex justify-end gap-2">
           <button
             onClick={onClose}
-            className="px-4 py-1 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white font-medium rounded text-xs transition cursor-pointer shadow-xs"
+            className="px-4 py-1.5 bg-brand-primary hover:bg-brand-hover text-white font-medium rounded text-xs transition cursor-pointer shadow-xs"
           >
             OK
           </button>

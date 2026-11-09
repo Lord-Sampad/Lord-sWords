@@ -953,9 +953,7 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
   return (
     <div
       ref={containerRef}
-      className={`flex-1 overflow-auto relative flex flex-col items-center py-8 select-none transition-colors duration-200 ${
-        isDarkCanvas ? 'bg-[#1E1E1E]' : 'bg-[#EBF0F5]'
-      }`}
+      className="flex-1 overflow-auto relative flex flex-col items-center py-8 select-none transition-colors duration-200 bg-canvas-bg"
       style={{
         minHeight: '100%',
       }}
@@ -1024,7 +1022,7 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
             {/* Blinking Native Caret */}
             {caret.page_index === page.page_index && isCaretVisible && (
               <div
-                className="absolute bg-[#185ABD] pointer-events-none z-10"
+                className="absolute bg-brand-primary pointer-events-none z-10"
                 style={{
                   left: `${caret.x}px`,
                   top: `${caret.y}px`,

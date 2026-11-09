@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { X, Trash2 } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 import { PageBordersRibbonIcon } from '../icons';

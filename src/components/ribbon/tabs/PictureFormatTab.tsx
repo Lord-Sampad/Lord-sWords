@@ -324,13 +324,7 @@ export const PictureFormatTab: React.FC<PictureFormatTabProps> = React.memo(({
                   <button
                     onClick={() => {
                       closeAllMenus();
-                      const url = window.prompt(
-                        'Enter Image Web URL:',
-                        'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?auto=format&fit=crop&w=800&q=80'
-                      );
-                      if (url && onChangePicture) {
-                        onChangePicture(url);
-                      }
+                      useDocumentStore.getState().setInsertPictureUrlDialogOpen(true);
                     }}
                     className="w-full text-left px-2 py-1.5 hover:bg-blue-50 hover:text-[#185ABD] rounded text-[11px] font-medium flex items-center gap-2 cursor-pointer transition"
                   >

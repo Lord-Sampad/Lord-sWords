@@ -29,11 +29,17 @@ app.post("/api/gemini/generate", async (req, res) => {
   try {
     const { action, prompt, selectedText, fullDocumentText, tone } = req.body;
 
-    if (!process.env.GEMINI_API_KEY) {
+    const clientKey = (req.headers["x-gemini-api-key"] as string) || req.body?.apiKey || process.env.GEMINI_API_KEY;
+    if (!clientKey) {
       return res.status(503).json({
-        error: "GEMINI_API_KEY is not configured on the server.",
+        error: "GEMINI_API_KEY is not configured on the server or provided in request.",
       });
     }
+
+    const activeAi = clientKey === process.env.GEMINI_API_KEY ? ai : new GoogleGenAI({
+      apiKey: clientKey,
+      httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+    });
 
     let systemInstruction =
       "You are an expert native Microsoft Word Copilot and editorial assistant. Provide direct, professionally formatted output matching the requested style. Return clean HTML snippets (using <p>, <h1>, <h2>, <ul>, <ol>, <li>, <strong>, <em>, <table>, <tr>, <th>, <td>, <blockquote>) that can be seamlessly inserted into a rich Word document. Do not wrap in markdown code blocks like ```html unless explicitly asked.";
@@ -70,7 +76,7 @@ app.post("/api/gemini/generate", async (req, res) => {
         break;
     }
 
-    const response = await ai.models.generateContent({
+    const response = await activeAi.models.generateContent({
       model: "gemini-3.8-flash",
       contents: promptContent,
       config: {
@@ -102,7 +108,16 @@ app.post("/api/gemini/analyze", async (req, res) => {
       return res.status(400).json({ error: "Document text is empty" });
     }
 
-    const response = await ai.models.generateContent({
+    const clientKey = (req.headers["x-gemini-api-key"] as string) || req.body?.apiKey || process.env.GEMINI_API_KEY;
+    if (!clientKey) {
+      return res.status(503).json({ error: "GEMINI_API_KEY is not configured on the server or provided in request." });
+    }
+    const activeAi = clientKey === process.env.GEMINI_API_KEY ? ai : new GoogleGenAI({
+      apiKey: clientKey,
+      httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+    });
+
+    const response = await activeAi.models.generateContent({
       model: "gemini-3.8-flash",
       contents: `Analyze this document and provide:
 1. Overall tone assessment (1 sentence)

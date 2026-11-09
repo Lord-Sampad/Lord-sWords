@@ -152,19 +152,21 @@ export const StockImagesModal: React.FC<StockImagesModalProps> = ({ isOpen, onCl
         <div className="bg-slate-100 border-b border-slate-200 px-4 pt-2 flex items-center gap-2">
           <button
             onClick={() => setActiveTab('stock')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-t border-t border-x transition ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-t border-t border-x transition flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'stock' ? 'bg-white border-slate-200 text-[#185ABD]' : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
-            Curated Stock Images
+            {activeTab === 'stock' && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
+            <span>Curated Stock Images</span>
           </button>
           <button
             onClick={() => setActiveTab('custom')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-t border-t border-x transition ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-t border-t border-x transition flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'custom' ? 'bg-white border-slate-200 text-[#185ABD]' : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
-            Image from Web URL
+            {activeTab === 'custom' && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
+            <span>Image from Web URL</span>
           </button>
         </div>
 
@@ -177,11 +179,12 @@ export const StockImagesModal: React.FC<StockImagesModalProps> = ({ isOpen, onCl
                   <button
                     key={cat}
                     onClick={() => setSelectedCategory(cat)}
-                    className={`px-2.5 py-1 text-xs rounded transition ${
-                      selectedCategory === cat ? 'bg-[#185ABD] text-white font-medium' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                    className={`px-2.5 py-1 text-xs rounded transition flex items-center gap-1 cursor-pointer ${
+                      selectedCategory === cat ? 'bg-[#185ABD] text-white font-medium shadow-2xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
                     }`}
                   >
-                    {cat}
+                    {selectedCategory === cat && <Check className="w-3 h-3 text-white" />}
+                    <span>{cat}</span>
                   </button>
                 ))}
               </div>

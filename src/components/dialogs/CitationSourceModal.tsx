@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Book, Plus, Trash2, Edit2, Copy, Check, Quote, Globe, FileText } from 'lucide-react';
 import { TauriDocxService } from '../../services/tauriDocxService';
 import { CitationSource } from '../../types/document';
+import { useDocumentStore } from '../../store/documentStore';
 
 interface CitationSourceModalProps {
   isOpen: boolean;
@@ -72,7 +73,7 @@ export const CitationSourceModal: React.FC<CitationSourceModalProps> = ({
 
   const handleSaveSource = () => {
     if (!formData.author.trim() || !formData.title.trim()) {
-      alert('Please provide at least an Author and Title for the citation source.');
+      useDocumentStore.getState().showMessageBox({ title: 'Citation Source', message: 'Please provide at least an Author and Title for the citation source.', type: 'warning' });
       return;
     }
 
@@ -371,16 +372,21 @@ export const CitationSourceModal: React.FC<CitationSourceModalProps> = ({
                       onClick={() => setSelectedId(src.id)}
                       className={`p-3 flex items-center justify-between cursor-pointer transition ${
                         selectedId === src.id
-                          ? 'bg-blue-50/80 dark:bg-blue-950/40 border-l-4 border-l-blue-600'
+                          ? 'bg-blue-50/80 dark:bg-blue-950/40 border-l-4 border-l-[#185ABD]'
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
                       }`}
                     >
-                      <div>
-                        <div className="font-semibold text-slate-800 dark:text-slate-200">
-                          {src.author} ({src.year}) — <span className="italic">{src.title}</span>
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 capitalize">
-                          Type: {src.type} {src.publisher ? `• ${src.publisher}` : ''}
+                      <div className="flex items-start gap-2">
+                        {selectedId === src.id && (
+                          <Check className="w-4 h-4 text-[#185ABD] shrink-0 mt-0.5" />
+                        )}
+                        <div>
+                          <div className="font-semibold text-slate-800 dark:text-slate-200">
+                            {src.author} ({src.year}) — <span className="italic">{src.title}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 capitalize">
+                            Type: {src.type} {src.publisher ? `• ${src.publisher}` : ''}
+                          </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5">

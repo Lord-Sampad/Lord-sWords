@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { PageOrientation, PageSize } from '../../../types/document';
 
 interface PageSetupPreviewProps {

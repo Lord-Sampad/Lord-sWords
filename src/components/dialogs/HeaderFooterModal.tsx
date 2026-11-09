@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Check,
@@ -40,6 +40,20 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
   const [differentFirstPage, setDifferentFirstPage] = useState<boolean>(metadata.differentFirstPage || false);
   const [headerTopDist, setHeaderTopDist] = useState<number>(metadata.headerDistanceFromTop ?? 0.5);
   const [footerBottomDist, setFooterBottomDist] = useState<number>(metadata.footerDistanceFromBottom ?? 0.5);
+
+  useEffect(() => {
+    if (isOpen) {
+      setShowHeader(metadata.showHeader ?? false);
+      setHeaderStyle(metadata.headerStyle || 'austin');
+      setHeaderText(metadata.headerText || '');
+      setShowFooter(metadata.showFooter ?? false);
+      setFooterStyle(metadata.footerStyle || 'austin');
+      setFooterText(metadata.footerText || '');
+      setDifferentFirstPage(metadata.differentFirstPage || false);
+      setHeaderTopDist(metadata.headerDistanceFromTop ?? 0.5);
+      setFooterBottomDist(metadata.footerDistanceFromBottom ?? 0.5);
+    }
+  }, [isOpen, metadata]);
 
   if (!isOpen) return null;
 
@@ -120,35 +134,35 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
         <div className="bg-slate-100 px-5 pt-2 border-b border-slate-200 flex items-center gap-1 shrink-0 text-xs">
           <button
             onClick={() => setActiveTab('header')}
-            className={`px-3.5 py-2 font-semibold rounded-t-md transition flex items-center gap-1.5 ${
+            className={`px-3.5 py-2 font-semibold rounded-t-md transition flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'header'
                 ? 'bg-white text-[#185ABD] border-t-2 border-t-[#185ABD] border-x border-slate-200 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Layout className="w-3.5 h-3.5" />
+            {activeTab === 'header' ? <Check className="w-3.5 h-3.5 text-[#185ABD]" /> : <Layout className="w-3.5 h-3.5" />}
             <span>Header Setup</span>
           </button>
           <button
             onClick={() => setActiveTab('footer')}
-            className={`px-3.5 py-2 font-semibold rounded-t-md transition flex items-center gap-1.5 ${
+            className={`px-3.5 py-2 font-semibold rounded-t-md transition flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'footer'
                 ? 'bg-white text-[#185ABD] border-t-2 border-t-[#185ABD] border-x border-slate-200 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Layout className="w-3.5 h-3.5 rotate-180" />
+            {activeTab === 'footer' ? <Check className="w-3.5 h-3.5 text-[#185ABD]" /> : <Layout className="w-3.5 h-3.5 rotate-180" />}
             <span>Footer Setup</span>
           </button>
           <button
             onClick={() => setActiveTab('options')}
-            className={`px-3.5 py-2 font-semibold rounded-t-md transition flex items-center gap-1.5 ${
+            className={`px-3.5 py-2 font-semibold rounded-t-md transition flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'options'
                 ? 'bg-white text-[#185ABD] border-t-2 border-t-[#185ABD] border-x border-slate-200 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Sliders className="w-3.5 h-3.5" />
+            {activeTab === 'options' ? <Check className="w-3.5 h-3.5 text-[#185ABD]" /> : <Sliders className="w-3.5 h-3.5" />}
             <span>Options & Margins</span>
           </button>
         </div>
@@ -195,13 +209,16 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
                         if (style.id === 'none') setShowHeader(false);
                         else setShowHeader(true);
                       }}
-                      className={`p-2.5 rounded-lg border text-left transition flex flex-col justify-between ${
+                      className={`relative p-2.5 rounded-lg border text-left transition flex flex-col justify-between cursor-pointer ${
                         headerStyle === style.id
-                          ? 'border-[#185ABD] bg-blue-50/70 ring-1 ring-[#185ABD]/40 shadow-xs'
+                          ? 'border-[#185ABD] bg-blue-50/80 ring-2 ring-[#185ABD]/30 font-semibold shadow-xs'
                           : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
                       }`}
                     >
-                      <span className="font-semibold text-slate-800 text-xs block truncate">{style.name}</span>
+                      {headerStyle === style.id && (
+                        <Check className="w-3.5 h-3.5 text-[#185ABD] absolute top-2 right-2" />
+                      )}
+                      <span className="font-semibold text-slate-800 text-xs block truncate pr-4">{style.name}</span>
                       <span className="text-[10px] text-slate-400 mt-1 line-clamp-2">{style.desc}</span>
                     </button>
                   ))}
@@ -329,13 +346,16 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
                         if (style.id === 'none') setShowFooter(false);
                         else setShowFooter(true);
                       }}
-                      className={`p-2.5 rounded-lg border text-left transition flex flex-col justify-between ${
+                      className={`relative p-2.5 rounded-lg border text-left transition flex flex-col justify-between cursor-pointer ${
                         footerStyle === style.id
-                          ? 'border-[#185ABD] bg-blue-50/70 ring-1 ring-[#185ABD]/40 shadow-xs'
+                          ? 'border-[#185ABD] bg-blue-50/80 ring-2 ring-[#185ABD]/30 font-semibold shadow-xs'
                           : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
                       }`}
                     >
-                      <span className="font-semibold text-slate-800 text-xs block truncate">{style.name}</span>
+                      {footerStyle === style.id && (
+                        <Check className="w-3.5 h-3.5 text-[#185ABD] absolute top-2 right-2" />
+                      )}
+                      <span className="font-semibold text-slate-800 text-xs block truncate pr-4">{style.name}</span>
                       <span className="text-[10px] text-slate-400 mt-1 line-clamp-2">{style.desc}</span>
                     </button>
                   ))}

@@ -200,20 +200,20 @@ export const ImageOverlay: React.FC<ImageOverlayProps> = React.memo(({
       )}
 
       {/* Selection outline border */}
-      <div className="absolute inset-0 border-2 border-[#185ABD] pointer-events-none z-40" />
+      <div className="absolute inset-0 border-2 border-[#185ABD] pointer-events-none z-40 no-print" />
 
       {/* Draggable surface for freely moving the image anywhere */}
       {onDragStart && (
         <div
           onMouseDown={onDragStart}
-          className="absolute inset-0 cursor-move pointer-events-auto z-40"
+          className="absolute inset-0 cursor-move pointer-events-auto z-40 no-print"
           title="Click and drag to move image freely"
         />
       )}
 
       {/* Floating Quick Action Toolbar */}
       <div
-        className={`docx-image-overlay-toolbar absolute flex items-center gap-1.5 bg-white dark:bg-[#252526] text-slate-700 dark:text-slate-200 px-2.5 py-1 rounded-md shadow-lg pointer-events-auto select-none text-[11px] border border-slate-200/90 dark:border-slate-700 whitespace-nowrap z-50 transition-opacity duration-150 ${
+        className={`docx-image-overlay-toolbar absolute flex items-center gap-1.5 bg-white dark:bg-[#252526] text-slate-700 dark:text-slate-200 px-2.5 py-1 rounded-md shadow-lg pointer-events-auto select-none text-[11px] border border-slate-200/90 dark:border-slate-700 whitespace-nowrap z-50 transition-opacity duration-150 no-print ${
           isRotating ? 'opacity-0 pointer-events-none' : 'opacity-100'
         } ${overlay.top < 65 ? '-bottom-12 left-0' : '-top-[58px] left-0'}`}
         onMouseDown={(e) => {
@@ -290,7 +290,7 @@ export const ImageOverlay: React.FC<ImageOverlayProps> = React.memo(({
 
       {/* Word-style Rotation Stalk & Handle */}
       {onRotateStart && (
-        <div className="pointer-events-auto">
+        <div className="pointer-events-auto no-print">
           {/* Connecting Stalk */}
           <div className="absolute -top-4 left-1/2 -translate-x-1/2 w-0.5 h-4 bg-[#185ABD] pointer-events-none z-40" />
           {/* Circular Rotation Handle */}
@@ -326,7 +326,7 @@ export const ImageOverlay: React.FC<ImageOverlayProps> = React.memo(({
           key={h.id}
           onMouseDown={(e) => onResizeStart(e, h.id)}
           style={{ ...h.style, cursor: h.cursor }}
-          className="docx-image-handle absolute w-2.5 h-2.5 bg-white border-2 border-[#185ABD] rounded-xs shadow-md hover:bg-[#185ABD] hover:scale-125 transition-transform pointer-events-auto z-50"
+          className="docx-image-handle absolute w-2.5 h-2.5 bg-white border-2 border-[#185ABD] rounded-xs shadow-md hover:bg-[#185ABD] hover:scale-125 transition-transform pointer-events-auto z-50 no-print"
         />
       ))}
     </div>

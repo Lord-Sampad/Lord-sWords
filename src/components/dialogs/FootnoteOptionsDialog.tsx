@@ -56,49 +56,69 @@ export const FootnoteOptionsDialog: React.FC<FootnoteOptionsDialogProps> = ({
             <span className="font-semibold text-slate-700 dark:text-slate-300 block">
               Location
             </span>
-            <div className="space-y-2 pl-2">
-              <label className="flex items-center justify-between cursor-pointer">
-                <span className="flex items-center gap-2">
+            <div className="space-y-2">
+              <label
+                onClick={() => setNoteType('footnote')}
+                className={`flex items-center justify-between p-2.5 rounded-lg border cursor-pointer transition ${
+                  noteType === 'footnote'
+                    ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
+                    : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2">
                   <input
                     type="radio"
                     name="note_type"
                     checked={noteType === 'footnote'}
                     onChange={() => setNoteType('footnote')}
-                    className="text-blue-600 focus:ring-blue-500"
+                    className="accent-[#185ABD]"
                   />
                   <span>Footnotes:</span>
-                </span>
-                <select
-                  value={footnotePos}
-                  onChange={(e) => setFootnotePos(e.target.value as any)}
-                  disabled={noteType !== 'footnote'}
-                  className="px-2 py-1 bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded disabled:opacity-50"
-                >
-                  <option value="bottom_page">Bottom of page</option>
-                  <option value="below_text">Below text</option>
-                </select>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={footnotePos}
+                    onChange={(e) => setFootnotePos(e.target.value as any)}
+                    disabled={noteType !== 'footnote'}
+                    className="px-2 py-1 bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded disabled:opacity-50 text-slate-800"
+                  >
+                    <option value="bottom_page">Bottom of page</option>
+                    <option value="below_text">Below text</option>
+                  </select>
+                  {noteType === 'footnote' && <Check className="w-4 h-4 text-[#185ABD] shrink-0" />}
+                </div>
               </label>
 
-              <label className="flex items-center justify-between cursor-pointer">
-                <span className="flex items-center gap-2">
+              <label
+                onClick={() => setNoteType('endnote')}
+                className={`flex items-center justify-between p-2.5 rounded-lg border cursor-pointer transition ${
+                  noteType === 'endnote'
+                    ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
+                    : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2">
                   <input
                     type="radio"
                     name="note_type"
                     checked={noteType === 'endnote'}
                     onChange={() => setNoteType('endnote')}
-                    className="text-blue-600 focus:ring-blue-500"
+                    className="accent-[#185ABD]"
                   />
                   <span>Endnotes:</span>
-                </span>
-                <select
-                  value={endnotePos}
-                  onChange={(e) => setEndnotePos(e.target.value as any)}
-                  disabled={noteType !== 'endnote'}
-                  className="px-2 py-1 bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded disabled:opacity-50"
-                >
-                  <option value="end_doc">End of document</option>
-                  <option value="end_section">End of section</option>
-                </select>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={endnotePos}
+                    onChange={(e) => setEndnotePos(e.target.value as any)}
+                    disabled={noteType !== 'endnote'}
+                    className="px-2 py-1 bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded disabled:opacity-50 text-slate-800"
+                  >
+                    <option value="end_doc">End of document</option>
+                    <option value="end_section">End of section</option>
+                  </select>
+                  {noteType === 'endnote' && <Check className="w-4 h-4 text-[#185ABD] shrink-0" />}
+                </div>
               </label>
             </div>
           </div>

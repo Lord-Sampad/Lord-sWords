@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Database, Contact, Plus } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Database, Contact, Plus, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 interface InsertMergeFieldDialogProps {
@@ -25,6 +25,13 @@ export const InsertMergeFieldDialog: React.FC<InsertMergeFieldDialogProps> = ({ 
   const [fieldCategory, setFieldCategory] = useState<'database' | 'address'>('database');
   const [selectedFieldId, setSelectedFieldId] = useState<string>('FirstName');
   const [insertCount, setInsertCount] = useState(0);
+
+  useEffect(() => {
+    if (isInsertMergeFieldDialogOpen) {
+      setInsertCount(0);
+      setSelectedFieldId(fieldCategory === 'database' ? 'FirstName' : 'First_Name');
+    }
+  }, [isInsertMergeFieldDialogOpen, fieldCategory]);
 
   if (!isInsertMergeFieldDialogOpen) return null;
 
@@ -91,35 +98,43 @@ export const InsertMergeFieldDialog: React.FC<InsertMergeFieldDialogProps> = ({ 
 
         <div className="p-4 space-y-3 text-xs text-slate-700">
           {/* Category Radios */}
-          <div className="flex items-center gap-6 pb-1 border-b border-slate-200">
-            <label className="flex items-center gap-2 font-medium cursor-pointer text-slate-800">
-              <input
-                type="radio"
-                name="fieldCategory"
-                checked={fieldCategory === 'database'}
-                onChange={() => {
-                  setFieldCategory('database');
-                  setSelectedFieldId('FirstName');
-                }}
-                className="accent-[#185ABD]"
-              />
-              <Database className="w-3.5 h-3.5 text-[#185ABD]" />
-              <span>Database Fields</span>
-            </label>
-            <label className="flex items-center gap-2 font-medium cursor-pointer text-slate-800">
-              <input
-                type="radio"
-                name="fieldCategory"
-                checked={fieldCategory === 'address'}
-                onChange={() => {
-                  setFieldCategory('address');
-                  setSelectedFieldId('First_Name');
-                }}
-                className="accent-[#185ABD]"
-              />
-              <Contact className="w-3.5 h-3.5 text-[#185ABD]" />
-              <span>Address Fields</span>
-            </label>
+          <div className="grid grid-cols-2 gap-2 pb-1 border-b border-slate-200">
+            <button
+              type="button"
+              onClick={() => {
+                setFieldCategory('database');
+                setSelectedFieldId('FirstName');
+              }}
+              className={`p-2 rounded-lg border flex items-center justify-between transition cursor-pointer text-left ${
+                fieldCategory === 'database'
+                  ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
+                  : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <Database className="w-3.5 h-3.5 text-[#185ABD]" />
+                <span>Database Fields</span>
+              </div>
+              {fieldCategory === 'database' && <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFieldCategory('address');
+                setSelectedFieldId('First_Name');
+              }}
+              className={`p-2 rounded-lg border flex items-center justify-between transition cursor-pointer text-left ${
+                fieldCategory === 'address'
+                  ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
+                  : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+              }`}
+            >
+              <div className="flex items-center gap-1.5">
+                <Contact className="w-3.5 h-3.5 text-[#185ABD]" />
+                <span>Address Fields</span>
+              </div>
+              {fieldCategory === 'address' && <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />}
+            </button>
           </div>
 
           {/* Fields List */}
@@ -138,11 +153,14 @@ export const InsertMergeFieldDialog: React.FC<InsertMergeFieldDialogProps> = ({ 
                     onDoubleClick={() => handleInsert(field)}
                     className={`px-3 py-1.5 flex items-center justify-between cursor-pointer select-none transition ${
                       isSelected
-                        ? 'bg-[#185ABD] text-white'
+                        ? 'bg-[#185ABD] text-white font-medium'
                         : 'hover:bg-slate-100 text-slate-800'
                     }`}
                   >
-                    <span className="font-medium">{field.label}</span>
+                    <div className="flex items-center gap-1.5">
+                      {isSelected && <Check className="w-3.5 h-3.5 text-white shrink-0" />}
+                      <span className="font-medium">{field.label}</span>
+                    </div>
                     <span
                       className={`text-[10px] font-mono truncate max-w-[150px] ${
                         isSelected ? 'text-blue-100' : 'text-slate-400'

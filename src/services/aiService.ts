@@ -1,0 +1,521 @@
+import { CopilotSettings, CopilotMessage } from '../store/copilotStore';
+
+export interface GenerateContentParams {
+  settings: CopilotSettings;
+  action: string;
+  prompt: string;
+  selectedText?: string;
+  fullDocumentText?: string;
+  tone?: string;
+  history?: CopilotMessage[];
+}
+
+export interface GenerateResult {
+  html: string;
+  rawText: string;
+  modelUsed: string;
+}
+
+/**
+ * Clean and normalize AI output to standard HTML suitable for insertion into the document canvas.
+ */
+export function cleanAiHtml(raw: string): string {
+  if (!raw) return '';
+  let text = raw.trim();
+
+  // Strip markdown code fences if wrapped in ```html or ```
+  if (text.startsWith('```html')) {
+    text = text.replace(/^```html\s*/i, '').replace(/\s*```$/, '');
+  } else if (text.startsWith('```')) {
+    text = text.replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/, '');
+  }
+
+  text = text.trim();
+
+  // If the model output already looks like HTML, return trimmed
+  if (/<(p|h[1-6]|ul|ol|table|blockquote|div)[\s>]/i.test(text)) {
+    return text;
+  }
+
+  // Otherwise convert standard markdown patterns (headings, bold, lists) to HTML
+  const lines = text.split('\n');
+  const htmlParts: string[] = [];
+  let inList = false;
+  let listType: 'ul' | 'ol' = 'ul';
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+
+    if (!line) {
+      if (inList) {
+        htmlParts.push(`</${listType}>`);
+        inList = false;
+      }
+      continue;
+    }
+
+    // Headings
+    if (line.startsWith('### ')) {
+      if (inList) { htmlParts.push(`</${listType}>`); inList = false; }
+      htmlParts.push(`<h3>${formatInline(line.slice(4))}</h3>`);
+    } else if (line.startsWith('## ')) {
+      if (inList) { htmlParts.push(`</${listType}>`); inList = false; }
+      htmlParts.push(`<h2>${formatInline(line.slice(3))}</h2>`);
+    } else if (line.startsWith('# ')) {
+      if (inList) { htmlParts.push(`</${listType}>`); inList = false; }
+      htmlParts.push(`<h1>${formatInline(line.slice(2))}</h1>`);
+    }
+    // Unordered List item
+    else if (/^[-*]\s+/.test(line)) {
+      if (!inList || listType !== 'ul') {
+        if (inList) htmlParts.push(`</${listType}>`);
+        htmlParts.push('<ul>');
+        inList = true;
+        listType = 'ul';
+      }
+      const itemContent = line.replace(/^[-*]\s+/, '');
+      htmlParts.push(`<li>${formatInline(itemContent)}</li>`);
+    }
+    // Ordered List item
+    else if (/^\d+\.\s+/.test(line)) {
+      if (!inList || listType !== 'ol') {
+        if (inList) htmlParts.push(`</${listType}>`);
+        htmlParts.push('<ol>');
+        inList = true;
+        listType = 'ol';
+      }
+      const itemContent = line.replace(/^\d+\.\s+/, '');
+      htmlParts.push(`<li>${formatInline(itemContent)}</li>`);
+    }
+    // Paragraph
+    else {
+      if (inList) {
+        htmlParts.push(`</${listType}>`);
+        inList = false;
+      }
+      htmlParts.push(`<p>${formatInline(line)}</p>`);
+    }
+  }
+
+  if (inList) {
+    htmlParts.push(`</${listType}>`);
+  }
+
+  return htmlParts.join('\n');
+}
+
+function formatInline(text: string): string {
+  return text
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/`([^`]+)`/g, '<code style="background-color:rgba(0,0,0,0.06);padding:2px 4px;border-radius:3px;">$1</code>');
+}
+
+/**
+ * Build the system and user prompt for Copilot generation based on requested action
+ */
+function buildPromptPayload(params: GenerateContentParams) {
+  const { action, prompt, selectedText, fullDocumentText, tone = 'Professional' } = params;
+
+  let system =
+    params.settings.systemInstruction ||
+    'You are an expert native Microsoft Word Copilot assistant. Provide direct, beautifully structured, professionally formatted HTML snippets (using <p>, <h1>, <h2>, <h3>, <ul>, <ol>, <li>, <strong>, <em>, <table>, <tr>, <th>, <td>, <blockquote>) designed to be inserted directly into a rich text document. Return only clean HTML without wrapping in markdown code blocks like ```html.';
+
+  let userPrompt = '';
+
+  switch (action) {
+    case 'draft':
+      userPrompt = `Draft a comprehensive, well-structured document section on: "${prompt}".\nTone: ${tone}.\nEnsure clean headings, paragraphs, and bullet points where helpful.`;
+      break;
+
+    case 'rewrite':
+      userPrompt = `Rewrite the following text to enhance its clarity, professional flow, and impact. Maintain all key information while elevating the delivery.\nTone: ${tone}.\n\nTarget Text:\n"${selectedText || prompt}"`;
+      break;
+
+    case 'concise':
+      userPrompt = `Make the following text significantly more concise, punchy, and direct while preserving all vital facts and conclusions.\nTone: ${tone}.\n\nTarget Text:\n"${selectedText || prompt}"`;
+      break;
+
+    case 'elaborate':
+      userPrompt = `Elaborate on the following text or outline. Expand the core ideas with thoughtful context, concrete details, and professional depth.\nTone: ${tone}.\n\nTarget Text:\n"${selectedText || prompt}"`;
+      break;
+
+    case 'summarize':
+      userPrompt = `Provide a crisp executive summary of the following document content. Include 1 key summary paragraph followed by 3-5 bulleted key takeaways.\nTone: ${tone}.\n\nContent:\n"${selectedText || fullDocumentText || prompt}"`;
+      break;
+
+    case 'action_items':
+      userPrompt = `Analyze the following content and extract all clear action items, commitments, assignments, and deadlines into an organized HTML table (columns: Action Item, Assignee / Role, Priority, Target Date).\n\nContent:\n"${selectedText || fullDocumentText || prompt}"`;
+      break;
+
+    case 'proofread':
+      userPrompt = `Proofread the following text for spelling, grammar, stylistic consistency, and readability. Return the polished, corrected text in clean HTML, followed by a brief bulleted list of 2-3 key improvements made.\n\nText:\n"${selectedText || prompt}"`;
+      break;
+
+    case 'table':
+      userPrompt = `Generate a comprehensive, beautifully styled HTML table for: "${prompt || selectedText}". Include clear header row (<th>) and structured data cells (<td>).`;
+      break;
+
+    case 'translate':
+      userPrompt = `Translate the following text into ${prompt || 'Spanish'}, ensuring natural phrasing and professional fidelity.\n\nText:\n"${selectedText || fullDocumentText || prompt}"`;
+      break;
+
+    default:
+      userPrompt = `${prompt}\nTone: ${tone}.${selectedText ? `\n\nContext Selection:\n"${selectedText}"` : ''}${fullDocumentText && !selectedText ? `\n\nDocument Context:\n"${fullDocumentText.slice(0, 3000)}"` : ''}`;
+      break;
+  }
+
+  return { system, userPrompt };
+}
+
+const GOOGLE_TRANSLATE_LANGUAGES: Record<string, string> = {
+  spanish: 'es',
+  french: 'fr',
+  german: 'de',
+  italian: 'it',
+  portuguese: 'pt',
+  japanese: 'ja',
+  chinese: 'zh-CN',
+  'chinese (simplified)': 'zh-CN',
+  'chinese (traditional)': 'zh-TW',
+  hindi: 'hi',
+  arabic: 'ar',
+  russian: 'ru',
+  korean: 'ko',
+  dutch: 'nl',
+  polish: 'pl',
+  turkish: 'tr',
+  vietnamese: 'vi',
+  bengali: 'bn',
+  indonesian: 'id',
+  greek: 'el',
+  swedish: 'sv',
+};
+
+/**
+ * Translates content directly using Google Translate API with auto source detection.
+ */
+export async function translateWithGoogleTranslate(
+  text: string,
+  targetLangOrCode: string
+): Promise<string> {
+  if (!text || !text.trim()) {
+    throw new Error('No text provided to translate. Please select text or write in the document.');
+  }
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    throw new Error('Google Translate requires an active internet connection.');
+  }
+
+  const cleanLang = (targetLangOrCode || 'es').trim().toLowerCase();
+  const targetCode =
+    GOOGLE_TRANSLATE_LANGUAGES[cleanLang] ||
+    (cleanLang.length <= 5 ? cleanLang : 'es');
+
+  // Strip HTML tags for translation query while preserving paragraph breaks
+  const plainText = text
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|h[1-6]|li|tr|div)>/gi, '\n\n')
+    .replace(/<[^>]*>?/gm, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+
+  // shortcut: Google Translate free gtx endpoint, upgrade to Cloud Translation v3 API for enterprise quota
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(
+    targetCode
+  )}&dt=t&q=${encodeURIComponent(plainText)}`;
+
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Google Translate failed with HTTP status ${res.status}`);
+  }
+
+  const data = await res.json();
+  if (Array.isArray(data) && Array.isArray(data[0])) {
+    const translated = data[0]
+      .map((item: any) => item?.[0])
+      .filter(Boolean)
+      .join('');
+
+    if (translated) {
+      return translated;
+    }
+  }
+
+  throw new Error('Google Translate returned an empty response.');
+}
+
+/**
+ * Main dispatcher to execute Copilot generation via the configured BYOK API.
+ * Requires active internet connectivity and a configured API key/endpoint.
+ */
+export async function generateCopilotContent(params: GenerateContentParams): Promise<GenerateResult> {
+  // Strict online check: AI cannot run offline
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    throw new Error('Copilot AI requires an active internet connection to access the configured AI API.');
+  }
+
+  // Google Translate routing for language translation
+  if (params.action === 'translate') {
+    const textToTranslate = params.selectedText || params.fullDocumentText || params.prompt;
+    const targetLang = params.prompt || 'Spanish';
+    const translated = await translateWithGoogleTranslate(textToTranslate, targetLang);
+    return {
+      rawText: translated,
+      html: cleanAiHtml(translated),
+      modelUsed: 'Google Translate',
+    };
+  }
+
+  const { settings } = params;
+  const { system, userPrompt } = buildPromptPayload(params);
+
+  // 1. Google Gemini Provider
+  if (settings.provider === 'gemini') {
+    const model = settings.model || 'gemini-3.8-flash';
+
+    if (!settings.apiKey || !settings.apiKey.trim()) {
+      throw new Error(
+        'Google Gemini API Key is required. Please click "AI Settings" in the Copilot pane or ribbon to add your API key.'
+      );
+    }
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.apiKey.trim())}`;
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+        systemInstruction: { parts: [{ text: system }] },
+        generationConfig: {
+          temperature: settings.temperature ?? 0.7,
+          maxOutputTokens: 4096,
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      const errorData = await res.json().catch(() => ({}));
+      const errMsg = errorData?.error?.message || `Gemini API returned HTTP ${res.status}`;
+      throw new Error(errMsg);
+    }
+
+    const data = await res.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    if (!rawText) {
+      throw new Error('The Gemini API returned an empty response. Please verify your prompt and model.');
+    }
+
+    return {
+      rawText,
+      html: cleanAiHtml(rawText),
+      modelUsed: model,
+    };
+  }
+
+  // 2. OpenAI Provider
+  if (settings.provider === 'openai') {
+    const model = settings.model || 'gpt-4o-mini';
+    if (!settings.apiKey || !settings.apiKey.trim()) {
+      throw new Error('OpenAI API Key is required. Please click "AI Settings" to configure your API key.');
+    }
+
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${settings.apiKey.trim()}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: userPrompt },
+        ],
+        temperature: settings.temperature ?? 0.7,
+      }),
+    });
+
+    if (!res.ok) {
+      const errorData = await res.json().catch(() => ({}));
+      throw new Error(errorData?.error?.message || `OpenAI API returned HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    const rawText = data?.choices?.[0]?.message?.content || '';
+    if (!rawText) {
+      throw new Error('The OpenAI API returned an empty response. Please check model status.');
+    }
+
+    return {
+      rawText,
+      html: cleanAiHtml(rawText),
+      modelUsed: model,
+    };
+  }
+
+  // 3. Custom / Local Ollama / LM Studio Provider
+  if (settings.provider === 'custom') {
+    const endpoint = (settings.customEndpoint || 'http://localhost:11434/v1').replace(/\/$/, '');
+    const model = settings.model || 'llama3.2';
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (settings.apiKey?.trim()) {
+      headers.Authorization = `Bearer ${settings.apiKey.trim()}`;
+    }
+
+    const res = await fetch(`${endpoint}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: userPrompt },
+        ],
+        temperature: settings.temperature ?? 0.7,
+      }),
+    });
+
+    if (!res.ok) {
+      const errorData = await res.json().catch(() => ({}));
+      throw new Error(
+        errorData?.error?.message || `Endpoint (${endpoint}) returned HTTP ${res.status}`
+      );
+    }
+
+    const data = await res.json();
+    const rawText = data?.choices?.[0]?.message?.content || '';
+    if (!rawText) {
+      throw new Error(`The custom endpoint (${endpoint}) returned an empty response.`);
+    }
+
+    return {
+      rawText,
+      html: cleanAiHtml(rawText),
+      modelUsed: model,
+    };
+  }
+
+  throw new Error(`Unsupported AI Provider: ${settings.provider}`);
+}
+
+/**
+ * Validate an API connection and return confirmation
+ */
+export async function testAiConnection(settings: CopilotSettings): Promise<{
+  success: boolean;
+  message: string;
+  modelName: string;
+}> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      success: false,
+      message: 'Internet connection offline. Please connect to the internet to test API connection.',
+      modelName: settings.model || 'unknown',
+    };
+  }
+
+  const t0 = performance.now();
+
+  try {
+    if (settings.provider === 'gemini') {
+      const model = settings.model || 'gemini-3.8-flash';
+      if (!settings.apiKey?.trim()) {
+        throw new Error('API key cannot be empty.');
+      }
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.apiKey.trim())}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: 'Respond with OK.' }] }],
+        }),
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData?.error?.message || `HTTP error ${res.status}`);
+      }
+
+      const elapsed = Math.round(performance.now() - t0);
+      return {
+        success: true,
+        message: `Connected successfully to Google Gemini (${model}) in ${elapsed}ms!`,
+        modelName: model,
+      };
+    }
+
+    if (settings.provider === 'openai') {
+      const model = settings.model || 'gpt-4o-mini';
+      if (!settings.apiKey?.trim()) {
+        throw new Error('API key cannot be empty.');
+      }
+
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${settings.apiKey.trim()}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: 'Say OK' }],
+          max_tokens: 5,
+        }),
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData?.error?.message || `HTTP error ${res.status}`);
+      }
+
+      const elapsed = Math.round(performance.now() - t0);
+      return {
+        success: true,
+        message: `Connected successfully to OpenAI (${model}) in ${elapsed}ms!`,
+        modelName: model,
+      };
+    }
+
+    if (settings.provider === 'custom') {
+      const endpoint = (settings.customEndpoint || 'http://localhost:11434/v1').replace(/\/$/, '');
+      const model = settings.model || 'llama3.2';
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (settings.apiKey?.trim()) {
+        headers.Authorization = `Bearer ${settings.apiKey.trim()}`;
+      }
+
+      const res = await fetch(`${endpoint}/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: 'Say OK' }],
+          max_tokens: 5,
+        }),
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData?.error?.message || `Custom endpoint returned HTTP ${res.status}`);
+      }
+
+      const elapsed = Math.round(performance.now() - t0);
+      return {
+        success: true,
+        message: `Connected successfully to Custom Endpoint (${model}) in ${elapsed}ms!`,
+        modelName: model,
+      };
+    }
+
+    throw new Error('Invalid provider');
+  } catch (err: any) {
+    return {
+      success: false,
+      message: err?.message || 'Connection test failed. Check key, model name, and network.',
+      modelName: settings.model || 'unknown',
+    };
+  }
+}

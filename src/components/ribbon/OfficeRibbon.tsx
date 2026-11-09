@@ -235,6 +235,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
     activeTab,
     setActiveTab,
     setBackstageOpen,
+    isCopilotOpen,
     setCopilotOpen,
     isRibbonCollapsed,
     toggleRibbonCollapsed,
@@ -245,6 +246,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
     isDrawingActive,
     isBookmarksModalOpen,
     setBookmarksModalOpen,
+    setCommentModalOpen,
   } = useDocumentStore();
 
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
@@ -261,7 +263,6 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   const [isDrawingModalOpen, setIsDrawingModalOpen] = useState(false);
   const [isOnlineVideoModalOpen, setIsOnlineVideoModalOpen] = useState(false);
   const [isStockImagesModalOpen, setIsStockImagesModalOpen] = useState(false);
-  const [isCommentModalOpen, setIsCommentModalOpen] = useState(false);
   const [isHeaderFooterModalOpen, setIsHeaderFooterModalOpen] = useState(false);
   const [isEquationModalOpen, setIsEquationModalOpen] = useState(false);
   const [isSymbolModalOpen, setIsSymbolModalOpen] = useState(false);
@@ -306,20 +307,21 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
     { id: 'mailings', label: 'Mailings' },
     { id: 'review', label: 'Review' },
     { id: 'view', label: 'View' },
+    { id: 'copilot', label: 'Copilot' },
   ];
 
   return (
     <div
       ref={ribbonRef}
-      className="bg-[#F3F2F1] dark:bg-[#1E1E1E] border-b border-[#E1DFDD] dark:border-[#2D2D2D] flex flex-col select-none relative z-30 shrink-0 font-sans shadow-2xs"
+      className="office-ribbon bg-ribbon-bg border-b border-ribbon-border flex flex-col select-none relative z-30 shrink-0 font-sans shadow-2xs no-print"
     >
       {/* 1. Word Ribbon Tab Header Bar */}
-      <div className="flex items-center justify-between px-2 pt-1 border-b border-[#E1DFDD]/60 dark:border-[#2D2D2D] bg-[#F3F2F1] dark:bg-[#1E1E1E]">
+      <div className="flex items-center justify-between px-2 pt-1 border-b border-ribbon-border/60 bg-ribbon-bg">
         <div className="flex items-center gap-0.5 overflow-x-auto no-scrollbar">
           {/* File Tab Button (Blue Accent, opens Backstage) */}
           <button
             onClick={() => setBackstageOpen(true)}
-            className="px-3 py-1.5 bg-[#185ABD] text-white hover:bg-[#114A9B] rounded-t text-xs font-semibold tracking-wide transition shadow-2xs cursor-pointer mr-1"
+            className="px-3 py-1.5 bg-brand-primary text-brand-primary-text hover:bg-brand-primary-hover rounded-t text-xs font-semibold tracking-wide transition shadow-2xs cursor-pointer mr-1"
           >
             File
           </button>
@@ -336,13 +338,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 }}
                 className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
                   isActive
-                    ? 'text-[#185ABD] dark:text-[#60A5FA] font-semibold bg-white/60 dark:bg-[#252526]'
-                    : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-white/10'
+                    ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
+                    : 'text-ribbon-text hover:text-ribbon-text hover:bg-ribbon-btn-hover'
                 }`}
               >
                 <span>{tab.label}</span>
                 {isActive && (
-                  <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-[#185ABD] rounded-full" />
+                  <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-brand-primary rounded-full" />
                 )}
               </button>
             );
@@ -350,7 +352,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
 
           {/* Contextual Tab: Table Design */}
           {isTableActive && (
-            <div className="flex items-center ml-1 pl-1 border-l border-slate-300">
+            <div className="flex items-center ml-1 pl-1 border-l border-ribbon-border">
               <button
                 onClick={() => {
                   setActiveTab('table_design');
@@ -358,13 +360,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 }}
                 className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'table_design'
-                    ? 'text-[#185ABD] dark:text-[#60A5FA] font-semibold bg-white/60 dark:bg-[#252526]'
-                    : 'text-blue-700 dark:text-blue-300 hover:text-blue-900 dark:hover:text-white hover:bg-blue-50/50 dark:hover:bg-blue-900/20'
+                    ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
+                    : 'text-brand-primary hover:text-brand-primary-hover hover:bg-ribbon-btn-hover'
                 }`}
               >
                 <span>Table Design</span>
                 {activeTab === 'table_design' && (
-                  <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-[#185ABD] rounded-full" />
+                  <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-brand-primary rounded-full" />
                 )}
               </button>
             </div>
@@ -372,7 +374,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
 
           {/* Contextual Tab: SmartArt Design */}
           {isSmartArtActive && (
-            <div className="flex items-center ml-1 pl-1 border-l border-slate-300">
+            <div className="flex items-center ml-1 pl-1 border-l border-ribbon-border">
               <button
                 onClick={() => {
                   setActiveTab('smartart_design');
@@ -380,13 +382,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 }}
                 className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'smartart_design'
-                    ? 'text-[#185ABD] dark:text-[#60A5FA] font-semibold bg-white/60 dark:bg-[#252526]'
-                    : 'text-blue-700 dark:text-blue-300 hover:text-blue-900 dark:hover:text-white hover:bg-blue-50/50 dark:hover:bg-blue-900/20'
+                    ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
+                    : 'text-brand-primary hover:text-brand-primary-hover hover:bg-ribbon-btn-hover'
                 }`}
               >
                 <span>SmartArt Design</span>
                 {activeTab === 'smartart_design' && (
-                  <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-[#185ABD] rounded-full" />
+                  <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-brand-primary rounded-full" />
                 )}
               </button>
             </div>
@@ -394,7 +396,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
 
           {/* Contextual Tab: Chart Design */}
           {isChartActive && (
-            <div className="flex items-center ml-1 pl-1 border-l border-slate-300">
+            <div className="flex items-center ml-1 pl-1 border-l border-ribbon-border">
               <button
                 onClick={() => {
                   setActiveTab('chart_design');
@@ -402,13 +404,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 }}
                 className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'chart_design'
-                    ? 'text-[#185ABD] dark:text-[#60A5FA] font-semibold bg-white/60 dark:bg-[#252526]'
-                    : 'text-blue-700 dark:text-blue-300 hover:text-blue-900 dark:hover:text-white hover:bg-blue-50/50 dark:hover:bg-blue-900/20'
+                    ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
+                    : 'text-brand-primary hover:text-brand-primary-hover hover:bg-ribbon-btn-hover'
                 }`}
               >
                 <span>Chart Design</span>
                 {activeTab === 'chart_design' && (
-                  <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-[#185ABD] rounded-full" />
+                  <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-brand-primary rounded-full" />
                 )}
               </button>
             </div>
@@ -416,7 +418,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
 
           {/* Contextual Tab: Picture Format */}
           {isPictureActive && (
-            <div className="flex items-center ml-1 pl-1 border-l border-slate-300">
+            <div className="flex items-center ml-1 pl-1 border-l border-ribbon-border">
               <button
                 onClick={() => {
                   setActiveTab('picture_format');
@@ -424,13 +426,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 }}
                 className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'picture_format'
-                    ? 'text-[#185ABD] dark:text-[#60A5FA] font-semibold bg-white/60 dark:bg-[#252526]'
-                    : 'text-blue-700 dark:text-blue-300 hover:text-blue-900 dark:hover:text-white hover:bg-blue-50/50 dark:hover:bg-blue-900/20'
+                    ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
+                    : 'text-brand-primary hover:text-brand-primary-hover hover:bg-ribbon-btn-hover'
                 }`}
               >
                 <span>Picture Format</span>
                 {activeTab === 'picture_format' && (
-                  <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-[#185ABD] rounded-full" />
+                  <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-brand-primary rounded-full" />
                 )}
               </button>
             </div>
@@ -438,7 +440,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
 
           {/* Contextual Tab: Drawing Tools / Shape Format */}
           {isDrawingActive && (
-            <div className="flex items-center ml-1 pl-1 border-l border-slate-300 dark:border-slate-700">
+            <div className="flex items-center ml-1 pl-1 border-l border-ribbon-border">
               <button
                 onClick={() => {
                   setActiveTab('drawing_tools');
@@ -446,13 +448,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 }}
                 className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'drawing_tools'
-                    ? 'text-[#185ABD] dark:text-[#60A5FA] font-semibold bg-white/60 dark:bg-[#252526]'
-                    : 'text-blue-700 dark:text-blue-300 hover:text-blue-900 dark:hover:text-white hover:bg-blue-50/50 dark:hover:bg-blue-900/20'
+                    ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
+                    : 'text-brand-primary hover:text-brand-primary-hover hover:bg-ribbon-btn-hover'
                 }`}
               >
                 <span>Shape Format</span>
                 {activeTab === 'drawing_tools' && (
-                  <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-[#185ABD] rounded-full" />
+                  <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-brand-primary rounded-full" />
                 )}
               </button>
             </div>
@@ -462,11 +464,15 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
         {/* Right side of tab header */}
         <div className="flex items-center gap-2 pb-1">
           <button
-            onClick={() => setCopilotOpen(true)}
-            className="flex items-center gap-1.5 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 hover:border-blue-400 text-[#185ABD] px-3 py-1 rounded text-xs font-medium transition shadow-xs cursor-pointer"
-            title="Open AI Copilot Writing Assistant"
+            onClick={() => setCopilotOpen(!isCopilotOpen)}
+            className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium transition shadow-xs cursor-pointer ${
+              isCopilotOpen
+                ? 'bg-brand-primary text-white border border-brand-primary'
+                : 'bg-brand-primary/10 border border-brand-primary/20 hover:border-brand-primary text-brand-primary'
+            }`}
+            title="Toggle Microsoft Copilot AI Assistant"
           >
-            <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+            <Sparkles className={`w-3.5 h-3.5 ${isCopilotOpen ? 'text-amber-300 animate-pulse' : 'text-brand-primary'}`} />
             <span className="hidden sm:inline">Copilot Assistant</span>
           </button>
 
@@ -483,7 +489,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
 
       {/* 2. Ribbon Content Toolbar Body - Only visible when expanded */}
       {!isRibbonCollapsed && (
-        <div className="h-24 px-2 py-1 flex items-center gap-2 text-xs bg-[#F9FBFD] dark:bg-[#252526] text-slate-800 dark:text-slate-100 relative z-40 overflow-visible border-b dark:border-[#333333]">
+        <div className="h-24 px-2 py-1 flex items-center gap-2 text-xs bg-ribbon-toolbar-bg text-ribbon-text relative z-40 overflow-visible border-b border-ribbon-border">
           {activeTab === 'home' && (
             <HomeTab
               activeMenu={activeMenu}
@@ -532,7 +538,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
               onOpenOnlineVideoModal={() => setIsOnlineVideoModalOpen(true)}
               onOpenStockImagesModal={() => setIsStockImagesModalOpen(true)}
               onOpenBookmarksModal={() => setBookmarksModalOpen(true)}
-              onOpenCommentModal={() => setIsCommentModalOpen(true)}
+              onOpenCommentModal={() => setCommentModalOpen(true)}
               onOpenHeaderFooterModal={() => setIsHeaderFooterModalOpen(true)}
               onOpenEquationModal={() => setIsEquationModalOpen(true)}
               onOpenSymbolModal={() => setIsSymbolModalOpen(true)}
@@ -609,7 +615,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
 
           {activeTab === 'review' && (
             <ReviewTab
-              onOpenCommentModal={() => setIsCommentModalOpen(true)}
+              onOpenCommentModal={() => setCommentModalOpen(true)}
               selectedText={selectedText}
               onExecuteCommand={onExecuteCommand}
             />
@@ -778,22 +784,6 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 }
               }}
             />
-            <CommentModal
-              isOpen={isCommentModalOpen}
-              onClose={() => setIsCommentModalOpen(false)}
-              selectedText={selectedText || (typeof window !== 'undefined' ? window.getSelection()?.toString() || '' : '')}
-              onInsertComment={(commentText, author) => {
-                if (onInsertComment) {
-                  onInsertComment(commentText, author);
-                } else {
-                  const sel = selectedText || (typeof window !== 'undefined' ? window.getSelection()?.toString() || '' : '');
-                  const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                  const html = `<span class="doc-comment-highlight" style="background-color: #FEF08A; border-bottom: 2px solid #EAB308; padding: 1px 3px; border-radius: 2px;" data-comment="${commentText}" data-author="${author}" data-date="${now}" title="Comment by ${author} (${now}): ${commentText}">${sel || 'Note'}<sup style="color: #CA8A04; font-weight: bold; margin-left: 2px;">💬</sup></span>&nbsp;`;
-                  if (onInsertHtml) onInsertHtml(html);
-                  else onExecuteCommand('insertHTML', html);
-                }
-              }}
-            />
             <HeaderFooterModal
               isOpen={isHeaderFooterModalOpen}
               onClose={() => setIsHeaderFooterModalOpen(false)}
@@ -878,13 +868,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
           onClick={() => setAltTextModalOpen(false)}
         >
           <div
-            className="bg-white rounded-lg shadow-2xl border border-slate-200 w-full max-w-md p-5 text-slate-800 relative animate-in zoom-in-95 duration-150"
+            className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-full max-w-md p-5 relative animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className="flex items-center justify-between pb-3 border-b border-dialog-border">
               <div className="flex items-center gap-2">
-                <Eye className="w-5 h-5 text-[#185ABD]" />
-                <h3 className="font-semibold text-slate-900 text-sm">Alt Text</h3>
+                <Eye className="w-5 h-5 text-brand-primary" />
+                <h3 className="font-semibold text-dialog-text text-sm">Alt Text</h3>
               </div>
               <button
                 onClick={() => setAltTextModalOpen(false)}
@@ -903,11 +893,11 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                 value={altTextInput}
                 onChange={(e) => setAltTextInput(e.target.value)}
                 placeholder="Detailed description of the image content and purpose..."
-                className="w-full h-24 p-2.5 border border-slate-300 rounded text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#185ABD] focus:ring-1 focus:ring-[#185ABD] resize-none"
+                className="w-full h-24 p-2.5 bg-input-bg border border-input-border text-input-text placeholder-input-placeholder rounded text-xs focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary resize-none"
               />
             </div>
 
-            <div className="flex items-center justify-between mt-4 pt-3 border-t border-slate-100">
+            <div className="flex items-center justify-between mt-4 pt-3 border-t border-dialog-border">
               <button
                 onClick={() => {
                   setAltTextInput('');
@@ -922,7 +912,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setAltTextModalOpen(false)}
-                  className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded transition cursor-pointer"
+                  className="px-3 py-1.5 text-xs bg-dialog-btn-secondary-bg hover:bg-dialog-btn-secondary-hover text-dialog-btn-secondary-text rounded transition cursor-pointer border border-dialog-btn-secondary-border"
                 >
                   Cancel
                 </button>
@@ -931,7 +921,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
                     onSetPictureAltText?.(altTextInput);
                     setAltTextModalOpen(false);
                   }}
-                  className="px-3 py-1.5 text-xs bg-[#185ABD] hover:bg-[#114A9B] text-white font-medium rounded transition shadow-xs cursor-pointer"
+                  className="px-3 py-1.5 text-xs bg-brand-primary hover:bg-brand-hover text-white font-medium rounded transition shadow-xs cursor-pointer"
                 >
                   Save Alt Text
                 </button>

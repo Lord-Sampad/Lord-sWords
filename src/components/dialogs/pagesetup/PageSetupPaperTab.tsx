@@ -1,4 +1,5 @@
-import React from 'react';
+﻿import React from 'react';
+import { Check } from 'lucide-react';
 import { PageSize } from '../../../types/document';
 
 interface PageSetupPaperTabProps {
@@ -10,11 +11,48 @@ export const PageSetupPaperTab: React.FC<PageSetupPaperTabProps> = ({
   sizeVal,
   setSizeVal,
 }) => {
+  const paperPresets: { id: PageSize; label: string; dimensions: string }[] = [
+    { id: 'letter', label: 'Letter', dimensions: '8.5" × 11"' },
+    { id: 'a4', label: 'A4', dimensions: '8.27" × 11.69"' },
+    { id: 'legal', label: 'Legal', dimensions: '8.5" × 14"' },
+    { id: 'executive', label: 'Executive', dimensions: '7.25" × 10.5"' },
+    { id: 'a5', label: 'A5', dimensions: '5.83" × 8.27"' },
+    { id: 'a3', label: 'A3', dimensions: '11.69" × 16.54"' },
+  ];
+
   return (
     <div className="space-y-4">
+      {/* Paper Presets Grid */}
       <div className="border border-slate-200 rounded p-3 relative">
         <span className="absolute -top-2.5 left-2 bg-white px-1 text-[11px] font-semibold text-slate-700">
-          Paper Size
+          Paper Presets
+        </span>
+        <div className="grid grid-cols-3 gap-2 pt-1">
+          {paperPresets.map((p) => {
+            const isSelected = sizeVal === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setSizeVal(p.id)}
+                className={`relative flex flex-col items-center justify-center p-2 rounded border text-center transition cursor-pointer ${
+                  isSelected
+                    ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-2 ring-[#185ABD]/20 shadow-2xs'
+                    : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                }`}
+              >
+                {isSelected && <Check className="w-3.5 h-3.5 text-[#185ABD] absolute top-1 right-1" />}
+                <span className="text-xs font-semibold">{p.label}</span>
+                <span className="text-[10px] text-slate-400 mt-0.5">{p.dimensions}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="border border-slate-200 rounded p-3 relative">
+        <span className="absolute -top-2.5 left-2 bg-white px-1 text-[11px] font-semibold text-slate-700">
+          Paper Details
         </span>
         <div className="space-y-3 pt-1">
           <div>

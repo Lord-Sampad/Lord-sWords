@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ChevronDown, Check } from 'lucide-react';
+import { ChevronDown, Check, Strikethrough, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 export interface MiniFormatToolbarProps {
@@ -242,7 +242,7 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
   return (
     <div
       ref={toolbarRef}
-      className="fixed z-50 select-none bg-white/95 dark:bg-[#252526]/95 backdrop-blur-md border border-[#C8C8C8] dark:border-slate-700 rounded shadow-[0_4px_18px_rgba(0,0,0,0.18)] dark:shadow-[0_4px_18px_rgba(0,0,0,0.6)] p-1 flex items-center gap-1 opacity-95 hover:opacity-100 transition-opacity duration-150 animate-in fade-in zoom-in-95 font-sans"
+      className="fixed z-50 select-none bg-white/95 dark:bg-[#252526]/95 backdrop-blur-md border border-[#C8C8C8] dark:border-slate-700 rounded shadow-[0_4px_18px_rgba(0,0,0,0.18)] dark:shadow-[0_4px_18px_rgba(0,0,0,0.6)] p-1 flex items-center gap-1 opacity-95 hover:opacity-100 transition-opacity duration-150 animate-in fade-in zoom-in-95 font-sans no-print"
       style={{
         left: `${position.x}px`,
         top: `${position.y}px`,
@@ -450,6 +450,80 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
           >
             U
           </button>
+
+          {/* Strikethrough */}
+          <button
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            onClick={() => onExecuteCommand('strikeThrough')}
+            className={`w-[22px] h-[22px] flex items-center justify-center rounded-[2px] transition-colors cursor-pointer ${
+              activeFormatting.strikethrough
+                ? 'bg-[#CCE8FF] dark:bg-blue-950 border border-[#99D1FF] text-[#185ABD] dark:text-blue-400'
+                : 'hover:bg-[#E5F1FB] dark:hover:bg-slate-700 border border-transparent hover:border-[#70C0E7] text-slate-800 dark:text-slate-200'
+            }`}
+            title="Strikethrough"
+          >
+            <Strikethrough className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Divider */}
+          <div className="w-[1px] h-3.5 bg-slate-300 dark:bg-slate-600 mx-0.5 shrink-0" />
+
+          {/* Align Left */}
+          <button
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            onClick={() => onExecuteCommand('justifyLeft')}
+            className={`w-[22px] h-[22px] flex items-center justify-center rounded-[2px] transition-colors cursor-pointer ${
+              activeFormatting.align === 'left' || (!activeFormatting.align && activeFormatting.align !== 'center' && activeFormatting.align !== 'right' && activeFormatting.align !== 'justify')
+                ? 'bg-[#CCE8FF] dark:bg-blue-950 border border-[#99D1FF] text-[#185ABD] dark:text-blue-400'
+                : 'hover:bg-[#E5F1FB] dark:hover:bg-slate-700 border border-transparent hover:border-[#70C0E7] text-slate-800 dark:text-slate-200'
+            }`}
+            title="Align Left (Ctrl+L)"
+          >
+            <AlignLeft className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Align Center */}
+          <button
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            onClick={() => onExecuteCommand('justifyCenter')}
+            className={`w-[22px] h-[22px] flex items-center justify-center rounded-[2px] transition-colors cursor-pointer ${
+              activeFormatting.align === 'center'
+                ? 'bg-[#CCE8FF] dark:bg-blue-950 border border-[#99D1FF] text-[#185ABD] dark:text-blue-400'
+                : 'hover:bg-[#E5F1FB] dark:hover:bg-slate-700 border border-transparent hover:border-[#70C0E7] text-slate-800 dark:text-slate-200'
+            }`}
+            title="Center (Ctrl+E)"
+          >
+            <AlignCenter className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Align Right */}
+          <button
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            onClick={() => onExecuteCommand('justifyRight')}
+            className={`w-[22px] h-[22px] flex items-center justify-center rounded-[2px] transition-colors cursor-pointer ${
+              activeFormatting.align === 'right'
+                ? 'bg-[#CCE8FF] dark:bg-blue-950 border border-[#99D1FF] text-[#185ABD] dark:text-blue-400'
+                : 'hover:bg-[#E5F1FB] dark:hover:bg-slate-700 border border-transparent hover:border-[#70C0E7] text-slate-800 dark:text-slate-200'
+            }`}
+            title="Align Right (Ctrl+R)"
+          >
+            <AlignRight className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Divider */}
+          <div className="w-[1px] h-3.5 bg-slate-300 dark:bg-slate-600 mx-0.5 shrink-0" />
 
           {/* Highlight Color Split Button */}
           <div className="relative flex items-center">

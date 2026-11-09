@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Eye, EyeOff, ChevronUp, ChevronDown, Trash2, Layers, Image as ImageIcon, Table as TableIcon, Type, Box } from 'lucide-react';
+import { X, Eye, EyeOff, ChevronUp, ChevronDown, Trash2, Layers, Image as ImageIcon, Table as TableIcon, Type, Box, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 interface DocumentObject {
@@ -13,6 +13,7 @@ interface DocumentObject {
 export const SelectionPane: React.FC = () => {
   const { isSelectionPaneOpen, setSelectionPaneOpen, content } = useDocumentStore();
   const [objects, setObjects] = useState<DocumentObject[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // Scan document editors for interactive objects
   useEffect(() => {
@@ -93,6 +94,7 @@ export const SelectionPane: React.FC = () => {
   if (!isSelectionPaneOpen) return null;
 
   const handleSelectObject = (obj: DocumentObject) => {
+    setSelectedId(obj.id);
     obj.element.scrollIntoView({ behavior: 'smooth', block: 'center' });
     obj.element.classList.add('ring-4', 'ring-[#185ABD]', 'ring-offset-2');
     setTimeout(() => {
@@ -203,20 +205,25 @@ export const SelectionPane: React.FC = () => {
             </p>
           </div>
         ) : (
-          objects.map((obj, idx) => (
-            <div
-              key={idx}
-              onClick={() => handleSelectObject(obj)}
-              className={`flex items-center justify-between p-2 rounded border text-xs cursor-pointer group transition ${
-                obj.visible
-                  ? 'bg-white border-slate-200 hover:border-blue-400 hover:bg-blue-50/40'
-                  : 'bg-slate-50 border-slate-200 text-slate-400 opacity-60'
-              }`}
-            >
-              <div className="flex items-center gap-2 truncate pr-2">
-                {getIcon(obj.type)}
-                <span className="truncate font-medium">{obj.name}</span>
-              </div>
+          objects.map((obj, idx) => {
+            const isSelected = selectedId === obj.id;
+            return (
+              <div
+                key={idx}
+                onClick={() => handleSelectObject(obj)}
+                className={`flex items-center justify-between p-2 rounded border text-xs cursor-pointer group transition ${
+                  isSelected
+                    ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
+                    : obj.visible
+                    ? 'bg-white border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 text-slate-800'
+                    : 'bg-slate-50 border-slate-200 text-slate-400 opacity-60'
+                }`}
+              >
+                <div className="flex items-center gap-2 truncate pr-2">
+                  {isSelected && <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />}
+                  {getIcon(obj.type)}
+                  <span className="truncate font-medium">{obj.name}</span>
+                </div>
 
               <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
                 <button
@@ -249,7 +256,8 @@ export const SelectionPane: React.FC = () => {
                 </button>
               </div>
             </div>
-          ))
+          );
+        })
         )}
       </div>
     </div>

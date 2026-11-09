@@ -91,16 +91,16 @@ export const TableOfContentsDialog: React.FC<TableOfContentsDialogProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs select-none">
-      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#333] w-full max-w-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-full max-w-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="bg-[#185ABD] dark:bg-[#252526] text-white px-4 py-2.5 flex items-center justify-between border-b border-[#14489a] dark:border-[#383838]">
+        <div className="bg-dialog-header-bg text-dialog-header-text px-4 py-2.5 flex items-center justify-between border-b border-dialog-border">
           <div className="flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-white" />
+            <BookOpen className="w-4 h-4 text-brand-primary" />
             <span className="font-semibold text-sm">Table of Contents</span>
           </div>
           <button
             onClick={onClose}
-            className="p-1 hover:bg-white/20 rounded transition text-white/80 hover:text-white"
+            className="p-1 hover:bg-surface-hover rounded transition text-dialog-text-muted hover:text-dialog-text cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -109,64 +109,70 @@ export const TableOfContentsDialog: React.FC<TableOfContentsDialogProps> = ({
         {/* Content */}
         <div className="p-5 space-y-5 max-h-[82vh] overflow-y-auto text-xs">
           {/* Source Selection (Headings vs Bookmarks) */}
-          <div className="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60 rounded-md p-3.5 space-y-2">
-            <div className="text-[12px] font-bold text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
+          <div className="bg-brand-primary/10 border border-brand-primary/20 rounded-md p-3.5 space-y-2">
+            <div className="text-[12px] font-bold text-brand-primary flex items-center gap-1.5">
               <span>Build Table of Contents From:</span>
             </div>
-            <p className="text-[11px] text-slate-600 dark:text-slate-400">
+            <p className="text-[11px] text-dialog-text-muted">
               Choose whether entries are derived from outline Headings (Levels 1–3) or defined document Bookmarks.
             </p>
             <div className="grid grid-cols-2 gap-3 pt-1">
               <label
                 onClick={() => setSource('headings')}
-                className={`flex items-start gap-2.5 p-2.5 rounded border cursor-pointer transition ${
+                className={`flex items-start justify-between gap-2.5 p-2.5 rounded-lg border cursor-pointer transition ${
                   source === 'headings'
-                    ? 'border-blue-500 bg-white dark:bg-[#252526] shadow-xs'
-                    : 'border-slate-200 dark:border-slate-700 hover:bg-white/50 dark:hover:bg-slate-800/50'
+                    ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-semibold ring-2 ring-brand-primary/20 shadow-xs'
+                    : 'border-dialog-panel-border bg-dialog-panel-bg hover:bg-surface-hover text-dialog-text'
                 }`}
               >
-                <input
-                  type="radio"
-                  name="toc_source"
-                  checked={source === 'headings'}
-                  onChange={() => setSource('headings')}
-                  className="mt-0.5 text-blue-600 focus:ring-blue-500"
-                />
-                <div>
-                  <div className="font-semibold text-[11.5px] text-slate-800 dark:text-slate-200 flex items-center gap-1">
-                    <List className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                    <span>Headings (Outline Levels)</span>
-                  </div>
-                  <div className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Scans document headings ({headingCount} found)
+                <div className="flex items-start gap-2">
+                  <input
+                    type="radio"
+                    name="toc_source"
+                    checked={source === 'headings'}
+                    onChange={() => setSource('headings')}
+                    className="mt-0.5 accent-brand-primary text-brand-primary focus:ring-brand-primary"
+                  />
+                  <div>
+                    <div className="font-semibold text-[11.5px] text-dialog-text flex items-center gap-1">
+                      <List className="w-3.5 h-3.5 text-brand-primary" />
+                      <span>Headings (Outline Levels)</span>
+                    </div>
+                    <div className="text-[10.5px] text-dialog-text-muted mt-0.5">
+                      Scans document headings ({headingCount} found)
+                    </div>
                   </div>
                 </div>
+                {source === 'headings' && <Check className="w-4 h-4 text-brand-primary shrink-0 mt-0.5" />}
               </label>
 
               <label
                 onClick={() => setSource('bookmarks')}
-                className={`flex items-start gap-2.5 p-2.5 rounded border cursor-pointer transition ${
+                className={`flex items-start justify-between gap-2.5 p-2.5 rounded-lg border cursor-pointer transition ${
                   source === 'bookmarks'
-                    ? 'border-blue-500 bg-white dark:bg-[#252526] shadow-xs'
-                    : 'border-slate-200 dark:border-slate-700 hover:bg-white/50 dark:hover:bg-slate-800/50'
+                    ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-semibold ring-2 ring-brand-primary/20 shadow-xs'
+                    : 'border-dialog-panel-border bg-dialog-panel-bg hover:bg-surface-hover text-dialog-text'
                 }`}
               >
-                <input
-                  type="radio"
-                  name="toc_source"
-                  checked={source === 'bookmarks'}
-                  onChange={() => setSource('bookmarks')}
-                  className="mt-0.5 text-blue-600 focus:ring-blue-500"
-                />
-                <div>
-                  <div className="font-semibold text-[11.5px] text-slate-800 dark:text-slate-200 flex items-center gap-1">
-                    <Bookmark className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                    <span>Document Bookmarks</span>
-                  </div>
-                  <div className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Uses registered bookmarks ({bookmarkCount} found)
+                <div className="flex items-start gap-2">
+                  <input
+                    type="radio"
+                    name="toc_source"
+                    checked={source === 'bookmarks'}
+                    onChange={() => setSource('bookmarks')}
+                    className="mt-0.5 accent-brand-primary text-brand-primary focus:ring-brand-primary"
+                  />
+                  <div>
+                    <div className="font-semibold text-[11.5px] text-dialog-text flex items-center gap-1">
+                      <Bookmark className="w-3.5 h-3.5 text-brand-primary" />
+                      <span>Document Bookmarks</span>
+                    </div>
+                    <div className="text-[10.5px] text-dialog-text-muted mt-0.5">
+                      Uses registered bookmarks ({bookmarkCount} found)
+                    </div>
                   </div>
                 </div>
+                {source === 'bookmarks' && <Check className="w-4 h-4 text-brand-primary shrink-0 mt-0.5" />}
               </label>
             </div>
           </div>
@@ -174,7 +180,7 @@ export const TableOfContentsDialog: React.FC<TableOfContentsDialogProps> = ({
           {/* Title & Style Preset */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-[11px] font-semibold text-dialog-text mb-1">
                 TOC Title
               </label>
               <input
@@ -182,18 +188,18 @@ export const TableOfContentsDialog: React.FC<TableOfContentsDialogProps> = ({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Table of Contents"
-                className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                className="w-full px-2.5 py-1.5 text-xs bg-input-bg text-input-text border border-input-border rounded focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-[11px] font-semibold text-dialog-text mb-1">
                 Formats / Style Preset
               </label>
               <select
                 value={stylePreset}
                 onChange={(e) => setStylePreset(e.target.value as any)}
-                className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                className="w-full px-2.5 py-1.5 text-xs bg-input-bg text-input-text border border-input-border rounded focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
               >
                 <option value="classic">Classic</option>
                 <option value="modern">Modern</option>
@@ -206,13 +212,13 @@ export const TableOfContentsDialog: React.FC<TableOfContentsDialogProps> = ({
           {/* Tab Leader & Options */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-[11px] font-semibold text-dialog-text mb-1">
                 Tab Leader
               </label>
               <select
                 value={tabLeader}
                 onChange={(e) => setTabLeader(e.target.value as any)}
-                className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                className="w-full px-2.5 py-1.5 text-xs bg-input-bg text-input-text border border-input-border rounded focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
               >
                 <option value="dots">............... (Dots)</option>
                 <option value="dashes">--------------- (Dashes)</option>
@@ -222,7 +228,7 @@ export const TableOfContentsDialog: React.FC<TableOfContentsDialogProps> = ({
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              <label className="block text-[11px] font-semibold text-dialog-text mb-1">
                 Show Levels
               </label>
               <input
@@ -231,29 +237,29 @@ export const TableOfContentsDialog: React.FC<TableOfContentsDialogProps> = ({
                 max={5}
                 value={maxLevels}
                 onChange={(e) => setMaxLevels(Math.max(1, Math.min(5, parseInt(e.target.value, 10) || 3)))}
-                className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                className="w-full px-2.5 py-1.5 text-xs bg-input-bg text-input-text border border-input-border rounded focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
               />
             </div>
           </div>
 
           {/* Checkboxes */}
-          <div className="flex flex-col gap-2 pt-1 border-t border-slate-200 dark:border-slate-700">
-            <label className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300">
+          <div className="flex flex-col gap-2 pt-1 border-t border-dialog-panel-border">
+            <label className="flex items-center gap-2 cursor-pointer text-dialog-text">
               <input
                 type="checkbox"
                 checked={showPageNumbers}
                 onChange={(e) => setShowPageNumbers(e.target.checked)}
-                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                className="rounded border-input-border accent-brand-primary text-brand-primary focus:ring-brand-primary"
               />
               <span>Show page numbers</span>
             </label>
-            <label className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300">
+            <label className="flex items-center gap-2 cursor-pointer text-dialog-text">
               <input
                 type="checkbox"
                 checked={rightAlign}
                 onChange={(e) => setRightAlign(e.target.checked)}
                 disabled={!showPageNumbers}
-                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 disabled:opacity-50"
+                className="rounded border-input-border accent-brand-primary text-brand-primary focus:ring-brand-primary disabled:opacity-50"
               />
               <span>Right align page numbers</span>
             </label>
@@ -261,73 +267,73 @@ export const TableOfContentsDialog: React.FC<TableOfContentsDialogProps> = ({
 
           {/* Print Preview Panel */}
           <div>
-            <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center justify-between">
+            <div className="text-[11px] font-semibold text-dialog-text mb-1.5 flex items-center justify-between">
               <span>Print Preview</span>
-              <span className="text-[10px] text-slate-400 uppercase tracking-wide">
+              <span className="text-[10px] text-dialog-text-muted uppercase tracking-wide">
                 {source === 'headings' ? 'Outline Headings' : 'Document Bookmarks'}
               </span>
             </div>
-            <div className="bg-white dark:bg-[#121212] border border-slate-300 dark:border-slate-700 rounded-md p-4 shadow-inner font-sans text-xs space-y-2">
-              <div className="font-bold text-sm text-[#185ABD] dark:text-blue-400 border-b pb-1 mb-2 dark:border-slate-800">
+            <div className="bg-canvas-paper text-surface-text border border-dialog-panel-border rounded-md p-4 shadow-inner font-sans text-xs space-y-2">
+              <div className="font-bold text-sm text-brand-primary border-b border-surface-border pb-1 mb-2">
                 {title || 'Table of Contents'}
               </div>
               {source === 'headings' ? (
                 <>
-                  <div className="flex items-center justify-between font-semibold text-slate-800 dark:text-slate-200">
+                  <div className="flex items-center justify-between font-semibold text-surface-text">
                     <span className="truncate">Heading 1</span>
-                    <span className="text-slate-400 mx-2 overflow-hidden whitespace-nowrap text-[10px]">
+                    <span className="text-surface-text-muted mx-2 overflow-hidden whitespace-nowrap text-[10px]">
                       {tabLeader !== 'none' ? getLeaderChar() : ''}
                     </span>
-                    {showPageNumbers && <span className="shrink-0 font-medium text-slate-600 dark:text-slate-300">1</span>}
+                    {showPageNumbers && <span className="shrink-0 font-medium text-surface-text">1</span>}
                   </div>
-                  <div className="flex items-center justify-between pl-4 text-slate-700 dark:text-slate-300">
+                  <div className="flex items-center justify-between pl-4 text-surface-text">
                     <span className="truncate">Heading 2</span>
-                    <span className="text-slate-400 mx-2 overflow-hidden whitespace-nowrap text-[10px]">
+                    <span className="text-surface-text-muted mx-2 overflow-hidden whitespace-nowrap text-[10px]">
                       {tabLeader !== 'none' ? getLeaderChar() : ''}
                     </span>
-                    {showPageNumbers && <span className="shrink-0 text-slate-600 dark:text-slate-300">2</span>}
+                    {showPageNumbers && <span className="shrink-0 text-surface-text">2</span>}
                   </div>
                   {maxLevels >= 3 && (
-                    <div className="flex items-center justify-between pl-8 text-slate-600 dark:text-slate-400">
+                    <div className="flex items-center justify-between pl-8 text-surface-text-muted">
                       <span className="truncate">Heading 3</span>
-                      <span className="text-slate-400 mx-2 overflow-hidden whitespace-nowrap text-[10px]">
+                      <span className="text-surface-text-muted mx-2 overflow-hidden whitespace-nowrap text-[10px]">
                         {tabLeader !== 'none' ? getLeaderChar() : ''}
                       </span>
-                      {showPageNumbers && <span className="shrink-0 text-slate-500 dark:text-slate-400">4</span>}
+                      {showPageNumbers && <span className="shrink-0 text-surface-text-muted">4</span>}
                     </div>
                   )}
                 </>
               ) : (
                 <>
-                  <div className="flex items-center justify-between font-semibold text-slate-800 dark:text-slate-200">
+                  <div className="flex items-center justify-between font-semibold text-surface-text">
                     <span className="truncate flex items-center gap-1.5">
-                      <Bookmark className="w-3 h-3 text-blue-500" />
+                      <Bookmark className="w-3 h-3 text-brand-primary" />
                       <span>Bookmark_Introduction</span>
                     </span>
-                    <span className="text-slate-400 mx-2 overflow-hidden whitespace-nowrap text-[10px]">
+                    <span className="text-surface-text-muted mx-2 overflow-hidden whitespace-nowrap text-[10px]">
                       {tabLeader !== 'none' ? getLeaderChar() : ''}
                     </span>
-                    {showPageNumbers && <span className="shrink-0 font-medium text-slate-600 dark:text-slate-300">1</span>}
+                    {showPageNumbers && <span className="shrink-0 font-medium text-surface-text">1</span>}
                   </div>
-                  <div className="flex items-center justify-between font-semibold text-slate-800 dark:text-slate-200">
+                  <div className="flex items-center justify-between font-semibold text-surface-text">
                     <span className="truncate flex items-center gap-1.5">
-                      <Bookmark className="w-3 h-3 text-blue-500" />
+                      <Bookmark className="w-3 h-3 text-brand-primary" />
                       <span>Bookmark_Methodology</span>
                     </span>
-                    <span className="text-slate-400 mx-2 overflow-hidden whitespace-nowrap text-[10px]">
+                    <span className="text-surface-text-muted mx-2 overflow-hidden whitespace-nowrap text-[10px]">
                       {tabLeader !== 'none' ? getLeaderChar() : ''}
                     </span>
-                    {showPageNumbers && <span className="shrink-0 font-medium text-slate-600 dark:text-slate-300">2</span>}
+                    {showPageNumbers && <span className="shrink-0 font-medium text-surface-text">2</span>}
                   </div>
-                  <div className="flex items-center justify-between font-semibold text-slate-800 dark:text-slate-200">
+                  <div className="flex items-center justify-between font-semibold text-surface-text">
                     <span className="truncate flex items-center gap-1.5">
-                      <Bookmark className="w-3 h-3 text-blue-500" />
+                      <Bookmark className="w-3 h-3 text-brand-primary" />
                       <span>Bookmark_Conclusions</span>
                     </span>
-                    <span className="text-slate-400 mx-2 overflow-hidden whitespace-nowrap text-[10px]">
+                    <span className="text-surface-text-muted mx-2 overflow-hidden whitespace-nowrap text-[10px]">
                       {tabLeader !== 'none' ? getLeaderChar() : ''}
                     </span>
-                    {showPageNumbers && <span className="shrink-0 font-medium text-slate-600 dark:text-slate-300">3</span>}
+                    {showPageNumbers && <span className="shrink-0 font-medium text-surface-text">3</span>}
                   </div>
                 </>
               )}
@@ -336,16 +342,16 @@ export const TableOfContentsDialog: React.FC<TableOfContentsDialogProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-100 dark:bg-[#252526] px-4 py-3 flex items-center justify-end gap-2 border-t border-slate-200 dark:border-slate-700">
+        <div className="bg-dialog-footer-bg px-4 py-3 flex items-center justify-end gap-2 border-t border-dialog-footer-border">
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded border border-slate-300 dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 font-medium text-xs transition"
+            className="px-4 py-1.5 rounded border border-dialog-btn-secondary-border bg-dialog-btn-secondary-bg hover:bg-dialog-btn-secondary-hover text-dialog-btn-secondary-text font-medium text-xs transition cursor-pointer"
           >
             Cancel
           </button>
           <button
             onClick={handleApply}
-            className="px-5 py-1.5 rounded bg-[#185ABD] hover:bg-[#154fa8] text-white font-medium text-xs shadow-xs transition"
+            className="px-5 py-1.5 rounded bg-brand-primary hover:bg-brand-hover text-white font-medium text-xs shadow-xs transition cursor-pointer"
           >
             OK
           </button>

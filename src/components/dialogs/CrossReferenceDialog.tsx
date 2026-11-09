@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, ExternalLink, Bookmark, Hash, List, HelpCircle } from 'lucide-react';
+import { X, ExternalLink, Bookmark, Hash, List, HelpCircle, Check } from 'lucide-react';
 import { TauriDocxService } from '../../services/tauriDocxService';
 
 interface CrossReferenceDialogProps {
@@ -163,11 +163,16 @@ export const CrossReferenceDialog: React.FC<CrossReferenceDialogProps> = ({
                     onClick={() => setSelectedId(it.id)}
                     className={`px-3 py-2 flex items-center justify-between cursor-pointer transition ${
                       selectedId === it.id
-                        ? 'bg-blue-50 dark:bg-blue-950/40 border-l-4 border-l-blue-600 font-medium text-blue-900 dark:text-blue-200'
+                        ? 'bg-blue-50/80 dark:bg-blue-950/40 border-l-4 border-l-[#185ABD] font-semibold text-[#185ABD] dark:text-blue-200'
                         : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 text-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    <span className="truncate">{it.title}</span>
+                    <div className="flex items-center gap-1.5 truncate">
+                      {selectedId === it.id && (
+                        <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />
+                      )}
+                      <span className="truncate">{it.title}</span>
+                    </div>
                     <span className="shrink-0 text-[11px] text-slate-400 ml-2">page {it.page || 1}</span>
                   </div>
                 ))

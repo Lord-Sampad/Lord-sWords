@@ -128,13 +128,13 @@ export const NavigationPane: React.FC = () => {
   };
 
   return (
-    <aside className="w-64 bg-[#F8FAFC] dark:bg-[#1E1E1E] border-r border-[#E2E8F0] dark:border-slate-800 flex flex-col h-full shrink-0 select-none z-20 transition-all font-sans text-xs">
+    <aside className="w-64 bg-pane-bg border-r border-pane-border flex flex-col h-full shrink-0 select-none z-20 transition-all font-sans text-xs no-print">
       {/* Header bar */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-[#252526]">
-        <span className="font-semibold text-slate-800 dark:text-slate-100 text-xs">Navigation</span>
+      <div className="flex items-center justify-between px-3 py-2 border-b border-pane-border bg-pane-header-bg">
+        <span className="font-semibold text-surface-text text-xs">Navigation</span>
         <button
           onClick={() => setNavigationPaneVisible(false)}
-          className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+          className="p-1 hover:bg-surface-hover rounded transition text-surface-text-muted hover:text-surface-text"
           title="Close Navigation Pane"
         >
           <X className="w-3.5 h-3.5" />
@@ -142,20 +142,20 @@ export const NavigationPane: React.FC = () => {
       </div>
 
       {/* Search Bar */}
-      <div className="p-2.5 border-b border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-[#252526]">
+      <div className="p-2.5 border-b border-pane-border bg-pane-bg">
         <div className="relative flex items-center">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-surface-text-muted absolute left-2.5 pointer-events-none" />
           <input
             type="text"
             value={navSearchQuery}
             onChange={(e) => handleSearchChange(e.target.value)}
             placeholder="Search document"
-            className="w-full pl-8 pr-7 py-1.5 bg-slate-100 dark:bg-[#2D2D2D] border border-slate-200 dark:border-slate-700 rounded text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-[#185ABD] transition"
+            className="w-full pl-8 pr-7 py-1.5 bg-input-bg border border-input-border rounded text-xs text-input-text outline-none focus:border-brand-primary transition"
           />
           {navSearchQuery && (
             <button
               onClick={() => handleSearchChange('')}
-              className="absolute right-2 p-0.5 hover:bg-slate-200 dark:hover:bg-slate-600 rounded text-slate-400 hover:text-slate-600"
+              className="absolute right-2 p-0.5 hover:bg-surface-hover rounded text-surface-text-muted hover:text-surface-text"
             >
               <X className="w-3 h-3" />
             </button>
@@ -164,13 +164,13 @@ export const NavigationPane: React.FC = () => {
       </div>
 
       {/* Tabs (Headings, Pages, Results) */}
-      <div className="flex items-center border-b border-[#E2E8F0] dark:border-slate-800 bg-slate-50 dark:bg-[#252526] px-1">
+      <div className="flex items-center border-b border-pane-border bg-pane-header-bg px-1">
         <button
           onClick={() => setActiveTab('headings')}
           className={`flex-1 py-1.5 text-center font-medium transition cursor-pointer border-b-2 ${
             activeTab === 'headings'
-              ? 'border-[#185ABD] text-[#185ABD] font-semibold'
-              : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              ? 'border-brand-primary text-brand-primary font-semibold'
+              : 'border-transparent text-surface-text-muted hover:text-surface-text'
           }`}
         >
           Headings
@@ -179,8 +179,8 @@ export const NavigationPane: React.FC = () => {
           onClick={() => setActiveTab('pages')}
           className={`flex-1 py-1.5 text-center font-medium transition cursor-pointer border-b-2 ${
             activeTab === 'pages'
-              ? 'border-[#185ABD] text-[#185ABD] font-semibold'
-              : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              ? 'border-brand-primary text-brand-primary font-semibold'
+              : 'border-transparent text-surface-text-muted hover:text-surface-text'
           }`}
         >
           Pages
@@ -189,8 +189,8 @@ export const NavigationPane: React.FC = () => {
           onClick={() => setActiveTab('results')}
           className={`flex-1 py-1.5 text-center font-medium transition cursor-pointer border-b-2 ${
             activeTab === 'results'
-              ? 'border-[#185ABD] text-[#185ABD] font-semibold'
-              : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              ? 'border-brand-primary text-brand-primary font-semibold'
+              : 'border-transparent text-surface-text-muted hover:text-surface-text'
           }`}
         >
           Results {searchResults.length > 0 && `(${searchResults.length})`}
@@ -215,7 +215,7 @@ export const NavigationPane: React.FC = () => {
                   <div
                     key={h.id}
                     onClick={() => handleJumpToHeading(h)}
-                    className={`flex items-center gap-1.5 py-1 px-2 rounded cursor-pointer transition hover:bg-slate-200/60 dark:hover:bg-slate-800 ${indent}`}
+                    className={`flex items-center gap-1.5 py-1 px-2 rounded cursor-pointer transition hover:bg-surface-hover text-surface-text ${indent}`}
                   >
                     <ChevronRight className="w-3 h-3 text-slate-400 shrink-0" />
                     <span className="truncate">{h.text}</span>
@@ -237,8 +237,8 @@ export const NavigationPane: React.FC = () => {
                   onClick={() => handleJumpToPage(pIdx)}
                   className={`border rounded p-2 flex flex-col items-center justify-between cursor-pointer transition shadow-2xs aspect-[3/4] ${
                     isCurrent
-                      ? 'border-[#185ABD] bg-blue-50/50 dark:bg-blue-950/20 ring-1 ring-[#185ABD]'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#252526] hover:border-slate-400'
+                      ? 'border-brand-primary bg-surface-active ring-1 ring-brand-primary'
+                      : 'border-pane-border bg-surface-primary hover:border-slate-400'
                   }`}
                 >
                   <div className="w-full flex-1 bg-slate-50 dark:bg-slate-800 rounded border border-slate-100 dark:border-slate-700 p-1 flex flex-col justify-between">
@@ -249,7 +249,7 @@ export const NavigationPane: React.FC = () => {
                     </div>
                     <FileText className="w-4 h-4 text-slate-300 dark:text-slate-600 self-center" />
                   </div>
-                  <span className={`text-[10px] mt-1 font-medium ${isCurrent ? 'text-[#185ABD] font-bold' : 'text-slate-500'}`}>
+                  <span className={`text-[10px] mt-1 font-medium ${isCurrent ? 'text-brand-primary font-bold' : 'text-surface-text-muted'}`}>
                     Page {pIdx + 1}
                   </span>
                 </div>
@@ -276,7 +276,7 @@ export const NavigationPane: React.FC = () => {
                 <div
                   key={idx}
                   onClick={() => handleJumpToResult(r)}
-                  className="p-2 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#252526] hover:bg-blue-50/50 dark:hover:bg-blue-950/20 hover:border-[#185ABD] cursor-pointer transition"
+                  className="p-2 rounded border border-pane-border bg-surface-primary hover:bg-surface-active hover:border-brand-primary cursor-pointer transition"
                 >
                   <p className="text-[11px] text-slate-700 dark:text-slate-200 line-clamp-2">
                     {r.excerpt}

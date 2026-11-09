@@ -75,17 +75,17 @@ export const ColumnsDialog: React.FC = () => {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-[#FDFDFD] border border-slate-300 rounded shadow-2xl w-[480px] max-w-[95vw] text-slate-800 text-xs flex flex-col overflow-hidden"
+        className="bg-dialog-bg text-dialog-text border border-dialog-border rounded shadow-2xl w-[480px] max-w-[95vw] text-xs flex flex-col overflow-hidden"
       >
         {/* Titlebar */}
-        <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-slate-200 bg-white dark:bg-[#1E1E1E] dark:border-slate-700">
+        <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-dialog-border bg-dialog-header-bg text-dialog-header-text">
           <div className="flex items-center gap-2">
-            <ColumnsIcon className="w-4 h-4 text-[#185ABD]" />
-            <span className="font-semibold text-slate-800 text-sm">Columns</span>
+            <ColumnsIcon className="w-4 h-4 text-brand-primary" />
+            <span className="font-semibold text-dialog-text text-sm">Columns</span>
           </div>
           <button
             onClick={() => setColumnsDialogOpen(false)}
-            className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-700 transition"
+            className="p-1 hover:bg-surface-hover rounded text-dialog-text-muted hover:text-dialog-text transition cursor-pointer"
             title="Close"
           >
             <X className="w-4 h-4" />
@@ -96,7 +96,7 @@ export const ColumnsDialog: React.FC = () => {
         <div className="p-4 space-y-4">
           {/* Presets Row */}
           <div>
-            <span className="text-[11px] font-semibold text-slate-600 block mb-1.5">Presets</span>
+            <span className="text-[11px] font-semibold text-dialog-text-muted block mb-1.5">Presets</span>
             <div className="grid grid-cols-5 gap-2">
               {[
                 { id: 'one', label: 'One', cols: 1 },
@@ -110,38 +110,39 @@ export const ColumnsDialog: React.FC = () => {
                   <button
                     key={p.id}
                     onClick={() => handleSelectPreset(p.id as any)}
-                    className={`flex flex-col items-center justify-center p-2 rounded border transition cursor-pointer ${
+                    className={`relative flex flex-col items-center justify-center p-2 rounded border transition cursor-pointer ${
                       isSelected
-                        ? 'bg-blue-50 border-[#185ABD] text-[#185ABD] ring-1 ring-blue-300'
-                        : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                        ? 'bg-brand-primary/10 border-brand-primary text-brand-primary font-semibold ring-2 ring-brand-primary/20 shadow-2xs'
+                        : 'border-dialog-panel-border bg-dialog-panel-bg hover:bg-surface-hover text-dialog-text'
                     }`}
                   >
+                    {isSelected && <Check className="w-3.5 h-3.5 text-brand-primary absolute top-1 right-1" />}
                     {/* Visual icon for preset */}
-                    <div className="w-7 h-9 border border-slate-400 bg-white p-1 flex gap-1 justify-between shadow-2xs mb-1">
-                      {p.id === 'one' && <div className="w-full bg-slate-300 h-full" />}
+                    <div className="w-7 h-9 border border-dialog-panel-border bg-canvas-paper p-1 flex gap-1 justify-between shadow-2xs mb-1">
+                      {p.id === 'one' && <div className="w-full bg-slate-400/40 h-full" />}
                       {p.id === 'two' && (
                         <>
-                          <div className="flex-1 bg-slate-300 h-full" />
-                          <div className="flex-1 bg-slate-300 h-full" />
+                          <div className="flex-1 bg-slate-400/40 h-full" />
+                          <div className="flex-1 bg-slate-400/40 h-full" />
                         </>
                       )}
                       {p.id === 'three' && (
                         <>
-                          <div className="flex-1 bg-slate-300 h-full" />
-                          <div className="flex-1 bg-slate-300 h-full" />
-                          <div className="flex-1 bg-slate-300 h-full" />
+                          <div className="flex-1 bg-slate-400/40 h-full" />
+                          <div className="flex-1 bg-slate-400/40 h-full" />
+                          <div className="flex-1 bg-slate-400/40 h-full" />
                         </>
                       )}
                       {p.id === 'left' && (
                         <>
-                          <div className="w-1.5 bg-slate-300 h-full" />
-                          <div className="flex-1 bg-slate-300 h-full" />
+                          <div className="w-1.5 bg-slate-400/40 h-full" />
+                          <div className="flex-1 bg-slate-400/40 h-full" />
                         </>
                       )}
                       {p.id === 'right' && (
                         <>
-                          <div className="flex-1 bg-slate-300 h-full" />
-                          <div className="w-1.5 bg-slate-300 h-full" />
+                          <div className="flex-1 bg-slate-400/40 h-full" />
+                          <div className="w-1.5 bg-slate-400/40 h-full" />
                         </>
                       )}
                     </div>
@@ -153,9 +154,9 @@ export const ColumnsDialog: React.FC = () => {
           </div>
 
           {/* Number of Columns & Line Between */}
-          <div className="grid grid-cols-2 gap-3 items-center pt-2 border-t border-slate-200">
+          <div className="grid grid-cols-2 gap-3 items-center pt-2 border-t border-dialog-panel-border">
             <div className="flex items-center justify-between">
-              <label className="text-slate-700 font-medium">Number of columns:</label>
+              <label className="text-dialog-text font-medium">Number of columns:</label>
               <div className="flex items-center gap-1">
                 <input
                   type="number"
@@ -169,42 +170,42 @@ export const ColumnsDialog: React.FC = () => {
                     else if (val === 2) setSelectedPreset('two');
                     else if (val === 3) setSelectedPreset('three');
                   }}
-                  className="w-14 px-2 py-1 border border-slate-300 rounded text-center font-mono text-xs outline-none focus:border-[#185ABD]"
+                  className="w-14 px-2 py-1 border border-input-border bg-input-bg text-input-text rounded text-center font-mono text-xs outline-none focus:border-brand-primary"
                 />
               </div>
             </div>
 
-            <label className="flex items-center gap-2 cursor-pointer text-slate-700">
+            <label className="flex items-center gap-2 cursor-pointer text-dialog-text">
               <input
                 type="checkbox"
                 checked={lineBetween}
                 onChange={(e) => setLineBetween(e.target.checked)}
-                className="w-4 h-4 rounded text-[#185ABD] border-slate-300 focus:ring-blue-400"
+                className="w-4 h-4 rounded accent-brand-primary text-brand-primary border-input-border focus:ring-brand-primary"
               />
               <span>Line between columns</span>
             </label>
           </div>
 
           {/* Width & Spacing and Live Preview */}
-          <div className="grid grid-cols-12 gap-3 pt-2 border-t border-slate-200">
+          <div className="grid grid-cols-12 gap-3 pt-2 border-t border-dialog-panel-border">
             {/* Width and Spacing inputs */}
             <div className="col-span-7 space-y-2">
-              <span className="text-[11px] font-semibold text-slate-600 block">Width and spacing</span>
-              <div className="space-y-1.5 bg-slate-50 p-2.5 rounded border border-slate-200 dark:bg-[#252526] dark:border-slate-700">
-                <div className="grid grid-cols-2 gap-2 text-slate-600">
+              <span className="text-[11px] font-semibold text-dialog-text-muted block">Width and spacing</span>
+              <div className="space-y-1.5 bg-dialog-panel-bg p-2.5 rounded border border-dialog-panel-border">
+                <div className="grid grid-cols-2 gap-2 text-dialog-text">
                   <div>
-                    <label className="text-[10px] uppercase font-semibold text-slate-400 block mb-0.5">
+                    <label className="text-[10px] uppercase font-semibold text-dialog-text-muted block mb-0.5">
                       Col Width
                     </label>
-                    <div className="flex items-center border border-slate-300 bg-white rounded px-2 py-1 dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-100">
+                    <div className="flex items-center border border-input-border bg-input-bg rounded px-2 py-1 text-input-text">
                       <span className="text-xs font-mono">{columnWidthInches.toFixed(2)}"</span>
                     </div>
                   </div>
                   <div>
-                    <label className="text-[10px] uppercase font-semibold text-slate-400 block mb-0.5">
+                    <label className="text-[10px] uppercase font-semibold text-dialog-text-muted block mb-0.5">
                       Spacing
                     </label>
-                    <div className="flex items-center border border-slate-300 bg-white rounded px-1.5 py-0.5 dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-100">
+                    <div className="flex items-center border border-input-border bg-input-bg rounded px-1.5 py-0.5 text-input-text">
                       <input
                         type="number"
                         step={0.1}
@@ -212,19 +213,19 @@ export const ColumnsDialog: React.FC = () => {
                         max={2.0}
                         value={gapInches}
                         onChange={(e) => setGapInches(Math.max(0.1, parseFloat(e.target.value) || 0.5))}
-                        className="w-full text-xs font-mono outline-none"
+                        className="w-full text-xs font-mono outline-none bg-transparent"
                       />
-                      <span className="text-[10px] text-slate-400">in</span>
+                      <span className="text-[10px] text-dialog-text-muted">in</span>
                     </div>
                   </div>
                 </div>
 
-                <label className="flex items-center gap-2 cursor-pointer text-[11px] text-slate-600 pt-1">
+                <label className="flex items-center gap-2 cursor-pointer text-[11px] text-dialog-text pt-1">
                   <input
                     type="checkbox"
                     checked={equalWidth}
                     onChange={(e) => setEqualWidth(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded text-[#185ABD] border-slate-300"
+                    className="w-3.5 h-3.5 rounded accent-brand-primary text-brand-primary border-input-border"
                   />
                   <span>Equal column width</span>
                 </label>
@@ -232,8 +233,8 @@ export const ColumnsDialog: React.FC = () => {
 
               {/* Apply To */}
               <div className="flex items-center justify-between pt-1">
-                <span className="text-slate-600 font-medium">Apply to:</span>
-                <select className="border border-slate-300 bg-white rounded px-2 py-1 text-xs outline-none dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-100">
+                <span className="text-dialog-text font-medium">Apply to:</span>
+                <select className="border border-input-border bg-input-bg text-input-text rounded px-2 py-1 text-xs outline-none">
                   <option value="whole">Whole document</option>
                   <option value="section">This section</option>
                   <option value="forward">This point forward</option>
@@ -243,22 +244,22 @@ export const ColumnsDialog: React.FC = () => {
 
             {/* Live Visual Preview Box */}
             <div className="col-span-5 flex flex-col items-center">
-              <span className="text-[11px] font-semibold text-slate-600 block mb-1">Preview</span>
-              <div className="w-32 h-40 bg-white border border-slate-300 shadow-sm p-2.5 flex flex-col justify-between relative rounded-xs">
+              <span className="text-[11px] font-semibold text-dialog-text-muted block mb-1">Preview</span>
+              <div className="w-32 h-40 bg-canvas-paper border border-dialog-panel-border shadow-sm p-2.5 flex flex-col justify-between relative rounded-xs">
                 {/* Simulated document columns */}
                 <div className="flex gap-2 h-full w-full relative">
                   {Array.from({ length: colCount }).map((_, i) => (
                     <React.Fragment key={i}>
                       {i > 0 && lineBetween && (
-                        <div className="w-[1px] bg-slate-400 h-full self-stretch my-auto opacity-70" />
+                        <div className="w-[1px] bg-dialog-panel-border h-full self-stretch my-auto opacity-70" />
                       )}
                       <div className="flex-1 flex flex-col gap-1.5 py-1">
-                        <div className="w-full h-1 bg-slate-300 rounded-full" />
-                        <div className="w-4/5 h-1 bg-slate-200 rounded-full" />
-                        <div className="w-full h-1 bg-slate-300 rounded-full" />
-                        <div className="w-3/4 h-1 bg-slate-200 rounded-full" />
-                        <div className="w-full h-1 bg-slate-300 rounded-full" />
-                        <div className="w-5/6 h-1 bg-slate-200 rounded-full" />
+                        <div className="w-full h-1 bg-slate-400/40 rounded-full" />
+                        <div className="w-4/5 h-1 bg-slate-300/40 rounded-full" />
+                        <div className="w-full h-1 bg-slate-400/40 rounded-full" />
+                        <div className="w-3/4 h-1 bg-slate-300/40 rounded-full" />
+                        <div className="w-full h-1 bg-slate-400/40 rounded-full" />
+                        <div className="w-5/6 h-1 bg-slate-300/40 rounded-full" />
                       </div>
                     </React.Fragment>
                   ))}
@@ -269,16 +270,16 @@ export const ColumnsDialog: React.FC = () => {
         </div>
 
         {/* Action Footer */}
-        <div className="flex items-center justify-end gap-2 px-4 py-3 bg-slate-50 border-t border-slate-200 dark:bg-[#252526] dark:border-slate-700">
+        <div className="flex items-center justify-end gap-2 px-4 py-3 bg-dialog-footer-bg border-t border-dialog-footer-border">
           <button
             onClick={() => setColumnsDialogOpen(false)}
-            className="px-3.5 py-1.5 rounded border border-slate-300 text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+            className="px-3.5 py-1.5 rounded border border-dialog-btn-secondary-border bg-dialog-btn-secondary-bg hover:bg-dialog-btn-secondary-hover text-dialog-btn-secondary-text transition cursor-pointer"
           >
             Cancel
           </button>
           <button
             onClick={handleApply}
-            className="px-5 py-1.5 rounded bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white font-medium shadow-xs transition cursor-pointer flex items-center gap-1.5"
+            className="px-5 py-1.5 rounded bg-brand-primary hover:bg-brand-hover text-white font-medium shadow-xs transition cursor-pointer flex items-center gap-1.5"
           >
             <Check className="w-3.5 h-3.5" />
             <span>OK</span>

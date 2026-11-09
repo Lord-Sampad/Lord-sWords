@@ -446,7 +446,7 @@ export const HorizontalRuler: React.FC = () => {
   }
 
   return (
-    <div className="w-full bg-[#F3F2F1] dark:bg-[#1E1E1E] border-b border-[#D2D0CE] dark:border-[#2D2D2D] select-none h-[26px] flex items-center relative overflow-visible shrink-0 z-20 shadow-2xs">
+    <div className="w-full bg-ruler-bg border-b border-ruler-border select-none h-[26px] flex items-center relative overflow-visible shrink-0 z-20 shadow-2xs no-print">
       {/* ========================================================= */}
       {/* 1. LEFT OVERLAY: BEAUTIFIED TAB STOP SELECTOR BUTTON      */}
       {/* ========================================================= */}
@@ -455,7 +455,7 @@ export const HorizontalRuler: React.FC = () => {
           onClick={cycleTabType}
           tabIndex={-1}
           type="button"
-          className="h-5 px-2 bg-white dark:bg-[#252526] hover:bg-slate-100 dark:hover:bg-[#333333] text-slate-700 dark:text-slate-200 hover:text-[#185ABD] dark:hover:text-blue-400 border border-[#CBD5E1] dark:border-[#404040] rounded-xs flex items-center gap-1.5 font-bold text-[10px] transition shadow-2xs cursor-pointer active:scale-95"
+          className="h-5 px-2 bg-surface-primary hover:bg-surface-hover text-surface-text hover:text-brand-primary border border-surface-border rounded-xs flex items-center gap-1.5 font-bold text-[10px] transition shadow-2xs cursor-pointer active:scale-95"
           title={`Tab Stop Selector: ${selectedTabType.toUpperCase()} Tab. Click to cycle (Left ⌐, Center ┴, Right ¬, Decimal ┴·, Bar │). Click white ruler area to place tab.`}
         >
           <span className="font-mono text-xs leading-none text-blue-600 dark:text-blue-400 font-bold">
@@ -498,13 +498,13 @@ export const HorizontalRuler: React.FC = () => {
               }
             }}
             style={{ width: `${pageWidthPx}px` }}
-            className="relative h-[18px] bg-white dark:bg-[#1E1E1E] border border-[#CBD5E1] dark:border-[#404040] rounded-xs shadow-2xs flex select-none cursor-crosshair overflow-visible shrink-0"
+            className="relative h-[18px] bg-ruler-printable-bg border border-ruler-border rounded-xs shadow-2xs flex select-none cursor-crosshair overflow-visible shrink-0"
           >
             {/* ----------------------------------------------------- */}
             {/* A. LEFT MARGIN ZONE (Unprintable, Slate Gray + Blue)   */}
             {/* ----------------------------------------------------- */}
             <div
-              className="absolute left-0 top-0 bottom-0 bg-[#EDEBE9] dark:bg-[#262626] border-r-2 border-blue-600 dark:border-blue-400 z-10 transition-colors"
+              className="absolute left-0 top-0 bottom-0 bg-ruler-margin-bg border-r-2 border-blue-600 dark:border-blue-400 z-10 transition-colors"
               style={{ width: `${leftPercent}%` }}
             >
               {/* Subtle diagonal stripe styling for unprintable zone */}
@@ -625,7 +625,7 @@ export const HorizontalRuler: React.FC = () => {
             {/* B. PRINTABLE ZONE (Crisp White/Dark with Authentic Ticks) */}
             {/* ----------------------------------------------------- */}
             <div
-              className="relative h-full bg-white dark:bg-[#181818] select-none overflow-hidden"
+              className="relative h-full bg-ruler-printable-bg select-none overflow-hidden"
               style={{
                 left: `${leftPercent}%`,
                 width: `${printablePercent}%`,
@@ -702,7 +702,7 @@ export const HorizontalRuler: React.FC = () => {
             {/* C. RIGHT MARGIN ZONE (Unprintable, Slate Gray + Rose)  */}
             {/* ----------------------------------------------------- */}
             <div
-              className="absolute right-0 top-0 bottom-0 bg-[#EDEBE9] dark:bg-[#262626] border-l-2 border-rose-600 dark:border-rose-500 z-10 transition-colors"
+              className="absolute right-0 top-0 bottom-0 bg-ruler-margin-bg border-l-2 border-rose-600 dark:border-rose-500 z-10 transition-colors"
               style={{ width: `${rightPercent}%` }}
             >
               {/* Subtle diagonal stripe styling for unprintable zone */}

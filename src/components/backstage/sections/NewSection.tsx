@@ -40,44 +40,44 @@ export const NewSection: React.FC = () => {
   const getTemplateIcon = (id: string) => {
     switch (id) {
       case 'blank':
-        return <Plus className="w-8 h-8 text-[#185ABD] dark:text-blue-400 stroke-[2.5]" />;
+        return <Plus className="w-8 h-8 text-brand-primary stroke-[2.5]" />;
       case 'executive_report':
-        return <Briefcase className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />;
+        return <Briefcase className="w-6 h-6 text-indigo-500" />;
       case 'academic_paper':
-        return <GraduationCap className="w-6 h-6 text-purple-600 dark:text-purple-400" />;
+        return <GraduationCap className="w-6 h-6 text-purple-500" />;
       case 'resume':
-        return <FileSpreadsheet className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />;
+        return <FileSpreadsheet className="w-6 h-6 text-emerald-500" />;
       case 'meeting_minutes':
-        return <CheckSquare className="w-6 h-6 text-amber-600 dark:text-amber-400" />;
+        return <CheckSquare className="w-6 h-6 text-amber-500" />;
       case 'newsletter':
-        return <Megaphone className="w-6 h-6 text-pink-600 dark:text-pink-400" />;
+        return <Megaphone className="w-6 h-6 text-pink-500" />;
       default:
-        return <FileText className="w-6 h-6 text-[#185ABD] dark:text-blue-400" />;
+        return <FileText className="w-6 h-6 text-brand-primary" />;
     }
   };
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-200">
       {/* Header & Search */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-zinc-700">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-border">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100 tracking-tight">
+          <h1 className="text-2xl font-bold text-surface-text tracking-tight">
             New Document
           </h1>
-          <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
+          <p className="text-xs text-surface-text-muted mt-1">
             Start from a blank document or select from professional Office 365 templates.
           </p>
         </div>
 
         {/* Template Search Bar */}
         <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-surface-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             placeholder="Search all templates..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-md focus:outline-hidden focus:border-[#185ABD] dark:focus:border-blue-500 text-slate-800 dark:text-slate-200 placeholder-slate-400"
+            className="w-full pl-9 pr-3 py-1.5 text-xs bg-input-bg border border-input-border rounded-md focus:outline-none focus:border-brand-primary text-input-text placeholder-input-placeholder"
           />
         </div>
       </div>
@@ -90,8 +90,8 @@ export const NewSection: React.FC = () => {
             onClick={() => setSelectedCategory(cat)}
             className={`px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer shrink-0 ${
               selectedCategory === cat
-                ? 'bg-[#185ABD] text-white shadow-2xs'
-                : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700'
+                ? 'bg-brand-primary text-white shadow-2xs'
+                : 'bg-surface-secondary text-surface-text-muted hover:bg-surface-hover hover:text-surface-text'
             }`}
           >
             {cat}
@@ -101,7 +101,7 @@ export const NewSection: React.FC = () => {
 
       {/* Templates Grid */}
       {filteredTemplates.length === 0 ? (
-        <div className="py-16 text-center text-slate-400 dark:text-zinc-500 text-xs">
+        <div className="py-16 text-center text-surface-text-muted text-xs">
           No templates found matching "{searchQuery}".
         </div>
       ) : (
@@ -112,10 +112,10 @@ export const NewSection: React.FC = () => {
               <div
                 key={tmpl.id}
                 onClick={() => loadTemplate(tmpl.id)}
-                className={`group relative bg-white dark:bg-zinc-900 border rounded-lg p-3.5 cursor-pointer transition-all flex flex-col justify-between h-56 text-left shadow-2xs hover:shadow-md ${
+                className={`group relative bg-backstage-card-bg border rounded-lg p-3.5 cursor-pointer transition-all flex flex-col justify-between h-56 text-left shadow-2xs hover:shadow-md ${
                   isBlank
-                    ? 'border-blue-300 dark:border-blue-700 hover:border-[#185ABD] dark:hover:border-blue-400 ring-1 ring-blue-100 dark:ring-blue-900/30'
-                    : 'border-slate-200 dark:border-zinc-700 hover:border-[#185ABD] dark:hover:border-blue-400'
+                    ? 'border-brand-primary hover:border-brand-primary-hover ring-1 ring-brand-primary/20'
+                    : 'border-backstage-border hover:border-brand-primary'
                 }`}
                 role="button"
                 tabIndex={0}
@@ -131,24 +131,24 @@ export const NewSection: React.FC = () => {
                   <div
                     className={`w-20 h-24 rounded shadow-xs border flex flex-col items-center justify-center transition-transform group-hover:scale-105 ${
                       isBlank
-                        ? 'bg-gradient-to-b from-white to-blue-50/40 dark:from-zinc-800 dark:to-zinc-800/60 border-blue-200 dark:border-blue-800'
-                        : 'bg-white dark:bg-zinc-800 border-slate-200 dark:border-zinc-700 p-2'
+                        ? 'bg-gradient-to-b from-surface-primary to-brand-primary/10 border-brand-primary/30'
+                        : 'bg-surface-primary border-surface-border p-2'
                     }`}
                   >
                     {isBlank ? (
-                      <div className="w-10 h-10 rounded-full bg-blue-50 dark:bg-blue-950 flex items-center justify-center">
-                        <Plus className="w-6 h-6 text-[#185ABD] dark:text-blue-400 stroke-[2.5]" />
+                      <div className="w-10 h-10 rounded-full bg-brand-primary/10 flex items-center justify-center">
+                        <Plus className="w-6 h-6 text-brand-primary stroke-[2.5]" />
                       </div>
                     ) : (
                       <div className="w-full h-full flex flex-col justify-between">
                         <div className="flex items-center justify-between">
-                          <div className="h-1.5 w-6 bg-slate-300 dark:bg-zinc-600 rounded-full" />
+                          <div className="h-1.5 w-6 bg-surface-border rounded-full" />
                           {getTemplateIcon(tmpl.id)}
                         </div>
                         <div className="space-y-1">
-                          <div className="h-1 w-full bg-slate-200 dark:bg-zinc-700 rounded-full" />
-                          <div className="h-1 w-4/5 bg-slate-200 dark:bg-zinc-700 rounded-full" />
-                          <div className="h-1 w-3/5 bg-slate-200 dark:bg-zinc-700 rounded-full" />
+                          <div className="h-1 w-full bg-surface-border rounded-full" />
+                          <div className="h-1 w-4/5 bg-surface-border rounded-full" />
+                          <div className="h-1 w-3/5 bg-surface-border rounded-full" />
                         </div>
                       </div>
                     )}
@@ -158,14 +158,14 @@ export const NewSection: React.FC = () => {
                 {/* Details */}
                 <div>
                   <div className="flex items-center justify-between mb-0.5">
-                    <span className="text-[10px] font-semibold text-blue-700 dark:text-blue-300 uppercase tracking-wider">
+                    <span className="text-[10px] font-semibold text-brand-primary uppercase tracking-wider">
                       {tmpl.badge}
                     </span>
                   </div>
-                  <h3 className="font-semibold text-xs text-slate-800 dark:text-slate-100 group-hover:text-[#185ABD] dark:group-hover:text-blue-400 transition truncate">
+                  <h3 className="font-semibold text-xs text-surface-text group-hover:text-brand-primary transition truncate">
                     {tmpl.name}
                   </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-zinc-400 line-clamp-2 mt-0.5">
+                  <p className="text-[11px] text-surface-text-muted line-clamp-2 mt-0.5">
                     {tmpl.description}
                   </p>
                 </div>

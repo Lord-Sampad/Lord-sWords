@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Sparkles } from 'lucide-react';
+import { X, Sparkles, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 interface StylesDialogProps {
@@ -13,10 +13,12 @@ export const StylesDialog: React.FC<StylesDialogProps> = ({
   onPreviewStyle,
   onRevertPreview,
 }) => {
-  const { isStylesPaneOpen, setStylesPaneOpen } = useDocumentStore();
+  const { isStylesPaneOpen, setStylesPaneOpen, activeFormatting } = useDocumentStore();
   const isPreviewingRef = React.useRef<boolean>(false);
 
   if (!isStylesPaneOpen) return null;
+
+  const currentStyleName = activeFormatting?.heading || 'Normal';
 
   const stylesList = [
     { name: 'Normal', sample: 'AaBbCcDd', desc: 'Standard paragraph body text' },
@@ -53,16 +55,16 @@ export const StylesDialog: React.FC<StylesDialogProps> = ({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none animate-in fade-in duration-100 no-print"
     >
-      <div className="bg-[#FBFBFA] dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] rounded-lg shadow-2xl border border-slate-300 w-full max-w-md overflow-hidden text-slate-800 text-xs">
+      <div className="bg-dialog-bg text-dialog-text border border-dialog-border rounded-lg shadow-2xl w-full max-w-md overflow-hidden text-xs">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2 flex items-center justify-between">
+        <div className="bg-dialog-header-bg text-dialog-header-text px-4 py-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-white" />
             <span className="font-semibold text-xs">Styles Pane</span>
           </div>
           <button
             onClick={handleClose}
-            className="p-1 hover:bg-white/20 rounded text-white transition"
+            className="p-1 hover:bg-white/20 rounded text-white transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -70,65 +72,86 @@ export const StylesDialog: React.FC<StylesDialogProps> = ({
 
         {/* Content */}
         <div className="p-4 space-y-3">
-          <span className="text-[11px] text-slate-500 block mb-1">Select a style to apply to the current selection:</span>
+          <span className="text-[11px] text-dialog-text-muted block mb-1">Select a style to apply to the current selection:</span>
 
           <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
-            {stylesList.map((st) => (
-              <button
-                key={st.name}
-                onMouseEnter={() => {
-                  isPreviewingRef.current = true;
-                  onPreviewStyle?.(st.name);
-                }}
-                onMouseLeave={() => {
-                  if (isPreviewingRef.current) {
-                    isPreviewingRef.current = false;
-                    onRevertPreview?.();
-                  }
-                }}
-                onClick={() => handleSelect(st.name)}
-                className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:border-[#185ABD] hover:bg-blue-50/60 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] transition flex items-center justify-between group shadow-2xs"
-              >
-                <div>
+            {stylesList.map((st) => {
+              const isSelected = currentStyleName === st.name;
+              return (
+                <button
+                  key={st.name}
+                  onMouseEnter={() => {
+                    isPreviewingRef.current = true;
+                    onPreviewStyle?.(st.name);
+                  }}
+                  onMouseLeave={() => {
+                    if (isPreviewingRef.current) {
+                      isPreviewingRef.current = false;
+                      onRevertPreview?.();
+                    }
+                  }}
+                  onClick={() => handleSelect(st.name)}
+                  className={`w-full text-left p-2.5 rounded-lg border transition flex items-center justify-between group shadow-2xs cursor-pointer ${
+                    isSelected
+                      ? 'border-brand-primary bg-brand-primary/10 ring-2 ring-brand-primary/20 font-semibold text-dialog-text'
+                      : 'border-dialog-border hover:border-brand-primary hover:bg-surface-hover bg-dialog-bg text-dialog-text'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    {isSelected && <Check className="w-4 h-4 text-brand-primary shrink-0" />}
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="block text-sm"
+                          style={{
+                            color: st.color || undefined,
+                            fontWeight: st.bold ? 'bold' : 'normal',
+                            fontStyle: st.italic ? 'italic' : 'normal',
+                          }}
+                        >
+                          {st.name}
+                        </span>
+                        {isSelected && (
+                          <span className="text-[9.5px] bg-brand-primary text-white px-1.5 py-0.2 rounded-full font-sans font-medium">
+                            Current
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-dialog-text-muted">{st.desc}</span>
+                    </div>
+                  </div>
                   <span
-                    className="block text-sm"
+                    className={`font-mono text-xs px-2 py-0.5 rounded border ${
+                      isSelected
+                        ? 'bg-surface-primary border-brand-primary/40 text-brand-primary'
+                        : 'bg-surface-secondary group-hover:bg-surface-primary border-surface-border text-surface-text'
+                    }`}
                     style={{
-                      color: st.color || '#1E293B',
+                      color: st.color || undefined,
                       fontWeight: st.bold ? 'bold' : 'normal',
                       fontStyle: st.italic ? 'italic' : 'normal',
                     }}
                   >
-                    {st.name}
+                    {st.sample}
                   </span>
-                  <span className="text-[10px] text-slate-400">{st.desc}</span>
-                </div>
-                <span
-                  className="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 group-hover:bg-white border border-slate-200"
-                  style={{
-                    color: st.color || '#1E293B',
-                    fontWeight: st.bold ? 'bold' : 'normal',
-                    fontStyle: st.italic ? 'italic' : 'normal',
-                  }}
-                >
-                  {st.sample}
-                </span>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
+          <div className="pt-2 border-t border-dialog-border flex items-center justify-between">
             <button
               onClick={() => {
                 document.execCommand('removeFormat', false);
                 setStylesPaneOpen(false);
               }}
-              className="px-3 py-1 bg-white border border-slate-300 hover:bg-slate-100 rounded text-xs text-rose-600 transition"
+              className="px-3 py-1 bg-dialog-btn-secondary-bg border border-dialog-btn-secondary-border hover:bg-dialog-btn-secondary-hover rounded text-xs text-rose-600 dark:text-rose-400 transition cursor-pointer"
             >
               Clear All Formatting
             </button>
             <button
               onClick={() => setStylesPaneOpen(false)}
-              className="px-4 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white rounded font-medium text-xs hover:bg-[#104A9B] transition"
+              className="px-4 py-1.5 bg-brand-primary text-white rounded font-medium text-xs hover:bg-brand-primary-hover transition cursor-pointer"
             >
               Close
             </button>

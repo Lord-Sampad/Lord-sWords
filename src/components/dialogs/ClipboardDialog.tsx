@@ -28,16 +28,16 @@ export const ClipboardDialog: React.FC<ClipboardDialogProps> = ({ onPasteText })
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none animate-in fade-in duration-100 no-print">
-      <div className="bg-[#FBFBFA] dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] rounded-lg shadow-2xl border border-slate-300 w-full max-w-md overflow-hidden text-slate-800 text-xs">
+      <div className="bg-dialog-bg text-dialog-text border border-dialog-border rounded-lg shadow-2xl w-full max-w-md overflow-hidden text-xs">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2 flex items-center justify-between">
+        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Clipboard className="w-4 h-4 text-white" />
-            <span className="font-semibold text-xs">Office Clipboard History</span>
+            <Clipboard className="w-4 h-4 text-brand-primary" />
+            <span className="font-semibold text-xs text-dialog-text">Office Clipboard History</span>
           </div>
           <button
             onClick={() => setClipboardDialogOpen(false)}
-            className="p-1 hover:bg-white/20 rounded text-white transition"
+            className="p-1 hover:bg-surface-hover rounded text-dialog-text-muted hover:text-dialog-text transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -45,9 +45,9 @@ export const ClipboardDialog: React.FC<ClipboardDialogProps> = ({ onPasteText })
 
         {/* Content */}
         <div className="p-4 space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-            <span className="text-[11px] text-slate-500">Click an item to paste into document:</span>
-            <span className="text-[10px] text-slate-400 font-mono">3 / 24 items</span>
+          <div className="flex items-center justify-between pb-2 border-b border-dialog-panel-border">
+            <span className="text-[11px] text-dialog-text-muted">Click an item to paste into document:</span>
+            <span className="text-[10px] text-dialog-text-muted font-mono">3 / 24 items</span>
           </div>
 
           <div className="space-y-2 max-h-60 overflow-y-auto">
@@ -55,33 +55,33 @@ export const ClipboardDialog: React.FC<ClipboardDialogProps> = ({ onPasteText })
               <div
                 key={item.id}
                 onClick={() => handlePasteItem(item.preview)}
-                className="p-2.5 bg-white border border-slate-200 hover:border-[#185ABD] hover:bg-blue-50/50 rounded-lg cursor-pointer transition group shadow-2xs"
+                className="p-2.5 bg-dialog-panel-bg border border-dialog-panel-border hover:border-brand-primary hover:bg-surface-hover rounded-lg cursor-pointer transition group shadow-2xs"
               >
                 <div className="flex items-center justify-between mb-1">
-                  <span className="font-semibold text-xs text-[#185ABD] group-hover:underline">
+                  <span className="font-semibold text-xs text-brand-primary group-hover:underline">
                     {item.title}
                   </span>
-                  <Copy className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#185ABD]" />
+                  <Copy className="w-3.5 h-3.5 text-dialog-text-muted group-hover:text-brand-primary" />
                 </div>
-                <p className="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">{item.preview}</p>
+                <p className="text-[11px] text-dialog-text line-clamp-2 leading-relaxed">{item.preview}</p>
               </div>
             ))}
           </div>
 
-          <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
+          <div className="pt-2 border-t border-dialog-panel-border flex items-center justify-between">
             <button
               onClick={() => {
                 navigator.clipboard?.readText().then((txt) => {
                   if (txt) handlePasteItem(txt);
                 });
               }}
-              className="px-3 py-1 bg-white border border-slate-300 hover:bg-slate-100 rounded text-xs transition"
+              className="px-3 py-1 bg-dialog-btn-secondary-bg border border-dialog-btn-secondary-border hover:bg-dialog-btn-secondary-hover text-dialog-btn-secondary-text rounded text-xs transition cursor-pointer"
             >
               Paste System Clipboard
             </button>
             <button
               onClick={() => setClipboardDialogOpen(false)}
-              className="text-[11px] text-slate-500 hover:text-slate-800"
+              className="text-[11px] text-dialog-text-muted hover:text-dialog-text cursor-pointer"
             >
               Clear All
             </button>
@@ -89,10 +89,10 @@ export const ClipboardDialog: React.FC<ClipboardDialogProps> = ({ onPasteText })
         </div>
 
         {/* Footer */}
-        <div className="bg-[#F3F2F1] dark:bg-[#252526] px-4 py-2 border-t border-slate-300 dark:border-slate-700 flex justify-end">
+        <div className="bg-dialog-footer-bg px-4 py-2 border-t border-dialog-footer-border flex justify-end">
           <button
             onClick={() => setClipboardDialogOpen(false)}
-            className="px-4 py-1.5 rounded bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white font-medium text-xs shadow-xs transition"
+            className="px-4 py-1.5 rounded bg-brand-primary hover:bg-brand-hover text-white font-medium text-xs shadow-xs transition cursor-pointer"
           >
             Close
           </button>

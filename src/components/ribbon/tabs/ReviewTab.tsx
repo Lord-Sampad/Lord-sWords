@@ -95,7 +95,7 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
   // Read Aloud Handler
   const handleToggleReadAloud = () => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      alert('Speech synthesis is not supported on this device/environment.');
+      useDocumentStore.getState().showMessageBox({ title: 'Read Aloud', message: 'Speech synthesis is not supported on this device/environment.', type: 'warning' });
       return;
     }
 

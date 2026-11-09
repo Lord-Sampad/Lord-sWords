@@ -21,6 +21,17 @@ export const PictureCropDialog: React.FC<PictureCropDialogProps> = React.memo(({
   const [selectedRatio, setSelectedRatio] = useState<string | null>(null);
   const [selectedShape, setSelectedShape] = useState<string | null>(null);
 
+  React.useEffect(() => {
+    if (isCropDialogOpen) {
+      setTopInset(0);
+      setBottomInset(0);
+      setLeftInset(0);
+      setRightInset(0);
+      setSelectedRatio(null);
+      setSelectedShape(null);
+    }
+  }, [isCropDialogOpen]);
+
   if (!isCropDialogOpen) return null;
 
   const handleClose = () => {
@@ -159,13 +170,14 @@ export const PictureCropDialog: React.FC<PictureCropDialogProps> = React.memo(({
                     setSelectedRatio(selectedRatio === r.id ? null : r.id);
                     setSelectedShape(null);
                   }}
-                  className={`py-1.5 px-2 rounded-md text-[11px] font-medium border text-center transition cursor-pointer ${
+                  className={`py-1.5 px-2 rounded-md text-[11px] font-medium border text-center transition cursor-pointer flex items-center justify-center gap-1 ${
                     selectedRatio === r.id
-                      ? 'bg-[#185ABD] text-white border-[#185ABD] shadow-2xs'
+                      ? 'bg-[#185ABD] text-white border-[#185ABD] shadow-2xs font-semibold'
                       : 'border-slate-200 hover:border-blue-300 hover:bg-blue-50 text-slate-700'
                   }`}
                 >
-                  {r.label}
+                  {selectedRatio === r.id && <Check className="w-3 h-3 text-white" />}
+                  <span>{r.label}</span>
                 </button>
               ))}
             </div>
@@ -189,13 +201,14 @@ export const PictureCropDialog: React.FC<PictureCropDialogProps> = React.memo(({
                     setSelectedShape(selectedShape === s.id ? null : s.id);
                     setSelectedRatio(null);
                   }}
-                  className={`py-1.5 px-2 rounded-md text-[11px] font-medium border text-center transition cursor-pointer ${
+                  className={`py-1.5 px-2 rounded-md text-[11px] font-medium border text-center transition cursor-pointer flex items-center justify-center gap-1 ${
                     selectedShape === s.id
-                      ? 'bg-[#185ABD] text-white border-[#185ABD] shadow-2xs'
+                      ? 'bg-[#185ABD] text-white border-[#185ABD] shadow-2xs font-semibold'
                       : 'border-slate-200 hover:border-blue-300 hover:bg-blue-50 text-slate-700'
                   }`}
                 >
-                  {s.label}
+                  {selectedShape === s.id && <Check className="w-3 h-3 text-white" />}
+                  <span>{s.label}</span>
                 </button>
               ))}
             </div>

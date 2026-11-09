@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, ChevronLeft, ChevronRight, MapPin } from 'lucide-react';
+﻿import React, { useState, useEffect } from 'react';
+import { X, ChevronLeft, ChevronRight, MapPin, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 interface AddressBlockDialogProps {
@@ -22,6 +22,12 @@ export const AddressBlockDialog: React.FC<AddressBlockDialogProps> = ({ onInsert
   const [countryRule, setCountryRule] = useState<'always' | 'never' | 'different'>('always');
   const [formatCountry, setFormatCountry] = useState(true);
   const [previewIndex, setPreviewIndex] = useState(currentRecipientIndex || 0);
+
+  useEffect(() => {
+    if (isAddressBlockDialogOpen) {
+      setPreviewIndex(currentRecipientIndex || 0);
+    }
+  }, [isAddressBlockDialogOpen, currentRecipientIndex]);
 
   if (!isAddressBlockDialogOpen) return null;
 
@@ -87,18 +93,32 @@ export const AddressBlockDialog: React.FC<AddressBlockDialogProps> = ({ onInsert
                   { id: 'firstLast', label: 'Joshua Randall' },
                   { id: 'first', label: 'Joshua' },
                   { id: 'initialLast', label: 'J. Randall' },
-                ].map((item) => (
-                  <label key={item.id} className="flex items-center gap-2 cursor-pointer text-slate-600">
-                    <input
-                      type="radio"
-                      name="nameFormat"
-                      checked={nameFormat === item.id}
-                      onChange={() => setNameFormat(item.id as any)}
-                      className="accent-[#185ABD]"
-                    />
-                    <span>{item.label}</span>
-                  </label>
-                ))}
+                ].map((item) => {
+                  const isSelected = nameFormat === item.id;
+                  return (
+                    <label
+                      key={item.id}
+                      onClick={() => setNameFormat(item.id as any)}
+                      className={`flex items-center justify-between p-1.5 rounded-md border text-xs transition cursor-pointer ${
+                        isSelected
+                          ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
+                          : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name="nameFormat"
+                          checked={isSelected}
+                          onChange={() => setNameFormat(item.id as any)}
+                          className="accent-[#185ABD]"
+                        />
+                        <span>{item.label}</span>
+                      </div>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
+                    </label>
+                  );
+                })}
               </div>
             </div>
 

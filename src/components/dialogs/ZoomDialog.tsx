@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { X, Monitor } from 'lucide-react';
+import { X, Monitor, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 export const ZoomDialog: React.FC = () => {
-  const { isZoomDialogOpen, setZoomDialogOpen, metadata, setZoom, setFitMode } = useDocumentStore();
+  const { isZoomDialogOpen, setZoomDialogOpen, metadata, fitMode, setZoom, setFitMode } = useDocumentStore();
 
   const [selectedOption, setSelectedOption] = useState<string>('custom');
   const [percentValue, setPercentValue] = useState<number>(metadata.zoom || 100);
@@ -11,12 +11,15 @@ export const ZoomDialog: React.FC = () => {
   useEffect(() => {
     if (isZoomDialogOpen) {
       setPercentValue(metadata.zoom || 100);
-      if (metadata.zoom === 200) setSelectedOption('200');
+      if (fitMode === 'page-width') setSelectedOption('page_width');
+      else if (fitMode === 'one-page') setSelectedOption('whole_page');
+      else if (fitMode === 'multiple-pages') setSelectedOption('many_pages');
+      else if (metadata.zoom === 200) setSelectedOption('200');
       else if (metadata.zoom === 100) setSelectedOption('100');
       else if (metadata.zoom === 75) setSelectedOption('75');
       else setSelectedOption('custom');
     }
-  }, [isZoomDialogOpen, metadata.zoom]);
+  }, [isZoomDialogOpen, metadata.zoom, fitMode]);
 
   if (!isZoomDialogOpen) return null;
 
@@ -63,13 +66,13 @@ export const ZoomDialog: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-[#F3F3F3] dark:bg-[#202020] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-slate-700 w-[420px] max-w-[95vw] overflow-hidden flex flex-col font-sans text-xs">
+      <div className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-[420px] max-w-[95vw] overflow-hidden flex flex-col font-sans text-xs">
         {/* Title bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 bg-white dark:bg-[#2B2B2B] border-b border-slate-200 dark:border-slate-700">
-          <span className="font-semibold text-sm text-slate-800 dark:text-slate-100">Zoom</span>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border">
+          <span className="font-semibold text-sm text-dialog-text">Zoom</span>
           <button
             onClick={() => setZoomDialogOpen(false)}
-            className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+            className="p-1 hover:bg-surface-hover rounded transition text-dialog-text-muted hover:text-dialog-text"
             title="Close"
           >
             <X className="w-4 h-4" />
@@ -80,101 +83,65 @@ export const ZoomDialog: React.FC = () => {
         <div className="p-4 space-y-4">
           <div className="grid grid-cols-2 gap-4">
             {/* Zoom to radio group */}
-            <fieldset className="border border-slate-300 dark:border-slate-700 rounded p-3 bg-white dark:bg-[#2A2A2A]">
-              <legend className="px-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">Zoom to</legend>
-              <div className="space-y-1.5 mt-1">
-                <label className="flex items-center gap-2 cursor-pointer hover:text-[#185ABD]">
-                  <input
-                    type="radio"
-                    name="zoom_preset"
-                    checked={selectedOption === '200'}
-                    onChange={() => handleSelectPreset('200', 200)}
-                    className="accent-[#185ABD]"
-                  />
-                  <span>200%</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer hover:text-[#185ABD]">
-                  <input
-                    type="radio"
-                    name="zoom_preset"
-                    checked={selectedOption === '100'}
-                    onChange={() => handleSelectPreset('100', 100)}
-                    className="accent-[#185ABD]"
-                  />
-                  <span>100%</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer hover:text-[#185ABD]">
-                  <input
-                    type="radio"
-                    name="zoom_preset"
-                    checked={selectedOption === '75'}
-                    onChange={() => handleSelectPreset('75', 75)}
-                    className="accent-[#185ABD]"
-                  />
-                  <span>75%</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer hover:text-[#185ABD]">
-                  <input
-                    type="radio"
-                    name="zoom_preset"
-                    checked={selectedOption === 'page_width'}
-                    onChange={() => handleSelectPreset('page_width')}
-                    className="accent-[#185ABD]"
-                  />
-                  <span>Page width</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer hover:text-[#185ABD]">
-                  <input
-                    type="radio"
-                    name="zoom_preset"
-                    checked={selectedOption === 'text_width'}
-                    onChange={() => handleSelectPreset('text_width')}
-                    className="accent-[#185ABD]"
-                  />
-                  <span>Text width</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer hover:text-[#185ABD]">
-                  <input
-                    type="radio"
-                    name="zoom_preset"
-                    checked={selectedOption === 'whole_page'}
-                    onChange={() => handleSelectPreset('whole_page')}
-                    className="accent-[#185ABD]"
-                  />
-                  <span>Whole page</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer hover:text-[#185ABD]">
-                  <input
-                    type="radio"
-                    name="zoom_preset"
-                    checked={selectedOption === 'many_pages'}
-                    onChange={() => handleSelectPreset('many_pages')}
-                    className="accent-[#185ABD]"
-                  />
-                  <span>Many pages</span>
-                </label>
+            <fieldset className="border border-dialog-panel-border rounded p-2.5 bg-dialog-panel-bg">
+              <legend className="px-1 text-[11px] font-semibold text-dialog-text-muted">Zoom to</legend>
+              <div className="space-y-1 mt-1">
+                {[
+                  { id: '200', label: '200%', val: 200 },
+                  { id: '100', label: '100%', val: 100 },
+                  { id: '75', label: '75%', val: 75 },
+                  { id: 'page_width', label: 'Page width' },
+                  { id: 'text_width', label: 'Text width' },
+                  { id: 'whole_page', label: 'Whole page' },
+                  { id: 'many_pages', label: 'Many pages' },
+                ].map((p) => {
+                  const isSelected = selectedOption === p.id;
+                  return (
+                    <label
+                      key={p.id}
+                      onClick={() => handleSelectPreset(p.id, p.val)}
+                      className={`flex items-center justify-between px-2 py-1.5 rounded-md border text-xs transition cursor-pointer ${
+                        isSelected
+                          ? 'bg-brand-primary/10 border-brand-primary text-brand-primary font-semibold ring-1 ring-brand-primary/20'
+                          : 'border-transparent hover:bg-surface-hover text-dialog-text'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name="zoom_preset"
+                          checked={isSelected}
+                          onChange={() => handleSelectPreset(p.id, p.val)}
+                          className="accent-brand-primary"
+                        />
+                        <span>{p.label}</span>
+                      </div>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-brand-primary" />}
+                    </label>
+                  );
+                })}
               </div>
             </fieldset>
 
             {/* Preview Box & Percent input */}
             <div className="flex flex-col justify-between">
-              <fieldset className="border border-slate-300 dark:border-slate-700 rounded p-3 bg-white dark:bg-[#2A2A2A] flex-1 flex flex-col">
-                <legend className="px-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">Preview</legend>
-                <div className="flex-1 flex flex-col items-center justify-center bg-slate-100 dark:bg-[#1E1E1E] rounded border border-slate-200 dark:border-slate-800 p-2 min-h-[110px]">
+              <fieldset className="border border-dialog-panel-border rounded p-3 bg-dialog-panel-bg flex-1 flex flex-col">
+                <legend className="px-1 text-[11px] font-semibold text-dialog-text-muted">Preview</legend>
+                <div className="flex-1 flex flex-col items-center justify-center bg-canvas-bg rounded border border-dialog-panel-border p-2 min-h-[110px]">
                   <div
-                    className="bg-white dark:bg-slate-200 text-slate-800 shadow-md border border-slate-300 flex flex-col items-center justify-center p-1 transition-all duration-150"
+                    className="bg-canvas-paper text-surface-text shadow-md border border-dialog-border flex flex-col items-center justify-center p-1 transition-all duration-150"
                     style={{
                       width: `${Math.max(24, Math.min(100, Math.round(50 * (percentValue / 100))))}px`,
                       height: `${Math.max(34, Math.min(130, Math.round(70 * (percentValue / 100))))}px`,
                     }}
                   >
-                    <span className="text-[7px] text-slate-400 font-serif leading-none select-none">12 pt</span>
-                    <span className="text-[8px] font-bold text-slate-700 leading-none select-none mt-0.5">AaBb</span>
-                    <div className="w-full h-[1px] bg-slate-300 my-0.5" />
-                    <div className="w-3/4 h-[1px] bg-slate-200 mb-0.5" />
-                    <div className="w-1/2 h-[1px] bg-slate-200" />
+                    <span className="text-[7px] text-surface-text-muted font-serif leading-none select-none">12 pt</span>
+                    <span className="text-[8px] font-bold text-surface-text leading-none select-none mt-0.5">AaBb</span>
+                    <div className="w-full h-[1px] bg-surface-border my-0.5" />
+                    <div className="w-3/4 h-[1px] bg-surface-border mb-0.5" />
+                    <div className="w-1/2 h-[1px] bg-surface-border" />
                   </div>
-                  <div className="mt-1 flex items-center gap-1 text-[10px] text-slate-500">
+                  <div className="mt-1 flex items-center gap-1 text-[10px] text-surface-text-muted">
                     <Monitor className="w-3 h-3" />
                     <span>{percentValue}%</span>
                   </div>
@@ -182,8 +149,8 @@ export const ZoomDialog: React.FC = () => {
               </fieldset>
 
               {/* Percent input spinner */}
-              <div className="mt-2.5 flex items-center justify-between bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded p-2">
-                <label htmlFor="zoom-percent-input" className="font-semibold text-slate-700 dark:text-slate-300">
+              <div className="mt-2.5 flex items-center justify-between bg-dialog-panel-bg border border-dialog-panel-border rounded p-2">
+                <label htmlFor="zoom-percent-input" className="font-semibold text-dialog-text">
                   Percent:
                 </label>
                 <div className="flex items-center gap-1">
@@ -201,9 +168,9 @@ export const ZoomDialog: React.FC = () => {
                         setSelectedOption('custom');
                       }
                     }}
-                    className="w-16 px-1.5 py-0.5 border border-slate-300 dark:border-slate-600 rounded bg-white dark:bg-[#1E1E1E] text-right font-medium"
+                    className="w-16 px-1.5 py-0.5 border border-input-border rounded bg-input-bg text-input-text text-right font-medium"
                   />
-                  <span className="text-slate-500 font-semibold">%</span>
+                  <span className="text-dialog-text-muted font-semibold">%</span>
                 </div>
               </div>
             </div>
@@ -211,16 +178,16 @@ export const ZoomDialog: React.FC = () => {
         </div>
 
         {/* Action footer */}
-        <div className="flex items-center justify-end gap-2 px-4 py-3 bg-[#EAEAEA] dark:bg-[#252525] border-t border-slate-200 dark:border-slate-700">
+        <div className="flex items-center justify-end gap-2 px-4 py-3 bg-dialog-footer-bg border-t border-dialog-footer-border">
           <button
             onClick={handleApply}
-            className="px-4 py-1.5 bg-[#185ABD] hover:bg-[#114999] text-white font-semibold rounded shadow-xs cursor-pointer transition min-w-[72px]"
+            className="px-4 py-1.5 bg-brand-primary hover:bg-brand-hover text-white font-semibold rounded shadow-xs cursor-pointer transition min-w-[72px]"
           >
             OK
           </button>
           <button
             onClick={() => setZoomDialogOpen(false)}
-            className="px-4 py-1.5 bg-white dark:bg-[#333333] hover:bg-slate-100 dark:hover:bg-slate-600 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 font-medium rounded shadow-2xs cursor-pointer transition min-w-[72px]"
+            className="px-4 py-1.5 bg-dialog-btn-secondary-bg hover:bg-dialog-btn-secondary-hover border border-dialog-btn-secondary-border text-dialog-btn-secondary-text font-medium rounded shadow-2xs cursor-pointer transition min-w-[72px]"
           >
             Cancel
           </button>

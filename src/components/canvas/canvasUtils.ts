@@ -4,6 +4,7 @@ import { PageBorderDisplay } from '../../services/tauriDocxService';
 export interface DocumentCanvasHandle {
   executeCommand: (command: string, value?: string) => void;
   insertHtml: (html: string) => void;
+  replaceSelection?: (html: string) => void;
   insertTable: (rows: number, cols: number, stylePreset?: string) => void;
   formatTable: (styleName: string, themeColor?: string) => void;
   updateTableStyleOptions: (

@@ -1207,6 +1207,42 @@ export const PageMovementSideBySideRibbonIcon: React.FC = () => (
   </svg>
 );
 
+export const SwitchModesRibbonIcon: React.FC<{ active?: boolean }> = ({ active = false }) => (
+  <svg width="28" height="28" viewBox="0 0 28 28" fill="none" className="shrink-0">
+    {/* Page base divided in half */}
+    <rect x="5" y="4" width="9" height="20" rx="1" fill="#FFFFFF" stroke="#64748B" strokeWidth="1.2" />
+    <rect x="14" y="4" width="9" height="20" rx="1" fill="#1E293B" stroke="#0F172A" strokeWidth="1.2" />
+    {/* Sun on light half */}
+    <circle cx="9.5" cy="11" r="2.2" fill="#F59E0B" />
+    <line x1="9.5" y1="7.2" x2="9.5" y2="6.2" stroke="#F59E0B" strokeWidth="1" strokeLinecap="round" />
+    <line x1="9.5" y1="15.8" x2="9.5" y2="14.8" stroke="#F59E0B" strokeWidth="1" strokeLinecap="round" />
+    <line x1="5.7" y1="11" x2="4.7" y2="11" stroke="#F59E0B" strokeWidth="1" strokeLinecap="round" />
+    <line x1="13.3" y1="11" x2="12.3" y2="11" stroke="#F59E0B" strokeWidth="1" strokeLinecap="round" />
+    {/* Crescent Moon on dark half */}
+    <path
+      d="M17.5 15.5C17.5 17.5 19 19.5 21 19.5C21.3 19.5 21.6 19.4 21.8 19.3C21.2 20.3 20 21 18.8 21C16.8 21 15.2 19.4 15.2 17.4C15.2 16.2 15.9 15 16.9 14.4C16.8 14.6 16.8 14.8 16.8 15C16.8 15.3 17.1 15.5 17.5 15.5Z"
+      fill="#38BDF8"
+    />
+  </svg>
+);
+
+export const WindowThemeRibbonIcon: React.FC = () => (
+  <svg width="28" height="28" viewBox="0 0 28 28" fill="none" className="shrink-0">
+    {/* Window frame */}
+    <rect x="3" y="4" width="22" height="18" rx="2" fill="#FFFFFF" stroke="#0078D4" strokeWidth="1.4" />
+    {/* Titlebar */}
+    <path d="M3 6C3 4.89543 3.89543 4 5 4H23C24.1046 4 25 4.89543 25 6V9H3V6Z" fill="#0078D4" />
+    <circle cx="6" cy="6.5" r="1" fill="#FFFFFF" opacity="0.9" />
+    <circle cx="9" cy="6.5" r="1" fill="#FFFFFF" opacity="0.6" />
+    {/* Theme swatches inside window */}
+    <rect x="6" y="12" width="4.5" height="4.5" rx="1" fill="#2563EB" />
+    <rect x="12" y="12" width="4.5" height="4.5" rx="1" fill="#1E293B" />
+    <rect x="18" y="12" width="4.5" height="4.5" rx="1" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth="0.8" />
+    {/* Small brush / pen pointer */}
+    <path d="M19 18L24 23M21.5 20.5L23.5 18.5L24.5 19.5L22.5 21.5" stroke="#EA580C" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
 export const ZoomDialogRibbonIcon: React.FC = () => (
   <svg width="28" height="28" viewBox="0 0 28 28" fill="none" className="shrink-0">
     <circle cx="12" cy="12" r="7.5" fill="#E0F2FE" stroke="#0078D4" strokeWidth="1.8" />

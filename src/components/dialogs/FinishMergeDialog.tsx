@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { X, CheckCircle2, Printer, Mail, FileText, Send, Loader2 } from 'lucide-react';
+﻿import React, { useState, useEffect } from 'react';
+import { X, CheckCircle2, Printer, Mail, FileText, Send, Loader2, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 export const FinishMergeDialog: React.FC = () => {
@@ -279,30 +279,59 @@ export const FinishMergeDialog: React.FC = () => {
           <fieldset className="border border-slate-200 rounded p-3 bg-white space-y-2">
             <legend className="px-1 text-[11px] font-semibold text-slate-600">Merge records</legend>
 
-            <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-800">
-              <input
-                type="radio"
-                name="recordScope"
-                checked={recordScope === 'all'}
-                onChange={() => setRecordScope('all')}
-                className="accent-[#185ABD]"
-              />
-              <span>All ({recipients.length} recipients)</span>
+            <label
+              onClick={() => setRecordScope('all')}
+              className={`flex items-center justify-between p-2 rounded-md border text-xs transition cursor-pointer ${
+                recordScope === 'all'
+                  ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
+                  : 'border-slate-200 hover:bg-slate-50 text-slate-800'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="recordScope"
+                  checked={recordScope === 'all'}
+                  onChange={() => setRecordScope('all')}
+                  className="accent-[#185ABD]"
+                />
+                <span>All ({recipients.length} recipients)</span>
+              </div>
+              {recordScope === 'all' && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
             </label>
 
-            <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-800">
-              <input
-                type="radio"
-                name="recordScope"
-                checked={recordScope === 'current'}
-                onChange={() => setRecordScope('current')}
-                className="accent-[#185ABD]"
-              />
-              <span>Current record (#{currentRecipientIndex + 1}: {recipients[currentRecipientIndex]?.firstName || ''})</span>
+            <label
+              onClick={() => setRecordScope('current')}
+              className={`flex items-center justify-between p-2 rounded-md border text-xs transition cursor-pointer ${
+                recordScope === 'current'
+                  ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
+                  : 'border-slate-200 hover:bg-slate-50 text-slate-800'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="recordScope"
+                  checked={recordScope === 'current'}
+                  onChange={() => setRecordScope('current')}
+                  className="accent-[#185ABD]"
+                />
+                <span>Current record (#{currentRecipientIndex + 1}: {recipients[currentRecipientIndex]?.firstName || ''})</span>
+              </div>
+              {recordScope === 'current' && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
             </label>
 
-            <div className="flex items-center gap-2">
-              <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-800 shrink-0">
+            <div
+              className={`flex items-center justify-between p-2 rounded-md border text-xs transition cursor-pointer ${
+                recordScope === 'custom'
+                  ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
+                  : 'border-slate-200 hover:bg-slate-50 text-slate-800'
+              }`}
+            >
+              <label
+                onClick={() => setRecordScope('custom')}
+                className="flex items-center gap-2 cursor-pointer font-medium shrink-0"
+              >
                 <input
                   type="radio"
                   name="recordScope"
@@ -312,25 +341,28 @@ export const FinishMergeDialog: React.FC = () => {
                 />
                 <span>From:</span>
               </label>
-              <input
-                type="number"
-                min={1}
-                max={recipients.length}
-                value={fromRecord}
-                disabled={recordScope !== 'custom'}
-                onChange={(e) => setFromRecord(parseInt(e.target.value, 10) || 1)}
-                className="w-14 border border-slate-300 rounded px-2 py-0.5 text-xs disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:border-[#185ABD]"
-              />
-              <span className="text-slate-600 font-medium">To:</span>
-              <input
-                type="number"
-                min={1}
-                max={recipients.length}
-                value={toRecord}
-                disabled={recordScope !== 'custom'}
-                onChange={(e) => setToRecord(parseInt(e.target.value, 10) || 1)}
-                className="w-14 border border-slate-300 rounded px-2 py-0.5 text-xs disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:border-[#185ABD]"
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={recipients.length}
+                  value={fromRecord}
+                  disabled={recordScope !== 'custom'}
+                  onChange={(e) => setFromRecord(parseInt(e.target.value, 10) || 1)}
+                  className="w-14 border border-slate-300 rounded px-2 py-0.5 text-xs disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:border-[#185ABD]"
+                />
+                <span className="text-slate-600 font-medium">To:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={recipients.length}
+                  value={toRecord}
+                  disabled={recordScope !== 'custom'}
+                  onChange={(e) => setToRecord(parseInt(e.target.value, 10) || 1)}
+                  className="w-14 border border-slate-300 rounded px-2 py-0.5 text-xs disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:border-[#185ABD]"
+                />
+                {recordScope === 'custom' && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
+              </div>
             </div>
           </fieldset>
 

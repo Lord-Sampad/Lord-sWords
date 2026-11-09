@@ -63,16 +63,16 @@ export const PageNumberDialog: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none animate-in fade-in duration-100 no-print">
-      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-xl shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-lg overflow-hidden text-slate-800">
+      <div className="bg-dialog-bg text-dialog-text rounded-xl shadow-2xl border border-dialog-border w-full max-w-lg overflow-hidden">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-5 py-3 flex items-center justify-between">
+        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-5 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Hash className="w-4 h-4 text-white" />
+            <Hash className="w-4 h-4 text-brand-primary" />
             <span className="font-semibold text-xs">Page Numbering & Footer Settings</span>
           </div>
           <button
             onClick={() => setPageNumberModalOpen(false)}
-            className="p-1 hover:bg-white/20 rounded-md text-white transition"
+            className="p-1 hover:bg-surface-hover rounded-md text-dialog-text-muted hover:text-dialog-text transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -82,12 +82,12 @@ export const PageNumberDialog: React.FC = () => {
         <div className="p-6 space-y-5 text-xs">
           {/* Live Preview Box */}
           <div>
-            <span className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">
+            <span className="block text-[11px] font-semibold text-dialog-text-muted uppercase tracking-wider mb-2">
               Live Footer Preview
             </span>
-            <div className="bg-slate-100 border border-slate-300 rounded-lg p-3 relative h-16 flex flex-col justify-end">
-              <div className="border-t border-slate-300 pt-1.5 flex items-center justify-between text-[11px] text-slate-500">
-                <span className="text-[10px] text-slate-400 italic">DocuWord Document Footer</span>
+            <div className="bg-canvas-bg border border-dialog-panel-border rounded-lg p-3 relative h-16 flex flex-col justify-end">
+              <div className="border-t border-dialog-panel-border pt-1.5 flex items-center justify-between text-[11px] text-dialog-text-muted">
+                <span className="text-[10px] text-dialog-text-muted italic">DocuWord Document Footer</span>
                 <div
                   className={`flex-1 flex ${
                     metadata.pageNumberPosition === 'left'
@@ -98,11 +98,11 @@ export const PageNumberDialog: React.FC = () => {
                   }`}
                 >
                   {metadata.pageNumberFormat === 'none' ? (
-                    <span className="text-slate-400 text-[10px] italic flex items-center gap-1">
+                    <span className="text-dialog-text-muted text-[10px] italic flex items-center gap-1">
                       <EyeOff className="w-3 h-3" /> No page number
                     </span>
                   ) : (
-                    <span className="font-mono font-medium text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200 shadow-xs">
+                    <span className="font-mono font-medium text-surface-text bg-canvas-paper px-2 py-0.5 rounded border border-dialog-panel-border shadow-xs">
                       {currentFormattedSample}
                     </span>
                   )}
@@ -113,7 +113,7 @@ export const PageNumberDialog: React.FC = () => {
 
           {/* Format Selection Grid */}
           <div>
-            <span className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">
+            <span className="block text-[11px] font-semibold text-dialog-text-muted uppercase tracking-wider mb-2">
               Choose Page Number Format:
             </span>
             <div className="grid grid-cols-2 gap-2">
@@ -123,22 +123,22 @@ export const PageNumberDialog: React.FC = () => {
                   <button
                     key={fmt.id}
                     onClick={() => setPageNumberFormat(fmt.id)}
-                    className={`p-3 rounded-lg border text-left transition flex items-start justify-between ${
+                    className={`p-3 rounded-lg border text-left transition flex items-start justify-between cursor-pointer ${
                       isSelected
-                        ? 'border-[#185ABD] bg-blue-50/70 shadow-xs'
-                        : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                        ? 'border-brand-primary bg-brand-primary/10 shadow-xs'
+                        : 'border-dialog-panel-border bg-dialog-panel-bg hover:bg-surface-hover text-dialog-text'
                     }`}
                   >
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <span className={`font-semibold text-xs ${isSelected ? 'text-[#185ABD]' : 'text-slate-800'}`}>
+                        <span className={`font-semibold text-xs ${isSelected ? 'text-brand-primary' : 'text-dialog-text'}`}>
                           {fmt.label}
                         </span>
                       </div>
-                      <span className="text-[11px] font-mono text-slate-500 block mt-0.5">{fmt.sample}</span>
-                      <p className="text-[10px] text-slate-400 mt-1 line-clamp-1">{fmt.desc}</p>
+                      <span className="text-[11px] font-mono text-dialog-text-muted block mt-0.5">{fmt.sample}</span>
+                      <p className="text-[10px] text-dialog-text-muted mt-1 line-clamp-1">{fmt.desc}</p>
                     </div>
-                    {isSelected && <Check className="w-4 h-4 text-[#185ABD] shrink-0 mt-0.5" />}
+                    {isSelected && <Check className="w-4 h-4 text-brand-primary shrink-0 mt-0.5" />}
                   </button>
                 );
               })}
@@ -147,7 +147,7 @@ export const PageNumberDialog: React.FC = () => {
 
           {/* Alignment / Position Selector */}
           <div>
-            <span className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">
+            <span className="block text-[11px] font-semibold text-dialog-text-muted uppercase tracking-wider mb-2">
               Position & Alignment:
             </span>
             <div className="grid grid-cols-3 gap-2">
@@ -159,16 +159,17 @@ export const PageNumberDialog: React.FC = () => {
                     key={pos.id}
                     onClick={() => setPageNumberPosition(pos.id)}
                     disabled={metadata.pageNumberFormat === 'none'}
-                    className={`py-2 px-3 rounded-lg border text-xs font-medium flex items-center justify-center gap-1.5 transition ${
+                    className={`py-2 px-3 rounded-lg border text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer ${
                       metadata.pageNumberFormat === 'none'
-                        ? 'opacity-40 cursor-not-allowed bg-slate-50 border-slate-200'
+                        ? 'opacity-40 cursor-not-allowed bg-dialog-panel-bg border-dialog-panel-border'
                         : isSelected
-                        ? 'border-[#185ABD] bg-blue-50 text-[#185ABD] font-semibold'
-                        : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
+                        ? 'border-brand-primary bg-brand-primary/10 text-brand-primary font-semibold'
+                        : 'border-dialog-panel-border bg-dialog-panel-bg hover:bg-surface-hover text-dialog-text'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
                     <span>{pos.label}</span>
+                    {isSelected && <Check className="w-3.5 h-3.5 text-brand-primary shrink-0" />}
                   </button>
                 );
               })}
@@ -177,11 +178,11 @@ export const PageNumberDialog: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-50 px-6 py-3 border-t border-slate-200 flex items-center justify-between dark:bg-[#252526] dark:border-slate-700">
-          <span className="text-[11px] text-slate-500">Changes apply instantly to document & print/PDF.</span>
+        <div className="bg-dialog-footer-bg px-6 py-3 border-t border-dialog-footer-border flex items-center justify-between">
+          <span className="text-[11px] text-dialog-text-muted">Changes apply instantly to document & print/PDF.</span>
           <button
             onClick={() => setPageNumberModalOpen(false)}
-            className="px-4 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white font-medium rounded-md text-xs transition"
+            className="px-4 py-1.5 bg-brand-primary hover:bg-brand-hover text-white font-medium rounded-md text-xs transition cursor-pointer shadow-xs"
           >
             Apply & Close
           </button>

@@ -391,17 +391,13 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                       </div>
 
                       {/* Custom Empty Table Dialog Action */}
-                      <div className="pt-2 border-t border-slate-100">
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-700">
                         <button
                           onClick={() => {
-                            const rows = parseInt(prompt('Number of Rows:', '3') || '3', 10);
-                            const cols = parseInt(prompt('Number of Columns:', '3') || '3', 10);
-                            if (rows > 0 && cols > 0) {
-                              onInsertTable(rows, cols, 'plain_grid');
-                            }
                             closeAllMenus();
+                            useDocumentStore.getState().setInsertTableDialogOpen(true);
                           }}
-                          className="w-full text-center py-1.5 text-slate-700 hover:text-[#185ABD] hover:bg-slate-50 rounded font-medium text-[11px] border border-slate-200"
+                          className="w-full text-center py-1.5 text-slate-700 dark:text-slate-200 hover:text-[#185ABD] dark:hover:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-700/60 rounded font-medium text-[11px] border border-slate-200 dark:border-slate-700 transition cursor-pointer"
                         >
                           Insert Custom Empty Table...
                         </button>

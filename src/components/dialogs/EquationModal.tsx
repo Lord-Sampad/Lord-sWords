@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { X, Check, Code, Sparkles, BookOpen, AlertCircle } from 'lucide-react';
 import katex from 'katex';
 
@@ -120,6 +120,15 @@ export const EquationModal: React.FC<EquationModalProps> = ({ isOpen, onClose, o
   const [equationStyle, setEquationStyle] = useState<'display' | 'inline'>('display');
   const [activeTab, setActiveTab] = useState<'presets' | 'custom'>('presets');
 
+  useEffect(() => {
+    if (isOpen) {
+      if (!selectedPresetId) {
+        setSelectedPresetId(FORMULA_PRESETS[0].id);
+        setLatexInput(FORMULA_PRESETS[0].latex);
+      }
+    }
+  }, [isOpen, selectedPresetId]);
+
   // Render LaTeX via KaTeX safely
   const { renderedPreview, renderError } = useMemo(() => {
     try {
@@ -237,23 +246,25 @@ export const EquationModal: React.FC<EquationModalProps> = ({ isOpen, onClose, o
             <span className="text-slate-500 font-medium">Layout:</span>
             <button
               onClick={() => setEquationStyle('display')}
-              className={`px-2 py-0.5 rounded text-[11px] font-medium transition ${
+              className={`px-2.5 py-1 rounded text-[11px] font-medium transition flex items-center gap-1 cursor-pointer ${
                 equationStyle === 'display'
-                  ? 'bg-[#185ABD] text-white shadow-2xs'
+                  ? 'bg-[#185ABD] text-white shadow-2xs font-semibold'
                   : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'
               }`}
             >
-              Display (Centered Block)
+              {equationStyle === 'display' && <Check className="w-3 h-3 text-white" />}
+              <span>Display (Centered Block)</span>
             </button>
             <button
               onClick={() => setEquationStyle('inline')}
-              className={`px-2 py-0.5 rounded text-[11px] font-medium transition ${
+              className={`px-2.5 py-1 rounded text-[11px] font-medium transition flex items-center gap-1 cursor-pointer ${
                 equationStyle === 'inline'
-                  ? 'bg-[#185ABD] text-white shadow-2xs'
+                  ? 'bg-[#185ABD] text-white shadow-2xs font-semibold'
                   : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'
               }`}
             >
-              Inline (In-text)
+              {equationStyle === 'inline' && <Check className="w-3 h-3 text-white" />}
+              <span>Inline (In-text)</span>
             </button>
           </div>
         </div>
@@ -271,13 +282,16 @@ export const EquationModal: React.FC<EquationModalProps> = ({ isOpen, onClose, o
                   <button
                     key={preset.id}
                     onClick={() => handleSelectPreset(preset)}
-                    className={`p-2 rounded-md border text-left transition flex flex-col justify-between group ${
+                    className={`relative p-2 rounded-md border text-left transition flex flex-col justify-between group cursor-pointer ${
                       selectedPresetId === preset.id
-                        ? 'bg-blue-50 border-[#185ABD] ring-1 ring-[#185ABD]/50'
+                        ? 'bg-blue-50/90 border-[#185ABD] ring-2 ring-[#185ABD]/30 font-semibold'
                         : 'bg-white border-slate-200 hover:border-blue-400 hover:bg-slate-50'
                     }`}
                   >
-                    <span className="font-semibold text-slate-800 text-[11px] group-hover:text-[#185ABD] truncate">
+                    {selectedPresetId === preset.id && (
+                      <Check className="w-3.5 h-3.5 text-[#185ABD] absolute top-1.5 right-1.5" />
+                    )}
+                    <span className="font-semibold text-slate-800 text-[11px] group-hover:text-[#185ABD] truncate pr-4">
                       {preset.name}
                     </span>
                     <span className="font-mono text-[9.5px] text-slate-400 truncate mt-1">

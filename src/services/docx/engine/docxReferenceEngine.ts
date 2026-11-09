@@ -271,9 +271,8 @@ export class DocxReferenceEngine extends DocxDesignEngine {
     return this.pages;
   }
 
-  public insertComment(commentText: string, author: string = 'Reviewer'): PageDisplayList[] {
-    const cleanText = commentText.trim();
-    if (!cleanText) return this.pages;
+  public insertComment(commentText: string = '', author: string = 'Reviewer'): PageDisplayList[] {
+    const cleanText = commentText.trim() || 'New comment';
     this.pushUndoSnapshot('Insert Comment');
     const commentId = `comment-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });

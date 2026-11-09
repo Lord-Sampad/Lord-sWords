@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Mail, Tag, Printer, FileText } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Mail, Tag, Printer, FileText, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 export const EnvelopesLabelsDialog: React.FC = () => {
@@ -30,6 +30,17 @@ export const EnvelopesLabelsDialog: React.FC = () => {
   const [labelMode, setLabelMode] = useState<'full' | 'single'>('full');
   const [singleRow, setSingleRow] = useState(1);
   const [singleCol, setSingleCol] = useState(1);
+
+  useEffect(() => {
+    if (isEnvelopesLabelsOpen) {
+      if (envelopesLabelsInitialTab) {
+        setActiveTab(envelopesLabelsInitialTab);
+      }
+      if (!deliveryAddress.trim() && defaultDelivery) {
+        setDeliveryAddress(defaultDelivery);
+      }
+    }
+  }, [isEnvelopesLabelsOpen, envelopesLabelsInitialTab, defaultDelivery]);
 
   if (!isEnvelopesLabelsOpen) return null;
 
@@ -73,12 +84,73 @@ export const EnvelopesLabelsDialog: React.FC = () => {
 
   const handlePrint = () => {
     if (!deliveryAddress.trim()) return;
-    window.print();
+
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText =
+      'position:fixed;top:-10000px;left:-10000px;width:1000px;height:1000px;opacity:0;border:none;pointer-events:none;z-index:-1;';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!doc) {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      return;
+    }
+
+    let bodyHtml = '';
+    if (activeTab === 'envelopes') {
+      bodyHtml = `
+        <div style="width: 9.5in; height: 4.125in; padding: 0.5in; box-sizing: border-box; font-family: Calibri, 'Segoe UI', Arial, sans-serif; position: relative;">
+          <div style="font-size: 11pt; color: #222222; line-height: 1.3;">
+            ${omitReturn ? '' : returnAddress.replace(/\n/g, '<br/>')}
+          </div>
+          <div style="position: absolute; left: 4in; top: 1.8in; font-size: 14pt; line-height: 1.4; color: #000000; font-weight: 600;">
+            ${deliveryAddress.replace(/\n/g, '<br/>')}
+          </div>
+        </div>
+      `;
+    } else {
+      const tableRows = [];
+      const rowCount = labelMode === 'full' ? 10 : 1;
+      for (let i = 0; i < rowCount; i++) {
+        tableRows.push(`
+          <tr>
+            <td style="border: 1px dashed #CBD5E1; padding: 12px; width: 33.3%; height: 80px; font-size: 11px; vertical-align: top;">${deliveryAddress.replace(/\n/g, '<br/>')}</td>
+            <td style="border: 1px dashed #CBD5E1; padding: 12px; width: 33.3%; height: 80px; font-size: 11px; vertical-align: top;">${deliveryAddress.replace(/\n/g, '<br/>')}</td>
+            <td style="border: 1px dashed #CBD5E1; padding: 12px; width: 33.3%; height: 80px; font-size: 11px; vertical-align: top;">${deliveryAddress.replace(/\n/g, '<br/>')}</td>
+          </tr>
+        `);
+      }
+      bodyHtml = `
+        <div style="padding: 0.5in; font-family: Calibri, 'Segoe UI', Arial, sans-serif;">
+          <h3 style="margin-top: 0; font-size: 12pt; color: #334155;">Mailing Labels Sheet (${labelVendor})</h3>
+          <table style="width: 100%; border-collapse: collapse;">
+            ${tableRows.join('')}
+          </table>
+        </div>
+      `;
+    }
+
+    doc.open();
+    doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Print - ${activeTab === 'envelopes' ? 'Envelope' : 'Labels'}</title><style>@page{margin:0;size:auto;}body{margin:0;padding:0;background:#fff;}</style></head><body>${bodyHtml}</body></html>`);
+    doc.close();
+
+    setTimeout(() => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch (e) {
+        console.warn('Envelope print error:', e);
+      }
+      setTimeout(() => {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      }, 3000);
+    }, 150);
+
     setEnvelopesLabelsOpen(false);
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center z-50 p-4 no-print">
       <div className="bg-[#FAF9F8] border border-slate-300 rounded-lg shadow-2xl w-full max-w-xl flex flex-col font-sans animate-in fade-in zoom-in-95 duration-100 overflow-hidden text-xs">
         {/* Title Bar */}
         <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200 dark:bg-[#1E1E1E] dark:border-slate-700">
@@ -211,25 +283,45 @@ export const EnvelopesLabelsDialog: React.FC = () => {
               {/* Print Modes */}
               <div className="bg-white border border-slate-200 rounded p-3 space-y-2">
                 <span className="font-semibold text-slate-700 block">Number of labels:</span>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="labelMode"
-                    checked={labelMode === 'full'}
-                    onChange={() => setLabelMode('full')}
-                    className="accent-[#185ABD]"
-                  />
-                  <span>Full page of the same label (30 per sheet)</span>
+                <label
+                  onClick={() => setLabelMode('full')}
+                  className={`flex items-center justify-between p-2 rounded-md border text-xs transition cursor-pointer ${
+                    labelMode === 'full'
+                      ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
+                      : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="labelMode"
+                      checked={labelMode === 'full'}
+                      onChange={() => setLabelMode('full')}
+                      className="accent-[#185ABD]"
+                    />
+                    <span>Full page of the same label (30 per sheet)</span>
+                  </div>
+                  {labelMode === 'full' && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
                 </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="labelMode"
-                    checked={labelMode === 'single'}
-                    onChange={() => setLabelMode('single')}
-                    className="accent-[#185ABD]"
-                  />
-                  <span>Single label</span>
+                <label
+                  onClick={() => setLabelMode('single')}
+                  className={`flex items-center justify-between p-2 rounded-md border text-xs transition cursor-pointer ${
+                    labelMode === 'single'
+                      ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
+                      : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="labelMode"
+                      checked={labelMode === 'single'}
+                      onChange={() => setLabelMode('single')}
+                      className="accent-[#185ABD]"
+                    />
+                    <span>Single label</span>
+                  </div>
+                  {labelMode === 'single' && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
                 </label>
 
                 {labelMode === 'single' && (

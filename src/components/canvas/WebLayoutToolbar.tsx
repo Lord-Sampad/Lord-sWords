@@ -20,25 +20,25 @@ export const WebLayoutToolbar: React.FC<WebLayoutToolbarProps> = React.memo(({
   onReturnToPrintView,
 }) => {
   return (
-    <div className="sticky top-0 z-30 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 py-2 flex items-center justify-between text-xs text-slate-700 shadow-2xs select-none">
+    <div className="sticky top-0 z-30 w-full bg-surface-primary/95 backdrop-blur-md border-b border-surface-border px-4 py-2 flex items-center justify-between text-xs text-surface-text shadow-2xs select-none no-print">
       <div className="flex items-center gap-2">
-        <div className="w-5 h-5 rounded bg-blue-50 text-[#185ABD] flex items-center justify-center">
+        <div className="w-5 h-5 rounded bg-brand-primary/10 text-brand-primary flex items-center justify-center">
           <Globe className="w-3.5 h-3.5" />
         </div>
-        <span className="font-semibold text-slate-800">Web Layout View</span>
-        <span className="text-[11px] text-slate-400 hidden sm:inline">
+        <span className="font-semibold text-surface-text">Web Layout View</span>
+        <span className="text-[11px] text-surface-text-muted hidden sm:inline">
           (Continuous responsive editing, no page breaks)
         </span>
       </div>
 
       {/* Viewport Width Selector */}
-      <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+      <div className="flex items-center gap-1 bg-surface-secondary p-0.5 rounded-lg border border-surface-border">
         <button
           onClick={() => setWebViewport('desktop')}
           className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer ${
             webViewport === 'desktop'
-              ? 'bg-white text-[#185ABD] shadow-2xs font-semibold'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-surface-primary text-brand-primary shadow-2xs font-semibold'
+              : 'text-surface-text-muted hover:text-surface-text'
           }`}
           title="Desktop Viewport (~960px)"
         >
@@ -49,8 +49,8 @@ export const WebLayoutToolbar: React.FC<WebLayoutToolbarProps> = React.memo(({
           onClick={() => setWebViewport('tablet')}
           className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer ${
             webViewport === 'tablet'
-              ? 'bg-white text-[#185ABD] shadow-2xs font-semibold'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-surface-primary text-brand-primary shadow-2xs font-semibold'
+              : 'text-surface-text-muted hover:text-surface-text'
           }`}
           title="Tablet Viewport (~740px)"
         >
@@ -61,8 +61,8 @@ export const WebLayoutToolbar: React.FC<WebLayoutToolbarProps> = React.memo(({
           onClick={() => setWebViewport('mobile')}
           className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer ${
             webViewport === 'mobile'
-              ? 'bg-white text-[#185ABD] shadow-2xs font-semibold'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-surface-primary text-brand-primary shadow-2xs font-semibold'
+              : 'text-surface-text-muted hover:text-surface-text'
           }`}
           title="Mobile Viewport (~390px)"
         >
@@ -73,8 +73,8 @@ export const WebLayoutToolbar: React.FC<WebLayoutToolbarProps> = React.memo(({
           onClick={() => setWebViewport('fluid')}
           className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer ${
             webViewport === 'fluid'
-              ? 'bg-white text-[#185ABD] shadow-2xs font-semibold'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-surface-primary text-brand-primary shadow-2xs font-semibold'
+              : 'text-surface-text-muted hover:text-surface-text'
           }`}
           title="Fluid Full-Width (100%)"
         >
@@ -86,10 +86,10 @@ export const WebLayoutToolbar: React.FC<WebLayoutToolbarProps> = React.memo(({
       {/* Quick Return to Print View */}
       <button
         onClick={onReturnToPrintView}
-        className="flex items-center gap-1.5 px-2.5 py-1 text-slate-700 hover:text-[#185ABD] hover:bg-slate-100 rounded-md transition font-medium cursor-pointer border border-slate-200 shadow-2xs"
+        className="flex items-center gap-1.5 px-2.5 py-1 text-surface-text hover:text-brand-primary hover:bg-surface-hover rounded-md transition font-medium cursor-pointer border border-surface-border shadow-2xs"
         title="Switch back to standard Print Layout"
       >
-        <FileText className="w-3.5 h-3.5 text-slate-500" />
+        <FileText className="w-3.5 h-3.5 text-surface-text-muted" />
         <span>Print Layout</span>
       </button>
     </div>

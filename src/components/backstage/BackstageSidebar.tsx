@@ -56,7 +56,7 @@ export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
   ];
 
   return (
-    <div className="w-48 bg-[#185ABD] dark:bg-[#1F1F1F] flex flex-col justify-between py-4 px-2.5 border-r border-[#124B9E] dark:border-[#333333] shrink-0">
+    <div className="w-48 bg-backstage-sidebar-bg flex flex-col justify-between py-4 px-2.5 border-r border-backstage-border shrink-0">
       <div>
         {/* Circular Back Button (←) - Authentically Styled */}
         <div className="px-2 mb-6">
@@ -85,8 +85,8 @@ export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
                 }}
                 className={`w-full text-left px-3 py-2 rounded-md text-[13px] tracking-wide transition flex items-center gap-3 cursor-pointer ${
                   isActive
-                    ? 'bg-[#104A9B] text-white font-medium shadow-2xs'
-                    : 'text-white/90 hover:bg-white/10 hover:text-white'
+                    ? 'bg-backstage-sidebar-active text-white font-medium shadow-2xs'
+                    : 'text-white/90 hover:bg-backstage-sidebar-hover hover:text-white'
                 }`}
               >
                 <span className="shrink-0">{item.icon}</span>
@@ -112,11 +112,11 @@ export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
                 className={`w-full text-left px-3 py-2 text-[13px] tracking-wide transition flex items-center gap-3 cursor-pointer ${
                   isOptions
                     ? isActive
-                      ? 'border-2 border-white bg-[#104A9B] text-white font-semibold rounded-md'
-                      : 'border border-white/60 hover:border-white text-white/95 hover:bg-white/10 rounded-md'
+                      ? 'border-2 border-white bg-backstage-sidebar-active text-white font-semibold rounded-md'
+                      : 'border border-white/60 hover:border-white text-white/95 hover:bg-backstage-sidebar-hover rounded-md'
                     : isActive
-                    ? 'bg-[#104A9B] text-white font-medium rounded-md'
-                    : 'text-white/90 hover:bg-white/10 hover:text-white rounded-md'
+                    ? 'bg-backstage-sidebar-active text-white font-medium rounded-md'
+                    : 'text-white/90 hover:bg-backstage-sidebar-hover hover:text-white rounded-md'
                 }`}
               >
                 <span className="shrink-0">{item.icon}</span>

@@ -131,7 +131,12 @@ export const PageBorderTab: React.FC<PageBorderTabProps> = ({
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] text-slate-600 font-medium">{st.label}</span>
-                  {lineStyle === st.id && <span className="text-[9px] text-[#185ABD] font-semibold">Active</span>}
+                  {lineStyle === st.id && (
+                    <span className="text-[9px] text-[#185ABD] font-semibold flex items-center gap-0.5">
+                      <Check className="w-3 h-3 text-[#185ABD]" />
+                      <span>Active</span>
+                    </span>
+                  )}
                 </div>
                 <div className="py-0.5">{st.render}</div>
               </button>

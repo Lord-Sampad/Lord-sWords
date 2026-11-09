@@ -33,11 +33,13 @@ export default function App() {
   const setReadMode = useDocumentStore((state) => state.setReadMode);
   const isRulerVisible = useDocumentStore((state) => state.isRulerVisible);
   const isSplitWindowActive = useDocumentStore((state) => state.isSplitWindowActive);
+  const splitOrientation = useDocumentStore((state) => state.splitOrientation);
+  const isSynchronousScrolling = useDocumentStore((state) => state.isSynchronousScrolling);
   const splitRatio = useDocumentStore((state) => state.splitRatio);
   const setSplitRatio = useDocumentStore((state) => state.setSplitRatio);
   const setContent = useDocumentStore((state) => state.setContent);
 
-  // Listen for Ctrl+K (Link Dialog) and Ctrl+S (Save DOCX)
+  // Listen for Ctrl+K (Link Dialog), Ctrl+S (Save DOCX), and Ctrl+P (Print Backstage)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -52,11 +54,52 @@ export default function App() {
           margins: state.metadata.margins,
           orientation: state.metadata.orientation as any,
         }).catch((err) => console.warn('Save document error:', err));
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        useDocumentStore.getState().setBackstageOpen(true, 'print');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [setLinkModalOpen]);
+
+  // Synchronous Scrolling between Split Panes
+  useEffect(() => {
+    if (!isSplitWindowActive || !isSynchronousScrolling) return;
+
+    let isSyncing = false;
+    const timer = setTimeout(() => {
+      const pane1El = document.getElementById('split-pane-1')?.querySelector('#docx-canvas-scroll-container') as HTMLElement | null;
+      const pane2El = document.getElementById('split-pane-2')?.querySelector('#docx-canvas-scroll-container') as HTMLElement | null;
+
+      if (!pane1El || !pane2El) return;
+
+      const handleScroll1 = () => {
+        if (isSyncing) return;
+        isSyncing = true;
+        pane2El.scrollTop = pane1El.scrollTop;
+        pane2El.scrollLeft = pane1El.scrollLeft;
+        requestAnimationFrame(() => {
+          isSyncing = false;
+        });
+      };
+
+      const handleScroll2 = () => {
+        if (isSyncing) return;
+        isSyncing = true;
+        pane1El.scrollTop = pane2El.scrollTop;
+        pane1El.scrollLeft = pane2El.scrollLeft;
+        requestAnimationFrame(() => {
+          isSyncing = false;
+        });
+      };
+
+      pane1El.addEventListener('scroll', handleScroll1, { passive: true });
+      pane2El.addEventListener('scroll', handleScroll2, { passive: true });
+    }, 100);
+
+    return () => clearTimeout(timer);
+  }, [isSplitWindowActive, isSynchronousScrolling, splitOrientation]);
 
   // Ribbon Command Handlers
   const handleExecuteCommand = (command: string, value?: string) => {
@@ -458,7 +501,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#F3F2F1] dark:bg-[#181818] text-slate-800 dark:text-slate-100 font-sans">
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-app-bg text-app-text font-sans">
       {/* Hidden file input for image uploads */}
       <input
         type="file"
@@ -562,7 +605,7 @@ export default function App() {
         />
       ) : (
         /* Top Read Mode Focused Bar */
-        <div className="bg-[#185ABD] dark:bg-[#1E1E1E] text-white px-4 py-1.5 flex items-center justify-between text-xs shadow-md select-none shrink-0 border-b border-[#104A9B] dark:border-[#2D2D2D] animate-in fade-in duration-150">
+        <div className="bg-brand-primary text-white px-4 py-1.5 flex items-center justify-between text-xs shadow-md select-none shrink-0 border-b border-brand-active animate-in fade-in duration-150 no-print">
           <div className="flex items-center gap-2.5">
             <BookOpen className="w-4 h-4 text-cyan-200" />
             <span className="font-semibold text-sm">Read Mode</span>
@@ -575,7 +618,7 @@ export default function App() {
           </div>
           <button
             onClick={() => setReadMode(false)}
-            className="px-3 py-1 bg-white hover:bg-slate-100 text-[#185ABD] font-semibold text-xs rounded transition shadow-xs cursor-pointer flex items-center gap-1.5"
+            className="px-3 py-1 bg-surface-primary hover:bg-surface-hover text-brand-primary font-semibold text-xs rounded transition shadow-xs cursor-pointer flex items-center gap-1.5 border border-surface-border"
             title="Exit Read Mode and Return to Print Layout (Esc)"
           >
             <span>Exit Read Mode</span>
@@ -592,43 +635,84 @@ export default function App() {
         <NavigationPane />
 
         {isSplitWindowActive ? (
-          <div className="flex-1 flex flex-col overflow-hidden relative">
-            <div className="overflow-hidden" style={{ height: `${splitRatio}%` }}>
-              <DocumentCanvas ref={canvasRef} onSelectionChange={setSelectedText} />
+          splitOrientation === 'vertical' ? (
+            <div className="flex-1 flex flex-row overflow-hidden relative">
+              <div id="split-pane-1" className="overflow-hidden" style={{ width: `${splitRatio}%` }}>
+                <DocumentCanvas ref={canvasRef} onSelectionChange={setSelectedText} />
+              </div>
+              {/* Vertical Splitter Bar */}
+              <div
+                className="w-2 bg-app-border hover:bg-brand-primary cursor-col-resize transition-colors flex items-center justify-center select-none shrink-0"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  const startX = e.clientX;
+                  const startRatio = splitRatio;
+                  const onMouseMove = (ev: MouseEvent) => {
+                    const containerW = window.innerWidth - 300;
+                    const deltaPct = ((ev.clientX - startX) / containerW) * 100;
+                    setSplitRatio(Math.max(20, Math.min(80, Math.round(startRatio + deltaPct))));
+                  };
+                  const onMouseUp = () => {
+                    window.removeEventListener('mousemove', onMouseMove);
+                    window.removeEventListener('mouseup', onMouseUp);
+                  };
+                  window.addEventListener('mousemove', onMouseMove);
+                  window.addEventListener('mouseup', onMouseUp);
+                }}
+                title="Splitter Bar: Drag to adjust split panes"
+              >
+                <div className="h-10 w-1 bg-app-text-muted/60 rounded-full" />
+              </div>
+              <div id="split-pane-2" className="flex-1 overflow-hidden">
+                <DocumentCanvas onSelectionChange={setSelectedText} />
+              </div>
             </div>
-            {/* Draggable Splitter Bar */}
-            <div
-              className="h-2 bg-[#CBD5E1] dark:bg-slate-700 hover:bg-[#185ABD] dark:hover:bg-[#185ABD] cursor-row-resize transition-colors flex items-center justify-center select-none shrink-0"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                const startY = e.clientY;
-                const startRatio = splitRatio;
-                const onMouseMove = (ev: MouseEvent) => {
-                  const containerH = window.innerHeight - 200;
-                  const deltaPct = ((ev.clientY - startY) / containerH) * 100;
-                  setSplitRatio(Math.max(20, Math.min(80, Math.round(startRatio + deltaPct))));
-                };
-                const onMouseUp = () => {
-                  window.removeEventListener('mousemove', onMouseMove);
-                  window.removeEventListener('mouseup', onMouseUp);
-                };
-                window.addEventListener('mousemove', onMouseMove);
-                window.addEventListener('mouseup', onMouseUp);
-              }}
-              title="Splitter Bar: Drag to adjust split panes"
-            >
-              <div className="w-10 h-1 bg-slate-400 dark:bg-slate-500 rounded-full" />
+          ) : (
+            <div className="flex-1 flex flex-col overflow-hidden relative">
+              <div id="split-pane-1" className="overflow-hidden" style={{ height: `${splitRatio}%` }}>
+                <DocumentCanvas ref={canvasRef} onSelectionChange={setSelectedText} />
+              </div>
+              {/* Horizontal Draggable Splitter Bar */}
+              <div
+                className="h-2 bg-app-border hover:bg-brand-primary cursor-row-resize transition-colors flex items-center justify-center select-none shrink-0"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  const startY = e.clientY;
+                  const startRatio = splitRatio;
+                  const onMouseMove = (ev: MouseEvent) => {
+                    const containerH = window.innerHeight - 200;
+                    const deltaPct = ((ev.clientY - startY) / containerH) * 100;
+                    setSplitRatio(Math.max(20, Math.min(80, Math.round(startRatio + deltaPct))));
+                  };
+                  const onMouseUp = () => {
+                    window.removeEventListener('mousemove', onMouseMove);
+                    window.removeEventListener('mouseup', onMouseUp);
+                  };
+                  window.addEventListener('mousemove', onMouseMove);
+                  window.addEventListener('mouseup', onMouseUp);
+                }}
+                title="Splitter Bar: Drag to adjust split panes"
+              >
+                <div className="w-10 h-1 bg-app-text-muted/60 rounded-full" />
+              </div>
+              <div id="split-pane-2" className="flex-1 overflow-hidden">
+                <DocumentCanvas onSelectionChange={setSelectedText} />
+              </div>
             </div>
-            <div className="flex-1 overflow-hidden">
-              <DocumentCanvas onSelectionChange={setSelectedText} />
-            </div>
-          </div>
+          )
         ) : (
           <DocumentCanvas ref={canvasRef} onSelectionChange={setSelectedText} />
         )}
 
         <CopilotDrawer
           onInsertHtml={(html) => canvasRef.current?.insertHtml(html)}
+          onReplaceSelection={(html) => {
+            if (canvasRef.current?.replaceSelection) {
+              canvasRef.current.replaceSelection(html);
+            } else {
+              canvasRef.current?.insertHtml(html);
+            }
+          }}
           selectedText={selectedText}
         />
 
@@ -696,6 +780,9 @@ export default function App() {
         onUpdateSmartArtItems={handleUpdateSmartArtItems}
         onSelectSmartArtLayout={handleSelectSmartArtLayout}
         onInsertMergeField={handleInsertMergeField}
+        onInsertTable={handleInsertTable}
+        onInsertPicture={handleChangePicture}
+        onInsertComment={handleInsertComment}
       />
     </div>
   );

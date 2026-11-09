@@ -23,7 +23,7 @@ export const PageHeader: React.FC<PageHeaderProps> = React.memo(({
 
   const stylePreset = metadata.headerStyle || 'classic';
   let borderClass = 'border-b border-slate-200/70 pb-1';
-  if (stylePreset === 'accent_bar') borderClass = 'border-b-2 border-[#185ABD] pb-1';
+  if (stylePreset === 'accent_bar') borderClass = 'border-b-2 border-brand-primary pb-1';
   else if (stylePreset === 'double_line') borderClass = 'border-b-2 border-double border-slate-300 pb-1';
   else if (stylePreset === 'banded') borderClass = 'bg-slate-100/80 px-2.5 py-1 rounded';
   else if (stylePreset === 'minimal') borderClass = 'pb-1';

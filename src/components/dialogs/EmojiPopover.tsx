@@ -129,8 +129,10 @@ export const EmojiPopover: React.FC<EmojiPopoverProps> = ({ isOpen, onClose, onI
             <button
               key={cat.name}
               onClick={() => setActiveCategory(cat.name)}
-              className={`p-1.5 rounded transition text-sm ${
-                activeCategory === cat.name ? 'bg-white shadow-2xs scale-110' : 'hover:bg-slate-200 opacity-70 hover:opacity-100'
+              className={`p-1.5 rounded-md transition text-sm cursor-pointer ${
+                activeCategory === cat.name
+                  ? 'bg-white shadow-xs scale-110 border border-[#185ABD] ring-2 ring-[#185ABD]/30'
+                  : 'hover:bg-slate-200 opacity-70 hover:opacity-100'
               }`}
               title={cat.name}
             >

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Play, Code, Trash2, PlusCircle, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Play, Code, Trash2, PlusCircle, CheckCircle2, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 import { TauriDocxService } from '../../services/tauriDocxService';
 
@@ -181,6 +181,12 @@ End Sub`,
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [showCodePreview, setShowCodePreview] = useState<boolean>(false);
 
+  useEffect(() => {
+    if (isMacrosDialogOpen) {
+      setStatusMessage(null);
+    }
+  }, [isMacrosDialogOpen]);
+
   if (!isMacrosDialogOpen) return null;
 
   const currentMacro = macros.find((m) => m.id === selectedMacroId) || macros[0];
@@ -287,7 +293,10 @@ End Sub`,
                         : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    <span>{m.name}</span>
+                    <div className="flex items-center gap-1.5">
+                      {isSelected && <Check className="w-3.5 h-3.5 text-white shrink-0" />}
+                      <span>{m.name}</span>
+                    </div>
                     <span className={`text-[10px] px-1.5 py-0.2 rounded ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-500'}`}>
                       {m.isBuiltIn ? 'Built-in' : 'User'}
                     </span>

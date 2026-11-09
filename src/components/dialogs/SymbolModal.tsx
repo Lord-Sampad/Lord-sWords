@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Search } from 'lucide-react';
+import { X, Search, Check } from 'lucide-react';
 
 interface SymbolModalProps {
   isOpen: boolean;
@@ -180,13 +180,14 @@ export const SymbolModal: React.FC<SymbolModalProps> = ({ isOpen, onClose, onIns
                 <button
                   key={cat.name}
                   onClick={() => setActiveTab(cat.name)}
-                  className={`px-2.5 py-1 text-xs rounded whitespace-nowrap transition ${
+                  className={`px-2.5 py-1 text-xs rounded whitespace-nowrap transition flex items-center gap-1 cursor-pointer ${
                     activeTab === cat.name
                       ? 'bg-[#185ABD] text-white font-medium shadow-2xs'
                       : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
                   }`}
                 >
-                  {cat.name}
+                  {activeTab === cat.name && <Check className="w-3 h-3 text-white" />}
+                  <span>{cat.name}</span>
                 </button>
               ))}
             </div>

@@ -23,6 +23,7 @@ import { CloseSection } from './sections/CloseSection';
 import { AccountSection } from './sections/AccountSection';
 import { OptionsSection } from './sections/OptionsSection';
 import { CloseModal } from './sections/CloseModal';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
 export const BackstageView: React.FC = () => {
   const {
@@ -38,6 +39,8 @@ export const BackstageView: React.FC = () => {
     hasUnsavedChanges,
     appTheme,
     setAppTheme,
+    setExitConfirmOpen,
+    showMessageBox,
   } = useDocumentStore();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -54,6 +57,87 @@ export const BackstageView: React.FC = () => {
 
   // Close confirmation modal
   const [showCloseModal, setShowCloseModal] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(false);
+
+  // Sync window maximization state from Tauri or fullscreen
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    if (typeof window !== 'undefined' && Boolean((window as any).__TAURI_INTERNALS__)) {
+      try {
+        const appWin = getCurrentWindow();
+        appWin.isMaximized().then(setIsMaximized).catch(() => {});
+        appWin.onResized(() => {
+          appWin.isMaximized().then(setIsMaximized).catch(() => {});
+        }).then((fn) => {
+          unlisten = fn;
+        }).catch(() => {});
+      } catch {
+        // ignore in non-tauri context
+      }
+    }
+    const handleFullscreenChange = () => {
+      setIsMaximized(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => {
+      if (unlisten) unlisten();
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    };
+  }, []);
+
+  const handleMinimize = async (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (typeof window !== 'undefined' && Boolean((window as any).__TAURI_INTERNALS__)) {
+      try {
+        await getCurrentWindow().minimize();
+        return;
+      } catch (err) {
+        console.warn('Tauri minimize failed:', err);
+      }
+    }
+    window.blur();
+  };
+
+  const handleToggleMaximize = async (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (typeof window !== 'undefined' && Boolean((window as any).__TAURI_INTERNALS__)) {
+      try {
+        const appWin = getCurrentWindow();
+        await appWin.toggleMaximize();
+        const max = await appWin.isMaximized();
+        setIsMaximized(max);
+        return;
+      } catch (err) {
+        console.warn('Tauri toggleMaximize failed:', err);
+      }
+    }
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+      setIsMaximized(true);
+    } else {
+      document.exitFullscreen().catch(() => {});
+      setIsMaximized(false);
+    }
+  };
+
+  const handleClose = async (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (hasUnsavedChanges) {
+      setExitConfirmOpen(true);
+      return;
+    }
+    if (typeof window !== 'undefined' && Boolean((window as any).__TAURI_INTERNALS__)) {
+      try {
+        await getCurrentWindow().close();
+        return;
+      } catch (err) {
+        console.warn('Tauri close failed:', err);
+      }
+    }
+    window.close();
+    // shortcut: in standard browser sandbox without Tauri, window.close() may be blocked by browser security; closes backstage as fallback, when Tauri native window is used
+    setBackstageOpen(false);
+  };
 
   useEffect(() => {
     setSaveAsFileName(metadata.title || 'Untitled Document');
@@ -93,7 +177,11 @@ export const BackstageView: React.FC = () => {
         });
         showToast(`Opened "${result.title}" successfully!`);
       } catch (err: any) {
-        alert(`Error opening file: ${err?.message || 'Unsupported format'}`);
+        showMessageBox({
+          title: 'Open File Error',
+          message: `Error opening file: ${err?.message || 'Unsupported format'}`,
+          type: 'error',
+        });
       }
     }
   };
@@ -150,7 +238,48 @@ export const BackstageView: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#185ABD] dark:bg-[#181818] flex text-white select-none overflow-hidden animate-in fade-in duration-150 no-print font-sans">
+    <div className="fixed inset-0 z-50 bg-backstage-sidebar-bg flex text-white select-none overflow-hidden animate-in fade-in duration-150 no-print font-sans">
+      {/* Top-Right Windows Window Controls: Minimize, Maximize/Restore, Close */}
+      <div
+        className="absolute top-0 right-0 z-50 flex items-center h-8 no-print select-none"
+        data-tauri-drag-region
+      >
+        <button
+          onClick={handleMinimize}
+          className="w-11 h-8 rounded-none flex items-center justify-center text-surface-text hover:text-dialog-text hover:bg-black/10 dark:hover:bg-white/10 active:bg-black/15 dark:active:bg-white/15 transition-colors duration-75 cursor-pointer"
+          title="Minimize"
+        >
+          <svg className="w-2.5 h-2.5" viewBox="0 0 10 10" shapeRendering="crispEdges">
+            <line x1="0" y1="5" x2="10" y2="5" stroke="currentColor" strokeWidth="1" />
+          </svg>
+        </button>
+        <button
+          onClick={handleToggleMaximize}
+          className="w-11 h-8 rounded-none flex items-center justify-center text-surface-text hover:text-dialog-text hover:bg-black/10 dark:hover:bg-white/10 active:bg-black/15 dark:active:bg-white/15 transition-colors duration-75 cursor-pointer"
+          title={isMaximized ? 'Restore Down' : 'Maximize'}
+        >
+          {isMaximized ? (
+            <svg className="w-2.5 h-2.5" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1" shapeRendering="crispEdges">
+              <path d="M 2.5 0.5 L 9.5 0.5 L 9.5 7.5 L 7.5 7.5 M 7.5 2.5 L 0.5 2.5 L 0.5 9.5 L 7.5 9.5 Z" />
+            </svg>
+          ) : (
+            <svg className="w-2.5 h-2.5" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1" shapeRendering="crispEdges">
+              <rect x="0.5" y="0.5" width="9" height="9" />
+            </svg>
+          )}
+        </button>
+        <button
+          onClick={handleClose}
+          className="w-11.5 h-8 rounded-none flex items-center justify-center text-surface-text hover:text-white hover:bg-[#C42B1C] active:bg-[#B32719] transition-colors duration-75 cursor-pointer"
+          title="Close"
+        >
+          <svg className="w-2.5 h-2.5" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1" strokeLinecap="square">
+            <line x1="0.5" y1="0.5" x2="9.5" y2="9.5" />
+            <line x1="9.5" y1="0.5" x2="0.5" y2="9.5" />
+          </svg>
+        </button>
+      </div>
+
       {/* 1. LEFT NAVIGATION SIDEBAR */}
       <BackstageSidebar
         activeSection={backstageActiveSection}
@@ -160,7 +289,7 @@ export const BackstageView: React.FC = () => {
       />
 
       {/* 2. MAIN CONTENT STAGE */}
-      <div className="flex-1 bg-white dark:bg-[#181818] text-slate-800 dark:text-slate-100 p-8 overflow-y-auto relative">
+      <div className="flex-1 bg-backstage-content-bg text-surface-text p-8 overflow-y-auto relative">
         {/* Hidden File Input for Open */}
         <input
           type="file"
@@ -172,7 +301,7 @@ export const BackstageView: React.FC = () => {
 
         {/* Global Toast Notification */}
         {toastMessage && (
-          <div className="fixed top-6 right-8 bg-[#104A9B] text-white px-4 py-2.5 rounded-lg shadow-xl text-xs font-medium z-50 flex items-center gap-2 animate-in fade-in slide-in-from-top-2 duration-150">
+          <div className="fixed top-10 right-8 bg-brand-primary text-white px-4 py-2.5 rounded-lg shadow-xl text-xs font-medium z-50 flex items-center gap-2 animate-in fade-in slide-in-from-top-2 duration-150">
             <CheckCircle2 className="w-4 h-4 text-emerald-300" />
             <span>{toastMessage}</span>
           </div>
@@ -225,7 +354,6 @@ export const BackstageView: React.FC = () => {
             setPrintPageRange={setPrintPageRange}
             onPrint={() => {
               setBackstageOpen(false);
-              setTimeout(() => window.print(), 200);
             }}
           />
         )}

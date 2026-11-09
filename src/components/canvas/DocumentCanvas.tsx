@@ -1,8 +1,10 @@
 import React, {
   useRef,
   useEffect,
+  useLayoutEffect,
   useState,
   useCallback,
+  useMemo,
   forwardRef,
   useImperativeHandle,
 } from 'react';
@@ -40,7 +42,7 @@ import { ReadModeView } from './ReadModeView';
 import { CanvasCommentItem } from './CanvasCommentItem';
 import { CanvasIllustrationItem } from './CanvasIllustrationItem';
 import { LearningToolsRibbonIcon } from '../icons/OfficeIcons';
-import { BookOpen, Trash2, Move, RotateCw, MessageSquare, X } from 'lucide-react';
+import { BookOpen, Trash2, Move, RotateCw, MessageSquare, X, ChevronLeft, ChevronRight } from 'lucide-react';
 
 export type { DocumentCanvasHandle } from './canvasUtils';
 export {
@@ -81,6 +83,8 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
     metadata,
     isDarkCanvas,
     setActiveFormatting,
+    currentPage,
+    totalPages,
     setCurrentPage,
     setTotalPages,
     isSpellCheckEnabled,
@@ -235,10 +239,147 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const canvasRefs = useRef<(HTMLCanvasElement | null)[]>([]);
+  const pageSheetRefs = useRef<(HTMLDivElement | null)[]>([]);
   const spellPopoverRef = useRef<HTMLDivElement>(null);
   const misspelledBoxesRef = useRef<Map<number, WordBoundingBox[]>>(new Map());
+  const webEditorRef = useRef<HTMLDivElement>(null);
+  const renderPageCanvasRef = useRef<(page: PageDisplayList, canvas: HTMLCanvasElement) => void>(() => {});
 
   const zoomFactor = (metadata.zoom || 100) / 100;
+
+  // Programmatic smooth scroll to specific page sheet in Side-to-Side mode
+  const scrollToSidePage = useCallback(
+    (targetIndex: number) => {
+      const container = containerRef.current;
+      const pageEl = pageSheetRefs.current[targetIndex];
+      if (!container || !pageEl) return;
+      pageEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      setCurrentPage(targetIndex + 1);
+    },
+    [setCurrentPage]
+  );
+
+  // Wheel listener to map vertical wheel to horizontal scroll in Side to Side movement
+  useEffect(() => {
+    if (pageMovement !== 'side-to-side') return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        container.scrollLeft += e.deltaY;
+      }
+    };
+
+    container.addEventListener('wheel', handleWheel, { passive: false });
+    return () => container.removeEventListener('wheel', handleWheel);
+  }, [pageMovement]);
+
+  // Synchronize currentPage in store when user scrolls horizontally in Side-to-Side mode
+  useEffect(() => {
+    if (pageMovement !== 'side-to-side') return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    let ticking = false;
+    const handleScroll = () => {
+      if (!ticking) {
+        window.requestAnimationFrame(() => {
+          const containerRect = container.getBoundingClientRect();
+          const containerCenter = containerRect.left + containerRect.width / 2;
+          let closestIdx = 0;
+          let minDistance = Infinity;
+
+          pageSheetRefs.current.forEach((el, idx) => {
+            if (!el) return;
+            const rect = el.getBoundingClientRect();
+            const pageCenter = rect.left + rect.width / 2;
+            const dist = Math.abs(containerCenter - pageCenter);
+            if (dist < minDistance) {
+              minDistance = dist;
+              closestIdx = idx;
+            }
+          });
+
+          if (useDocumentStore.getState().currentPage !== closestIdx + 1) {
+            setCurrentPage(closestIdx + 1);
+          }
+          ticking = false;
+        });
+        ticking = true;
+      }
+    };
+
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    return () => container.removeEventListener('scroll', handleScroll);
+  }, [pageMovement, setCurrentPage]);
+
+  // Clean HTML for Web Layout View
+  const webHtmlContent = useMemo(() => {
+    const engineHtml = TauriDocxService.getEngine().toHtml();
+    const isEngineHtmlValid =
+      Boolean(engineHtml) &&
+      engineHtml.trim().length > 0 &&
+      engineHtml.replace(/<[^>]+>/g, '').trim().length > 0;
+    let raw = isEngineHtmlValid ? engineHtml : (content || engineHtml);
+    if (!raw || !raw.trim() || !raw.replace(/<[^>]+>/g, '').trim()) {
+      raw = content && content.replace(/<[^>]+>/g, '').trim() ? content : '<p>Type here in Web Layout...</p>';
+    }
+
+    // Decode escaped HTML tags if present (&lt;p, &lt;div, etc.)
+    let prev = '';
+    let iterations = 0;
+    while (
+      raw !== prev &&
+      iterations < 3 &&
+      /&lt;(p|div|span|h[1-6]|strong|em|u|s|sub|sup|table|tr|td|th|ul|ol|li|br|img|blockquote|hr)\b/i.test(raw)
+    ) {
+      prev = raw;
+      const txt = document.createElement('textarea');
+      txt.innerHTML = raw;
+      raw = txt.value;
+      iterations++;
+    }
+
+    // Remove OpenXML artifacts
+    raw = raw.replace(/<\/?w:[^>]*>/gi, '');
+    raw = raw.replace(/<\/?m:[^>]*>/gi, '');
+    raw = raw.replace(/<\/?v:[^>]*>/gi, '');
+    raw = raw.replace(/<\/?o:[^>]*>/gi, '');
+
+    // Replace page breaks with clean dashed dividers
+    raw = raw.replace(
+      /<div[^>]*class="[^"]*(?:docx-page-break|page-break)[^"]*"[^>]*>[\s\S]*?<\/div>/gi,
+      '<hr class="my-8 border-t border-dashed border-slate-300 dark:border-slate-700" />'
+    );
+    raw = raw.replace(
+      /<div[^>]*docx-page-break-divider[^>]*>[\s\S]*?<\/div>/gi,
+      '<hr class="my-8 border-t border-dashed border-slate-300 dark:border-slate-700" />'
+    );
+
+    return raw;
+  }, [content, viewMode]);
+
+  const handleWebInput = useCallback(() => {
+    if (!webEditorRef.current) return;
+    setContent(webEditorRef.current.innerHTML, false);
+  }, [setContent]);
+
+  const handleWebBlur = useCallback(() => {
+    if (!webEditorRef.current) return;
+    const newHtml = webEditorRef.current.innerHTML;
+    setContent(newHtml, true);
+    const updated = TauriDocxService.getEngine().loadHtml(newHtml, metadata.title || 'Document');
+    setPages([...updated]);
+    setTotalPages(updated.length);
+    requestAnimationFrame(() => {
+      updated.forEach((p, idx) => {
+        const c = canvasRefs.current[idx];
+        if (c) renderPageCanvasRef.current(p, c);
+      });
+    });
+  }, [setContent, metadata.title, setTotalPages]);
 
   // Sync formatting to Zustand store
   const syncFormatting = useCallback(
@@ -1220,16 +1361,69 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       immersivePageColor,
     ]
   );
+  renderPageCanvasRef.current = renderPageCanvas;
 
-  // Redraw all canvases whenever pages or spelling updates
+  // Redraw all canvases whenever pages, viewMode, isReadMode or spelling updates
+  useLayoutEffect(() => {
+    if (viewMode === 'print' || viewMode === 'draft' || viewMode === 'outline') {
+      const enginePages = TauriDocxService.getEngine().pages;
+      const pagesToPaint = enginePages && enginePages.length > 0 ? enginePages : pages;
+      pagesToPaint.forEach((page, idx) => {
+        const canvas = canvasRefs.current[idx];
+        if (canvas) {
+          renderPageCanvas(page, canvas);
+        }
+      });
+    }
+  }, [pages, viewMode, isReadMode, renderPageCanvas]);
+
   useEffect(() => {
-    pages.forEach((page, idx) => {
-      const canvas = canvasRefs.current[idx];
-      if (canvas) {
-        renderPageCanvas(page, canvas);
+    if (viewMode === 'print' || viewMode === 'draft' || viewMode === 'outline') {
+      const raf = requestAnimationFrame(() => {
+        const enginePages = TauriDocxService.getEngine().pages;
+        const pagesToPaint = enginePages && enginePages.length > 0 ? enginePages : pages;
+        pagesToPaint.forEach((page, idx) => {
+          const canvas = canvasRefs.current[idx];
+          if (canvas) {
+            renderPageCanvas(page, canvas);
+          }
+        });
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [pages, viewMode, isReadMode, renderPageCanvas]);
+
+  // Synchronize pages state with native engine when returning to Print/Draft/Outline layout
+  useEffect(() => {
+    if (viewMode === 'print' || viewMode === 'draft' || viewMode === 'outline') {
+      const engPages = TauriDocxService.getEngine().pages;
+      if (engPages && engPages.length > 0) {
+        setPages([...engPages]);
+        setTotalPages(engPages.length);
       }
-    });
-  }, [pages, renderPageCanvas]);
+    }
+  }, [viewMode, isReadMode, setTotalPages]);
+
+  // Flush Web View changes when switching views
+  const prevViewModeRef = useRef(viewMode);
+  useEffect(() => {
+    if (prevViewModeRef.current === 'web' && viewMode !== 'web') {
+      if (webEditorRef.current) {
+        const currentHtml = webEditorRef.current.innerHTML;
+        setContent(currentHtml, true);
+        const updated = TauriDocxService.getEngine().loadHtml(currentHtml, metadata.title || 'Document');
+        setPages([...updated]);
+        setTotalPages(updated.length);
+        requestAnimationFrame(() => {
+          updated.forEach((p, idx) => {
+            const c = canvasRefs.current[idx];
+            if (c) renderPageCanvas(p, c);
+          });
+        });
+      }
+    }
+    prevViewModeRef.current = viewMode;
+  }, [viewMode, metadata.title, setContent, renderPageCanvas, setTotalPages]);
 
   // Clear search highlights when Find/Replace dialog transitions from open to closed
   const prevIsFindReplaceOpenRef = useRef(isFindReplaceOpen);
@@ -1621,6 +1815,21 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
         handleDeselectImage();
         return;
       }
+      if (pageMovement === 'side-to-side') {
+        const cur = useDocumentStore.getState().currentPage;
+        const total = TauriDocxService.getEngine().pages.length || totalPages;
+        if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+          e.preventDefault();
+          const nextIdx = Math.min(total - 1, cur);
+          scrollToSidePage(nextIdx);
+          return;
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault();
+          const prevIdx = Math.max(0, cur - 2);
+          scrollToSidePage(prevIdx);
+          return;
+        }
+      }
       if (!activeIllustrationId) return;
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
@@ -1912,27 +2121,34 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
   );
 
   const handleMiniToolbarInsertComment = useCallback(
-    (commentText: string = '') => {
-      const updated = TauriDocxService.insertComment(commentText, 'Reviewer');
-      setPages([...updated]);
-      setCaret(TauriDocxService.getEngine().getCaretRect());
-      syncContentFromPages(updated);
-      setIsCaretVisible(true);
-      for (const p of updated) {
-        if (p.comments && p.comments.length > 0) {
-          const latest = p.comments[p.comments.length - 1];
-          setOpenCommentId(latest.id);
-          break;
+    (commentText?: string) => {
+      if (commentText?.trim()) {
+        const author = useDocumentStore.getState().metadata.author || 'Reviewer';
+        const updated = TauriDocxService.insertComment(commentText.trim(), author);
+        setPages([...updated]);
+        setCaret(TauriDocxService.getEngine().getCaretRect());
+        syncContentFromPages(updated);
+        setIsCaretVisible(true);
+        for (const p of updated) {
+          if (p.comments && p.comments.length > 0) {
+            const latest = p.comments[p.comments.length - 1];
+            setOpenCommentId(latest.id);
+            break;
+          }
         }
-      }
-      requestAnimationFrame(() => {
-        updated.forEach((p, idx) => {
-          const c = canvasRefs.current[idx];
-          if (c) renderPageCanvas(p, c);
+        requestAnimationFrame(() => {
+          updated.forEach((p, idx) => {
+            const c = canvasRefs.current[idx];
+            if (c) renderPageCanvas(p, c);
+          });
         });
-      });
-      useDocumentStore.getState().refreshHistory();
-      setMiniToolbarState({ isVisible: false, x: 0, y: 0 });
+        useDocumentStore.getState().refreshHistory();
+        setMiniToolbarState({ isVisible: false, x: 0, y: 0 });
+      } else {
+        // Open native CommentModal dialog with buttons
+        setMiniToolbarState({ isVisible: false, x: 0, y: 0 });
+        useDocumentStore.getState().setCommentModalOpen(true);
+      }
     },
     [syncContentFromPages, renderPageCanvas]
   );
@@ -2819,6 +3035,28 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
         useDocumentStore.getState().refreshHistory();
       } catch (err) {
         console.warn('insertHtml:', err);
+      }
+    },
+
+    replaceSelection: async (html: string) => {
+      try {
+        if (TauriDocxService.getEngine().selection) {
+          TauriDocxService.getEngine().deleteSelection();
+        }
+        const updatedPages = await TauriDocxService.insertHtml(html);
+        setPages([...updatedPages]);
+        setCaret(TauriDocxService.getEngine().getCaretRect());
+        syncContentFromPages(updatedPages);
+        setIsCaretVisible(true);
+        requestAnimationFrame(() => {
+          updatedPages.forEach((p, idx) => {
+            const c = canvasRefs.current[idx];
+            if (c) renderPageCanvas(p, c);
+          });
+        });
+        useDocumentStore.getState().refreshHistory();
+      } catch (err) {
+        console.warn('replaceSelection:', err);
       }
     },
 
@@ -4169,12 +4407,60 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
   }, [metadata.pageNumberFormat, metadata.pageNumberPosition, renderPageCanvas]);
 
   // Read Mode View Layout
-  if (isReadMode) {
+  if (isReadMode || viewMode === 'read') {
+    const engineHtml = TauriDocxService.getEngine().toHtml();
+    const isEngineHtmlValid =
+      Boolean(engineHtml) &&
+      engineHtml.trim().length > 0 &&
+      engineHtml.replace(/<[^>]+>/g, '').trim().length > 0;
+    const effectiveContent = isEngineHtmlValid ? engineHtml : (content || engineHtml || '');
     return (
       <ReadModeView
-        content={content}
-        onExitReadMode={() => setReadMode(false)}
+        content={effectiveContent}
+        onExitReadMode={() => {
+          setReadMode(false);
+          useDocumentStore.getState().setViewMode('print');
+        }}
       />
+    );
+  }
+
+  // Web Layout View (Dedicated full-height responsive viewport)
+  if (viewMode === 'web') {
+    return (
+      <div className="flex-1 flex flex-col h-full overflow-hidden transition-colors duration-200 bg-canvas-bg">
+        {/* Sticky Web Layout Viewport Toolbar */}
+        <WebLayoutToolbar
+          webViewport={webViewport}
+          setWebViewport={setWebViewport}
+          onReturnToPrintView={() => useDocumentStore.getState().setViewMode('print')}
+        />
+
+        {/* Dedicated Full-Height Scrollable Web Viewport */}
+        <div className="flex-1 overflow-y-auto py-8 px-4 flex justify-center">
+          <div
+            className={`w-full h-fit transition-all duration-200 bg-surface-primary text-surface-text shadow-xl rounded-sm border border-surface-border p-8 sm:p-16 ${
+              webViewport === 'mobile'
+                ? 'max-w-[440px]'
+                : webViewport === 'tablet'
+                ? 'max-w-[768px]'
+                : webViewport === 'desktop'
+                ? 'max-w-[1024px]'
+                : 'max-w-5xl'
+            }`}
+          >
+            <div
+              ref={webEditorRef}
+              contentEditable
+              suppressContentEditableWarning
+              onInput={handleWebInput}
+              onBlur={handleWebBlur}
+              className="web-layout-content doc-html-content focus:outline-none min-h-[500px] text-[15px] leading-relaxed select-text"
+              dangerouslySetInnerHTML={{ __html: webHtmlContent }}
+            />
+          </div>
+        </div>
+      </div>
     );
   }
 
@@ -4182,9 +4468,11 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
     <div
       ref={containerRef}
       id="docx-canvas-scroll-container"
-      className={`flex-1 overflow-auto relative flex flex-col items-center py-8 select-none transition-colors duration-200 ${
-        isDarkCanvas ? 'bg-[#1E1E1E]' : 'bg-[#EBF0F5]'
-      }`}
+      className={`flex-1 relative select-none transition-colors duration-200 ${
+        pageMovement === 'side-to-side'
+          ? 'overflow-x-auto overflow-y-hidden flex flex-row items-center justify-start px-16 py-6 scroll-smooth'
+          : 'overflow-auto flex flex-col items-center py-8'
+      } bg-canvas-bg`}
       style={{
         minHeight: '100%',
       }}
@@ -4203,25 +4491,17 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
         inputRef.current?.focus();
       }}
     >
-      {/* Web Layout Viewport Toolbar */}
-      {viewMode === 'web' && (
-        <WebLayoutToolbar
-          webViewport={webViewport}
-          setWebViewport={setWebViewport}
-          onReturnToPrintView={() => useDocumentStore.getState().setViewMode('print')}
-        />
-      )}
 
       {/* Draft View Header Banner */}
       {viewMode === 'draft' && (
-        <div className="w-full bg-slate-100 dark:bg-slate-800 border-b border-slate-300 dark:border-slate-700 px-4 py-1.5 flex items-center justify-between text-xs text-slate-700 dark:text-slate-200 shrink-0 mb-4 shadow-xs">
+        <div className="w-full bg-surface-secondary border-b border-surface-border px-4 py-1.5 flex items-center justify-between text-xs text-surface-text shrink-0 mb-4 shadow-xs no-print">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-[#185ABD]">Draft View</span>
-            <span className="text-slate-500">— Fast continuous drafting mode without page margins</span>
+            <span className="font-semibold text-brand-primary">Draft View</span>
+            <span className="text-surface-text-muted">— Fast continuous drafting mode without page margins</span>
           </div>
           <button
             onClick={() => useDocumentStore.getState().setViewMode('print')}
-            className="px-2.5 py-1 bg-white dark:bg-[#333] hover:bg-slate-200 border border-slate-300 dark:border-slate-600 rounded text-xs font-medium cursor-pointer transition"
+            className="px-2.5 py-1 bg-dialog-btn-secondary-bg hover:bg-dialog-btn-secondary-hover text-dialog-btn-secondary-text border border-dialog-btn-secondary-border rounded text-xs font-medium cursor-pointer transition"
           >
             Exit Draft
           </button>
@@ -4230,10 +4510,10 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
 
       {/* Outline View Header Toolbar */}
       {viewMode === 'outline' && (
-        <div className="w-full bg-white dark:bg-[#252526] border-b border-slate-300 dark:border-slate-700 px-4 py-2 flex items-center justify-between text-xs text-slate-700 dark:text-slate-200 shrink-0 mb-4 shadow-xs">
+        <div className="w-full bg-surface-secondary border-b border-surface-border px-4 py-2 flex items-center justify-between text-xs text-surface-text shrink-0 mb-4 shadow-xs no-print">
           <div className="flex items-center gap-3">
-            <span className="font-bold text-[#185ABD]">Outline Tools</span>
-            <div className="h-4 w-[1px] bg-slate-300" />
+            <span className="font-bold text-brand-primary">Outline Tools</span>
+            <div className="h-4 w-[1px] bg-surface-border" />
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => {
@@ -4246,7 +4526,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
                     syncContentFromPages(eng.pages);
                   }
                 }}
-                className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 rounded border border-slate-300 dark:border-slate-600 text-xs font-medium cursor-pointer transition"
+                className="px-2.5 py-1 bg-dialog-btn-secondary-bg hover:bg-dialog-btn-secondary-hover text-dialog-btn-secondary-text border border-dialog-btn-secondary-border rounded text-xs font-medium cursor-pointer transition"
                 title="Promote (Shift Heading Level Up)"
               >
                 ◀ Promote
@@ -4262,17 +4542,17 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
                     syncContentFromPages(eng.pages);
                   }
                 }}
-                className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 rounded border border-slate-300 dark:border-slate-600 text-xs font-medium cursor-pointer transition"
+                className="px-2.5 py-1 bg-dialog-btn-secondary-bg hover:bg-dialog-btn-secondary-hover text-dialog-btn-secondary-text border border-dialog-btn-secondary-border rounded text-xs font-medium cursor-pointer transition"
                 title="Demote (Shift Heading Level Down)"
               >
                 Demote ▶
               </button>
             </div>
-            <span className="text-[11px] text-slate-500 hidden sm:inline">Use promote/demote buttons to structure headings</span>
+            <span className="text-[11px] text-surface-text-muted hidden sm:inline">Use promote/demote buttons to structure headings</span>
           </div>
           <button
             onClick={() => useDocumentStore.getState().setViewMode('print')}
-            className="px-3 py-1 bg-[#185ABD] hover:bg-[#114999] text-white rounded text-xs font-semibold shadow-xs cursor-pointer transition"
+            className="px-3 py-1 bg-brand-primary hover:bg-brand-primary-hover text-white rounded text-xs font-semibold shadow-xs cursor-pointer transition"
           >
             Close Outline View
           </button>
@@ -4281,7 +4561,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
 
       {/* Immersive Learning Tools Header Bar */}
       {isImmersiveLearningActive && (
-        <div className="w-full bg-[#185ABD] text-white px-4 py-2 flex flex-wrap items-center justify-between text-xs shrink-0 mb-4 shadow-md z-30">
+        <div className="w-full bg-titlebar-bg text-titlebar-text border-b border-titlebar-border px-4 py-2 flex flex-wrap items-center justify-between text-xs shrink-0 mb-4 shadow-md z-30 no-print">
           <div className="flex items-center gap-3 flex-wrap">
             <span className="font-bold flex items-center gap-1.5">
               <LearningToolsRibbonIcon />
@@ -4373,37 +4653,84 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
         </div>
       )}
 
-      {/* Floating Side-to-Side Page Turner Arrows */}
+      {/* Floating Side-to-Side Carousel Page Turner Arrows & Status Pill */}
       {pageMovement === 'side-to-side' && (
-        <>
+        <div className="no-print">
           <button
             onClick={() => {
-              const c = document.getElementById('docx-canvas-scroll-container');
-              if (c) c.scrollBy({ left: -600, behavior: 'smooth' });
+              const prevIdx = Math.max(0, currentPage - 2);
+              scrollToSidePage(prevIdx);
             }}
-            className="fixed left-4 top-1/2 -translate-y-1/2 z-30 p-2.5 bg-white/95 dark:bg-[#252526]/95 hover:bg-white dark:hover:bg-[#333] shadow-xl rounded-full border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
+            disabled={currentPage <= 1}
+            className={`fixed left-4 top-1/2 -translate-y-1/2 z-30 p-3.5 bg-surface-primary/95 hover:bg-surface-hover shadow-2xl rounded-full border border-surface-border text-surface-text transition ${
+              currentPage <= 1
+                ? 'opacity-25 cursor-not-allowed pointer-events-none'
+                : 'cursor-pointer hover:scale-110 active:scale-95'
+            }`}
             title="Previous Page (Side to Side)"
           >
-            ◀
+            <ChevronLeft className="w-5 h-5" />
           </button>
           <button
             onClick={() => {
-              const c = document.getElementById('docx-canvas-scroll-container');
-              if (c) c.scrollBy({ left: 600, behavior: 'smooth' });
+              const nextIdx = Math.min(pages.length - 1, currentPage);
+              scrollToSidePage(nextIdx);
             }}
-            className="fixed right-4 top-1/2 -translate-y-1/2 z-30 p-2.5 bg-white/95 dark:bg-[#252526]/95 hover:bg-white dark:hover:bg-[#333] shadow-xl rounded-full border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
+            disabled={currentPage >= pages.length}
+            className={`fixed right-4 top-1/2 -translate-y-1/2 z-30 p-3.5 bg-surface-primary/95 hover:bg-surface-hover shadow-2xl rounded-full border border-surface-border text-surface-text transition ${
+              currentPage >= pages.length
+                ? 'opacity-25 cursor-not-allowed pointer-events-none'
+                : 'cursor-pointer hover:scale-110 active:scale-95'
+            }`}
             title="Next Page (Side to Side)"
           >
-            ▶
+            <ChevronRight className="w-5 h-5" />
           </button>
-        </>
+
+          {/* Floating carousel status indicator pill */}
+          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 bg-slate-900/85 backdrop-blur-md text-white px-4 py-1.5 rounded-full shadow-2xl border border-white/20 text-xs font-mono">
+            <button
+              onClick={() => {
+                const prevIdx = Math.max(0, currentPage - 2);
+                scrollToSidePage(prevIdx);
+              }}
+              disabled={currentPage <= 1}
+              className={`p-1 rounded-full transition ${
+                currentPage <= 1
+                  ? 'text-white/30 cursor-not-allowed'
+                  : 'hover:bg-white/20 text-white/80 hover:text-white cursor-pointer'
+              }`}
+              title="Previous Page"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <span className="select-none font-semibold px-1">
+              Page {currentPage} of {pages.length || totalPages}
+            </span>
+            <button
+              onClick={() => {
+                const nextIdx = Math.min(pages.length - 1, currentPage);
+                scrollToSidePage(nextIdx);
+              }}
+              disabled={currentPage >= pages.length}
+              className={`p-1 rounded-full transition ${
+                currentPage >= pages.length
+                  ? 'text-white/30 cursor-not-allowed'
+                  : 'hover:bg-white/20 text-white/80 hover:text-white cursor-pointer'
+              }`}
+              title="Next Page"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Virtualized High-DPI Page Sheets */}
       <div
         className={
           pageMovement === 'side-to-side'
-            ? 'flex flex-row items-center gap-8 justify-start px-12 py-4'
+            ? 'flex flex-row items-center gap-10 justify-start px-12 py-4 h-full'
             : fitMode === 'multiple-pages'
             ? 'flex flex-row flex-wrap items-center justify-center gap-8 px-6'
             : 'flex flex-col items-center gap-8'
@@ -4429,7 +4756,10 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
         {pages.map((page, idx) => (
           <div
             key={page.page_index}
-            className="relative shadow-[0_4px_20px_rgba(0,0,0,0.15)] bg-white cursor-text transition-shadow duration-150"
+            ref={(el) => {
+              pageSheetRefs.current[idx] = el;
+            }}
+            className="relative shadow-[0_4px_20px_rgba(0,0,0,0.15)] bg-canvas-paper cursor-text transition-shadow duration-150 shrink-0"
             style={{
               width: `${page.width_px}px`,
               height: `${page.height_px}px`,
@@ -4440,146 +4770,156 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
             onDoubleClick={(e) => handlePageDoubleClick(e, page.page_index)}
             onContextMenu={(e) => handleContextMenu(e, page.page_index)}
           >
-            {/* Native Hardware-Accelerated 2D Canvas */}
-            <canvas
-              ref={(el) => {
-                canvasRefs.current[idx] = el;
-              }}
-              className="absolute inset-0 block pointer-events-none"
-            />
-
-            {/* Document Comments: Single yellow speech icon + toggled floating note with top-left kink and close X */}
-            {page.comments && page.comments.map((comment) => (
-              <CanvasCommentItem
-                key={comment.id}
-                comment={comment}
-                pageWidth={page.width_px}
-                isOpen={openCommentId === comment.id}
-                onToggleOpen={setOpenCommentId}
-                onCommentDeleted={() => {
-                  const updated = TauriDocxService.getEngine().pages;
-                  setPages([...updated]);
-                  syncContentFromPages(updated);
-                }}
-              />
-            ))}
-
-            {/* Caret-Tethered Invisible Input Bridge */}
-            {caret.page_index === page.page_index && (
-              <textarea
-                ref={inputRef}
-                className="absolute opacity-0 resize-none p-0 m-0 border-0 outline-none z-20 cursor-text"
-                style={{
-                  left: `${caret.x}px`,
-                  top: `${caret.y}px`,
-                  width: '2px',
-                  height: `${caret.height}px`,
-                }}
-                autoFocus
-                tabIndex={0}
-                onKeyDown={handleKeyDown}
-                onInput={handleInput}
-              />
-            )}
-
-            {/* Blinking Native Caret */}
-            {caret.page_index === page.page_index && isCaretVisible && (
-              <div
-                className="absolute bg-[#185ABD] pointer-events-none z-10"
-                style={{
-                  left: `${caret.x}px`,
-                  top: `${caret.y}px`,
-                  width: '2px',
-                  height: `${caret.height}px`,
-                }}
-              />
-            )}
-
-            {/* Hybrid HTML DOM Illustrations (SmartArt, Chart, Drawing) */}
-            {page.items
-              .filter((it): it is IllustrationItem => it.type === 'Illustration')
-              .map((ill) => (
-                <CanvasIllustrationItem
-                  key={ill.id}
-                  ill={ill}
-                  pageIndex={idx}
-                  isSelected={activeIllustrationId === ill.id}
-                  resizingIllustration={resizingIllustration}
-                  rotatingState={rotatingState}
-                  onSelect={handleSelectIllustration}
-                  onDelete={handleDeleteIllustration}
-                  onDragStart={handleIllustrationDragStart}
-                  onRotateStart={handleIllustrationRotateStart}
-                  onResizeStart={handleIllustrationResize}
+                {/* Native Hardware-Accelerated 2D Canvas */}
+                <canvas
+                  ref={(el) => {
+                    canvasRefs.current[idx] = el;
+                    if (el) {
+                      renderPageCanvas(page, el);
+                    }
+                  }}
+                  className="absolute inset-0 block pointer-events-none"
                 />
-              ))}
 
-            {/* SmartArt Interactive Overlay */}
-            {smartArtOverlay && smartArtOverlay.pageIndex === idx && (
-              <SmartArtOverlay
-                overlay={smartArtOverlay}
-                onResizeStart={() => {}}
-                onToggleTextPane={() => useDocumentStore.getState().setSmartArtTextPaneOpen(true)}
-                onOpenLayoutsGallery={() => useDocumentStore.getState().setSmartArtGalleryOpen(true)}
-                onDelete={() => setSmartArtOverlay(null)}
-              />
-            )}
+                {/* Document Comments: Single yellow speech icon + toggled floating note with top-left kink and close X */}
+                {page.comments && page.comments.map((comment) => (
+                  <div key={comment.id} className="no-print">
+                    <CanvasCommentItem
+                      comment={comment}
+                      pageWidth={page.width_px}
+                      isOpen={openCommentId === comment.id}
+                      onToggleOpen={setOpenCommentId}
+                      onCommentDeleted={() => {
+                        const updated = TauriDocxService.getEngine().pages;
+                        setPages([...updated]);
+                        syncContentFromPages(updated);
+                      }}
+                    />
+                  </div>
+                ))}
 
-            {/* Image Format Interactive Overlay */}
-            {imageOverlay && imageOverlay.pageIndex === idx && (
-              <ImageOverlay
-                overlay={imageOverlay}
-                isRotating={Boolean(rotatingState && rotatingState.id === imageOverlay.id)}
-                rotationAngle={(rotatingState && rotatingState.id === imageOverlay.id) ? rotatingState.angle : imageOverlay.rotation}
-                isSnapped={Boolean(rotatingState && rotatingState.id === imageOverlay.id && rotatingState.isSnapped)}
-                onResizeStart={handleImageResizeStart}
-                onDragStart={handleImageDragStart}
-                onRotateStart={handleImageRotateStart}
-                onOpenCrop={() => useDocumentStore.getState().setCropDialogOpen(true)}
-                onOpenPictureFormat={() => useDocumentStore.getState().setActiveTab('picture_format')}
-                onDelete={(id) => handleDeleteImage(id || imageOverlay?.id)}
-              />
-            )}
+                {/* Caret-Tethered Invisible Input Bridge */}
+                {caret.page_index === page.page_index && (
+                  <textarea
+                    ref={inputRef}
+                    className="absolute opacity-0 resize-none p-0 m-0 border-0 outline-none z-20 cursor-text no-print"
+                    style={{
+                      left: `${caret.x}px`,
+                      top: `${caret.y}px`,
+                      width: '2px',
+                      height: `${caret.height}px`,
+                    }}
+                    autoFocus
+                    tabIndex={0}
+                    onKeyDown={handleKeyDown}
+                    onInput={handleInput}
+                  />
+                )}
+
+                {/* Blinking Native Caret */}
+                {caret.page_index === page.page_index && isCaretVisible && (
+                  <div
+                    className="absolute bg-brand-primary pointer-events-none z-10 no-print"
+                    style={{
+                      left: `${caret.x}px`,
+                      top: `${caret.y}px`,
+                      width: '2px',
+                      height: `${caret.height}px`,
+                    }}
+                  />
+                )}
+
+                {/* Hybrid HTML DOM Illustrations (SmartArt, Chart, Drawing) */}
+                {page.items
+                  .filter((it): it is IllustrationItem => it.type === 'Illustration')
+                  .map((ill) => (
+                    <CanvasIllustrationItem
+                      key={ill.id}
+                      ill={ill}
+                      pageIndex={idx}
+                      isSelected={activeIllustrationId === ill.id}
+                      resizingIllustration={resizingIllustration}
+                      rotatingState={rotatingState}
+                      onSelect={handleSelectIllustration}
+                      onDelete={handleDeleteIllustration}
+                      onDragStart={handleIllustrationDragStart}
+                      onRotateStart={handleIllustrationRotateStart}
+                      onResizeStart={handleIllustrationResize}
+                    />
+                  ))}
+
+                {/* SmartArt Interactive Overlay */}
+                {smartArtOverlay && smartArtOverlay.pageIndex === idx && (
+                  <div className="no-print">
+                    <SmartArtOverlay
+                      overlay={smartArtOverlay}
+                      onResizeStart={() => {}}
+                      onToggleTextPane={() => useDocumentStore.getState().setSmartArtTextPaneOpen(true)}
+                      onOpenLayoutsGallery={() => useDocumentStore.getState().setSmartArtGalleryOpen(true)}
+                      onDelete={() => setSmartArtOverlay(null)}
+                    />
+                  </div>
+                )}
+
+                {/* Image Format Interactive Overlay */}
+                {imageOverlay && imageOverlay.pageIndex === idx && (
+                  <div className="no-print">
+                    <ImageOverlay
+                      overlay={imageOverlay}
+                      isRotating={Boolean(rotatingState && rotatingState.id === imageOverlay.id)}
+                      rotationAngle={(rotatingState && rotatingState.id === imageOverlay.id) ? rotatingState.angle : imageOverlay.rotation}
+                      isSnapped={Boolean(rotatingState && rotatingState.id === imageOverlay.id && rotatingState.isSnapped)}
+                      onResizeStart={handleImageResizeStart}
+                      onDragStart={handleImageDragStart}
+                      onRotateStart={handleImageRotateStart}
+                      onOpenCrop={() => useDocumentStore.getState().setCropDialogOpen(true)}
+                      onOpenPictureFormat={() => useDocumentStore.getState().setActiveTab('picture_format')}
+                      onDelete={(id) => handleDeleteImage(id || imageOverlay?.id)}
+                    />
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
 
       {/* Fixed Word-style Proofing & Dictionary Panel */}
-      <SpellingPopover
-        spellPopover={spellPopover}
-        spellPopoverRef={spellPopoverRef}
-        onClose={() => setSpellPopover((p) => ({ ...p, isOpen: false }))}
-        onReplaceWord={(word, replacement, all) => {
-          TauriDocxService.replaceWord(word, replacement, all);
-          replaceDocumentWord(word, replacement, all);
-          const updated = TauriDocxService.getEngine().pages;
-          setPages([...updated]);
-          syncContentFromPages(updated);
-          setSpellPopover((p) => ({ ...p, isOpen: false }));
-          requestAnimationFrame(() => {
-            updated.forEach((p, idx) => {
-              const c = canvasRefs.current[idx];
-              if (c) renderPageCanvas(p, c);
+      <div className="no-print">
+        <SpellingPopover
+          spellPopover={spellPopover}
+          spellPopoverRef={spellPopoverRef}
+          onClose={() => setSpellPopover((p) => ({ ...p, isOpen: false }))}
+          onReplaceWord={(word, replacement, all) => {
+            TauriDocxService.replaceWord(word, replacement, all);
+            replaceDocumentWord(word, replacement, all);
+            const updated = TauriDocxService.getEngine().pages;
+            setPages([...updated]);
+            syncContentFromPages(updated);
+            setSpellPopover((p) => ({ ...p, isOpen: false }));
+            requestAnimationFrame(() => {
+              updated.forEach((p, idx) => {
+                const c = canvasRefs.current[idx];
+                if (c) renderPageCanvas(p, c);
+              });
             });
-          });
-        }}
-        onIgnoreOnce={(word) => {
-          ignoreOnce(word);
-          setSpellPopover((p) => ({ ...p, isOpen: false }));
-        }}
-        onIgnoreAll={(word) => {
-          ignoreAll(word);
-          setSpellPopover((p) => ({ ...p, isOpen: false }));
-        }}
-        onAddToDictionary={(word) => {
-          addToDictionary(word);
-          setSpellPopover((p) => ({ ...p, isOpen: false }));
-        }}
-        onOpenSpellingDialog={() => {
-          setSpellPopover((p) => ({ ...p, isOpen: false }));
-          useDocumentStore.getState().setSpellingDialogOpen(true);
-        }}
-      />
+          }}
+          onIgnoreOnce={(word) => {
+            ignoreOnce(word);
+            setSpellPopover((p) => ({ ...p, isOpen: false }));
+          }}
+          onIgnoreAll={(word) => {
+            ignoreAll(word);
+            setSpellPopover((p) => ({ ...p, isOpen: false }));
+          }}
+          onAddToDictionary={(word) => {
+            addToDictionary(word);
+            setSpellPopover((p) => ({ ...p, isOpen: false }));
+          }}
+          onOpenSpellingDialog={() => {
+            setSpellPopover((p) => ({ ...p, isOpen: false }));
+            useDocumentStore.getState().setSpellingDialogOpen(true);
+          }}
+        />
+      </div>
 
       {/* Microsoft Word 365 Floating Mini Formatting Toolbar */}
       <MiniFormatToolbar

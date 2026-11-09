@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { X, Users, Search, Plus, Trash2, Download, Upload, CheckSquare, Square, Filter } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 import { RecipientItem } from '../../types/document';
@@ -17,6 +17,13 @@ export const MailMergeRecipientsDialog: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(
     () => new Set(recipients.filter((r) => r.selected !== false).map((r) => r.id))
   );
+
+  useEffect(() => {
+    if (isRecipientListOpen) {
+      setSelectedIds(new Set(recipients.filter((r) => r.selected !== false).map((r) => r.id)));
+      setSearchQuery('');
+    }
+  }, [isRecipientListOpen, recipients]);
   const [isAddingNew, setIsAddingNew] = useState(false);
   const [newFirstName, setNewFirstName] = useState('');
   const [newLastName, setNewLastName] = useState('');
@@ -319,8 +326,11 @@ export const MailMergeRecipientsDialog: React.FC = () => {
                 return (
                   <tr
                     key={rec.id}
-                    className={`hover:bg-blue-50/50 transition cursor-pointer ${
-                      isSelected ? 'bg-white' : 'bg-slate-50 opacity-60'
+                    onClick={() => toggleSelect(rec.id)}
+                    className={`transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-blue-50/70 border-l-4 border-l-[#185ABD] text-slate-900 font-medium'
+                        : 'bg-slate-50/50 opacity-60 hover:opacity-100 hover:bg-slate-100'
                     }`}
                   >
                     <td className="p-2 text-center border-r border-slate-100">

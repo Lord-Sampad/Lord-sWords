@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Search, ChevronRight, ChevronLeft } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Search, ChevronRight, ChevronLeft, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 export const FindRecipientDialog: React.FC = () => {
@@ -17,6 +17,12 @@ export const FindRecipientDialog: React.FC = () => {
   const [matchCase, setMatchCase] = useState(false);
   const [matchWholeWord, setMatchWholeWord] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ text: string; isError?: boolean } | null>(null);
+
+  useEffect(() => {
+    if (isFindRecipientDialogOpen) {
+      setStatusMessage(null);
+    }
+  }, [isFindRecipientDialogOpen]);
 
   if (!isFindRecipientDialogOpen) return null;
 
@@ -141,40 +147,64 @@ export const FindRecipientDialog: React.FC = () => {
           {/* Search Scope */}
           <fieldset className="border border-slate-200 rounded p-2.5 bg-white space-y-2">
             <legend className="px-1 text-[11px] font-semibold text-slate-600">Search</legend>
-            <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-800">
-              <input
-                type="radio"
-                name="searchFieldMode"
-                checked={searchFieldMode === 'all'}
-                onChange={() => setSearchFieldMode('all')}
-                className="accent-[#185ABD]"
-              />
-              <span>All fields</span>
-            </label>
-
-            <div className="flex items-center gap-2">
-              <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-800 shrink-0">
-                <input
-                  type="radio"
-                  name="searchFieldMode"
-                  checked={searchFieldMode === 'specific'}
-                  onChange={() => setSearchFieldMode('specific')}
-                  className="accent-[#185ABD]"
-                />
-                <span>This field:</span>
-              </label>
-              <select
-                disabled={searchFieldMode !== 'specific'}
-                value={specificField}
-                onChange={(e) => setSpecificField(e.target.value)}
-                className="w-full border border-slate-300 rounded px-2 py-1 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] text-xs text-slate-800 disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:border-[#185ABD]"
+            <div className="grid grid-cols-1 gap-2">
+              <label
+                onClick={() => setSearchFieldMode('all')}
+                className={`flex items-center justify-between p-2 rounded border cursor-pointer transition ${
+                  searchFieldMode === 'all'
+                    ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
+                    : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                }`}
               >
-                {searchColumns.map((col) => (
-                  <option key={col.id} value={col.id}>
-                    {col.label}
-                  </option>
-                ))}
-              </select>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="radio"
+                    name="searchFieldMode"
+                    checked={searchFieldMode === 'all'}
+                    onChange={() => setSearchFieldMode('all')}
+                    className="accent-[#185ABD]"
+                  />
+                  <span>All fields</span>
+                </div>
+                {searchFieldMode === 'all' && <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />}
+              </label>
+
+              <div
+                className={`p-2 rounded border transition ${
+                  searchFieldMode === 'specific'
+                    ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
+                    : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    onClick={() => setSearchFieldMode('specific')}
+                    className="flex items-center gap-2 cursor-pointer font-medium"
+                  >
+                    <input
+                      type="radio"
+                      name="searchFieldMode"
+                      checked={searchFieldMode === 'specific'}
+                      onChange={() => setSearchFieldMode('specific')}
+                      className="accent-[#185ABD]"
+                    />
+                    <span>This specific field:</span>
+                  </label>
+                  {searchFieldMode === 'specific' && <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />}
+                </div>
+                <select
+                  disabled={searchFieldMode !== 'specific'}
+                  value={specificField}
+                  onChange={(e) => setSpecificField(e.target.value)}
+                  className="w-full border border-slate-300 rounded px-2 py-1 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] text-xs disabled:bg-slate-100 disabled:text-slate-400 focus:outline-none focus:border-[#185ABD]"
+                >
+                  {searchColumns.map((col) => (
+                    <option key={col.id} value={col.id}>
+                      {col.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </fieldset>
 

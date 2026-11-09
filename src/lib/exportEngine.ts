@@ -34,6 +34,7 @@ import {
 } from 'docx';
 import saveAs from 'file-saver';
 import { rasterizeIllustration } from './illustrationRasterizer';
+import { printDocument } from '../services/printService';
 
 interface ChartInjection {
   id: string;
@@ -1019,11 +1020,8 @@ export async function exportToDocx(
 /**
  * 2. Export as PDF (.pdf) via High-Fidelity Print Engine
  */
-export function exportToPdf(title: string) {
-  const originalTitle = document.title;
-  document.title = title || 'Document';
-  window.print();
-  document.title = originalTitle;
+export async function exportToPdf(title: string) {
+  await printDocument({ title });
 }
 
 /**

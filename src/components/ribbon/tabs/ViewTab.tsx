@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { ChevronDown, Check } from 'lucide-react';
+import { ChevronDown, Check, Sun, Moon, Laptop } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 import {
   ReadModeRibbonIcon,
@@ -10,6 +10,8 @@ import {
   LearningToolsRibbonIcon,
   PageMovementVerticalRibbonIcon,
   PageMovementSideBySideRibbonIcon,
+  SwitchModesRibbonIcon,
+  WindowThemeRibbonIcon,
   ZoomDialogRibbonIcon,
   Zoom100PercentRibbonIcon,
   OnePageRibbonIcon,
@@ -55,23 +57,36 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
     fitMode,
     isSplitWindowActive,
     toggleSplitWindow,
+    setSplitWindowActive,
+    splitOrientation,
+    setSplitOrientation,
     isSynchronousScrolling,
     toggleSynchronousScrolling,
     setSplitRatio,
+    splitRatio,
     isMacrosDialogOpen,
     setMacrosDialogOpen,
     metadata,
     recentDocuments,
     loadDocument,
     content,
+    appTheme,
+    setAppTheme,
+    isDarkCanvas,
+    toggleDarkCanvas,
+    setDarkCanvas,
   } = useDocumentStore();
 
   // Local fallback if activeMenu / toggleMenu not provided
   const [localSwitchWindowsOpen, setLocalSwitchWindowsOpen] = useState(false);
   const [localMacrosMenuOpen, setLocalMacrosMenuOpen] = useState(false);
+  const [localWindowThemeOpen, setLocalWindowThemeOpen] = useState(false);
+  const [localCanvasThemeOpen, setLocalCanvasThemeOpen] = useState(false);
 
   const switchWindowsRef = useRef<HTMLDivElement>(null);
   const macrosMenuRef = useRef<HTMLDivElement>(null);
+  const windowThemeRef = useRef<HTMLDivElement>(null);
+  const canvasThemeRef = useRef<HTMLDivElement>(null);
 
   const showSwitchWindows =
     activeMenu !== undefined
@@ -83,6 +98,40 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
       ? activeMenu === 'macros'
       : localMacrosMenuOpen;
 
+  const showWindowThemeMenu =
+    activeMenu !== undefined
+      ? activeMenu === 'windowTheme'
+      : localWindowThemeOpen;
+
+  const showCanvasThemeMenu =
+    activeMenu !== undefined
+      ? activeMenu === 'canvasTheme'
+      : localCanvasThemeOpen;
+
+  const handleToggleWindowThemeMenu = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (toggleMenu) {
+      toggleMenu('windowTheme');
+    } else {
+      setLocalWindowThemeOpen((prev) => !prev);
+      setLocalCanvasThemeOpen(false);
+      setLocalSwitchWindowsOpen(false);
+      setLocalMacrosMenuOpen(false);
+    }
+  }, [toggleMenu]);
+
+  const handleToggleCanvasThemeMenu = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (toggleMenu) {
+      toggleMenu('canvasTheme');
+    } else {
+      setLocalCanvasThemeOpen((prev) => !prev);
+      setLocalWindowThemeOpen(false);
+      setLocalSwitchWindowsOpen(false);
+      setLocalMacrosMenuOpen(false);
+    }
+  }, [toggleMenu]);
+
   const handleToggleSwitchWindows = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
     if (toggleMenu) {
@@ -90,6 +139,8 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
     } else {
       setLocalSwitchWindowsOpen((prev) => !prev);
       setLocalMacrosMenuOpen(false);
+      setLocalWindowThemeOpen(false);
+      setLocalCanvasThemeOpen(false);
     }
   }, [toggleMenu]);
 
@@ -100,6 +151,8 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
     } else {
       setLocalMacrosMenuOpen((prev) => !prev);
       setLocalSwitchWindowsOpen(false);
+      setLocalWindowThemeOpen(false);
+      setLocalCanvasThemeOpen(false);
     }
   }, [toggleMenu]);
 
@@ -109,6 +162,8 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
     }
     setLocalSwitchWindowsOpen(false);
     setLocalMacrosMenuOpen(false);
+    setLocalWindowThemeOpen(false);
+    setLocalCanvasThemeOpen(false);
   }, [closeAllMenus]);
 
   // Close dropdowns on outside click
@@ -119,7 +174,11 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
         switchWindowsRef.current &&
         !switchWindowsRef.current.contains(target) &&
         macrosMenuRef.current &&
-        !macrosMenuRef.current.contains(target)
+        !macrosMenuRef.current.contains(target) &&
+        windowThemeRef.current &&
+        !windowThemeRef.current.contains(target) &&
+        canvasThemeRef.current &&
+        !canvasThemeRef.current.contains(target)
       ) {
         handleCloseMenus();
       }
@@ -173,15 +232,15 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
   return (
     <div className="flex items-center gap-1.5 h-full px-2 py-0.5 select-none overflow-visible relative text-xs">
       {/* ==================== GROUP 1: VIEWS ==================== */}
-      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] dark:border-slate-700 pr-2.5 shrink-0">
+      <div className="flex flex-col items-center justify-between h-full border-r border-ribbon-border pr-2.5 shrink-0">
         <div className="flex items-center gap-1 h-[68px]">
           {/* Read Mode */}
           <button
             onClick={() => setViewMode(viewMode === 'read' ? 'print' : 'read')}
             className={`flex flex-col items-center justify-center p-1 rounded transition cursor-pointer min-w-[50px] ${
               viewMode === 'read'
-                ? 'bg-[#D2D0CE] dark:bg-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold border border-[#A19F9D] dark:border-slate-600 shadow-2xs'
-                : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                ? 'bg-ribbon-btn-active text-brand-primary font-semibold border border-surface-border shadow-2xs'
+                : 'hover:bg-ribbon-btn-hover text-ribbon-text'
             }`}
             title="Read Mode: Maximizes reading space and hides toolbars (Esc to exit)"
           >
@@ -194,8 +253,8 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             onClick={() => setViewMode('print')}
             className={`flex flex-col items-center justify-center p-1 rounded transition cursor-pointer min-w-[50px] ${
               viewMode === 'print'
-                ? 'bg-[#D2D0CE] dark:bg-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold border border-[#A19F9D] dark:border-slate-600 shadow-2xs'
-                : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                ? 'bg-ribbon-btn-active text-brand-primary font-semibold border border-surface-border shadow-2xs'
+                : 'hover:bg-ribbon-btn-hover text-ribbon-text'
             }`}
             title="Print Layout: View document as it will appear on the printed page"
           >
@@ -208,8 +267,8 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             onClick={() => setViewMode(viewMode === 'web' ? 'print' : 'web')}
             className={`flex flex-col items-center justify-center p-1 rounded transition cursor-pointer min-w-[50px] ${
               viewMode === 'web'
-                ? 'bg-[#D2D0CE] dark:bg-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold border border-[#A19F9D] dark:border-slate-600 shadow-2xs'
-                : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                ? 'bg-ribbon-btn-active text-brand-primary font-semibold border border-surface-border shadow-2xs'
+                : 'hover:bg-ribbon-btn-hover text-ribbon-text'
             }`}
             title="Web Layout: Continuous responsive webpage layout"
           >
@@ -223,8 +282,8 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               onClick={() => setViewMode(viewMode === 'outline' ? 'print' : 'outline')}
               className={`flex items-center gap-1.5 px-2 py-1 rounded transition cursor-pointer text-left ${
                 viewMode === 'outline'
-                  ? 'bg-[#D2D0CE] dark:bg-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold border border-[#A19F9D] dark:border-slate-600'
-                  : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                  ? 'bg-ribbon-btn-active text-brand-primary font-semibold border border-surface-border'
+                  : 'hover:bg-ribbon-btn-hover text-ribbon-text'
               }`}
               title="Outline: View document structure by heading levels"
             >
@@ -236,8 +295,8 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               onClick={() => setViewMode(viewMode === 'draft' ? 'print' : 'draft')}
               className={`flex items-center gap-1.5 px-2 py-1 rounded transition cursor-pointer text-left ${
                 viewMode === 'draft'
-                  ? 'bg-[#D2D0CE] dark:bg-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold border border-[#A19F9D] dark:border-slate-600'
-                  : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                  ? 'bg-ribbon-btn-active text-brand-primary font-semibold border border-surface-border'
+                  : 'hover:bg-ribbon-btn-hover text-ribbon-text'
               }`}
               title="Draft: Fast editing mode without page margins or headers"
             >
@@ -246,18 +305,18 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             </button>
           </div>
         </div>
-        <span className="text-[10px] text-slate-400 font-medium mt-auto">Views</span>
+        <span className="text-[10px] text-ribbon-text-muted font-medium mt-auto">Views</span>
       </div>
 
       {/* ==================== GROUP 2: IMMERSIVE ==================== */}
-      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] dark:border-slate-700 pr-2.5 shrink-0">
+      <div className="flex flex-col items-center justify-between h-full border-r border-ribbon-border pr-2.5 shrink-0">
         <div className="flex items-center h-[68px]">
           <button
             onClick={toggleImmersiveLearning}
             className={`flex flex-col items-center justify-center p-1 rounded transition cursor-pointer min-w-[56px] ${
               isImmersiveLearningActive
-                ? 'bg-[#D2D0CE] dark:bg-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold border border-[#A19F9D] dark:border-slate-600 shadow-2xs'
-                : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                ? 'bg-ribbon-btn-active text-brand-primary font-semibold border border-surface-border shadow-2xs'
+                : 'hover:bg-ribbon-btn-hover text-ribbon-text'
             }`}
             title="Learning Tools / Immersive Reader: Enhances reading fluency with custom column width, syllables, and text-to-speech read aloud"
           >
@@ -265,19 +324,19 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             <span className="text-[10px] mt-1 text-center leading-tight">Learning<br />Tools</span>
           </button>
         </div>
-        <span className="text-[10px] text-slate-400 font-medium mt-auto">Immersive</span>
+        <span className="text-[10px] text-ribbon-text-muted font-medium mt-auto">Immersive</span>
       </div>
 
       {/* ==================== GROUP 3: PAGE MOVEMENT ==================== */}
-      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] dark:border-slate-700 pr-2.5 shrink-0">
+      <div className="flex flex-col items-center justify-between h-full border-r border-ribbon-border pr-2.5 shrink-0">
         <div className="flex items-center gap-1 h-[68px]">
           {/* Vertical */}
           <button
             onClick={() => setPageMovement('vertical')}
             className={`flex flex-col items-center justify-center p-1 rounded transition cursor-pointer min-w-[50px] ${
               pageMovement === 'vertical'
-                ? 'bg-[#D2D0CE] dark:bg-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold border border-[#A19F9D] dark:border-slate-600 shadow-2xs'
-                : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                ? 'bg-ribbon-btn-active text-brand-primary font-semibold border border-surface-border shadow-2xs'
+                : 'hover:bg-ribbon-btn-hover text-ribbon-text'
             }`}
             title="Vertical: Scroll pages vertically from top to bottom"
           >
@@ -290,8 +349,8 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             onClick={() => setPageMovement('side-to-side')}
             className={`flex flex-col items-center justify-center p-1 rounded transition cursor-pointer min-w-[50px] ${
               pageMovement === 'side-to-side'
-                ? 'bg-[#D2D0CE] dark:bg-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold border border-[#A19F9D] dark:border-slate-600 shadow-2xs'
-                : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                ? 'bg-ribbon-btn-active text-brand-primary font-semibold border border-surface-border shadow-2xs'
+                : 'hover:bg-ribbon-btn-hover text-ribbon-text'
             }`}
             title="Side to Side: Slide pages horizontally side by side like a book"
           >
@@ -299,55 +358,237 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             <span className="text-[10px] mt-1 text-center leading-tight">Side to<br />Side</span>
           </button>
         </div>
-        <span className="text-[10px] text-slate-400 font-medium mt-auto">Page Movement</span>
+        <span className="text-[10px] text-ribbon-text-muted font-medium mt-auto">Page Movement</span>
       </div>
 
-      {/* ==================== GROUP 4: SHOW ==================== */}
-      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] dark:border-slate-700 pr-3 shrink-0">
+      {/* ==================== GROUP 4: DARK MODE & APPEARANCE ==================== */}
+      <div className="flex flex-col items-center justify-between h-full border-r border-ribbon-border pr-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 h-[68px]">
+          {/* 1. Switch Modes (Canvas Theme) */}
+          <div className="relative" ref={canvasThemeRef}>
+            <div className="flex items-center rounded hover:bg-ribbon-btn-hover transition">
+              <button
+                onClick={toggleDarkCanvas}
+                className={`flex flex-col items-center justify-center p-1 rounded-l transition cursor-pointer min-w-[50px] ${
+                  isDarkCanvas
+                    ? 'bg-ribbon-btn-active text-brand-primary font-semibold border border-surface-border shadow-2xs'
+                    : 'text-ribbon-text'
+                }`}
+                title={isDarkCanvas ? "Canvas Theme: Switch to Light Canvas (White pages)" : "Canvas Theme: Switch to Dark Canvas (Dark pages)"}
+              >
+                <SwitchModesRibbonIcon active={isDarkCanvas} />
+                <span className="text-[10px] mt-1 text-center leading-tight">Switch<br />Modes</span>
+              </button>
+              <button
+                onClick={handleToggleCanvasThemeMenu}
+                className={`p-1 hover:bg-ribbon-btn-active rounded-r text-ribbon-text cursor-pointer self-stretch flex items-center ${
+                  showCanvasThemeMenu ? 'bg-ribbon-btn-active' : ''
+                }`}
+                title="Canvas Theme Options"
+              >
+                <ChevronDown className="w-2.5 h-2.5" />
+              </button>
+            </div>
+
+            {/* Absolute Overlay Dropdown for Canvas Theme */}
+            {showCanvasThemeMenu && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute left-0 top-full mt-1 bg-surface-primary text-surface-text border border-surface-border rounded-md shadow-2xl py-1 w-52 z-50 animate-in fade-in zoom-in-95 duration-100 text-xs"
+              >
+                <div className="px-3 py-1 text-[10px] text-surface-text-muted font-semibold uppercase tracking-wider">
+                  Canvas Page Mode
+                </div>
+                <button
+                  onClick={() => {
+                    setDarkCanvas(false);
+                    handleCloseMenus();
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center justify-between cursor-pointer transition ${
+                    !isDarkCanvas
+                      ? 'bg-brand-primary/10 text-brand-primary font-semibold'
+                      : 'hover:bg-surface-hover text-surface-text'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Sun className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Light Canvas (White)</span>
+                  </div>
+                  {!isDarkCanvas && <Check className="w-3.5 h-3.5 text-brand-primary" />}
+                </button>
+                <button
+                  onClick={() => {
+                    setDarkCanvas(true);
+                    handleCloseMenus();
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center justify-between cursor-pointer transition ${
+                    isDarkCanvas
+                      ? 'bg-brand-primary/10 text-brand-primary font-semibold'
+                      : 'hover:bg-surface-hover text-surface-text'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Moon className="w-3.5 h-3.5 text-sky-400" />
+                    <span>Dark Canvas (Dark)</span>
+                  </div>
+                  {isDarkCanvas && <Check className="w-3.5 h-3.5 text-brand-primary" />}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* 2. Window Theme (Office App Theme) */}
+          <div className="relative" ref={windowThemeRef}>
+            <button
+              onClick={handleToggleWindowThemeMenu}
+              className={`flex flex-col items-center justify-center p-1 rounded transition cursor-pointer min-w-[50px] ${
+                showWindowThemeMenu
+                  ? 'bg-ribbon-btn-active text-brand-primary font-semibold border border-surface-border'
+                  : 'hover:bg-ribbon-btn-hover text-ribbon-text'
+              }`}
+              title="Window Theme: Change application window theme (Colorful, Dark, Light, System)"
+            >
+              <WindowThemeRibbonIcon />
+              <div className="flex items-center gap-0.5 mt-1">
+                <span className="text-[10px] leading-tight">Window<br />Theme</span>
+                <ChevronDown className="w-2.5 h-2.5 text-ribbon-text-muted" />
+              </div>
+            </button>
+
+            {/* Absolute Overlay Dropdown for Window Theme */}
+            {showWindowThemeMenu && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute left-0 top-full mt-1 bg-surface-primary text-surface-text border border-surface-border rounded-md shadow-2xl py-1 w-56 z-50 animate-in fade-in zoom-in-95 duration-100 text-xs"
+              >
+                <div className="px-3 py-1 text-[10px] text-surface-text-muted font-semibold uppercase tracking-wider">
+                  Office Window Theme
+                </div>
+
+                <button
+                  onClick={() => {
+                    setAppTheme('colorful');
+                    handleCloseMenus();
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center justify-between cursor-pointer transition ${
+                    appTheme === 'colorful'
+                      ? 'bg-brand-primary/10 text-brand-primary font-semibold'
+                      : 'hover:bg-surface-hover text-surface-text'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="w-3.5 h-3.5 rounded bg-brand-primary border border-brand-primary/40 shrink-0" />
+                    <span>Colorful (Word Blue)</span>
+                  </div>
+                  {appTheme === 'colorful' && <Check className="w-3.5 h-3.5 text-brand-primary" />}
+                </button>
+
+                <button
+                  onClick={() => {
+                    setAppTheme('dark');
+                    handleCloseMenus();
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center justify-between cursor-pointer transition ${
+                    appTheme === 'dark'
+                      ? 'bg-brand-primary/10 text-brand-primary font-semibold'
+                      : 'hover:bg-surface-hover text-surface-text'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Moon className="w-3.5 h-3.5 text-surface-text-muted" />
+                    <span>Dark (Black / Charcoal)</span>
+                  </div>
+                  {appTheme === 'dark' && <Check className="w-3.5 h-3.5 text-brand-primary" />}
+                </button>
+
+                <button
+                  onClick={() => {
+                    setAppTheme('light');
+                    handleCloseMenus();
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center justify-between cursor-pointer transition ${
+                    appTheme === 'light'
+                      ? 'bg-brand-primary/10 text-brand-primary font-semibold'
+                      : 'hover:bg-surface-hover text-surface-text'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Sun className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Light (White)</span>
+                  </div>
+                  {appTheme === 'light' && <Check className="w-3.5 h-3.5 text-brand-primary" />}
+                </button>
+
+                <button
+                  onClick={() => {
+                    setAppTheme('system');
+                    handleCloseMenus();
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center justify-between cursor-pointer transition ${
+                    appTheme === 'system'
+                      ? 'bg-brand-primary/10 text-brand-primary font-semibold'
+                      : 'hover:bg-surface-hover text-surface-text'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Laptop className="w-3.5 h-3.5 text-surface-text-muted" />
+                    <span>System Setting</span>
+                  </div>
+                  {appTheme === 'system' && <Check className="w-3.5 h-3.5 text-brand-primary" />}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        <span className="text-[10px] text-slate-400 font-medium mt-auto">Dark Mode</span>
+      </div>
+
+      {/* ==================== GROUP 5: SHOW ==================== */}
+      <div className="flex flex-col items-center justify-between h-full border-r border-ribbon-border pr-3 shrink-0">
         <div className="flex flex-col justify-center gap-1.5 h-[68px]">
           {/* Ruler */}
-          <label className="flex items-center gap-1.5 cursor-pointer text-xs select-none hover:text-[#185ABD]">
+          <label className="flex items-center gap-1.5 cursor-pointer text-xs select-none hover:text-brand-primary">
             <input
               type="checkbox"
               checked={isRulerVisible}
               onChange={toggleRuler}
-              className="accent-[#185ABD] w-3.5 h-3.5 rounded"
+              className="accent-brand-primary w-3.5 h-3.5 rounded"
             />
-            <span className="text-[11px] text-slate-700 dark:text-slate-300">Ruler</span>
+            <span className="text-[11px] text-ribbon-text">Ruler</span>
           </label>
 
           {/* Gridlines */}
-          <label className="flex items-center gap-1.5 cursor-pointer text-xs select-none hover:text-[#185ABD]">
+          <label className="flex items-center gap-1.5 cursor-pointer text-xs select-none hover:text-brand-primary">
             <input
               type="checkbox"
               checked={isGridlinesVisible}
               onChange={toggleGridlines}
-              className="accent-[#185ABD] w-3.5 h-3.5 rounded"
+              className="accent-brand-primary w-3.5 h-3.5 rounded"
             />
-            <span className="text-[11px] text-slate-700 dark:text-slate-300">Gridlines</span>
+            <span className="text-[11px] text-ribbon-text">Gridlines</span>
           </label>
 
           {/* Navigation Pane */}
-          <label className="flex items-center gap-1.5 cursor-pointer text-xs select-none hover:text-[#185ABD]">
+          <label className="flex items-center gap-1.5 cursor-pointer text-xs select-none hover:text-brand-primary">
             <input
               type="checkbox"
               checked={isNavigationPaneVisible}
               onChange={toggleNavigationPane}
-              className="accent-[#185ABD] w-3.5 h-3.5 rounded"
+              className="accent-brand-primary w-3.5 h-3.5 rounded"
             />
-            <span className="text-[11px] text-slate-700 dark:text-slate-300">Navigation Pane</span>
+            <span className="text-[11px] text-ribbon-text">Navigation Pane</span>
           </label>
         </div>
-        <span className="text-[10px] text-slate-400 font-medium mt-auto">Show</span>
+        <span className="text-[10px] text-ribbon-text-muted font-medium mt-auto">Show</span>
       </div>
 
       {/* ==================== GROUP 5: ZOOM ==================== */}
-      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] dark:border-slate-700 pr-2.5 shrink-0">
+      <div className="flex flex-col items-center justify-between h-full border-r border-ribbon-border pr-2.5 shrink-0">
         <div className="flex items-center gap-1.5 h-[68px]">
           {/* Zoom Dialog Button */}
           <button
             onClick={() => setZoomDialogOpen(true)}
-            className="flex flex-col items-center justify-center p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer min-w-[48px]"
+            className="flex flex-col items-center justify-center p-1 rounded hover:bg-ribbon-btn-hover text-ribbon-text transition cursor-pointer min-w-[48px]"
             title="Zoom: Open Zoom dialog to specify exact magnification level"
           >
             <ZoomDialogRibbonIcon />
@@ -362,8 +603,8 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             }}
             className={`flex flex-col items-center justify-center p-1 rounded transition cursor-pointer min-w-[48px] ${
               metadata.zoom === 100 && fitMode === 'custom'
-                ? 'bg-[#D2D0CE] dark:bg-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold border border-[#A19F9D] dark:border-slate-600'
-                : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                ? 'bg-ribbon-btn-active text-brand-primary font-semibold border border-surface-border'
+                : 'hover:bg-ribbon-btn-hover text-ribbon-text'
             }`}
             title="100%: Zoom document to 100% of normal size"
           >
@@ -377,8 +618,8 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               onClick={handleOnePage}
               className={`flex items-center gap-1.5 px-2 py-0.5 rounded transition cursor-pointer ${
                 fitMode === 'one-page'
-                  ? 'bg-[#D2D0CE] dark:bg-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold'
-                  : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                  ? 'bg-ribbon-btn-active text-brand-primary font-semibold'
+                  : 'hover:bg-ribbon-btn-hover text-ribbon-text'
               }`}
               title="One Page: Zoom so that an entire page fits in the window"
             >
@@ -390,8 +631,8 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               onClick={handleMultiplePages}
               className={`flex items-center gap-1.5 px-2 py-0.5 rounded transition cursor-pointer ${
                 fitMode === 'multiple-pages'
-                  ? 'bg-[#D2D0CE] dark:bg-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold'
-                  : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                  ? 'bg-ribbon-btn-active text-brand-primary font-semibold'
+                  : 'hover:bg-ribbon-btn-hover text-ribbon-text'
               }`}
               title="Multiple Pages: Zoom so you can see multiple pages side by side"
             >
@@ -403,8 +644,8 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               onClick={handlePageWidth}
               className={`flex items-center gap-1.5 px-2 py-0.5 rounded transition cursor-pointer ${
                 fitMode === 'page-width'
-                  ? 'bg-[#D2D0CE] dark:bg-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold'
-                  : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                  ? 'bg-ribbon-btn-active text-brand-primary font-semibold'
+                  : 'hover:bg-ribbon-btn-hover text-ribbon-text'
               }`}
               title="Page Width: Zoom so the width of the page matches the width of the window"
             >
@@ -413,16 +654,16 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             </button>
           </div>
         </div>
-        <span className="text-[10px] text-slate-400 font-medium mt-auto">Zoom</span>
+        <span className="text-[10px] text-ribbon-text-muted font-medium mt-auto">Zoom</span>
       </div>
 
       {/* ==================== GROUP 6: WINDOW ==================== */}
-      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] dark:border-slate-700 pr-2.5 shrink-0 relative">
+      <div className="flex flex-col items-center justify-between h-full border-r border-ribbon-border pr-2.5 shrink-0 relative">
         <div className="flex items-center gap-1 h-[68px]">
           {/* New Window */}
           <button
             onClick={handleNewWindow}
-            className="flex flex-col items-center justify-center p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer min-w-[50px]"
+            className="flex flex-col items-center justify-center p-1 rounded hover:bg-ribbon-btn-hover text-ribbon-text transition cursor-pointer min-w-[50px]"
             title="New Window: Open a second window for your document so you can work in different places at the same time"
           >
             <NewWindowRibbonIcon />
@@ -432,7 +673,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
           {/* Arrange All */}
           <button
             onClick={handleArrangeAll}
-            className="flex flex-col items-center justify-center p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer min-w-[50px]"
+            className="flex flex-col items-center justify-center p-1 rounded hover:bg-ribbon-btn-hover text-ribbon-text transition cursor-pointer min-w-[50px]"
             title="Arrange All: Reset and neatly arrange document window position and zoom"
           >
             <ArrangeAllRibbonIcon />
@@ -441,17 +682,20 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
 
           {/* Split */}
           <button
-            onClick={toggleSplitWindow}
+            onClick={() => {
+              setSplitOrientation('horizontal');
+              toggleSplitWindow();
+            }}
             className={`flex flex-col items-center justify-center p-1 rounded transition cursor-pointer min-w-[48px] ${
-              isSplitWindowActive
-                ? 'bg-[#D2D0CE] dark:bg-slate-700 text-[#185ABD] dark:text-blue-400 font-semibold border border-[#A19F9D] dark:border-slate-600 shadow-2xs'
-                : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+              isSplitWindowActive && splitOrientation === 'horizontal'
+                ? 'bg-ribbon-btn-active text-brand-primary font-semibold border border-surface-border shadow-2xs'
+                : 'hover:bg-ribbon-btn-hover text-ribbon-text'
             }`}
-            title={isSplitWindowActive ? "Remove Split: Return to single continuous view" : "Split: See two sections of your document at the same time"}
+            title={isSplitWindowActive && splitOrientation === 'horizontal' ? "Remove Split: Return to single continuous view" : "Split: See two sections of your document horizontally at the same time"}
           >
-            <SplitWindowRibbonIcon active={isSplitWindowActive} />
+            <SplitWindowRibbonIcon active={isSplitWindowActive && splitOrientation === 'horizontal'} />
             <span className="text-[10px] mt-1 text-center leading-tight">
-              {isSplitWindowActive ? 'Remove\nSplit' : 'Split'}
+              {isSplitWindowActive && splitOrientation === 'horizontal' ? 'Remove\nSplit' : 'Split'}
             </span>
           </button>
 
@@ -460,10 +704,19 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             {/* View Side by Side */}
             <button
               onClick={() => {
-                if (!isSplitWindowActive) toggleSplitWindow();
+                if (isSplitWindowActive && splitOrientation === 'vertical') {
+                  setSplitWindowActive(false);
+                } else {
+                  setSplitOrientation('vertical');
+                  setSplitWindowActive(true);
+                }
               }}
-              className="flex items-center gap-1.5 px-2 py-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
-              title="View Side by Side: Compare two sections of the document simultaneously"
+              className={`flex items-center gap-1.5 px-2 py-0.5 rounded transition cursor-pointer ${
+                isSplitWindowActive && splitOrientation === 'vertical'
+                  ? 'bg-brand-primary/10 text-brand-primary font-semibold'
+                  : 'hover:bg-ribbon-btn-hover text-ribbon-text'
+              }`}
+              title="View Side by Side: Compare two sections of the document side by side"
             >
               <ViewSideBySideRibbonIcon />
               <span className="text-[10px]">View Side by Side</span>
@@ -474,8 +727,8 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               onClick={toggleSynchronousScrolling}
               className={`flex items-center gap-1.5 px-2 py-0.5 rounded transition cursor-pointer ${
                 isSynchronousScrolling
-                  ? 'bg-blue-50 dark:bg-blue-950/60 text-[#185ABD] dark:text-blue-400 font-semibold'
-                  : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
+                  ? 'bg-brand-primary/10 text-brand-primary font-semibold'
+                  : 'hover:bg-ribbon-btn-hover text-ribbon-text'
               }`}
               title="Synchronous Scrolling: Synchronize scrolling between two views"
             >
@@ -486,7 +739,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             {/* Reset Window Position */}
             <button
               onClick={handleResetWindowPosition}
-              className="flex items-center gap-1.5 px-2 py-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer"
+              className="flex items-center gap-1.5 px-2 py-0.5 rounded hover:bg-ribbon-btn-hover text-ribbon-text transition cursor-pointer"
               title="Reset Window Position: Balance split panes equally 50/50"
             >
               <ResetWindowPositionRibbonIcon />
@@ -500,15 +753,15 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               onClick={handleToggleSwitchWindows}
               className={`flex flex-col items-center justify-center p-1 rounded transition cursor-pointer min-w-[52px] ${
                 showSwitchWindows
-                  ? 'bg-slate-200 dark:bg-slate-700 text-[#185ABD] dark:text-blue-400'
-                  : 'hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+                  ? 'bg-ribbon-btn-active text-brand-primary'
+                  : 'hover:bg-ribbon-btn-hover text-ribbon-text'
               }`}
               title="Switch Windows: Switch to another open document window"
             >
               <SwitchWindowsRibbonIcon />
               <div className="flex items-center gap-0.5 mt-1">
                 <span className="text-[10px] leading-tight">Switch</span>
-                <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                <ChevronDown className="w-2.5 h-2.5 text-ribbon-text-muted" />
               </div>
             </button>
 
@@ -516,20 +769,20 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             {showSwitchWindows && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full mt-1 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded-md shadow-2xl py-1 w-56 z-50 animate-in fade-in zoom-in-95 duration-100 text-xs"
+                className="absolute right-0 top-full mt-1 bg-surface-primary text-surface-text border border-surface-border rounded-md shadow-2xl py-1 w-56 z-50 animate-in fade-in zoom-in-95 duration-100 text-xs"
               >
-                <div className="px-3 py-1 text-[10px] text-slate-400 font-semibold uppercase tracking-wider">
+                <div className="px-3 py-1 text-[10px] text-surface-text-muted font-semibold uppercase tracking-wider">
                   Current Document
                 </div>
-                <div className="w-full text-left px-3 py-1.5 bg-blue-50/70 dark:bg-blue-950/40 text-[#185ABD] dark:text-blue-400 flex items-center justify-between font-medium cursor-default">
+                <div className="w-full text-left px-3 py-1.5 bg-brand-primary/10 text-brand-primary flex items-center justify-between font-medium cursor-default">
                   <span className="truncate">1 {metadata.title || 'Document 1'}</span>
-                  <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />
+                  <Check className="w-3.5 h-3.5 text-brand-primary shrink-0" />
                 </div>
 
                 {recentDocuments && recentDocuments.length > 0 && (
                   <>
-                    <div className="h-px bg-slate-200 dark:bg-slate-700 my-1" />
-                    <div className="px-3 py-1 text-[10px] text-slate-400 font-semibold uppercase tracking-wider">
+                    <div className="h-px bg-surface-border my-1" />
+                    <div className="px-3 py-1 text-[10px] text-surface-text-muted font-semibold uppercase tracking-wider">
                       Other Documents
                     </div>
                     {recentDocuments.slice(0, 4).map((doc, idx) => (
@@ -539,9 +792,9 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
                           handleCloseMenus();
                           loadDocument(doc.title, doc.content || content);
                         }}
-                        className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2 text-slate-700 dark:text-slate-200 cursor-pointer transition truncate"
+                        className="w-full text-left px-3 py-1.5 hover:bg-surface-hover flex items-center gap-2 text-surface-text cursor-pointer transition truncate"
                       >
-                        <span className="text-slate-400 text-[10px] font-mono">{idx + 2}</span>
+                        <span className="text-surface-text-muted text-[10px] font-mono">{idx + 2}</span>
                         <span className="truncate">{doc.title}</span>
                       </button>
                     ))}
@@ -580,29 +833,29 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             {showMacrosMenu && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full mt-1 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded-md shadow-2xl py-1 w-48 z-50 animate-in fade-in zoom-in-95 duration-100 text-xs"
+                className="absolute right-0 top-full mt-1 bg-surface-primary text-surface-text border border-surface-border rounded-md shadow-2xl py-1 w-48 z-50 animate-in fade-in zoom-in-95 duration-100 text-xs"
               >
                 <button
                   onClick={() => {
                     handleCloseMenus();
                     setMacrosDialogOpen(true);
                   }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-between cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-surface-hover text-surface-text flex items-center justify-between cursor-pointer"
                 >
                   <span>View Macros...</span>
-                  <span className="text-[10px] text-slate-400 font-mono">Alt+F8</span>
+                  <span className="text-[10px] text-surface-text-muted font-mono">Alt+F8</span>
                 </button>
                 <button
                   onClick={() => {
                     handleCloseMenus();
                     setMacrosDialogOpen(true);
                   }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-surface-hover text-surface-text cursor-pointer"
                 >
                   Record Macro...
                 </button>
-                <div className="h-px bg-slate-200 dark:bg-slate-700 my-1" />
-                <div className="px-3 py-1 text-[10px] text-slate-400">
+                <div className="h-px bg-surface-border my-1" />
+                <div className="px-3 py-1 text-[10px] text-surface-text-muted">
                   Document Automation
                 </div>
               </div>

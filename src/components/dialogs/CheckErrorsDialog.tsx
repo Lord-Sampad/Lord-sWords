@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, AlertCircle, CheckCircle2, ShieldCheck, Play } from 'lucide-react';
+﻿import React, { useState, useEffect } from 'react';
+import { X, AlertCircle, CheckCircle2, ShieldCheck, Play, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 export const CheckErrorsDialog: React.FC = () => {
@@ -19,6 +19,12 @@ export const CheckErrorsDialog: React.FC = () => {
     totalRecords: number;
     activeRecords: number;
   } | null>(null);
+
+  useEffect(() => {
+    if (isCheckErrorsDialogOpen) {
+      setTestResult(null);
+    }
+  }, [isCheckErrorsDialogOpen]);
 
   if (!isCheckErrorsDialogOpen) return null;
 
@@ -94,59 +100,55 @@ export const CheckErrorsDialog: React.FC = () => {
           <fieldset className="border border-slate-200 rounded p-3 bg-white space-y-2.5">
             <legend className="px-1 text-[11px] font-semibold text-slate-600">Error reporting method</legend>
 
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <input
-                type="radio"
-                name="errorMode"
-                checked={mode === 'simulate'}
-                onChange={() => setMode('simulate')}
-                className="accent-[#185ABD] mt-0.5"
-              />
-              <div>
-                <span className="font-semibold text-slate-800 block">
-                  Simulate the merge and report errors in a summary dialog
-                </span>
-                <span className="text-slate-500 text-[11px]">
-                  Validates all active recipient records against merge fields in the document without altering your text.
-                </span>
-              </div>
-            </label>
-
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <input
-                type="radio"
-                name="errorMode"
-                checked={mode === 'pause'}
-                onChange={() => setMode('pause')}
-                className="accent-[#185ABD] mt-0.5"
-              />
-              <div>
-                <span className="font-semibold text-slate-800 block">
-                  Complete the merge, pausing to report each error as it occurs
-                </span>
-                <span className="text-slate-500 text-[11px]">
-                  Halts processing when a blank or unmapped field is encountered and asks for user confirmation.
-                </span>
-              </div>
-            </label>
-
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <input
-                type="radio"
-                name="errorMode"
-                checked={mode === 'report'}
-                onChange={() => setMode('report')}
-                className="accent-[#185ABD] mt-0.5"
-              />
-              <div>
-                <span className="font-semibold text-slate-800 block">
-                  Complete the merge without pausing. Report errors in a new document
-                </span>
-                <span className="text-slate-500 text-[11px]">
-                  Executes the full merge and writes any invalid record tokens to a summary log.
-                </span>
-              </div>
-            </label>
+            {[
+              {
+                id: 'simulate',
+                title: 'Simulate the merge and report errors in a summary dialog',
+                desc: 'Validates all active recipient records against merge fields in the document without altering your text.',
+              },
+              {
+                id: 'pause',
+                title: 'Complete the merge, pausing to report each error as it occurs',
+                desc: 'Halts processing when a blank or unmapped field is encountered and asks for user confirmation.',
+              },
+              {
+                id: 'report',
+                title: 'Complete the merge without pausing. Report errors in a new document',
+                desc: 'Executes the full merge and writes any invalid record tokens to a summary log.',
+              },
+            ].map((item) => {
+              const isSelected = mode === item.id;
+              return (
+                <label
+                  key={item.id}
+                  onClick={() => setMode(item.id as any)}
+                  className={`flex items-start justify-between p-2.5 rounded-md border text-xs transition cursor-pointer ${
+                    isSelected
+                      ? 'border-[#185ABD] bg-blue-50/80 ring-1 ring-[#185ABD]/20 text-[#185ABD]'
+                      : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <input
+                      type="radio"
+                      name="errorMode"
+                      checked={isSelected}
+                      onChange={() => setMode(item.id as any)}
+                      className="accent-[#185ABD] mt-0.5"
+                    />
+                    <div>
+                      <span className={`font-semibold block ${isSelected ? 'text-[#185ABD]' : 'text-slate-800'}`}>
+                        {item.title}
+                      </span>
+                      <span className="text-slate-500 text-[11px]">
+                        {item.desc}
+                      </span>
+                    </div>
+                  </div>
+                  {isSelected && <Check className="w-4 h-4 text-[#185ABD] shrink-0 mt-0.5 ml-2" />}
+                </label>
+              );
+            })}
           </fieldset>
 
           {/* Test Merge Action Button */}

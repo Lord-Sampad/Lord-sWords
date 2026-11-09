@@ -50,16 +50,35 @@ export const applyThemeToDom = (theme: OfficeAppTheme) => {
   }
 };
 
+export const applyCanvasThemeToDom = (isDark: boolean) => {
+  if (typeof document === 'undefined') return;
+  document.documentElement.setAttribute('data-canvas-theme', isDark ? 'dark' : 'light');
+};
+
 if (typeof window !== 'undefined') {
-  applyThemeToDom(getStoredAppTheme());
+  const initTheme = getStoredAppTheme();
+  applyThemeToDom(initTheme);
+  applyCanvasThemeToDom(initTheme === 'dark');
   try {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       const cur = getStoredAppTheme();
       if (cur === 'system') {
         applyThemeToDom('system');
+        const sysIsDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        applyCanvasThemeToDom(sysIsDark);
       }
     });
   } catch {}
+}
+
+export interface OfficeMessageDialogOptions {
+  title?: string;
+  message: string;
+  type?: 'info' | 'warning' | 'error' | 'confirm';
+  confirmLabel?: string;
+  cancelLabel?: string;
+  onConfirm?: () => void;
+  onCancel?: () => void;
 }
 
 interface DocumentState {
@@ -84,10 +103,12 @@ interface DocumentState {
   backstageActiveSection: BackstageSection;
   isCopilotOpen: boolean;
   isFindReplaceOpen: boolean;
+  findReplaceInitialTab?: 'find' | 'replace';
   isStatsOpen: boolean;
   isDesktopModalOpen: boolean;
   isRulerVisible: boolean;
   isDarkCanvas: boolean;
+  setDarkCanvas: (isDark: boolean) => void;
   appTheme: OfficeAppTheme;
   pageMovement: 'vertical' | 'side-to-side';
   setPageMovement: (mode: 'vertical' | 'side-to-side') => void;
@@ -103,6 +124,8 @@ interface DocumentState {
   isSplitWindowActive: boolean;
   toggleSplitWindow: () => void;
   setSplitWindowActive: (active: boolean) => void;
+  splitOrientation: 'horizontal' | 'vertical';
+  setSplitOrientation: (orientation: 'horizontal' | 'vertical') => void;
   isSynchronousScrolling: boolean;
   toggleSynchronousScrolling: () => void;
   splitRatio: number;
@@ -185,6 +208,19 @@ interface DocumentState {
   linkModalInitialUrl?: string;
   linkModalInitialText?: string;
   setLinkModalOpen: (open: boolean, initialUrl?: string, initialText?: string) => void;
+
+  // Native Dialog States
+  isCommentModalOpen: boolean;
+  setCommentModalOpen: (open: boolean) => void;
+  isInsertTableDialogOpen: boolean;
+  setInsertTableDialogOpen: (open: boolean) => void;
+  isInsertPictureUrlDialogOpen: boolean;
+  setInsertPictureUrlDialogOpen: (open: boolean) => void;
+  isExitConfirmOpen: boolean;
+  setExitConfirmOpen: (open: boolean) => void;
+  messageDialog: OfficeMessageDialogOptions | null;
+  showMessageBox: (options: OfficeMessageDialogOptions) => void;
+  closeMessageBox: () => void;
 
   // Design Tab actions
   isWatermarkDialogOpen: boolean;
@@ -303,7 +339,7 @@ interface DocumentState {
   setActiveTab: (tab: RibbonTab) => void;
   setBackstageOpen: (open: boolean, section?: BackstageSection) => void;
   setCopilotOpen: (open: boolean) => void;
-  setFindReplaceOpen: (open: boolean) => void;
+  setFindReplaceOpen: (open: boolean, tab?: 'find' | 'replace') => void;
   setStatsOpen: (open: boolean) => void;
   setDesktopModalOpen: (open: boolean) => void;
   setPageNumberModalOpen: (open: boolean) => void;
@@ -620,6 +656,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   backstageActiveSection: 'home',
   isCopilotOpen: false,
   isFindReplaceOpen: false,
+  findReplaceInitialTab: 'find',
   isStatsOpen: false,
   isDesktopModalOpen: false,
   isPageNumberModalOpen: false,
@@ -647,6 +684,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isSplitWindowActive: false,
   toggleSplitWindow: () => set((s) => ({ isSplitWindowActive: !s.isSplitWindowActive })),
   setSplitWindowActive: (isSplitWindowActive) => set({ isSplitWindowActive }),
+  splitOrientation: 'horizontal',
+  setSplitOrientation: (splitOrientation) => set({ splitOrientation }),
   isSynchronousScrolling: true,
   toggleSynchronousScrolling: () => set((s) => ({ isSynchronousScrolling: !s.isSynchronousScrolling })),
   splitRatio: 50,
@@ -869,6 +908,19 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setLinkModalOpen: (open, initialUrl, initialText) =>
     set({ isLinkModalOpen: open, linkModalInitialUrl: initialUrl, linkModalInitialText: initialText }),
 
+  // Native Dialog States
+  isCommentModalOpen: false,
+  setCommentModalOpen: (open) => set({ isCommentModalOpen: open }),
+  isInsertTableDialogOpen: false,
+  setInsertTableDialogOpen: (open) => set({ isInsertTableDialogOpen: open }),
+  isInsertPictureUrlDialogOpen: false,
+  setInsertPictureUrlDialogOpen: (open) => set({ isInsertPictureUrlDialogOpen: open }),
+  isExitConfirmOpen: false,
+  setExitConfirmOpen: (open) => set({ isExitConfirmOpen: open }),
+  messageDialog: null,
+  showMessageBox: (options) => set({ messageDialog: options }),
+  closeMessageBox: () => set({ messageDialog: null }),
+
   // Design Tab actions
   isWatermarkDialogOpen: false,
   setWatermarkDialogOpen: (open) => set({ isWatermarkDialogOpen: open }),
@@ -1062,7 +1114,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   setCopilotOpen: (isCopilotOpen: boolean) => set({ isCopilotOpen }),
 
-  setFindReplaceOpen: (isFindReplaceOpen: boolean) => set({ isFindReplaceOpen }),
+  setFindReplaceOpen: (isFindReplaceOpen: boolean, tab: 'find' | 'replace' = 'find') =>
+    set({ isFindReplaceOpen, findReplaceInitialTab: tab }),
 
   setStatsOpen: (isStatsOpen: boolean) => set({ isStatsOpen }),
 
@@ -1072,15 +1125,26 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   toggleRuler: () => set((s) => ({ isRulerVisible: !s.isRulerVisible })),
 
-  toggleDarkCanvas: () => set((s) => ({ isDarkCanvas: !s.isDarkCanvas })),
+  toggleDarkCanvas: () =>
+    set((s) => {
+      const next = !s.isDarkCanvas;
+      applyCanvasThemeToDom(next);
+      return { isDarkCanvas: next };
+    }),
+  setDarkCanvas: (isDarkCanvas: boolean) => {
+    applyCanvasThemeToDom(isDarkCanvas);
+    set({ isDarkCanvas });
+  },
   setAppTheme: (theme: OfficeAppTheme) => {
     if (typeof window !== 'undefined') {
       localStorage.setItem('word_office_theme', theme);
     }
     applyThemeToDom(theme);
+    const nextDarkCanvas = theme === 'dark';
+    applyCanvasThemeToDom(nextDarkCanvas);
     set({
       appTheme: theme,
-      isDarkCanvas: theme === 'dark',
+      isDarkCanvas: nextDarkCanvas,
     });
   },
 

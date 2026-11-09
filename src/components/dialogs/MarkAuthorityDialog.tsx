@@ -70,19 +70,34 @@ export const MarkAuthorityDialog: React.FC<MarkAuthorityDialogProps> = ({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               Category:
             </label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value as any)}
-              className="w-full px-2.5 py-1.5 bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded focus:border-blue-500"
-            >
-              <option value="cases">Cases</option>
-              <option value="statutes">Statutes</option>
-              <option value="rules">Rules and Regulations</option>
-              <option value="other">Other Authorities</option>
-            </select>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { id: 'cases', label: 'Cases' },
+                { id: 'statutes', label: 'Statutes' },
+                { id: 'rules', label: 'Rules & Regulations' },
+                { id: 'other', label: 'Other Authorities' },
+              ].map((cat) => {
+                const isSelected = category === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategory(cat.id as any)}
+                    className={`p-2 rounded-lg border text-center transition cursor-pointer flex items-center justify-between text-xs ${
+                      isSelected
+                        ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20 shadow-xs'
+                        : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    <span>{cat.label}</span>
+                    {isSelected && <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {successMsg && (

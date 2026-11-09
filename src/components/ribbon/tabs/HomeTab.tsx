@@ -370,7 +370,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                           e.stopPropagation();
                           toggleMenu('fontFamily');
                         }}
-                        className="bg-white dark:bg-[#2D2D2D] border border-[#D2D0CE] dark:border-[#444] text-slate-800 dark:text-slate-100 hover:border-[#8A8886] dark:hover:border-slate-500 rounded-md px-2 py-0.5 text-xs outline-none focus:border-[#185ABD] w-32 cursor-pointer shadow-2xs flex items-center justify-between text-left"
+                        className="bg-input-bg border border-input-border text-input-text hover:border-surface-border rounded-md px-2 py-0.5 text-xs outline-none focus:border-brand-primary w-32 cursor-pointer shadow-2xs flex items-center justify-between text-left"
                         title="Font Family"
                       >
                         <span className="truncate">{activeFormatting.fontName || 'Aptos (Body)'}</span>
@@ -421,7 +421,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                           e.stopPropagation();
                           toggleMenu('fontSize');
                         }}
-                        className="bg-white border border-[#D2D0CE] hover:border-[#8A8886] rounded-md px-1.5 py-0.5 text-xs outline-none focus:border-[#185ABD] w-12 cursor-pointer shadow-2xs flex items-center justify-between text-left"
+                        className="bg-input-bg border border-input-border text-input-text hover:border-surface-border rounded-md px-1.5 py-0.5 text-xs outline-none focus:border-brand-primary w-12 cursor-pointer shadow-2xs flex items-center justify-between text-left"
                         title="Font Size"
                       >
                         <span>{activeFormatting.fontSize ? activeFormatting.fontSize.replace('pt', '') : '11'}</span>
@@ -1438,8 +1438,8 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                           }}
                           className={`w-[68px] h-[58px] p-1.5 rounded-sm border transition flex flex-col justify-between items-start text-left shadow-2xs group cursor-pointer ${
     isActive
-      ? 'border-[#185ABD] bg-blue-50/70 dark:bg-blue-950/50 ring-1 ring-[#185ABD]/40 dark:ring-blue-500/50'
-      : 'border-slate-200 dark:border-slate-700 hover:border-[#185ABD] bg-white dark:bg-[#252526] hover:bg-slate-50 dark:hover:bg-[#2F2F2F]'
+      ? 'border-brand-primary bg-brand-primary/10 ring-1 ring-brand-primary/40'
+      : 'border-surface-border hover:border-brand-primary bg-surface-primary hover:bg-surface-hover'
   }`}
                           title={`Apply ${st.name} Style`}
                         >
@@ -1453,7 +1453,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                           >
                             {st.sample}
                           </span>
-                          <span className="text-[10px] text-slate-600 dark:text-slate-400 truncate w-full font-sans group-hover:text-[#185ABD] dark:group-hover:text-blue-400">
+                          <span className="text-[10px] text-surface-text-muted truncate w-full font-sans group-hover:text-brand-primary">
                             {st.name}
                           </span>
                         </button>
@@ -1462,7 +1462,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                   </div>
 
                   {/* Vertical Quick Navigation Buttons: Up, Down, More */}
-                  <div className="flex flex-col h-[58px] justify-between border border-slate-200 dark:border-slate-700 rounded-sm bg-white dark:bg-[#252526] text-slate-600 dark:text-slate-400 overflow-hidden shadow-2xs">
+                  <div className="flex flex-col h-[58px] justify-between border border-surface-border rounded-sm bg-surface-primary text-surface-text-muted overflow-hidden shadow-2xs">
                     {/* Up button */}
                     <button
                       onClick={() => setStyleIndex((prev) => Math.max(0, prev - 1))}
@@ -1532,7 +1532,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
 
                   {/* Replace */}
                   <button
-                    onClick={() => setFindReplaceOpen(true)}
+                    onClick={() => setFindReplaceOpen(true, 'replace')}
                     className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200 rounded text-xs text-slate-700 w-full"
                     title="Replace (Ctrl+H)"
                   >

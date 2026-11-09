@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { X, MessageSquare, Send, Check, User } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 

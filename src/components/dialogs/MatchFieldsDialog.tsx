@@ -56,6 +56,16 @@ export const MatchFieldsDialog: React.FC = () => {
     return initial;
   });
 
+  React.useEffect(() => {
+    if (isMatchFieldsDialogOpen) {
+      const initial: Record<string, string> = {};
+      STANDARD_FIELDS.forEach((f) => {
+        initial[f.key] = fieldMappings[f.key] || f.defaultMatch;
+      });
+      setLocalMappings(initial);
+    }
+  }, [isMatchFieldsDialogOpen, fieldMappings]);
+
   const [rememberMatching, setRememberMatching] = useState(true);
 
   if (!isMatchFieldsDialogOpen) return null;
@@ -106,10 +116,17 @@ export const MatchFieldsDialog: React.FC = () => {
                   const isMatched = currentValue !== '' && currentValue !== '(not matched)';
 
                   return (
-                    <tr key={field.key} className="hover:bg-slate-50 transition">
+                    <tr
+                      key={field.key}
+                      className={`transition ${
+                        isMatched
+                          ? 'bg-blue-50/50 font-medium border-l-2 border-l-[#185ABD]'
+                          : 'hover:bg-slate-50'
+                      }`}
+                    >
                       <td className="py-2 px-3 font-medium text-slate-800 flex items-center gap-1.5">
                         {isMatched ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />
                         ) : (
                           <div className="w-3.5 h-3.5 shrink-0" />
                         )}
@@ -137,7 +154,11 @@ export const MatchFieldsDialog: React.FC = () => {
                               [field.key]: e.target.value,
                             }))
                           }
-                          className="w-full border border-slate-300 rounded px-2 py-1 bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] text-xs text-slate-800 focus:outline-none focus:border-[#185ABD]"
+                          className={`w-full border rounded px-2 py-1 text-xs focus:outline-none ${
+                            isMatched
+                              ? 'border-[#185ABD] bg-white font-medium text-[#185ABD] ring-1 ring-[#185ABD]/20'
+                              : 'border-slate-300 bg-white text-slate-800 focus:border-[#185ABD]'
+                          }`}
                         >
                           <option value="">(not matched)</option>
                           {availableColumns.map((col) => (

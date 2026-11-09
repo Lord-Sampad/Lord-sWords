@@ -2,12 +2,206 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --color-app-bg: var(--app-bg);
+  --color-app-text: var(--app-text);
+  --color-app-text-muted: var(--app-text-muted);
+  --color-app-border: var(--app-border);
+  --color-app-border-subtle: var(--app-border-subtle);
+
+  --color-titlebar-bg: var(--titlebar-bg);
+  --color-titlebar-border: var(--titlebar-border);
+  --color-titlebar-text: var(--titlebar-text);
+
+  --color-statusbar-bg: var(--statusbar-bg);
+  --color-statusbar-border: var(--statusbar-border);
+  --color-statusbar-text: var(--statusbar-text);
+
+  --color-brand-primary: var(--brand-primary);
+  --color-brand-primary-hover: var(--brand-primary-hover);
+  --color-brand-primary-dark: var(--brand-primary-dark);
+  --color-brand-accent: var(--brand-accent);
+
+  --color-ribbon-bg: var(--ribbon-bg);
+  --color-ribbon-toolbar-bg: var(--ribbon-toolbar-bg);
+  --color-ribbon-tab-active-bg: var(--ribbon-tab-active-bg);
+  --color-ribbon-tab-active-text: var(--ribbon-tab-active-text);
+  --color-ribbon-border: var(--ribbon-border);
+  --color-ribbon-btn-hover: var(--ribbon-btn-hover);
+  --color-ribbon-btn-active: var(--ribbon-btn-active);
+  --color-ribbon-text: var(--ribbon-text);
+  --color-ribbon-text-muted: var(--ribbon-text-muted);
+
+  --color-surface-primary: var(--surface-primary);
+  --color-surface-secondary: var(--surface-secondary);
+  --color-surface-tertiary: var(--surface-tertiary);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-active: var(--surface-active);
+  --color-surface-border: var(--surface-border);
+  --color-surface-text: var(--surface-text);
+  --color-surface-text-muted: var(--surface-text-muted);
+
+  --color-canvas-bg: var(--canvas-bg);
+  --color-canvas-paper: var(--canvas-paper);
+  --color-canvas-text: var(--canvas-text);
+
+  --color-ruler-bg: var(--ruler-bg);
+  --color-ruler-printable-bg: var(--ruler-printable-bg);
+  --color-ruler-margin-bg: var(--ruler-margin-bg);
+  --color-ruler-border: var(--ruler-border);
+  --color-ruler-ticks: var(--ruler-ticks);
+
+  --color-dialog-bg: var(--dialog-bg);
+  --color-dialog-header-bg: var(--dialog-header-bg);
+  --color-dialog-header-text: var(--dialog-header-text);
+  --color-dialog-panel-bg: var(--dialog-panel-bg);
+  --color-dialog-panel-border: var(--dialog-panel-border);
+  --color-dialog-footer-bg: var(--dialog-footer-bg);
+  --color-dialog-footer-border: var(--dialog-footer-border);
+  --color-dialog-border: var(--dialog-border);
+  --color-dialog-text: var(--dialog-text);
+  --color-dialog-text-muted: var(--dialog-text-muted);
+  --color-dialog-btn-secondary-bg: var(--dialog-btn-secondary-bg);
+  --color-dialog-btn-secondary-hover: var(--dialog-btn-secondary-hover);
+  --color-dialog-btn-secondary-border: var(--dialog-btn-secondary-border);
+  --color-dialog-btn-secondary-text: var(--dialog-btn-secondary-text);
+
+  --color-input-bg: var(--input-bg);
+  --color-input-border: var(--input-border);
+  --color-input-border-focus: var(--input-border-focus);
+  --color-input-text: var(--input-text);
+  --color-input-placeholder: var(--input-placeholder);
+
+  --color-backstage-sidebar-bg: var(--backstage-sidebar-bg);
+  --color-backstage-sidebar-hover: var(--backstage-sidebar-hover);
+  --color-backstage-sidebar-active: var(--backstage-sidebar-active);
+  --color-backstage-content-bg: var(--backstage-content-bg);
+  --color-backstage-card-bg: var(--backstage-card-bg);
+  --color-backstage-card-hover: var(--backstage-card-hover);
+  --color-backstage-border: var(--backstage-border);
+
+  --color-pane-bg: var(--pane-bg);
+  --color-pane-header-bg: var(--pane-header-bg);
+  --color-pane-border: var(--pane-border);
+  --color-pane-card-bg: var(--pane-card-bg);
+  --color-pane-card-hover: var(--pane-card-hover);
+  --color-pane-card-active: var(--pane-card-active);
+
+  --color-option-active-bg: var(--option-active-bg);
+  --color-option-active-text: var(--option-active-text);
+  --color-option-active-border: var(--option-active-border);
+}
+
 @layer base {
   :root {
+    /* Brand & Accent */
+    --brand-primary: #185ABD;
+    --brand-primary-hover: #104A9B;
+    --brand-primary-dark: #0D3E82;
+    --brand-accent: #0F6CBD;
+
+    /* Legacy tokens for backward compatibility */
     --office-blue: #185ABD;
     --office-blue-dark: #104A9B;
     --office-blue-light: #2B78E4;
     --office-accent: #0F6CBD;
+
+    /* App Shell */
+    --app-bg: #F3F2F1;
+    --app-text: #242424;
+    --app-text-muted: #616161;
+    --app-border: #E0E0E0;
+    --app-border-subtle: #EDEBE9;
+
+    /* Titlebar */
+    --titlebar-bg: #185ABD;
+    --titlebar-border: #104A9B;
+    --titlebar-text: #FFFFFF;
+
+    /* Status Bar */
+    --statusbar-bg: #185ABD;
+    --statusbar-border: #104A9B;
+    --statusbar-text: #FFFFFF;
+
+    /* Ribbon */
+    --ribbon-bg: #F3F2F1;
+    --ribbon-toolbar-bg: #F8FAFC;
+    --ribbon-tab-active-bg: #FFFFFF;
+    --ribbon-tab-active-text: #185ABD;
+    --ribbon-border: #E1DFDD;
+    --ribbon-btn-hover: #E1DFDD;
+    --ribbon-btn-active: #D2E3FC;
+    --ribbon-text: #323130;
+    --ribbon-text-muted: #605E5C;
+
+    /* Surfaces & Popovers */
+    --surface-primary: #FFFFFF;
+    --surface-secondary: #F8FAFC;
+    --surface-tertiary: #F1F5F9;
+    --surface-hover: #F1F5F9;
+    --surface-active: #E0ECFF;
+    --surface-border: #E2E8F0;
+    --surface-text: #1E293B;
+    --surface-text-muted: #64748B;
+
+    /* Active Options & Selections */
+    --option-active-bg: #E0ECFF;
+    --option-active-text: #0E4A9B;
+    --option-active-border: #185ABD;
+
+    /* Canvas Workspace */
+    --canvas-bg: #EBF0F5;
+    --canvas-paper: #FFFFFF;
+    --canvas-text: #1E293B;
+
+    /* Ruler */
+    --ruler-bg: #F3F2F1;
+    --ruler-printable-bg: #FFFFFF;
+    --ruler-margin-bg: #E1DFDD;
+    --ruler-border: #D2D0CE;
+    --ruler-ticks: #605E5C;
+
+    /* Dialogs */
+    --dialog-bg: #FFFFFF;
+    --dialog-header-bg: #185ABD;
+    --dialog-header-text: #FFFFFF;
+    --dialog-panel-bg: #F8FAFC;
+    --dialog-panel-border: #E2E8F0;
+    --dialog-footer-bg: #F8FAFC;
+    --dialog-footer-border: #E2E8F0;
+    --dialog-border: #CBD5E1;
+    --dialog-text: #1E293B;
+    --dialog-text-muted: #64748B;
+    --dialog-btn-secondary-bg: #FFFFFF;
+    --dialog-btn-secondary-hover: #F1F5F9;
+    --dialog-btn-secondary-border: #CBD5E1;
+    --dialog-btn-secondary-text: #334155;
+
+    /* Form Controls */
+    --input-bg: #FFFFFF;
+    --input-border: #CBD5E1;
+    --input-border-focus: #185ABD;
+    --input-text: #1E293B;
+    --input-placeholder: #94A3B8;
+
+    /* Backstage */
+    --backstage-sidebar-bg: #185ABD;
+    --backstage-sidebar-hover: #104A9B;
+    --backstage-sidebar-active: #0D3E82;
+    --backstage-content-bg: #F3F2F1;
+    --backstage-card-bg: #FFFFFF;
+    --backstage-card-hover: #F8FAFC;
+    --backstage-border: #E1DFDD;
+
+    /* Side Panes */
+    --pane-bg: #F9FBFD;
+    --pane-header-bg: #F1F5F9;
+    --pane-border: #E2E8F0;
+    --pane-card-bg: #FFFFFF;
+    --pane-card-hover: #F8FAFC;
+    --pane-card-active: #E0ECFF;
+
+    /* Icons */
     --icon-sheet-fill: #FFFFFF;
     --icon-sheet-stroke: #605E5C;
     --icon-sheet-substroke: #94A3B8;
@@ -21,6 +215,108 @@
   }
 
   .dark {
+    /* Brand & Accent in Dark Mode */
+    --brand-primary: #185ABD;
+    --brand-primary-hover: #2563EB;
+    --brand-primary-dark: #104A9B;
+    --brand-accent: #479EF5;
+
+    /* App Shell */
+    --app-bg: #181818;
+    --app-text: #F1F5F9;
+    --app-text-muted: #94A3B8;
+    --app-border: #2D2D2D;
+    --app-border-subtle: #242424;
+
+    /* Titlebar */
+    --titlebar-bg: #1E1E1E;
+    --titlebar-border: #2B2B2B;
+    --titlebar-text: #F8FAFC;
+
+    /* Status Bar */
+    --statusbar-bg: #1E1E1E;
+    --statusbar-border: #2B2B2B;
+    --statusbar-text: #F8FAFC;
+
+    /* Ribbon */
+    --ribbon-bg: #1E1E1E;
+    --ribbon-toolbar-bg: #252526;
+    --ribbon-tab-active-bg: #2B2D30;
+    --ribbon-tab-active-text: #60A5FA;
+    --ribbon-border: #2D2D2D;
+    --ribbon-btn-hover: #333333;
+    --ribbon-btn-active: #1E3A5F;
+    --ribbon-text: #E2E8F0;
+    --ribbon-text-muted: #94A3B8;
+
+    /* Surfaces & Popovers */
+    --surface-primary: #252526;
+    --surface-secondary: #2A2A2A;
+    --surface-tertiary: #303030;
+    --surface-hover: #333333;
+    --surface-active: #1A365D;
+    --surface-border: #383838;
+    --surface-text: #F1F5F9;
+    --surface-text-muted: #94A3B8;
+
+    /* Active Options & Selections */
+    --option-active-bg: #1A365D;
+    --option-active-text: #60A5FA;
+    --option-active-border: #3B82F6;
+
+    /* Canvas Workspace */
+    --canvas-bg: #1E1E1E;
+    --canvas-paper: #FFFFFF;
+    --canvas-text: #1E293B;
+
+    /* Ruler */
+    --ruler-bg: #1E1E1E;
+    --ruler-printable-bg: #2A2A2A;
+    --ruler-margin-bg: #202020;
+    --ruler-border: #2D2D2D;
+    --ruler-ticks: #94A3B8;
+
+    /* Dialogs */
+    --dialog-bg: #202020;
+    --dialog-header-bg: #2B2B2B;
+    --dialog-header-text: #F8FAFC;
+    --dialog-panel-bg: #262626;
+    --dialog-panel-border: #383838;
+    --dialog-footer-bg: #202020;
+    --dialog-footer-border: #383838;
+    --dialog-border: #383838;
+    --dialog-text: #E2E8F0;
+    --dialog-text-muted: #94A3B8;
+    --dialog-btn-secondary-bg: #2D2D2D;
+    --dialog-btn-secondary-hover: #383838;
+    --dialog-btn-secondary-border: #484848;
+    --dialog-btn-secondary-text: #E2E8F0;
+
+    /* Form Controls */
+    --input-bg: #2A2A2A;
+    --input-border: #404040;
+    --input-border-focus: #3B82F6;
+    --input-text: #F1F5F9;
+    --input-placeholder: #64748B;
+
+    /* Backstage */
+    --backstage-sidebar-bg: #1B1B1C;
+    --backstage-sidebar-hover: #262628;
+    --backstage-sidebar-active: #1A365D;
+    --backstage-content-bg: #222224;
+    --backstage-card-bg: #2A2A2C;
+    --backstage-card-hover: #333336;
+    --backstage-border: #383838;
+
+    /* Side Panes */
+    --pane-bg: #202020;
+    --pane-header-bg: #252526;
+    --pane-border: #333333;
+    --pane-card-bg: #282828;
+    --pane-card-hover: #303030;
+    --pane-card-active: #1A365D;
+
+    /* Icons */
     --icon-sheet-fill: #2D2D2D;
     --icon-sheet-stroke: #A6A6A6;
     --icon-sheet-substroke: #64748B;
@@ -33,6 +329,22 @@
     --icon-subtle-cyan: #162C3D;
   }
 
+  /* Light Theme Variant */
+  [data-theme="light"] {
+    --titlebar-bg: #EDEBE9;
+    --titlebar-border: #D2D0CE;
+    --titlebar-text: #323130;
+    --statusbar-bg: #EDEBE9;
+    --statusbar-border: #D2D0CE;
+    --statusbar-text: #323130;
+  }
+
+  /* Dark Canvas Variant */
+  [data-canvas-theme="dark"] {
+    --canvas-paper: #222225;
+    --canvas-text: #E0E0E0;
+  }
+
   body {
     font-family: 'Plus Jakarta Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
   }
@@ -41,28 +353,28 @@
   .dark input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
   .dark select,
   .dark textarea {
-    background-color: #2A2A2A;
-    color: #F1F5F9;
-    border-color: #404040;
+    background-color: var(--input-bg);
+    color: var(--input-text);
+    border-color: var(--input-border);
   }
 
   .dark input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):focus,
   .dark select:focus,
   .dark textarea:focus {
-    border-color: #3B82F6;
-    background-color: #303030;
+    border-color: var(--input-border-focus);
+    background-color: var(--surface-hover);
   }
 
   .dark input::placeholder,
   .dark textarea::placeholder {
-    color: #94A3B8;
+    color: var(--input-placeholder);
   }
 
   .dark input:-webkit-autofill,
   .dark input:-webkit-autofill:hover, 
   .dark input:-webkit-autofill:focus {
-    -webkit-text-fill-color: #F1F5F9;
-    -webkit-box-shadow: 0 0 0px 1000px #2A2A2A inset;
+    -webkit-text-fill-color: var(--input-text);
+    -webkit-box-shadow: 0 0 0px 1000px var(--input-bg) inset;
     transition: background-color 5000s ease-in-out 0s;
   }
 }
@@ -107,54 +419,94 @@
 }
 
 /* Rich Content Editable Area */
-.document-editor-content:focus {
+.document-editor-content:focus,
+.web-layout-content:focus {
   outline: none;
 }
 
-.document-editor-content p {
+.document-editor-content p,
+.read-mode-content p,
+.web-layout-content p,
+.doc-html-content p {
   margin-bottom: 0.75em;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
-.document-editor-content h1 {
+.document-editor-content h1,
+.read-mode-content h1,
+.web-layout-content h1,
+.doc-html-content h1 {
   font-size: 24pt;
   font-weight: 700;
   color: #185ABD;
-  margin-top: 1em;
+  margin-top: 1.1em;
   margin-bottom: 0.4em;
-  line-height: 1.2;
-}
-
-.document-editor-content h2 {
-  font-size: 18pt;
-  font-weight: 600;
-  color: #2B579A;
-  margin-top: 0.8em;
-  margin-bottom: 0.3em;
   line-height: 1.25;
 }
 
-.document-editor-content h3 {
+.document-editor-content h2,
+.read-mode-content h2,
+.web-layout-content h2,
+.doc-html-content h2 {
+  font-size: 18pt;
+  font-weight: 600;
+  color: #2B579A;
+  margin-top: 0.9em;
+  margin-bottom: 0.35em;
+  line-height: 1.3;
+}
+
+.document-editor-content h3,
+.read-mode-content h3,
+.web-layout-content h3,
+.doc-html-content h3 {
   font-size: 14pt;
   font-weight: 600;
   color: #323130;
-  margin-top: 0.6em;
+  margin-top: 0.7em;
   margin-bottom: 0.25em;
 }
 
-.document-editor-content ul {
+.document-editor-content h4,
+.read-mode-content h4,
+.web-layout-content h4,
+.doc-html-content h4 {
+  font-size: 12pt;
+  font-weight: 600;
+  color: #323130;
+  margin-top: 0.5em;
+  margin-bottom: 0.2em;
+}
+
+.document-editor-content ul,
+.read-mode-content ul,
+.web-layout-content ul,
+.doc-html-content ul {
   list-style-type: disc;
   padding-left: 2rem;
   margin-bottom: 0.75em;
 }
 
-.document-editor-content ol {
+.document-editor-content ol,
+.read-mode-content ol,
+.web-layout-content ol,
+.doc-html-content ol {
   list-style-type: decimal;
   padding-left: 2rem;
   margin-bottom: 0.75em;
 }
 
-.document-editor-content blockquote {
+.document-editor-content li,
+.read-mode-content li,
+.web-layout-content li,
+.doc-html-content li {
+  margin-bottom: 0.25em;
+}
+
+.document-editor-content blockquote,
+.read-mode-content blockquote,
+.web-layout-content blockquote,
+.doc-html-content blockquote {
   border-left: 3px solid #185ABD;
   padding-left: 1rem;
   margin-left: 0;
@@ -164,40 +516,163 @@
   margin-bottom: 0.75em;
 }
 
-.document-editor-content table {
+.document-editor-content table,
+.read-mode-content table,
+.web-layout-content table,
+.doc-html-content table {
   width: 100%;
   border-collapse: collapse;
+  margin-top: 1em;
   margin-bottom: 1em;
 }
 
 .document-editor-content table,
 .document-editor-content th,
-.document-editor-content td {
+.document-editor-content td,
+.read-mode-content table,
+.read-mode-content th,
+.read-mode-content td,
+.web-layout-content table,
+.web-layout-content th,
+.web-layout-content td,
+.doc-html-content table,
+.doc-html-content th,
+.doc-html-content td {
   border: 1px solid #D2D0CE;
 }
 
-.document-editor-content th {
+.document-editor-content th,
+.read-mode-content th,
+.web-layout-content th,
+.doc-html-content th {
   background-color: #F3F2F1;
   font-weight: 600;
   padding: 8px 12px;
   text-align: left;
 }
 
-.document-editor-content td {
+.document-editor-content td,
+.read-mode-content td,
+.web-layout-content td,
+.doc-html-content td {
   padding: 8px 12px;
 }
 
-.document-editor-content hr {
+.document-editor-content hr,
+.read-mode-content hr,
+.web-layout-content hr,
+.doc-html-content hr {
   border: none;
   border-top: 1px solid #D2D0CE;
   margin: 1.5em 0;
 }
 
-.document-editor-content img {
+.document-editor-content img,
+.read-mode-content img,
+.web-layout-content img,
+.doc-html-content img {
   max-width: 100%;
   height: auto;
   border-radius: 2px;
   display: inline-block;
+}
+
+.document-editor-content strong,
+.read-mode-content strong,
+.web-layout-content strong,
+.doc-html-content strong {
+  font-weight: 700;
+}
+
+.document-editor-content em,
+.read-mode-content em,
+.web-layout-content em,
+.doc-html-content em {
+  font-style: italic;
+}
+
+.document-editor-content u,
+.read-mode-content u,
+.web-layout-content u,
+.doc-html-content u {
+  text-decoration: underline;
+}
+
+.document-editor-content s,
+.read-mode-content s,
+.web-layout-content s,
+.doc-html-content s {
+  text-decoration: line-through;
+}
+
+.document-editor-content sub,
+.read-mode-content sub,
+.web-layout-content sub,
+.doc-html-content sub {
+  vertical-align: sub;
+  font-size: smaller;
+}
+
+.document-editor-content sup,
+.read-mode-content sup,
+.web-layout-content sup,
+.doc-html-content sup {
+  vertical-align: super;
+  font-size: smaller;
+}
+
+/* Dark theme overrides for rendered HTML */
+.dark .read-mode-content h1,
+.dark .web-layout-content h1,
+.dark .doc-html-content h1 {
+  color: #60A5FA;
+}
+
+.dark .read-mode-content h2,
+.dark .web-layout-content h2,
+.dark .doc-html-content h2 {
+  color: #93C5FD;
+}
+
+.dark .read-mode-content h3,
+.dark .read-mode-content h4,
+.dark .web-layout-content h3,
+.dark .web-layout-content h4,
+.dark .doc-html-content h3,
+.dark .doc-html-content h4 {
+  color: #E2E8F0;
+}
+
+.dark .read-mode-content table,
+.dark .read-mode-content th,
+.dark .read-mode-content td,
+.dark .web-layout-content table,
+.dark .web-layout-content th,
+.dark .web-layout-content td,
+.dark .doc-html-content table,
+.dark .doc-html-content th,
+.dark .doc-html-content td {
+  border-color: #475569;
+}
+
+.dark .read-mode-content th,
+.dark .web-layout-content th,
+.dark .doc-html-content th {
+  background-color: #334155;
+  color: #F8FAFC;
+}
+
+.dark .read-mode-content td,
+.dark .web-layout-content td,
+.dark .doc-html-content td {
+  color: #E2E8F0;
+}
+
+.dark .read-mode-content blockquote,
+.dark .web-layout-content blockquote,
+.dark .doc-html-content blockquote {
+  border-left-color: #60A5FA;
+  color: #94A3B8;
 }
 
 /* Ruler tick styling */
@@ -244,13 +719,49 @@
 
 /* Print Handling for 100% Vector Quality PDF/Print Output */
 @media print {
-  body {
-    background: white !important;
-    overflow: visible !important;
+  @page {
+    margin: 0;
+    size: auto;
   }
 
-  .no-print {
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    overflow: visible !important;
+    height: auto !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Reset all fixed/hidden containers that cause truncation in fallback print */
+  #root,
+  .h-screen,
+  .w-screen,
+  .overflow-hidden {
+    overflow: visible !important;
+    height: auto !important;
+    width: auto !important;
+    position: static !important;
+  }
+
+  .no-print,
+  [data-no-print="true"] {
     display: none !important;
+    visibility: hidden !important;
+  }
+
+  #docx-canvas-scroll-container {
+    overflow: visible !important;
+    height: auto !important;
+    width: auto !important;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    position: static !important;
   }
 
   .document-page-container {
@@ -266,6 +777,18 @@
     width: 100% !important;
     min-height: auto !important;
     page-break-after: always;
+  }
+
+  .print-page-sheet {
+    page-break-after: always !important;
+    break-after: page !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .print-page-sheet:last-child {
+    page-break-after: avoid !important;
+    break-after: avoid !important;
   }
 }
 
@@ -366,25 +889,27 @@
 
 /* 1. Modal Dialog Windows & Containers */
 .dark .fixed.inset-0:not(.bg-white):not([data-tauri-drag-region]) > div:not(.document-page-container) {
-  background-color: #202020 !important;
-  color: #E2E8F0 !important;
-  border-color: #383838 !important;
+  background-color: var(--dialog-bg) !important;
+  color: var(--dialog-text) !important;
+  border-color: var(--dialog-border) !important;
 }
 
 .dark [role="dialog"],
-.dark .office-dialog-window {
-  background-color: #202020 !important;
-  color: #E2E8F0 !important;
-  border-color: #383838 !important;
+.dark .office-dialog-window,
+.office-dialog-window {
+  background-color: var(--dialog-bg) !important;
+  color: var(--dialog-text) !important;
+  border-color: var(--dialog-border) !important;
 }
 
 /* 2. Dialog Headers / Titlebars */
 .dark .fixed.inset-0:not(.bg-white) .bg-\[\#185ABD\]:not(button):not(.pill-badge),
 .dark [role="dialog"] .bg-\[\#185ABD\]:not(button):not(.pill-badge),
-.dark .office-dialog-header {
-  background-color: #2B2B2B !important;
-  color: #F8FAFC !important;
-  border-bottom: 1px solid #383838 !important;
+.dark .office-dialog-header,
+.office-dialog-header {
+  background-color: var(--dialog-header-bg) !important;
+  color: var(--dialog-header-text) !important;
+  border-bottom: 1px solid var(--dialog-border) !important;
 }
 
 /* 3. Dialog Sub-panels, Group Boxes, and Preview Zones */
@@ -396,10 +921,11 @@
 .dark [role="dialog"] .bg-white:not(canvas):not(.document-page),
 .dark [role="dialog"] .bg-slate-50,
 .dark [role="dialog"] .bg-slate-100,
-.dark .office-dialog-panel {
-  background-color: #262626 !important;
-  color: #E2E8F0 !important;
-  border-color: #383838 !important;
+.dark .office-dialog-panel,
+.office-dialog-panel {
+  background-color: var(--dialog-panel-bg) !important;
+  color: var(--dialog-text) !important;
+  border-color: var(--dialog-panel-border) !important;
 }
 
 /* 4. Dialog Inputs, Selects, and Textareas */
@@ -410,10 +936,12 @@
 .dark [role="dialog"] select,
 .dark [role="dialog"] textarea,
 .dark .office-dialog-input,
-.dark .office-dialog-select {
-  background-color: #2D2D2D !important;
-  color: #F8FAFC !important;
-  border-color: #484848 !important;
+.dark .office-dialog-select,
+.office-dialog-input,
+.office-dialog-select {
+  background-color: var(--input-bg) !important;
+  color: var(--input-text) !important;
+  border-color: var(--input-border) !important;
 }
 
 .dark .fixed.inset-0:not(.bg-white) input:focus,
@@ -421,16 +949,19 @@
 .dark .fixed.inset-0:not(.bg-white) textarea:focus,
 .dark [role="dialog"] input:focus,
 .dark [role="dialog"] select:focus,
-.dark [role="dialog"] textarea:focus {
-  border-color: #3B82F6 !important;
+.dark [role="dialog"] textarea:focus,
+.office-dialog-input:focus,
+.office-dialog-select:focus {
+  border-color: var(--input-border-focus) !important;
   outline: none !important;
 }
 
 /* 5. Dialog Footers */
 .dark .fixed.inset-0:not(.bg-white) .border-t,
 .dark [role="dialog"] .border-t,
-.dark .office-dialog-footer {
-  border-color: #383838 !important;
+.dark .office-dialog-footer,
+.office-dialog-footer {
+  border-color: var(--dialog-footer-border) !important;
 }
 
 /* 6. Dialog Secondary / Cancel Buttons */
@@ -440,30 +971,32 @@
 .dark [role="dialog"] button.bg-white,
 .dark [role="dialog"] button.bg-slate-50,
 .dark [role="dialog"] button.bg-slate-100,
-.dark .office-dialog-btn-secondary {
-  background-color: #2D2D2D !important;
-  color: #E2E8F0 !important;
-  border-color: #484848 !important;
+.dark .office-dialog-btn-secondary,
+.office-dialog-btn-secondary {
+  background-color: var(--dialog-btn-secondary-bg) !important;
+  color: var(--dialog-btn-secondary-text) !important;
+  border-color: var(--dialog-btn-secondary-border) !important;
 }
 
 .dark .fixed.inset-0:not(.bg-white) button.bg-white:hover,
 .dark .fixed.inset-0:not(.bg-white) button.bg-slate-100:hover,
 .dark [role="dialog"] button.bg-white:hover,
-.dark [role="dialog"] button.bg-slate-100:hover {
-  background-color: #383838 !important;
-  color: #FFFFFF !important;
+.dark [role="dialog"] button.bg-slate-100:hover,
+.office-dialog-btn-secondary:hover {
+  background-color: var(--dialog-btn-secondary-hover) !important;
+  color: var(--app-text) !important;
 }
 
 /* 7. Dialog Primary Action Buttons */
 .dark .fixed.inset-0:not(.bg-white) button.bg-\[\#185ABD\],
 .dark [role="dialog"] button.bg-\[\#185ABD\] {
-  background-color: #185ABD !important;
+  background-color: var(--brand-primary) !important;
   color: #FFFFFF !important;
 }
 
 .dark .fixed.inset-0:not(.bg-white) button.bg-\[\#185ABD\]:hover,
 .dark [role="dialog"] button.bg-\[\#185ABD\]:hover {
-  background-color: #2563EB !important;
+  background-color: var(--brand-primary-hover) !important;
 }
 
 /* 8. Text colors inside Dialogs */
@@ -473,14 +1006,14 @@
 .dark [role="dialog"] .text-slate-900,
 .dark [role="dialog"] .text-slate-800,
 .dark [role="dialog"] .text-slate-700 {
-  color: #E2E8F0 !important;
+  color: var(--dialog-text) !important;
 }
 
 .dark .fixed.inset-0:not(.bg-white) .text-slate-600,
 .dark .fixed.inset-0:not(.bg-white) .text-slate-500,
 .dark [role="dialog"] .text-slate-600,
 .dark [role="dialog"] .text-slate-500 {
-  color: #94A3B8 !important;
+  color: var(--dialog-text-muted) !important;
 }
 
 /* 9. List and Table items hover inside Dialogs */
@@ -490,8 +1023,8 @@
 .dark [role="dialog"] .hover\:bg-slate-50:hover,
 .dark [role="dialog"] .hover\:bg-slate-100:hover,
 .dark [role="dialog"] .hover\:bg-slate-200:hover {
-  background-color: #333333 !important;
-  color: #FFFFFF !important;
+  background-color: var(--surface-hover) !important;
+  color: var(--surface-text) !important;
 }
 
 /* 10. Dialog Borders and Separators */
@@ -501,21 +1034,21 @@
 .dark [role="dialog"] .border-slate-100,
 .dark [role="dialog"] .border-slate-200,
 .dark [role="dialog"] .border-slate-300 {
-  border-color: #383838 !important;
+  border-color: var(--dialog-border) !important;
 }
 
 /* 11. Backstage Options Panels in Dark Mode */
 .dark .bg-slate-50.border.border-slate-200 {
-  background-color: #202020 !important;
-  border-color: #383838 !important;
-  color: #E2E8F0 !important;
+  background-color: var(--backstage-card-bg) !important;
+  border-color: var(--backstage-border) !important;
+  color: var(--surface-text) !important;
 }
 
 /* 12. Office Ribbon Command Toolbar in Dark Mode */
 .dark .h-24 {
-  background-color: #252526 !important;
-  color: #E2E8F0 !important;
-  border-color: #383838 !important;
+  background-color: var(--ribbon-toolbar-bg) !important;
+  color: var(--ribbon-text) !important;
+  border-color: var(--ribbon-border) !important;
 }
 
 .dark .h-24 .border-r,
@@ -523,30 +1056,164 @@
 .dark .h-24 .border-slate-300,
 .dark .h-24 .border-\[\#E1DFDD\],
 .dark .h-24 .border-\[\#D2D0CE\] {
-  border-color: #383838 !important;
+  border-color: var(--ribbon-border) !important;
 }
 
 .dark .h-24 .hover\:bg-slate-100:hover,
 .dark .h-24 .hover\:bg-slate-200:hover,
 .dark .h-24 .hover\:bg-\[\#E1DFDD\]\/60:hover {
-  background-color: #333333 !important;
-  color: #FFFFFF !important;
+  background-color: var(--ribbon-btn-hover) !important;
+  color: var(--ribbon-text) !important;
 }
 
 .dark .h-24 .text-slate-700,
 .dark .h-24 .text-slate-800,
 .dark .h-24 .text-slate-900 {
-  color: #E2E8F0 !important;
+  color: var(--ribbon-text) !important;
 }
 
 .dark .h-24 .text-slate-500,
 .dark .h-24 .text-slate-400 {
-  color: #94A3B8 !important;
+  color: var(--ribbon-text-muted) !important;
 }
 
 .dark .h-24 select,
 .dark .h-24 input {
-  background-color: #2D2D2D !important;
-  color: #F8FAFC !important;
-  border-color: #484848 !important;
+  background-color: var(--input-bg) !important;
+  color: var(--input-text) !important;
+  border-color: var(--input-border) !important;
+}
+
+/* 13. Universal Ribbon Dropdown Popovers */
+.office-ribbon [class*="absolute"][class*="z-50"],
+.office-ribbon [class*="absolute"][class*="z-40"] {
+  background-color: var(--surface-primary) !important;
+  color: var(--surface-text) !important;
+  border-color: var(--surface-border) !important;
+}
+
+.office-ribbon [class*="absolute"][class*="z-50"] button,
+.office-ribbon [class*="absolute"][class*="z-40"] button {
+  color: var(--surface-text);
+}
+
+.office-ribbon [class*="absolute"][class*="z-50"] button:hover,
+.office-ribbon [class*="absolute"][class*="z-40"] button:hover {
+  background-color: var(--surface-hover) !important;
+  color: var(--surface-text) !important;
+}
+
+.office-ribbon [class*="absolute"][class*="z-50"] .text-slate-800,
+.office-ribbon [class*="absolute"][class*="z-50"] .text-slate-700,
+.office-ribbon [class*="absolute"][class*="z-40"] .text-slate-800,
+.office-ribbon [class*="absolute"][class*="z-40"] .text-slate-700 {
+  color: var(--surface-text) !important;
+}
+
+.office-ribbon [class*="absolute"][class*="z-50"] .text-slate-400,
+.office-ribbon [class*="absolute"][class*="z-50"] .text-slate-500,
+.office-ribbon [class*="absolute"][class*="z-40"] .text-slate-400,
+.office-ribbon [class*="absolute"][class*="z-40"] .text-slate-500 {
+  color: var(--surface-text-muted) !important;
+}
+
+.office-ribbon [class*="absolute"][class*="z-50"] .border-slate-100,
+.office-ribbon [class*="absolute"][class*="z-50"] .border-slate-200,
+.office-ribbon [class*="absolute"][class*="z-50"] .border-slate-300,
+.office-ribbon [class*="absolute"][class*="z-40"] .border-slate-100,
+.office-ribbon [class*="absolute"][class*="z-40"] .border-slate-200,
+.office-ribbon [class*="absolute"][class*="z-40"] .border-slate-300 {
+  border-color: var(--surface-border) !important;
+}
+
+/* 14. Active & Selected Options Universal Theming */
+.bg-brand-primary\/10,
+.bg-blue-50,
+.bg-blue-50\/80,
+.bg-blue-50\/70,
+.bg-blue-50\/50,
+.bg-blue-100,
+.bg-surface-active {
+  background-color: var(--option-active-bg) !important;
+  color: var(--option-active-text) !important;
+}
+
+.text-brand-primary,
+.text-\[\#185ABD\] {
+  color: var(--option-active-text) !important;
+}
+
+.border-brand-primary,
+.border-\[\#185ABD\] {
+  border-color: var(--option-active-border) !important;
+}
+
+.dark .bg-brand-primary\/10,
+.dark .bg-blue-50,
+.dark .bg-blue-50\/80,
+.dark .bg-blue-50\/70,
+.dark .bg-blue-50\/50,
+.dark .bg-blue-100,
+.dark .bg-surface-active,
+.dark [role="dialog"] .bg-brand-primary\/10,
+.dark [role="dialog"] .bg-blue-50,
+.dark [role="dialog"] .bg-blue-50\/80,
+.dark [role="dialog"] .bg-blue-100,
+.dark [role="dialog"] .bg-surface-active,
+.dark .fixed.inset-0 .bg-brand-primary\/10,
+.dark .fixed.inset-0 .bg-blue-50,
+.dark .fixed.inset-0 .bg-blue-50\/80,
+.dark .fixed.inset-0 .bg-blue-100,
+.dark .fixed.inset-0 .bg-surface-active,
+.dark .office-ribbon [class*="absolute"] .bg-brand-primary\/10,
+.dark .office-ribbon [class*="absolute"] .bg-blue-50,
+.dark .office-ribbon [class*="absolute"] .bg-surface-active {
+  background-color: var(--option-active-bg) !important;
+  color: var(--option-active-text) !important;
+}
+
+.dark .text-brand-primary,
+.dark .text-\[\#185ABD\],
+.dark [role="dialog"] .text-brand-primary,
+.dark [role="dialog"] .text-\[\#185ABD\],
+.dark .fixed.inset-0 .text-brand-primary,
+.dark .fixed.inset-0 .text-\[\#185ABD\],
+.dark .office-ribbon [class*="absolute"] .text-brand-primary,
+.dark .office-ribbon [class*="absolute"] .text-\[\#185ABD\] {
+  color: var(--option-active-text) !important;
+}
+
+.dark .border-brand-primary,
+.dark .border-\[\#185ABD\],
+.dark [role="dialog"] .border-brand-primary,
+.dark [role="dialog"] .border-\[\#185ABD\],
+.dark .fixed.inset-0 .border-brand-primary,
+.dark .fixed.inset-0 .border-\[\#185ABD\] {
+  border-color: var(--option-active-border) !important;
+}
+
+.dark .ring-brand-primary,
+.dark .ring-brand-primary\/20,
+.dark .ring-\[\#185ABD\],
+.dark .ring-\[\#185ABD\]\/20,
+.dark .ring-\[\#185ABD\]\/30,
+.dark .ring-\[\#185ABD\]\/40 {
+  --tw-ring-color: var(--option-active-border) !important;
+}
+
+.bg-brand-primary\/10 svg,
+.bg-blue-50 svg,
+.bg-blue-50\/80 svg,
+.bg-surface-active svg,
+.dark .bg-brand-primary\/10 svg,
+.dark .bg-blue-50 svg,
+.dark .bg-blue-50\/80 svg,
+.dark .bg-surface-active svg,
+.dark [role="dialog"] .bg-brand-primary\/10 svg,
+.dark [role="dialog"] .bg-blue-50 svg,
+.dark .fixed.inset-0 svg.text-brand-primary,
+.dark .fixed.inset-0 svg.text-\[\#185ABD\],
+.dark .office-ribbon [class*="absolute"] svg.text-brand-primary,
+.dark .office-ribbon [class*="absolute"] svg.text-\[\#185ABD\] {
+  color: var(--option-active-text) !important;
 }

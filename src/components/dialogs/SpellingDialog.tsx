@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   CheckCircle2,
@@ -38,6 +38,12 @@ export const SpellingDialog: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'review' | 'dictionary'>('review');
   const [selectedWordIndex, setSelectedWordIndex] = useState(0);
+
+  useEffect(() => {
+    if (isSpellingDialogOpen) {
+      setSelectedWordIndex(0);
+    }
+  }, [isSpellingDialogOpen]);
 
   if (!isSpellingDialogOpen) return null;
 
@@ -79,16 +85,16 @@ export const SpellingDialog: React.FC = () => {
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-150"
     >
-      <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-full max-w-xl overflow-hidden flex flex-col max-h-[85vh]">
         {/* Header */}
-        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-3 flex items-center justify-between">
+        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <BookOpen className="w-5 h-5 text-white" />
-            <h2 className="font-semibold text-sm">Editor: Proofing & Spellcheck</h2>
+            <BookOpen className="w-5 h-5 text-brand-primary" />
+            <h2 className="font-semibold text-sm text-dialog-text">Editor: Proofing & Spellcheck</h2>
           </div>
           <button
             onClick={() => setSpellingDialogOpen(false)}
-            className="p-1 hover:bg-white/20 rounded transition text-white/90 hover:text-white"
+            className="p-1 hover:bg-surface-hover rounded transition text-dialog-text-muted hover:text-dialog-text cursor-pointer"
             title="Close"
           >
             <X className="w-4 h-4" />
@@ -96,38 +102,38 @@ export const SpellingDialog: React.FC = () => {
         </div>
 
         {/* Tab navigation & Real-time toggle */}
-        <div className="bg-slate-50 border-b border-slate-200 px-4 py-2 flex items-center justify-between dark:bg-[#252526] dark:border-slate-700">
+        <div className="bg-dialog-panel-bg border-b border-dialog-panel-border px-4 py-2 flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <button
               onClick={() => setActiveTab('review')}
-              className={`px-3 py-1 text-xs font-medium rounded transition flex items-center gap-1.5 ${
+              className={`px-3 py-1 text-xs font-medium rounded transition flex items-center gap-1.5 cursor-pointer ${
                 activeTab === 'review'
-                  ? 'bg-white shadow-xs text-[#185ABD] font-semibold border border-slate-200'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-dialog-bg shadow-xs text-brand-primary font-semibold border border-dialog-panel-border'
+                  : 'text-dialog-text-muted hover:text-dialog-text'
               }`}
             >
-              <AlertCircle className="w-3.5 h-3.5" />
+              {activeTab === 'review' ? <Check className="w-3.5 h-3.5 text-brand-primary" /> : <AlertCircle className="w-3.5 h-3.5" />}
               <span>Issues ({errorCount})</span>
             </button>
             <button
               onClick={() => setActiveTab('dictionary')}
-              className={`px-3 py-1 text-xs font-medium rounded transition flex items-center gap-1.5 ${
+              className={`px-3 py-1 text-xs font-medium rounded transition flex items-center gap-1.5 cursor-pointer ${
                 activeTab === 'dictionary'
-                  ? 'bg-white shadow-xs text-[#185ABD] font-semibold border border-slate-200'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-dialog-bg shadow-xs text-brand-primary font-semibold border border-dialog-panel-border'
+                  : 'text-dialog-text-muted hover:text-dialog-text'
               }`}
             >
-              <BookOpen className="w-3.5 h-3.5" />
+              {activeTab === 'dictionary' ? <Check className="w-3.5 h-3.5 text-brand-primary" /> : <BookOpen className="w-3.5 h-3.5" />}
               <span>Custom Dictionary ({customDictionary.length})</span>
             </button>
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+          <label className="flex items-center gap-2 text-xs text-dialog-text cursor-pointer select-none">
             <input
               type="checkbox"
               checked={isSpellCheckEnabled}
               onChange={toggleSpellCheck}
-              className="accent-[#185ABD] w-3.5 h-3.5 rounded"
+              className="accent-brand-primary w-3.5 h-3.5 rounded"
             />
             <span className="font-medium">Check as you type</span>
           </label>
@@ -138,18 +144,18 @@ export const SpellingDialog: React.FC = () => {
           {activeTab === 'review' ? (
             errorCount === 0 ? (
               <div className="text-center py-10 px-4">
-                <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-3">
+                <div className="w-14 h-14 bg-emerald-500/10 text-emerald-500 rounded-full flex items-center justify-center mx-auto mb-3">
                   <CheckCircle2 className="w-8 h-8" />
                 </div>
-                <h3 className="text-base font-semibold text-slate-800 mb-1">
+                <h3 className="text-base font-semibold text-dialog-text mb-1">
                   You're all set!
                 </h3>
-                <p className="text-xs text-slate-500 max-w-sm mx-auto mb-4">
+                <p className="text-xs text-dialog-text-muted max-w-sm mx-auto mb-4">
                   No spelling or grammatical issues detected in your document. Your text follows standard English conventions.
                 </p>
                 <button
                   onClick={recheck}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded text-xs font-medium text-slate-700 transition"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-dialog-panel-bg hover:bg-surface-hover border border-dialog-panel-border rounded text-xs font-medium text-dialog-text transition cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Re-scan Document</span>
@@ -159,13 +165,13 @@ export const SpellingDialog: React.FC = () => {
               <div className="space-y-4">
                 {/* Misspelled word carousel / card */}
                 {currentError && (
-                  <div className="border border-rose-200 bg-rose-50/40 rounded-lg p-3.5">
+                  <div className="border border-rose-500/30 bg-rose-500/10 rounded-lg p-3.5">
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                        <span className="px-2 py-0.5 rounded text-xs font-bold bg-rose-500/20 text-rose-500 border border-rose-500/30">
                           {currentError.word}
                         </span>
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-dialog-text-muted">
                           Spelling issue ({selectedWordIndex + 1} of {errorCount})
                         </span>
                       </div>
@@ -173,14 +179,14 @@ export const SpellingDialog: React.FC = () => {
                         <button
                           disabled={selectedWordIndex <= 0}
                           onClick={() => setSelectedWordIndex((i) => Math.max(0, i - 1))}
-                          className="px-2 py-0.5 text-xs bg-white border border-slate-200 rounded hover:bg-slate-50 disabled:opacity-40 dark:bg-[#252526] dark:border-slate-700"
+                          className="px-2 py-0.5 text-xs bg-dialog-btn-secondary-bg border border-dialog-btn-secondary-border text-dialog-btn-secondary-text rounded hover:bg-dialog-btn-secondary-hover disabled:opacity-40 cursor-pointer"
                         >
                           Prev
                         </button>
                         <button
                           disabled={selectedWordIndex >= misspelledWords.length - 1}
                           onClick={() => setSelectedWordIndex((i) => Math.min(misspelledWords.length - 1, i + 1))}
-                          className="px-2 py-0.5 text-xs bg-white border border-slate-200 rounded hover:bg-slate-50 disabled:opacity-40 dark:bg-[#252526] dark:border-slate-700"
+                          className="px-2 py-0.5 text-xs bg-dialog-btn-secondary-bg border border-dialog-btn-secondary-border text-dialog-btn-secondary-text rounded hover:bg-dialog-btn-secondary-hover disabled:opacity-40 cursor-pointer"
                         >
                           Next
                         </button>
@@ -189,14 +195,14 @@ export const SpellingDialog: React.FC = () => {
 
                     {/* Context sentence */}
                     {currentError.contextSentence && (
-                      <div className="bg-white/80 border border-slate-200 rounded p-2 text-xs text-slate-700 italic mb-3 font-mono">
+                      <div className="bg-dialog-bg border border-dialog-panel-border rounded p-2 text-xs text-dialog-text italic mb-3 font-mono">
                         "{currentError.contextSentence}"
                       </div>
                     )}
 
                     {/* Suggestions */}
                     <div className="space-y-1.5 mb-3">
-                      <span className="text-[11px] font-semibold text-slate-600 block">
+                      <span className="text-[11px] font-semibold text-dialog-text-muted block">
                         Suggestions:
                       </span>
                       {currentError.suggestions.length > 0 ? (
@@ -204,23 +210,23 @@ export const SpellingDialog: React.FC = () => {
                           {currentError.suggestions.map((sug) => (
                             <div
                               key={sug}
-                              className="bg-white border border-slate-200 hover:border-[#185ABD] hover:bg-blue-50/40 rounded p-2 flex items-center justify-between transition group"
+                              className="bg-dialog-panel-bg border border-dialog-panel-border hover:border-brand-primary hover:bg-surface-hover rounded p-2 flex items-center justify-between transition group"
                             >
                               <div className="flex items-center gap-2">
-                                <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-                                <span className="font-semibold text-xs text-slate-800">{sug}</span>
+                                <Sparkles className="w-3.5 h-3.5 text-brand-primary" />
+                                <span className="font-semibold text-xs text-dialog-text">{sug}</span>
                               </div>
                               <div className="flex items-center gap-1">
                                 <button
                                   onClick={() => handleApplySuggestion(currentError.word, sug, false)}
-                                  className="px-2 py-0.5 text-[11px] font-medium bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white rounded hover:bg-[#104A9B] transition"
+                                  className="px-2 py-0.5 text-[11px] font-medium bg-brand-primary text-white rounded hover:bg-brand-hover transition cursor-pointer"
                                   title="Change this instance"
                                 >
                                   Change
                                 </button>
                                 <button
                                   onClick={() => handleApplySuggestion(currentError.word, sug, true)}
-                                  className="px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-slate-100 rounded"
+                                  className="px-1.5 py-0.5 text-[11px] bg-dialog-btn-secondary-bg border border-dialog-btn-secondary-border hover:bg-dialog-btn-secondary-hover text-dialog-btn-secondary-text rounded cursor-pointer"
                                   title="Change all instances"
                                 >
                                   All
@@ -230,27 +236,27 @@ export const SpellingDialog: React.FC = () => {
                           ))}
                         </div>
                       ) : (
-                        <p className="text-xs text-slate-500 italic">No direct suggestions found. Consider adding to dictionary or ignoring.</p>
+                        <p className="text-xs text-dialog-text-muted italic">No direct suggestions found. Consider adding to dictionary or ignoring.</p>
                       )}
                     </div>
 
                     {/* Actions Row */}
-                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-rose-200/60">
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-rose-500/20">
                       <button
                         onClick={() => handleIgnoreOnce(currentError)}
-                        className="px-2.5 py-1 text-xs bg-white border border-slate-300 hover:bg-slate-100 hover:border-slate-400 text-slate-700 rounded transition cursor-pointer font-medium dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+                        className="px-2.5 py-1 text-xs bg-dialog-btn-secondary-bg border border-dialog-btn-secondary-border hover:bg-dialog-btn-secondary-hover text-dialog-btn-secondary-text rounded transition cursor-pointer font-medium"
                       >
                         Ignore Once
                       </button>
                       <button
                         onClick={() => handleIgnoreAll(currentError.word)}
-                        className="px-2.5 py-1 text-xs bg-white border border-slate-300 hover:bg-slate-100 hover:border-slate-400 text-slate-700 rounded transition cursor-pointer font-medium dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+                        className="px-2.5 py-1 text-xs bg-dialog-btn-secondary-bg border border-dialog-btn-secondary-border hover:bg-dialog-btn-secondary-hover text-dialog-btn-secondary-text rounded transition cursor-pointer font-medium"
                       >
                         Ignore All
                       </button>
                       <button
                         onClick={() => handleAddToDict(currentError.word)}
-                        className="px-2.5 py-1 text-xs bg-white border border-blue-200 hover:bg-blue-50 text-[#185ABD] font-medium rounded transition flex items-center gap-1"
+                        className="px-2.5 py-1 text-xs bg-brand-primary/10 border border-brand-primary/30 hover:bg-brand-primary/20 text-brand-primary font-medium rounded transition flex items-center gap-1 cursor-pointer"
                       >
                         <Plus className="w-3 h-3" />
                         <span>Add to Dictionary</span>
@@ -261,7 +267,7 @@ export const SpellingDialog: React.FC = () => {
 
                 {/* All detected errors list overview */}
                 <div className="mt-4">
-                  <span className="text-xs font-semibold text-slate-700 block mb-2">
+                  <span className="text-xs font-semibold text-dialog-text block mb-2">
                     All Detected Words ({misspelledWords.length}):
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -269,10 +275,10 @@ export const SpellingDialog: React.FC = () => {
                       <button
                         key={item.id}
                         onClick={() => setSelectedWordIndex(idx)}
-                        className={`px-2 py-0.5 rounded text-xs transition border ${
+                        className={`px-2 py-0.5 rounded text-xs transition border cursor-pointer ${
                           selectedWordIndex === idx
                             ? 'bg-rose-600 text-white border-rose-700 font-semibold'
-                            : 'bg-white border-slate-200 text-slate-700 hover:border-rose-300'
+                            : 'bg-dialog-panel-bg border-dialog-panel-border text-dialog-text hover:border-rose-400'
                         }`}
                       >
                         {item.word}
@@ -285,17 +291,17 @@ export const SpellingDialog: React.FC = () => {
           ) : (
             // Custom Dictionary Tab
             <div className="space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+              <div className="flex items-center justify-between pb-2 border-b border-dialog-panel-border">
                 <div>
-                  <h4 className="text-xs font-semibold text-slate-800">User Added Words</h4>
-                  <p className="text-[11px] text-slate-500">
+                  <h4 className="text-xs font-semibold text-dialog-text">User Added Words</h4>
+                  <p className="text-[11px] text-dialog-text-muted">
                     Words in this list are recognized across all documents on this browser.
                   </p>
                 </div>
               </div>
 
               {customDictionary.length === 0 ? (
-                <div className="text-center py-8 text-xs text-slate-400 italic">
+                <div className="text-center py-8 text-xs text-dialog-text-muted italic">
                   Your custom dictionary is empty. Click "Add to Dictionary" on any highlighted word.
                 </div>
               ) : (
@@ -303,10 +309,10 @@ export const SpellingDialog: React.FC = () => {
                   {customDictionary.map((w) => (
                     <div
                       key={w}
-                      className="px-2.5 py-1 bg-slate-50 border border-slate-200 rounded text-xs text-slate-700 flex items-center justify-between dark:bg-[#252526] dark:border-slate-700"
+                      className="px-2.5 py-1 bg-dialog-panel-bg border border-dialog-panel-border rounded text-xs text-dialog-text flex items-center justify-between"
                     >
                       <span className="font-mono">{w}</span>
-                      <Check className="w-3 h-3 text-emerald-600" />
+                      <Check className="w-3 h-3 text-emerald-500" />
                     </div>
                   ))}
                 </div>
@@ -316,13 +322,13 @@ export const SpellingDialog: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex items-center justify-between dark:bg-[#252526] dark:border-slate-700">
-          <span className="text-[11px] text-slate-500">
+        <div className="bg-dialog-footer-bg border-t border-dialog-footer-border px-4 py-2.5 flex items-center justify-between">
+          <span className="text-[11px] text-dialog-text-muted">
             DocuWord Pro Real-time Lexicon Engine
           </span>
           <button
             onClick={() => setSpellingDialogOpen(false)}
-            className="px-4 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] hover:bg-[#104A9B] text-white text-xs font-medium rounded transition"
+            className="px-4 py-1.5 bg-brand-primary hover:bg-brand-hover text-white text-xs font-medium rounded transition cursor-pointer shadow-xs"
           >
             Done
           </button>

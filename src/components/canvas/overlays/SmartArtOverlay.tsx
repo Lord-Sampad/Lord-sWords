@@ -35,7 +35,7 @@ export const SmartArtOverlay: React.FC<SmartArtOverlayProps> = React.memo(({
 }) => {
   return (
     <div
-      className="absolute border-2 border-dashed border-[#185ABD] rounded-md pointer-events-none z-30 transition-none"
+      className="absolute border-2 border-dashed border-[#185ABD] rounded-md pointer-events-none z-30 transition-none no-print"
       style={{
         top: `${overlay.top}px`,
         left: `${overlay.left}px`,

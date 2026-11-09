@@ -191,11 +191,12 @@ export const OnlineVideoModal: React.FC<OnlineVideoModalProps> = ({ isOpen, onCl
                   <button
                     key={a}
                     onClick={() => setAlignment(a)}
-                    className={`flex-1 py-1 rounded capitalize text-center text-xs transition ${
+                    className={`flex-1 py-1 rounded capitalize text-center text-xs transition flex items-center justify-center gap-1 ${
                       alignment === a ? 'bg-white text-[#185ABD] font-semibold shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    {a}
+                    {alignment === a && <Check className="w-3 h-3 text-[#185ABD]" />}
+                    <span>{a}</span>
                   </button>
                 ))}
               </div>
@@ -207,11 +208,12 @@ export const OnlineVideoModal: React.FC<OnlineVideoModalProps> = ({ isOpen, onCl
                   <button
                     key={r}
                     onClick={() => setAspectRatio(r)}
-                    className={`flex-1 py-1 rounded text-center text-xs transition ${
+                    className={`flex-1 py-1 rounded text-center text-xs transition flex items-center justify-center gap-1 ${
                       aspectRatio === r ? 'bg-white text-[#185ABD] font-semibold shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    {r}
+                    {aspectRatio === r && <Check className="w-3 h-3 text-[#185ABD]" />}
+                    <span>{r}</span>
                   </button>
                 ))}
               </div>
