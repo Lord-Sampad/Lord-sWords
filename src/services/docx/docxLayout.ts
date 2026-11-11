@@ -447,24 +447,86 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
 
     if (block.type === 'table') {
       const tbl = block.data;
-      const numCols = Math.max(1, tbl.rows[0]?.cells.length || 1);
-      const colWidth = columnWidthPx / numCols;
       const themeColor = tbl.theme_color || '#185ABD';
       const styleOptions = tbl.style_options || { headerRow: true, bandedRows: true };
+      const startX = getColumnLeft(currentColumn);
+
+      // 1. Determine number of columns and column widths
+      let numCols = 1;
+      if (tbl.rows.length > 0 && tbl.rows[0].cells.length > 0) {
+        numCols = tbl.rows[0].cells.reduce((sum, cell) => sum + (cell.col_span || 1), 0);
+      }
+      numCols = Math.max(1, numCols);
+
+      let colWidths: number[] = [];
+      if (tbl.col_widths_px && tbl.col_widths_px.length === numCols) {
+        colWidths = [...tbl.col_widths_px];
+      } else {
+        const defaultColW = columnWidthPx / numCols;
+        colWidths = Array(numCols).fill(defaultColW);
+        tbl.col_widths_px = [...colWidths];
+      }
+
+      // Compute starting X position for each column
+      const colX: number[] = [];
+      let currentX = startX;
+      for (let c = 0; c < numCols; c++) {
+        colX[c] = currentX;
+        currentX += colWidths[c];
+      }
 
       for (let rIdx = 0; rIdx < tbl.rows.length; rIdx++) {
         const row = tbl.rows[rIdx];
-        const rowHeight = 28;
 
-        if (cursorY + rowHeight > marginTopPx + totalContentHeight) {
-          advanceToNextPageOrColumn();
+        // 2. First pass: Measure text wrapping for every cell in this row to determine required row height
+        interface CellLayoutInfo {
+          cell: TableCell;
+          cIdx: number;
+          cellX: number;
+          cellWidth: number;
+          lines: {
+            fragments: {
+              run: Run;
+              text: string;
+              runIdx: number;
+              charStart: number;
+              width: number;
+              fontPx: number;
+              fontPt: number;
+              runBold: boolean;
+              runColor: string;
+            }[];
+            lineWidth: number;
+            lineHeight: number;
+            alignment: 'left' | 'center' | 'right';
+          }[];
+          cellFill: string;
+          defaultStroke: string;
+          defaultWidth: number;
+          defaultEdges: any;
+          requiredHeight: number;
         }
 
-        const startX = getColumnLeft(currentColumn);
+        const rowCellInfos: (CellLayoutInfo | null)[] = [];
+        let maxRowHeight = 28; // Base minimum row height
+        let gridCol = 0;
 
         for (let cIdx = 0; cIdx < row.cells.length; cIdx++) {
           const cell = row.cells[cIdx];
-          const cellX = startX + cIdx * colWidth;
+          const span = cell.col_span || 1;
+
+          if (cell.is_merged) {
+            rowCellInfos.push(null);
+            gridCol += span;
+            continue;
+          }
+
+          const cellX = colX[gridCol] ?? (startX + gridCol * (columnWidthPx / numCols));
+          let cellWidth = 0;
+          for (let s = 0; s < span; s++) {
+            cellWidth += colWidths[gridCol + s] ?? (columnWidthPx / numCols);
+          }
+          gridCol += span;
 
           const preset = tbl.style_preset || 'plain_grid';
           const isHeader = (styleOptions.headerRow !== false && rIdx === 0);
@@ -477,26 +539,17 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           let cellFill = cell.shading;
           if (!cellFill) {
             if (isHeader) {
-              if (preset === 'borderless') {
-                cellFill = 'transparent';
-              } else if (preset === 'dark_slate') {
-                cellFill = '#1E293B';
-              } else if (preset === 'list_table') {
-                cellFill = 'transparent';
-              } else {
-                // Table Theme Palette decides the header color - fully opaque & rich!
-                cellFill = themeColor;
-              }
+              if (preset === 'borderless') cellFill = 'transparent';
+              else if (preset === 'dark_slate') cellFill = '#1E293B';
+              else if (preset === 'list_table') cellFill = 'transparent';
+              else cellFill = themeColor;
             } else if (isTotal) {
               cellFill = '#F1F5F9';
-            } else if (isFirstCol) {
-              cellFill = '#F8FAFC';
-            } else if (isLastCol) {
+            } else if (isFirstCol || isLastCol) {
               cellFill = '#F8FAFC';
             } else if (isBandedRow && isBandedCol) {
               cellFill = '#E2E8F0';
             } else if (isBandedRow || isBandedCol) {
-              // Banded columns have the same light greyish color as banded rows
               cellFill = '#F1F5F9';
             } else {
               cellFill = preset === 'borderless' ? 'transparent' : '#FFFFFF';
@@ -516,11 +569,142 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             defaultStroke = `${themeColor}38`;
           }
 
+          if (!cell.paragraphs || cell.paragraphs.length === 0) {
+            cell.paragraphs = [createDefaultParagraph('')];
+          }
+
+          const usableW = Math.max(20, cellWidth - 12); // 6px left and right padding
+          const cellLines: CellLayoutInfo['lines'] = [];
+
+          for (const p of cell.paragraphs) {
+            const align = (p.alignment || 'left') as 'left' | 'center' | 'right';
+            if (!p.runs || p.runs.length === 0) {
+              p.runs = [createDefaultRun('')];
+            }
+
+            let curLineFrags: CellLayoutInfo['lines'][0]['fragments'] = [];
+            let curLineWidth = 0;
+            let curLineHeight = 18;
+
+            for (let runIdx = 0; runIdx < p.runs.length; runIdx++) {
+              const r = p.runs[runIdx];
+              const isHeaderBold = (rIdx === 0 && styleOptions.headerRow !== false);
+              const isTotalBold = (rIdx === tbl.rows.length - 1 && styleOptions.totalRow);
+              const isFirstColBold = (cIdx === 0 && styleOptions.firstColumn);
+              const isLastColBold = (cIdx === row.cells.length - 1 && styleOptions.lastColumn);
+              const runBold = Boolean(r.bold || isHeaderBold || isTotalBold || isFirstColBold || isLastColBold);
+
+              let runColor = r.color || '#1E293B';
+              if (isHeader && cellFill && cellFill !== 'transparent') {
+                runColor = isColorDark(cellFill) ? '#FFFFFF' : '#0F172A';
+              }
+              const fontPt = r.font_size_pt || 10.5;
+              const fontPx = ptToPx(fontPt);
+              const fragLineH = Math.max(18, Math.round(fontPx * 1.3));
+              if (fragLineH > curLineHeight) curLineHeight = fragLineH;
+
+              const text = r.text || '';
+              if (!text) {
+                curLineFrags.push({
+                  run: r,
+                  text: '',
+                  runIdx,
+                  charStart: 0,
+                  width: 0,
+                  fontPx,
+                  fontPt,
+                  runBold,
+                  runColor,
+                });
+                continue;
+              }
+
+              // Word-wrapping logic: split by whitespace while keeping delimiter
+              const tokens = text.split(/(\s+)/);
+              let runCharOffset = 0;
+
+              for (const token of tokens) {
+                if (!token) continue;
+                const tokenW = measureText(token, r.font_family || 'Calibri', fontPt, runBold, Boolean(r.italic));
+
+                // If adding this word exceeds usable cell width, wrap to new line
+                if (curLineWidth > 0 && curLineWidth + tokenW > usableW) {
+                  cellLines.push({
+                    fragments: curLineFrags,
+                    lineWidth: curLineWidth,
+                    lineHeight: curLineHeight,
+                    alignment: align,
+                  });
+                  curLineFrags = [];
+                  curLineWidth = 0;
+                  curLineHeight = fragLineH;
+                }
+
+                curLineFrags.push({
+                  run: r,
+                  text: token,
+                  runIdx,
+                  charStart: runCharOffset,
+                  width: tokenW,
+                  fontPx,
+                  fontPt,
+                  runBold,
+                  runColor,
+                });
+                curLineWidth += tokenW;
+                runCharOffset += token.length;
+              }
+            }
+
+            if (curLineFrags.length > 0 || cellLines.length === 0) {
+              cellLines.push({
+                fragments: curLineFrags,
+                lineWidth: curLineWidth,
+                lineHeight: curLineHeight,
+                alignment: align,
+              });
+            }
+          }
+
+          // Calculate height required by this cell: sum of line heights + 10px padding
+          const totalTextHeight = cellLines.reduce((sum, l) => sum + l.lineHeight, 0);
+          const requiredHeight = Math.max(28, totalTextHeight + 10);
+          if (requiredHeight > maxRowHeight) {
+            maxRowHeight = requiredHeight;
+          }
+
+          rowCellInfos.push({
+            cell,
+            cIdx,
+            cellX,
+            cellWidth,
+            lines: cellLines,
+            cellFill,
+            defaultStroke,
+            defaultWidth,
+            defaultEdges,
+            requiredHeight,
+          });
+        }
+
+        const rowHeight = maxRowHeight;
+
+        // Advance to next page if row exceeds available vertical space
+        if (cursorY + rowHeight > marginTopPx + totalContentHeight) {
+          advanceToNextPageOrColumn();
+        }
+
+        // 3. Second pass: Emit Rect and wrapped Text items with exact rowHeight
+        for (const info of rowCellInfos) {
+          if (!info) continue;
+          const { cell, cIdx, cellX, cellWidth, lines, cellFill, defaultStroke, defaultWidth, defaultEdges } = info;
+
+          // Cell Rect item
           currentPage.items.push({
             type: 'Rect',
             x: cellX,
             y: cursorY,
-            width: colWidth,
+            width: cellWidth,
             height: rowHeight,
             fill_color: cellFill,
             stroke_color: defaultStroke,
@@ -530,84 +714,50 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             table_cell: { row_idx: rIdx, col_idx: cIdx },
           });
 
-          if (!cell.paragraphs || cell.paragraphs.length === 0) {
-            cell.paragraphs = [createDefaultParagraph('')];
-          }
-          const primaryP = cell.paragraphs[0];
-          if (!primaryP.runs || primaryP.runs.length === 0) {
-            primaryP.runs = [createDefaultRun('')];
-          }
-
-          let totalW = 0;
-          for (const r of primaryP.runs) {
-            if (r.text) {
-              totalW += measureText(
-                r.text,
-                r.font_family || 'Calibri',
-                r.font_size_pt || 11,
-                Boolean(r.bold || (rIdx === 0 && styleOptions.headerRow !== false)),
-                Boolean(r.italic)
-              );
+          // Text lines placed inside cell
+          let lineY = cursorY + 6;
+          for (const line of lines) {
+            let lineStartX = cellX + 6;
+            if (line.alignment === 'center') {
+              lineStartX = cellX + Math.max(6, (cellWidth - line.lineWidth) / 2);
+            } else if (line.alignment === 'right') {
+              lineStartX = cellX + Math.max(6, cellWidth - 6 - line.lineWidth);
             }
-          }
 
-          let startRunX = cellX + 6;
-          if (primaryP.alignment === 'center') {
-            startRunX = cellX + Math.max(6, (colWidth - totalW) / 2);
-          } else if (primaryP.alignment === 'right') {
-            startRunX = cellX + Math.max(6, colWidth - 6 - totalW);
-          }
+            let curX = lineStartX;
+            const baselineY = lineY + Math.round(line.lineHeight * 0.72);
 
-          let cellCharOffset = 0;
-          let currentRunX = startRunX;
-          const baselineY = cursorY + 18;
+            for (const frag of line.fragments) {
+              currentPage.items.push({
+                type: 'Text',
+                id: `${cell.id}-r${frag.runIdx}-c${frag.charStart}`,
+                x: curX,
+                y: baselineY,
+                text: frag.text,
+                font_family: frag.run.font_family || 'Calibri',
+                font_size_px: frag.fontPx,
+                bold: frag.runBold,
+                italic: Boolean(frag.run.italic),
+                underline: Boolean(frag.run.underline),
+                strikethrough: Boolean(frag.run.strikethrough),
+                color: frag.runColor,
+                highlight: frag.run.highlight || null,
+                text_effect: frag.run.text_effect || null,
+                bookmark_name: frag.run.bookmark_name || null,
+                link_url: frag.run.link_url || null,
+                comment_id: frag.run.comment_id || null,
+                block_idx: blockIdx,
+                run_idx: frag.runIdx,
+                char_start: frag.charStart,
+                width_px: frag.width,
+                height_px: line.lineHeight,
+                table_cell: { row_idx: rIdx, col_idx: cIdx },
+              });
 
-          for (let runIdx = 0; runIdx < primaryP.runs.length; runIdx++) {
-            const r = primaryP.runs[runIdx];
-            const isHeaderBold = (rIdx === 0 && styleOptions.headerRow !== false);
-            const isTotalBold = (rIdx === tbl.rows.length - 1 && styleOptions.totalRow);
-            const isFirstColBold = (cIdx === 0 && styleOptions.firstColumn);
-            const isLastColBold = (cIdx === row.cells.length - 1 && styleOptions.lastColumn);
-            const runBold = Boolean(r.bold || isHeaderBold || isTotalBold || isFirstColBold || isLastColBold);
-
-            let runColor = r.color || '#1E293B';
-            if (isHeader && cellFill && cellFill !== 'transparent') {
-              runColor = isColorDark(cellFill) ? '#FFFFFF' : '#0F172A';
+              curX += frag.width;
             }
-            const fontPt = r.font_size_pt || 10.5;
-            const fontPx = ptToPx(fontPt);
-            const runW = r.text
-              ? measureText(r.text, r.font_family || 'Calibri', fontPt, runBold, Boolean(r.italic))
-              : 0;
 
-            currentPage.items.push({
-              type: 'Text',
-              id: `${cell.id}-r${runIdx}`,
-              x: currentRunX,
-              y: baselineY,
-              text: r.text || '',
-              font_family: r.font_family || 'Calibri',
-              font_size_px: fontPx,
-              bold: runBold,
-              italic: Boolean(r.italic),
-              underline: Boolean(r.underline),
-              strikethrough: Boolean(r.strikethrough),
-              color: runColor,
-              highlight: r.highlight || null,
-              text_effect: r.text_effect || null,
-              bookmark_name: r.bookmark_name || null,
-              link_url: r.link_url || null,
-              comment_id: r.comment_id || null,
-              block_idx: blockIdx,
-              run_idx: runIdx,
-              char_start: cellCharOffset,
-              width_px: runW,
-              height_px: 16,
-              table_cell: { row_idx: rIdx, col_idx: cIdx },
-            });
-
-            currentRunX += runW;
-            cellCharOffset += (r.text || '').length;
+            lineY += line.lineHeight;
           }
         }
 

@@ -1,5 +1,5 @@
-import React, { useRef } from 'react';
-import { ChevronDown, Check } from 'lucide-react';
+import React, { useRef, useMemo } from 'react';
+import { ChevronDown, Check, FileSpreadsheet } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 import {
   EnvelopesRibbonIcon,
@@ -75,6 +75,24 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
     { id: 'Email', label: 'Email Address', placeholder: '«Email»' },
     { id: 'Phone', label: 'Phone Number', placeholder: '«Phone»' },
   ];
+
+  // Dynamic custom columns detected from imported spreadsheet or custom data
+  const customMergeFields = useMemo(() => {
+    if (!recipients || recipients.length === 0) return [];
+    const sample = recipients[0];
+    const standardKeys = new Set([
+      'id', 'selected', 'title', 'firstName', 'lastName', 'company',
+      'address1', 'city', 'state', 'zipCode', 'country', 'email',
+      'phone', 'department', 'jobTitle'
+    ]);
+    return Object.keys(sample)
+      .filter((k) => !standardKeys.has(k) && typeof sample[k] !== 'object' && typeof sample[k] !== 'function')
+      .map((k) => ({
+        id: k,
+        label: k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' '),
+        placeholder: `«${k}»`,
+      }));
+  }, [recipients]);
 
   // Handle CSV Import
   const handleCsvImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -237,7 +255,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
             </button>
 
             {activeMenu === 'selectRecipients' && (
-              <div className="absolute top-full left-0 mt-1 w-56 bg-white border border-slate-300 rounded shadow-xl z-50 py-1 text-slate-700 text-xs animate-in fade-in zoom-in-95 duration-100">
+              <div className="absolute top-full left-0 mt-1 w-64 bg-white border border-slate-300 rounded shadow-xl z-50 py-1 text-slate-700 text-xs animate-in fade-in zoom-in-95 duration-100">
                 <button
                   onClick={() => {
                     closeAllMenus();
@@ -250,11 +268,21 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                 <button
                   onClick={() => {
                     closeAllMenus();
+                    useDocumentStore.getState().setDataImportModalOpen(true, 'mailmerge');
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-emerald-50 text-emerald-800 font-medium flex items-center gap-2 cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-[#107C41]" />
+                  <span>Import Spreadsheet (Excel, CSV, ODS)...</span>
+                </button>
+                <button
+                  onClick={() => {
+                    closeAllMenus();
                     fileInputRef.current?.click();
                   }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 text-slate-500 cursor-pointer"
                 >
-                  <span>Use an Existing List (CSV)...</span>
+                  <span className="text-[11px]">Quick Raw CSV Import...</span>
                 </button>
                 <button
                   onClick={() => {
@@ -388,6 +416,28 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                     <span className="text-[10px] text-slate-400 font-mono">{field.placeholder}</span>
                   </button>
                 ))}
+
+                {customMergeFields.length > 0 && (
+                  <>
+                    <div className="px-3 pt-2 pb-0.5 font-semibold text-emerald-600 text-[10px] uppercase tracking-wider border-t border-slate-100 mt-1 flex items-center gap-1">
+                      <FileSpreadsheet className="w-3 h-3 text-[#107C41]" />
+                      <span>Spreadsheet Fields</span>
+                    </div>
+                    {customMergeFields.map((field) => (
+                      <button
+                        key={field.id}
+                        onClick={() => {
+                          onInsertMergeField(field.placeholder);
+                          closeAllMenus();
+                        }}
+                        className="w-full text-left px-3 py-1.5 hover:bg-emerald-50 flex items-center justify-between cursor-pointer font-sans text-emerald-900"
+                      >
+                        <span className="font-medium">{field.label}</span>
+                        <span className="text-[10px] text-emerald-600 font-mono">{field.placeholder}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
                 <div className="border-t border-slate-200 my-1" />
                 <button
                   onClick={() => {

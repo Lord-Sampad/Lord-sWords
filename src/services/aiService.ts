@@ -168,7 +168,37 @@ function buildPromptPayload(params: GenerateContentParams) {
   return { system, userPrompt };
 }
 
-const GOOGLE_TRANSLATE_LANGUAGES: Record<string, string> = {
+export interface LanguageOption {
+  code: string;
+  name: string;
+  nativeName?: string;
+}
+
+export const SUPPORTED_TRANSLATE_LANGUAGES: LanguageOption[] = [
+  { code: 'es', name: 'Spanish', nativeName: 'Español' },
+  { code: 'fr', name: 'French', nativeName: 'Français' },
+  { code: 'de', name: 'German', nativeName: 'Deutsch' },
+  { code: 'it', name: 'Italian', nativeName: 'Italiano' },
+  { code: 'pt', name: 'Portuguese', nativeName: 'Português' },
+  { code: 'ja', name: 'Japanese', nativeName: '日本語' },
+  { code: 'zh-CN', name: 'Chinese (Simplified)', nativeName: '简体中文' },
+  { code: 'zh-TW', name: 'Chinese (Traditional)', nativeName: '繁體中文' },
+  { code: 'hi', name: 'Hindi', nativeName: 'हिन्दी' },
+  { code: 'ar', name: 'Arabic', nativeName: 'العربية' },
+  { code: 'ru', name: 'Russian', nativeName: 'Русский' },
+  { code: 'ko', name: 'Korean', nativeName: '한국어' },
+  { code: 'nl', name: 'Dutch', nativeName: 'Nederlands' },
+  { code: 'pl', name: 'Polish', nativeName: 'Polski' },
+  { code: 'tr', name: 'Turkish', nativeName: 'Türkçe' },
+  { code: 'vi', name: 'Vietnamese', nativeName: 'Tiếng Việt' },
+  { code: 'bn', name: 'Bengali', nativeName: 'বাংলা' },
+  { code: 'id', name: 'Indonesian', nativeName: 'Bahasa Indonesia' },
+  { code: 'el', name: 'Greek', nativeName: 'Ελληνικά' },
+  { code: 'sv', name: 'Swedish', nativeName: 'Svenska' },
+  { code: 'en', name: 'English', nativeName: 'English' },
+];
+
+export const GOOGLE_TRANSLATE_LANGUAGES: Record<string, string> = {
   spanish: 'es',
   french: 'fr',
   german: 'de',
@@ -190,6 +220,7 @@ const GOOGLE_TRANSLATE_LANGUAGES: Record<string, string> = {
   indonesian: 'id',
   greek: 'el',
   swedish: 'sv',
+  english: 'en',
 };
 
 /**
@@ -197,7 +228,8 @@ const GOOGLE_TRANSLATE_LANGUAGES: Record<string, string> = {
  */
 export async function translateWithGoogleTranslate(
   text: string,
-  targetLangOrCode: string
+  targetLangOrCode: string,
+  sourceLangOrCode = 'auto'
 ): Promise<string> {
   if (!text || !text.trim()) {
     throw new Error('No text provided to translate. Please select text or write in the document.');
@@ -212,6 +244,11 @@ export async function translateWithGoogleTranslate(
     GOOGLE_TRANSLATE_LANGUAGES[cleanLang] ||
     (cleanLang.length <= 5 ? cleanLang : 'es');
 
+  const cleanSource = (sourceLangOrCode || 'auto').trim().toLowerCase();
+  const sourceCode =
+    GOOGLE_TRANSLATE_LANGUAGES[cleanSource] ||
+    (cleanSource.length <= 5 ? cleanSource : 'auto');
+
   // Strip HTML tags for translation query while preserving paragraph breaks
   const plainText = text
     .replace(/<br\s*\/?>/gi, '\n')
@@ -220,12 +257,22 @@ export async function translateWithGoogleTranslate(
     .replace(/[ \t]+/g, ' ')
     .trim();
 
-  // shortcut: Google Translate free gtx endpoint, upgrade to Cloud Translation v3 API for enterprise quota
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(
-    targetCode
-  )}&dt=t&q=${encodeURIComponent(plainText)}`;
+  // If text is short, use GET. If longer, use POST to prevent query string truncation.
+  const baseUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(
+    sourceCode
+  )}&tl=${encodeURIComponent(targetCode)}&dt=t`;
 
-  const res = await fetch(url);
+  let res: Response;
+  if (plainText.length < 1500) {
+    res = await fetch(`${baseUrl}&q=${encodeURIComponent(plainText)}`);
+  } else {
+    res = await fetch(baseUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body: `q=${encodeURIComponent(plainText)}`,
+    });
+  }
+
   if (!res.ok) {
     throw new Error(`Google Translate failed with HTTP status ${res.status}`);
   }
@@ -272,7 +319,7 @@ export async function generateCopilotContent(params: GenerateContentParams): Pro
 
   // 1. Google Gemini Provider
   if (settings.provider === 'gemini') {
-    const model = settings.model || 'gemini-3.8-flash';
+    const model = settings.model || 'gemini-2.5-flash';
 
     if (!settings.apiKey || !settings.apiKey.trim()) {
       throw new Error(
@@ -280,38 +327,78 @@ export async function generateCopilotContent(params: GenerateContentParams): Pro
       );
     }
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.apiKey.trim())}`;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 40000);
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-        systemInstruction: { parts: [{ text: system }] },
-        generationConfig: {
-          temperature: settings.temperature ?? 0.7,
-          maxOutputTokens: 4096,
-        },
-      }),
-    });
+    let res: Response;
+    let usedProxy = false;
 
-    if (!res.ok) {
-      const errorData = await res.json().catch(() => ({}));
-      const errMsg = errorData?.error?.message || `Gemini API returned HTTP ${res.status}`;
-      throw new Error(errMsg);
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.apiKey.trim())}`;
+
+      try {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+            systemInstruction: { parts: [{ text: system }] },
+            generationConfig: {
+              temperature: settings.temperature ?? 0.7,
+              maxOutputTokens: 4096,
+            },
+          }),
+          signal: controller.signal,
+        });
+      } catch (fetchErr: any) {
+        if (fetchErr.name === 'AbortError') {
+          throw new Error('Gemini API request timed out after 40 seconds. Please try again or choose a faster model.');
+        }
+        // Direct browser fetch failed (e.g., firewall or CORS restriction) - fallback to local proxy with client key
+        try {
+          res = await fetch('/api/gemini/generate', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-gemini-api-key': settings.apiKey.trim(),
+            },
+            body: JSON.stringify({
+              prompt: userPrompt,
+              systemInstruction: system,
+              model,
+              apiKey: settings.apiKey.trim(),
+            }),
+            signal: controller.signal,
+          });
+          usedProxy = true;
+        } catch {
+          throw fetchErr;
+        }
+      }
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        const errMsg = errorData?.error?.message || errorData?.error || `Gemini API returned HTTP ${res.status}`;
+        throw new Error(errMsg);
+      }
+
+      const data = await res.json();
+      const rawText = usedProxy
+        ? data?.text || ''
+        : data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+
+      if (!rawText) {
+        throw new Error('The Gemini API returned an empty response. Please verify your prompt and model.');
+      }
+
+      return {
+        rawText,
+        html: cleanAiHtml(rawText),
+        modelUsed: model,
+      };
+    } finally {
+      clearTimeout(timeoutId);
     }
-
-    const data = await res.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    if (!rawText) {
-      throw new Error('The Gemini API returned an empty response. Please verify your prompt and model.');
-    }
-
-    return {
-      rawText,
-      html: cleanAiHtml(rawText),
-      modelUsed: model,
-    };
   }
 
   // 2. OpenAI Provider
@@ -420,63 +507,96 @@ export async function testAiConnection(settings: CopilotSettings): Promise<{
 
   try {
     if (settings.provider === 'gemini') {
-      const model = settings.model || 'gemini-3.8-flash';
+      const model = settings.model || 'gemini-2.5-flash';
       if (!settings.apiKey?.trim()) {
-        throw new Error('API key cannot be empty.');
+        return {
+          success: false,
+          message: 'Please enter your Google Gemini API key first.',
+          modelName: model,
+        };
       }
 
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.apiKey.trim())}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: 'Respond with OK.' }] }],
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 7000);
 
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData?.error?.message || `HTTP error ${res.status}`);
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.apiKey.trim())}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: 'Respond with OK' }] }],
+          }),
+          signal: controller.signal,
+        });
+
+        if (!res.ok) {
+          const errorData = await res.json().catch(() => ({}));
+          const errMsg = errorData?.error?.message || `HTTP ${res.status} (${res.statusText || 'Error'})`;
+          return {
+            success: false,
+            message: errMsg,
+            modelName: model,
+          };
+        }
+
+        const elapsed = Math.round(performance.now() - t0);
+        return {
+          success: true,
+          message: `Connected successfully to Google Gemini (${model}) in ${elapsed}ms!`,
+          modelName: model,
+        };
+      } finally {
+        clearTimeout(timeoutId);
       }
-
-      const elapsed = Math.round(performance.now() - t0);
-      return {
-        success: true,
-        message: `Connected successfully to Google Gemini (${model}) in ${elapsed}ms!`,
-        modelName: model,
-      };
     }
 
     if (settings.provider === 'openai') {
       const model = settings.model || 'gpt-4o-mini';
       if (!settings.apiKey?.trim()) {
-        throw new Error('API key cannot be empty.');
+        return {
+          success: false,
+          message: 'Please enter your OpenAI API key first.',
+          modelName: model,
+        };
       }
 
-      const res = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${settings.apiKey.trim()}`,
-        },
-        body: JSON.stringify({
-          model,
-          messages: [{ role: 'user', content: 'Say OK' }],
-          max_tokens: 5,
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 7000);
 
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData?.error?.message || `HTTP error ${res.status}`);
+      try {
+        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${settings.apiKey.trim()}`,
+          },
+          body: JSON.stringify({
+            model,
+            messages: [{ role: 'user', content: 'Say OK' }],
+            max_tokens: 5,
+          }),
+          signal: controller.signal,
+        });
+
+        if (!res.ok) {
+          const errorData = await res.json().catch(() => ({}));
+          return {
+            success: false,
+            message: errorData?.error?.message || `HTTP error ${res.status}`,
+            modelName: model,
+          };
+        }
+
+        const elapsed = Math.round(performance.now() - t0);
+        return {
+          success: true,
+          message: `Connected successfully to OpenAI (${model}) in ${elapsed}ms!`,
+          modelName: model,
+        };
+      } finally {
+        clearTimeout(timeoutId);
       }
-
-      const elapsed = Math.round(performance.now() - t0);
-      return {
-        success: true,
-        message: `Connected successfully to OpenAI (${model}) in ${elapsed}ms!`,
-        modelName: model,
-      };
     }
 
     if (settings.provider === 'custom') {
@@ -487,34 +607,53 @@ export async function testAiConnection(settings: CopilotSettings): Promise<{
         headers.Authorization = `Bearer ${settings.apiKey.trim()}`;
       }
 
-      const res = await fetch(`${endpoint}/chat/completions`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model,
-          messages: [{ role: 'user', content: 'Say OK' }],
-          max_tokens: 5,
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 7000);
 
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData?.error?.message || `Custom endpoint returned HTTP ${res.status}`);
+      try {
+        const res = await fetch(`${endpoint}/chat/completions`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model,
+            messages: [{ role: 'user', content: 'Say OK' }],
+            max_tokens: 5,
+          }),
+          signal: controller.signal,
+        });
+
+        if (!res.ok) {
+          const errorData = await res.json().catch(() => ({}));
+          return {
+            success: false,
+            message: errorData?.error?.message || `Custom endpoint returned HTTP ${res.status}`,
+            modelName: model,
+          };
+        }
+
+        const elapsed = Math.round(performance.now() - t0);
+        return {
+          success: true,
+          message: `Connected successfully to Custom Endpoint (${model}) in ${elapsed}ms!`,
+          modelName: model,
+        };
+      } finally {
+        clearTimeout(timeoutId);
       }
-
-      const elapsed = Math.round(performance.now() - t0);
-      return {
-        success: true,
-        message: `Connected successfully to Custom Endpoint (${model}) in ${elapsed}ms!`,
-        modelName: model,
-      };
     }
 
-    throw new Error('Invalid provider');
-  } catch (err: any) {
     return {
       success: false,
-      message: err?.message || 'Connection test failed. Check key, model name, and network.',
+      message: 'Unknown or unsupported provider selected.',
+      modelName: settings.model || 'unknown',
+    };
+  } catch (err: any) {
+    const isTimeout = err?.name === 'AbortError' || err?.message?.toLowerCase().includes('aborted');
+    return {
+      success: false,
+      message: isTimeout
+        ? 'Connection timed out after 7 seconds. Please verify your internet connection, API key, and model name.'
+        : err?.message || 'Connection test failed. Check key, model name, and network.',
       modelName: settings.model || 'unknown',
     };
   }

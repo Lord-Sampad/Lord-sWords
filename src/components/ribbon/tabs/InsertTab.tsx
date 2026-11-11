@@ -6,6 +6,7 @@ import {
   Sparkles,
   Globe,
   Hash,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 import {
@@ -391,7 +392,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                       </div>
 
                       {/* Custom Empty Table Dialog Action */}
-                      <div className="pt-2 border-t border-slate-100 dark:border-slate-700">
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-700 flex flex-col gap-1">
                         <button
                           onClick={() => {
                             closeAllMenus();
@@ -401,10 +402,21 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                         >
                           Insert Custom Empty Table...
                         </button>
+                        <button
+                          onClick={() => {
+                            closeAllMenus();
+                            useDocumentStore.getState().setDataImportModalOpen(true, 'table');
+                          }}
+                          className="w-full text-center py-1.5 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded font-medium text-[11px] border border-emerald-200 dark:border-emerald-800 transition cursor-pointer flex items-center justify-center gap-1.5"
+                        >
+                          <FileSpreadsheet className="w-3.5 h-3.5 text-[#107C41]" />
+                          <span>Import Table from Spreadsheet...</span>
+                        </button>
                       </div>
                     </div>
                   )}
                 </div>
+
                 <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
                   Tables
                 </span>
@@ -543,23 +555,62 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                       <span className="font-medium">SmartArt</span>
                     </button>
 
-                    {/* Chart Button */}
-                    <button
-                      onClick={() => {
-                        closeAllMenus();
-                        if (onInsertChart) onInsertChart();
-                      }}
-                      className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
-                      title="Insert Chart and Open Chart Design Tab"
-                    >
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" className="shrink-0">
-                        <rect x="2.5" y="9" width="4.5" height="12" rx="1" fill="#4472C4" />
-                        <rect x="9.5" y="4" width="4.5" height="17" rx="1" fill="#ED7D31" />
-                        <rect x="16.5" y="7" width="4.5" height="14" rx="1" fill="#70AD47" />
-                        <line x1="1" y1="21.5" x2="23" y2="21.5" stroke="#94A3B8" strokeWidth="1.5" strokeLinecap="round" />
-                      </svg>
-                      <span className="font-medium">Chart</span>
-                    </button>
+                    {/* Chart Dropdown / Split Action */}
+                    <div className="relative flex items-center">
+                      <button
+                        onClick={() => {
+                          closeAllMenus();
+                          if (onInsertChart) onInsertChart();
+                        }}
+                        className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
+                        title="Insert Chart and Open Chart Design Tab"
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" className="shrink-0">
+                          <rect x="2.5" y="9" width="4.5" height="12" rx="1" fill="#4472C4" />
+                          <rect x="9.5" y="4" width="4.5" height="17" rx="1" fill="#ED7D31" />
+                          <rect x="16.5" y="7" width="4.5" height="14" rx="1" fill="#70AD47" />
+                          <line x1="1" y1="21.5" x2="23" y2="21.5" stroke="#94A3B8" strokeWidth="1.5" strokeLinecap="round" />
+                        </svg>
+                        <span className="font-medium">Chart</span>
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleMenu('chartMenu');
+                        }}
+                        className="px-1 py-0.5 hover:bg-slate-200/80 rounded text-slate-500 hover:text-slate-800 transition cursor-pointer"
+                        title="Chart Options"
+                      >
+                        <ChevronDown className="w-2.5 h-2.5" />
+                      </button>
+
+                      {activeMenu === 'chartMenu' && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute top-full left-0 mt-1 bg-white border border-slate-300 rounded shadow-xl z-50 py-1 w-52 text-slate-700 text-xs animate-in fade-in zoom-in-95 duration-100"
+                        >
+                          <button
+                            onClick={() => {
+                              closeAllMenus();
+                              if (onInsertChart) onInsertChart();
+                            }}
+                            className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
+                          >
+                            <span>Insert Standard Chart</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              closeAllMenus();
+                              useDocumentStore.getState().setDataImportModalOpen(true, 'chart');
+                            }}
+                            className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 text-emerald-700 font-medium cursor-pointer"
+                          >
+                            <FileSpreadsheet className="w-3.5 h-3.5 text-[#107C41]" />
+                            <span>Chart from Spreadsheet...</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">

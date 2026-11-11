@@ -558,6 +558,81 @@
   padding: 8px 12px;
 }
 
+/* Scoped styling for Copilot AI chat output and Translator previews */
+.copilot-rendered-content {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.copilot-rendered-content table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 0.75rem 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  font-size: 11px;
+}
+
+.dark .copilot-rendered-content table {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.copilot-rendered-content th {
+  background-color: rgba(0, 0, 0, 0.04);
+  font-weight: 600;
+  padding: 6px 10px;
+  text-align: left;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.dark .copilot-rendered-content th {
+  background-color: rgba(255, 255, 255, 0.06);
+  border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+.copilot-rendered-content td {
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.dark .copilot-rendered-content td {
+  border-bottom-color: rgba(255, 255, 255, 0.06);
+}
+
+.copilot-rendered-content tr:last-child td {
+  border-bottom: none;
+}
+
+.copilot-rendered-content tr:nth-child(even) td {
+  background-color: rgba(0, 0, 0, 0.015);
+}
+
+.dark .copilot-rendered-content tr:nth-child(even) td {
+  background-color: rgba(255, 255, 255, 0.02);
+}
+
+.copilot-rendered-content p {
+  margin-bottom: 0.5rem;
+}
+
+.copilot-rendered-content p:last-child {
+  margin-bottom: 0;
+}
+
+.copilot-rendered-content ul,
+.copilot-rendered-content ol {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+}
+
+.copilot-rendered-content li {
+  margin-bottom: 0.25rem;
+}
+
 .document-editor-content hr,
 .read-mode-content hr,
 .web-layout-content hr,

@@ -6,8 +6,10 @@ import {
   exportToDocx,
   exportToPdf,
   exportToOdt,
+  exportToRtf,
   exportToTxt,
   exportToHtml,
+  exportToMarkdown,
 } from '../../lib/exportEngine';
 import { importDocumentFile } from '../../lib/importEngine';
 import { BackstageSidebar } from './BackstageSidebar';
@@ -15,7 +17,7 @@ import { HomeSection } from './sections/HomeSection';
 import { InfoSection } from './sections/InfoSection';
 import { NewSection } from './sections/NewSection';
 import { OpenSection } from './sections/OpenSection';
-import { SaveAsSection } from './sections/SaveAsSection';
+import { SaveAsSection, SaveAsFormat } from './sections/SaveAsSection';
 import { PrintSection } from './sections/PrintSection';
 import { ShareSection } from './sections/ShareSection';
 import { ExportSection } from './sections/ExportSection';
@@ -48,7 +50,7 @@ export const BackstageView: React.FC = () => {
 
   // Save As State
   const [saveAsFileName, setSaveAsFileName] = useState(metadata.title || 'Untitled Document');
-  const [saveAsFormat, setSaveAsFormat] = useState<'docx' | 'pdf' | 'odt' | 'txt' | 'html'>('docx');
+  const [saveAsFormat, setSaveAsFormat] = useState<SaveAsFormat>('docx');
 
   // Print State
   const [printCopies, setPrintCopies] = useState(1);
@@ -167,21 +169,38 @@ export const BackstageView: React.FC = () => {
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      try {
-        const result = await importDocumentFile(file);
-        loadDocument(result.title, result.htmlContent, {
-          ...(result.metadata?.margins ? { margins: result.metadata.margins } : {}),
-          ...(result.metadata?.orientation ? { orientation: result.metadata.orientation } : {}),
-          ...(result.metadata?.pageSize ? { pageSize: result.metadata.pageSize as any } : {}),
-        });
-        showToast(`Opened "${result.title}" successfully!`);
-      } catch (err: any) {
-        showMessageBox({
-          title: 'Open File Error',
-          message: `Error opening file: ${err?.message || 'Unsupported format'}`,
-          type: 'error',
-        });
+    if (!file) {
+      showMessageBox({
+        title: 'Open File Error',
+        message: 'No file was selected or the file is not present.',
+        type: 'error',
+      });
+      return;
+    }
+
+    try {
+      if (file.size === 0) {
+        throw new Error('The selected file is empty (0 bytes) or not present.');
+      }
+      const result = await importDocumentFile(file);
+      if (!result || !result.htmlContent || !result.htmlContent.trim()) {
+        throw new Error('The document content is not present or could not be read.');
+      }
+      loadDocument(result.title, result.htmlContent, {
+        ...(result.metadata?.margins ? { margins: result.metadata.margins } : {}),
+        ...(result.metadata?.orientation ? { orientation: result.metadata.orientation } : {}),
+        ...(result.metadata?.pageSize ? { pageSize: result.metadata.pageSize as any } : {}),
+      });
+      showToast(`Opened "${result.title}" successfully!`);
+    } catch (err: any) {
+      showMessageBox({
+        title: 'Cannot Open File',
+        message: `The file "${file.name}" is not present, cannot be found, or could not be opened: ${err?.message || 'Unsupported format'}`,
+        type: 'error',
+      });
+    } finally {
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
       }
     }
   };
@@ -214,11 +233,17 @@ export const BackstageView: React.FC = () => {
       case 'odt':
         exportToOdt(finalName, TauriDocxService.getEngine().toHtml() || content);
         break;
+      case 'rtf':
+        exportToRtf(finalName, TauriDocxService.getEngine().toHtml() || content);
+        break;
       case 'txt':
         exportToTxt(finalName, content);
         break;
       case 'html':
         exportToHtml(finalName, TauriDocxService.getEngine().toHtml() || content);
+        break;
+      case 'md':
+        exportToMarkdown(finalName, TauriDocxService.getEngine().toHtml() || content);
         break;
     }
 
@@ -361,7 +386,10 @@ export const BackstageView: React.FC = () => {
         {backstageActiveSection === 'share' && <ShareSection onShowToast={showToast} />}
 
         {backstageActiveSection === 'export' && (
-          <ExportSection onCloseBackstage={() => setBackstageOpen(false)} />
+          <ExportSection
+            onCloseBackstage={() => setBackstageOpen(false)}
+            onShowToast={showToast}
+          />
         )}
 
         {backstageActiveSection === 'close' && (

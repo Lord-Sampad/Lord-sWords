@@ -38,10 +38,36 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "fileAssociations": [
+      {
+        "ext": ["docx"],
+        "name": "Microsoft Word Document",
+        "description": "DocuWord Pro Word Document",
+        "role": "Editor"
+      },
+      {
+        "ext": ["odt"],
+        "name": "OpenDocument Text",
+        "description": "DocuWord Pro OpenDocument Text",
+        "role": "Editor"
+      },
+      {
+        "ext": ["dotx"],
+        "name": "Microsoft Word Template",
+        "description": "DocuWord Pro Word Template",
+        "role": "Editor"
+      }
+    ],
     "windows": {
       "certificateThumbprint": null,
       "digestAlgorithm": "sha256",
-      "timestampUrl": ""
+      "timestampUrl": "",
+      "nsis": {
+        "installMode": "currentUser"
+      },
+      "wix": {
+        "language": "en-US"
+      }
     }
   }
 }

@@ -266,6 +266,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
     if (!container) return;
 
     const handleWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) return; // Let Ctrl+Wheel zoom handler process it
       if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
         e.preventDefault();
         container.scrollLeft += e.deltaY;
@@ -275,6 +276,42 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
     container.addEventListener('wheel', handleWheel, { passive: false });
     return () => container.removeEventListener('wheel', handleWheel);
   }, [pageMovement]);
+
+  // Global Ctrl + Mouse Wheel listener: Zoom In / Zoom Out with instant sharpness
+  useEffect(() => {
+    const handleGlobalWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      const container = containerRef.current;
+      if (!container) return;
+
+      // Only zoom when mouse cursor is over document workspace or its sub-elements
+      const target = e.target as Node | null;
+      if (target && (container.contains(target) || target === container)) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const currentZoom = useDocumentStore.getState().metadata.zoom || 100;
+        let deltaZoom = 0;
+
+        if (Math.abs(e.deltaY) < 40) {
+          // Trackpad pinch gesture / fine scroll
+          deltaZoom = e.deltaY < 0 ? 5 : -5;
+        } else {
+          // Discrete mouse wheel click: 10% steps (or 5% when <= 50%)
+          const step = currentZoom <= 50 ? 5 : 10;
+          deltaZoom = e.deltaY < 0 ? step : -step;
+        }
+
+        const newZoom = Math.min(500, Math.max(10, currentZoom + deltaZoom));
+        if (newZoom !== currentZoom) {
+          useDocumentStore.getState().setZoom(newZoom);
+        }
+      }
+    };
+
+    window.addEventListener('wheel', handleGlobalWheel, { passive: false });
+    return () => window.removeEventListener('wheel', handleGlobalWheel);
+  }, []);
 
   // Synchronize currentPage in store when user scrolls horizontally in Side-to-Side mode
   useEffect(() => {
@@ -419,6 +456,8 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       }
     }
     if (inTable) {
+      store.setCanMergeTableCells(TauriDocxService.canMergeCells());
+      store.setCanSplitTableCell(TauriDocxService.canSplitCells());
       const activeTable = TauriDocxService.getEngine().getActiveTableBlock();
       if (activeTable) {
         if (activeTable.block.data.style_options) {
@@ -436,6 +475,9 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
           store.setTableBorderType('all');
         }
       }
+    } else {
+      store.setCanMergeTableCells(false);
+      store.setCanSplitTableCell(false);
     }
   }, []);
 
@@ -506,7 +548,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
 
 
 
-  // High-DPI Canvas Rendering
+  // High-DPI & High-Zoom Canvas Rendering: guarantees razor-sharpness up to 500% zoom
   const renderPageCanvas = useCallback(
     (page: PageDisplayList, canvas: HTMLCanvasElement) => {
       const dpr = window.devicePixelRatio || 1;
@@ -516,16 +558,22 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       const w = page.width_px;
       const h = page.height_px;
 
+      // Scale backing buffer by devicePixelRatio * zoomFactor (clamped at 6x for optimal memory safety)
+      // This ensures 1:1 hardware pixel mapping when zoomed in, completely eliminating text/vector blur.
+      const scaleRatio = Math.min(6, dpr * Math.max(1, zoomFactor));
+
       // Set physical buffer size
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+      canvas.width = Math.round(w * scaleRatio);
+      canvas.height = Math.round(h * scaleRatio);
 
       // Set CSS display size
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
 
       ctx.save();
-      ctx.scale(dpr, dpr);
+      ctx.scale(scaleRatio, scaleRatio);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
       // Clear & Background
       let bgColor = isDarkCanvas ? '#2D2D2D' : page.bg_color || '#FFFFFF';
@@ -1349,6 +1397,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       ctx.restore();
     },
     [
+      zoomFactor,
       checkWord,
       isSpellCheckEnabled,
       isPreviewResultsActive,
@@ -1363,7 +1412,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
   );
   renderPageCanvasRef.current = renderPageCanvas;
 
-  // Redraw all canvases whenever pages, viewMode, isReadMode or spelling updates
+  // Redraw all canvases whenever pages, viewMode, isReadMode, zoomFactor or spelling updates
   useLayoutEffect(() => {
     if (viewMode === 'print' || viewMode === 'draft' || viewMode === 'outline') {
       const enginePages = TauriDocxService.getEngine().pages;
@@ -1375,7 +1424,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
         }
       });
     }
-  }, [pages, viewMode, isReadMode, renderPageCanvas]);
+  }, [pages, viewMode, isReadMode, renderPageCanvas, zoomFactor]);
 
   useEffect(() => {
     if (viewMode === 'print' || viewMode === 'draft' || viewMode === 'outline') {
@@ -1391,7 +1440,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       });
       return () => cancelAnimationFrame(raf);
     }
-  }, [pages, viewMode, isReadMode, renderPageCanvas]);
+  }, [pages, viewMode, isReadMode, renderPageCanvas, zoomFactor]);
 
   // Synchronize pages state with native engine when returning to Print/Draft/Outline layout
   useEffect(() => {
@@ -1441,12 +1490,13 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
     prevIsFindReplaceOpenRef.current = isFindReplaceOpen;
   }, [isFindReplaceOpen, setSearchMatchInfo, renderPageCanvas]);
 
-  // Populate native engine when document ID changes (loaded from file or template)
+  // Populate native engine when document ID changes (loaded from file, template, or tab switch)
   const lastLoadedDocIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (metadata.id && metadata.id !== lastLoadedDocIdRef.current && content) {
+    if (metadata.id && metadata.id !== lastLoadedDocIdRef.current) {
       lastLoadedDocIdRef.current = metadata.id;
-      TauriDocxService.loadHtml(content, metadata.title || 'Document').then((updated) => {
+      const effectiveContent = content || '<p></p>';
+      TauriDocxService.loadHtml(effectiveContent, metadata.title || 'Document').then((updated) => {
         setPages([...updated]);
         setTotalPages(updated.length);
         const currentCaret = TauriDocxService.getEngine().getCaretRect();
@@ -2024,6 +2074,34 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
   const hasDraggedRef = useRef(false);
   const dragStartPosRef = useRef<any>(null);
 
+  // Table Column Interactive Resizing
+  const [isOverColBorder, setIsOverColBorder] = useState(false);
+  const [colResizeGuide, setColResizeGuide] = useState<{
+    pageIdx: number;
+    x: number;
+    top: number;
+    height: number;
+  } | null>(null);
+
+  const hoveredColBorderRef = useRef<{
+    pageIdx: number;
+    blockIdx: number;
+    colIdx: number;
+    borderX: number;
+    topY: number;
+    bottomY: number;
+  } | null>(null);
+
+  const colDragRef = useRef<{
+    pageIdx: number;
+    blockIdx: number;
+    colIdx: number;
+    borderX: number;
+    topY: number;
+    bottomY: number;
+    startClientX: number;
+  } | null>(null);
+
   // Word 365 Mini Formatting Floating Toolbar State & Handlers
   const [miniToolbarState, setMiniToolbarState] = useState<{
     isVisible: boolean;
@@ -2182,9 +2260,41 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
     [syncFormatting, syncContentFromPages, renderPageCanvas, updateMiniToolbar]
   );
 
+  const handleMiniToolbarMergeCells = useCallback(() => {
+    const updated = TauriDocxService.mergeSelectedCells();
+    setPages([...updated]);
+    setCaret(TauriDocxService.getEngine().getCaretRect());
+    syncTableState();
+    syncContentFromPages(updated);
+    setMiniToolbarState({ isVisible: false, x: 0, y: 0 });
+    requestAnimationFrame(() => {
+      updated.forEach((p, idx) => {
+        const c = canvasRefs.current[idx];
+        if (c) renderPageCanvas(p, c);
+      });
+    });
+    useDocumentStore.getState().refreshHistory();
+  }, [syncTableState, syncContentFromPages, renderPageCanvas]);
+
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>, pageIdx: number) => {
     if (e.button !== 0) return;
     e.preventDefault();
+
+    if (hoveredColBorderRef.current) {
+      const border = hoveredColBorderRef.current;
+      colDragRef.current = {
+        ...border,
+        startClientX: e.clientX,
+      };
+      setColResizeGuide({
+        pageIdx: border.pageIdx,
+        x: border.borderX,
+        top: border.topY,
+        height: border.bottomY - border.topY,
+      });
+      return;
+    }
+
     isDraggingRef.current = true;
     hasDraggedRef.current = false;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -2377,11 +2487,47 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
   };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>, pageIdx: number) => {
-    if (!isDraggingRef.current || !dragStartPosRef.current) return;
-    hasDraggedRef.current = true;
     const rect = e.currentTarget.getBoundingClientRect();
     const clickX = (e.clientX - rect.left) / zoomFactor;
     const clickY = (e.clientY - rect.top) / zoomFactor;
+
+    if (!isDraggingRef.current && !colDragRef.current) {
+      // Hover mode: Check if mouse is near any table column right boundary
+      const curPage = pages[pageIdx];
+      let foundBorder: typeof hoveredColBorderRef.current = null;
+      if (curPage) {
+        const tableCells = curPage.items.filter(
+          (it): it is ({ type: 'Rect' } & any) =>
+            it.type === 'Rect' && Boolean(it.table_cell) && it.block_idx !== undefined
+        );
+
+        for (const cell of tableCells) {
+          if (clickY >= cell.y && clickY <= cell.y + cell.height) {
+            const borderRightX = cell.x + cell.width;
+            if (Math.abs(clickX - borderRightX) <= 6) {
+              const blockCells = tableCells.filter((c) => c.block_idx === cell.block_idx);
+              const topY = Math.min(...blockCells.map((c) => c.y));
+              const bottomY = Math.max(...blockCells.map((c) => c.y + c.height));
+              foundBorder = {
+                pageIdx,
+                blockIdx: cell.block_idx,
+                colIdx: cell.table_cell.col_idx,
+                borderX: borderRightX,
+                topY,
+                bottomY,
+              };
+              break;
+            }
+          }
+        }
+      }
+      hoveredColBorderRef.current = foundBorder;
+      setIsOverColBorder(Boolean(foundBorder));
+      return;
+    }
+
+    if (!isDraggingRef.current || !dragStartPosRef.current) return;
+    hasDraggedRef.current = true;
 
     const hit = TauriDocxService.getEngine().hitTest(pageIdx, clickX, clickY);
     const currentPos = { ...TauriDocxService.getEngine().caret };
@@ -2398,6 +2544,18 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
 
   useEffect(() => {
     const handleGlobalMouseMove = (e: MouseEvent) => {
+      if (colDragRef.current) {
+        const deltaPx = (e.clientX - colDragRef.current.startClientX) / zoomFactor;
+        const newX = colDragRef.current.borderX + deltaPx;
+        setColResizeGuide({
+          pageIdx: colDragRef.current.pageIdx,
+          x: newX,
+          top: colDragRef.current.topY,
+          height: colDragRef.current.bottomY - colDragRef.current.topY,
+        });
+        return;
+      }
+
       if (!isDraggingRef.current || !dragStartPosRef.current) return;
       hasDraggedRef.current = true;
 
@@ -2441,7 +2599,30 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       });
     };
 
-    const handleGlobalMouseUp = () => {
+    const handleGlobalMouseUp = (e: MouseEvent) => {
+      if (colDragRef.current) {
+        const dragInfo = colDragRef.current;
+        colDragRef.current = null;
+        setColResizeGuide(null);
+        setIsOverColBorder(false);
+        const deltaPx = (e.clientX - dragInfo.startClientX) / zoomFactor;
+        if (Math.abs(deltaPx) >= 2) {
+          const updated = TauriDocxService.resizeTableColumn(dragInfo.colIdx, deltaPx, dragInfo.blockIdx);
+          setPages([...updated]);
+          setCaret(TauriDocxService.getEngine().getCaretRect());
+          syncTableState();
+          syncContentFromPages(updated);
+          requestAnimationFrame(() => {
+            updated.forEach((p, idx) => {
+              const c = canvasRefs.current[idx];
+              if (c) renderPageCanvas(p, c);
+            });
+          });
+          useDocumentStore.getState().refreshHistory();
+        }
+        return;
+      }
+
       if (isDraggingRef.current) {
         isDraggingRef.current = false;
         notifySelectionChange();
@@ -3226,6 +3407,81 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
           if (c) renderPageCanvas(p, c);
         });
       });
+    },
+
+    mergeSelectedCells: () => {
+      const updated = TauriDocxService.mergeSelectedCells();
+      setPages([...updated]);
+      setCaret(TauriDocxService.getEngine().getCaretRect());
+      syncTableState();
+      syncContentFromPages(updated);
+      requestAnimationFrame(() => {
+        updated.forEach((p, idx) => {
+          const c = canvasRefs.current[idx];
+          if (c) renderPageCanvas(p, c);
+        });
+      });
+      useDocumentStore.getState().refreshHistory();
+    },
+
+    splitTableCell: () => {
+      const updated = TauriDocxService.splitTableCell();
+      setPages([...updated]);
+      setCaret(TauriDocxService.getEngine().getCaretRect());
+      syncTableState();
+      syncContentFromPages(updated);
+      requestAnimationFrame(() => {
+        updated.forEach((p, idx) => {
+          const c = canvasRefs.current[idx];
+          if (c) renderPageCanvas(p, c);
+        });
+      });
+      useDocumentStore.getState().refreshHistory();
+    },
+
+    distributeColumnsEvenly: () => {
+      const updated = TauriDocxService.distributeColumnsEvenly();
+      setPages([...updated]);
+      setCaret(TauriDocxService.getEngine().getCaretRect());
+      syncTableState();
+      syncContentFromPages(updated);
+      requestAnimationFrame(() => {
+        updated.forEach((p, idx) => {
+          const c = canvasRefs.current[idx];
+          if (c) renderPageCanvas(p, c);
+        });
+      });
+      useDocumentStore.getState().refreshHistory();
+    },
+
+    resizeTableColumn: (colIdx: number, deltaPx: number) => {
+      const updated = TauriDocxService.resizeTableColumn(colIdx, deltaPx);
+      setPages([...updated]);
+      setCaret(TauriDocxService.getEngine().getCaretRect());
+      syncTableState();
+      syncContentFromPages(updated);
+      requestAnimationFrame(() => {
+        updated.forEach((p, idx) => {
+          const c = canvasRefs.current[idx];
+          if (c) renderPageCanvas(p, c);
+        });
+      });
+      useDocumentStore.getState().refreshHistory();
+    },
+
+    setTableColumnWidth: (colIdx: number, widthPx: number) => {
+      const updated = TauriDocxService.setTableColumnWidth(colIdx, widthPx);
+      setPages([...updated]);
+      setCaret(TauriDocxService.getEngine().getCaretRect());
+      syncTableState();
+      syncContentFromPages(updated);
+      requestAnimationFrame(() => {
+        updated.forEach((p, idx) => {
+          const c = canvasRefs.current[idx];
+          if (c) renderPageCanvas(p, c);
+        });
+      });
+      useDocumentStore.getState().refreshHistory();
     },
 
     setTableBorders: async (borderType: string) => {
@@ -4750,7 +5006,8 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
         style={{
           transform: `scale(${zoomFactor})`,
           transformOrigin: 'top center',
-          transition: 'transform 0.1s ease-out',
+          transition: 'none',
+          marginBottom: zoomFactor > 1 ? `${Math.round(48 * zoomFactor)}px` : undefined,
         }}
       >
         {pages.map((page, idx) => (
@@ -4759,13 +5016,21 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
             ref={(el) => {
               pageSheetRefs.current[idx] = el;
             }}
-            className="relative shadow-[0_4px_20px_rgba(0,0,0,0.15)] bg-canvas-paper cursor-text transition-shadow duration-150 shrink-0"
+            className={`relative shadow-[0_4px_20px_rgba(0,0,0,0.15)] bg-canvas-paper ${
+              colDragRef.current || isOverColBorder ? 'cursor-col-resize' : 'cursor-text'
+            } transition-shadow duration-150 shrink-0`}
             style={{
               width: `${page.width_px}px`,
               height: `${page.height_px}px`,
             }}
             onMouseDown={(e) => handleMouseDown(e, page.page_index)}
             onMouseMove={(e) => handleMouseMove(e, page.page_index)}
+            onMouseLeave={() => {
+              if (!colDragRef.current) {
+                hoveredColBorderRef.current = null;
+                setIsOverColBorder(false);
+              }
+            }}
             onClick={(e) => handlePageClick(e, page.page_index)}
             onDoubleClick={(e) => handlePageDoubleClick(e, page.page_index)}
             onContextMenu={(e) => handleContextMenu(e, page.page_index)}
@@ -4780,6 +5045,25 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
                   }}
                   className="absolute inset-0 block pointer-events-none"
                 />
+
+                {/* Column Resize Visual Guideline Indicator */}
+                {colResizeGuide && colResizeGuide.pageIdx === page.page_index && (
+                  <div
+                    className="absolute pointer-events-none z-30 flex items-center justify-center no-print"
+                    style={{
+                      left: `${colResizeGuide.x - 1}px`,
+                      top: `${colResizeGuide.top}px`,
+                      height: `${colResizeGuide.height}px`,
+                      width: '2px',
+                      backgroundColor: '#0f6cbd',
+                      boxShadow: '0 0 6px rgba(15, 108, 189, 0.75)',
+                    }}
+                  >
+                    <div className="absolute top-1/2 -translate-y-1/2 px-1 py-0.5 rounded bg-[#0f6cbd] text-white text-[9px] font-sans font-medium whitespace-nowrap shadow-md">
+                      ↔
+                    </div>
+                  </div>
+                )}
 
                 {/* Document Comments: Single yellow speech icon + toggled floating note with top-left kink and close X */}
                 {page.comments && page.comments.map((comment) => (
@@ -4930,6 +5214,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
         onInsertComment={handleMiniToolbarInsertComment}
         onApplyStyle={handleMiniToolbarApplyStyle}
         onOpenStylesPane={() => useDocumentStore.getState().setStylesPaneOpen(true)}
+        onMergeCells={handleMiniToolbarMergeCells}
       />
     </div>
   );

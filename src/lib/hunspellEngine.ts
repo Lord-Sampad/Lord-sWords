@@ -21,9 +21,13 @@ class HunspellEngine {
   private pendingWordsToAdd: Set<string> = new Set();
 
   constructor() {
-    // Immediately start parallel loading in the background
+    // Defer dictionary loading to idle time so startup and initial paint are instantaneous
     if (typeof window !== 'undefined') {
-      this.initParallel();
+      if ('requestIdleCallback' in window) {
+        (window as any).requestIdleCallback(() => this.initParallel(), { timeout: 2500 });
+      } else {
+        setTimeout(() => this.initParallel(), 1200);
+      }
     }
   }
 

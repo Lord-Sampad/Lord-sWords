@@ -78,7 +78,7 @@ const WIDTH_STORAGE_KEY = 'wordcraft_copilot_pane_width';
 const DEFAULT_SETTINGS: CopilotSettings = {
   provider: 'gemini',
   apiKey: '',
-  model: 'gemini-3.8-flash',
+  model: 'gemini-2.5-flash',
   customEndpoint: 'http://localhost:11434/v1',
   temperature: 0.7,
   systemInstruction:
@@ -90,6 +90,9 @@ function loadStoredSettings(): CopilotSettings {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
+      if (parsed.model === 'gemini-3.8-flash') {
+        parsed.model = 'gemini-2.5-flash';
+      }
       return { ...DEFAULT_SETTINGS, ...parsed };
     }
   } catch (err) {

@@ -81,11 +81,29 @@ export interface OfficeMessageDialogOptions {
   onCancel?: () => void;
 }
 
+export interface DocumentTab {
+  id: string;
+  title: string;
+  content: string;
+  metadata: DocumentMetadata;
+  hasUnsavedChanges: boolean;
+  history?: string[];
+  historyIndex?: number;
+}
+
 interface DocumentState {
   // Document data
   metadata: DocumentMetadata;
   content: string;
   hasUnsavedChanges: boolean;
+
+  // Document Tabs (Browser-style tabbed documents)
+  documentTabs: DocumentTab[];
+  activeTabId: string;
+  openNewDocumentTab: (options?: { title?: string; content?: string; copyCurrent?: boolean }) => string;
+  switchDocumentTab: (tabId: string) => void;
+  closeDocumentTab: (tabId: string) => void;
+  renameDocumentTab: (tabId: string, newTitle: string) => void;
 
   // History for Undo / Redo
   undoHistory: HistoryEntry[];
@@ -141,7 +159,8 @@ interface DocumentState {
   isZoomDialogOpen: boolean;
   setZoomDialogOpen: (open: boolean) => void;
   isMacrosDialogOpen: boolean;
-  setMacrosDialogOpen: (open: boolean) => void;
+  macrosDialogMode: 'view' | 'record';
+  setMacrosDialogOpen: (open: boolean, mode?: 'view' | 'record') => void;
   fitMode: 'custom' | 'one-page' | 'multiple-pages' | 'page-width';
   setFitMode: (mode: 'custom' | 'one-page' | 'multiple-pages' | 'page-width') => void;
   setAppTheme: (theme: OfficeAppTheme) => void;
@@ -199,6 +218,10 @@ interface DocumentState {
   isSelectionPaneOpen: boolean;
   setSelectionPaneOpen: (open: boolean) => void;
   toggleSelectionPane: () => void;
+  isTranslatorPaneOpen: boolean;
+  translatorInitialMode: 'selection' | 'document';
+  setTranslatorPaneOpen: (open: boolean, mode?: 'selection' | 'document') => void;
+  toggleTranslatorPane: (mode?: 'selection' | 'document') => void;
 
   // Bookmarks & Hyperlinks dialog state
   isBookmarksModalOpen: boolean;
@@ -216,6 +239,9 @@ interface DocumentState {
   setInsertTableDialogOpen: (open: boolean) => void;
   isInsertPictureUrlDialogOpen: boolean;
   setInsertPictureUrlDialogOpen: (open: boolean) => void;
+  isDataImportModalOpen: boolean;
+  dataImportInitialMode: 'table' | 'chart' | 'mailmerge';
+  setDataImportModalOpen: (open: boolean, mode?: 'table' | 'chart' | 'mailmerge') => void;
   isExitConfirmOpen: boolean;
   setExitConfirmOpen: (open: boolean) => void;
   messageDialog: OfficeMessageDialogOptions | null;
@@ -316,7 +342,7 @@ interface DocumentState {
   refreshHistory: () => Promise<void>;
 
   setTitle: (title: string) => void;
-  setZoom: (zoom: number) => void;
+  setZoom: (zoom: number, preserveFitMode?: boolean) => void;
   setMargins: (margins: PageMargins) => void;
   setOrientation: (orientation: PageOrientation) => void;
   setPageSize: (size: PageSize) => void;
@@ -384,6 +410,10 @@ interface DocumentState {
   setTableStylePreset: (preset: string) => void;
   tableBorderType: string;
   setTableBorderType: (borderType: string) => void;
+  canMergeTableCells: boolean;
+  setCanMergeTableCells: (canMerge: boolean) => void;
+  canSplitTableCell: boolean;
+  setCanSplitTableCell: (canSplit: boolean) => void;
 
   // Custom Columns Dialog
   isColumnsDialogOpen: boolean;
@@ -502,6 +532,9 @@ function loadInitialRecents(): RecentDocumentItem[] {
   } catch (e) {
     console.error('Failed to load recent documents:', e);
   }
+  const execTmpl = DOCUMENT_TEMPLATES.find((t) => t.id === 'executive_report');
+  const academicTmpl = DOCUMENT_TEMPLATES.find((t) => t.id === 'research_paper') || DOCUMENT_TEMPLATES[1];
+
   return [
     {
       id: 'template-exec',
@@ -509,6 +542,7 @@ function loadInitialRecents(): RecentDocumentItem[] {
       updatedAt: new Date(Date.now() - 3600000 * 2).toLocaleDateString(),
       wordCount: 284,
       previewSnippet: 'Prepared by Executive Strategy Team · Confidential · Microsoft Word Format...',
+      content: execTmpl?.htmlContent || '<p>Quarterly Strategic Performance Report</p>',
     },
     {
       id: 'template-academic',
@@ -516,6 +550,7 @@ function loadInitialRecents(): RecentDocumentItem[] {
       updatedAt: new Date(Date.now() - 86400000).toLocaleDateString(),
       wordCount: 195,
       previewSnippet: 'Modern cloud-dependent word processors introduce latency, privacy concerns...',
+      content: academicTmpl?.htmlContent || '<p>Deterministic Local Document Computation</p>',
     },
   ];
 }
@@ -619,10 +654,264 @@ const initialMetadata: DocumentMetadata = savedDoc?.metadata
 
 export const DEFAULT_RECIPIENTS: RecipientItem[] = [];
 
+const initialTabId = initialMetadata.id || 'doc-initial';
+const initialTabs: DocumentTab[] = [
+  {
+    id: initialTabId,
+    title: initialMetadata.title || 'Document 1',
+    content: initialContent,
+    metadata: { ...initialMetadata, id: initialTabId },
+    hasUnsavedChanges: false,
+    history: [initialContent],
+    historyIndex: 0,
+  },
+];
+
 export const useDocumentStore = create<DocumentState>((set, get) => ({
   metadata: initialMetadata,
   content: initialContent,
   hasUnsavedChanges: false,
+  documentTabs: initialTabs,
+  activeTabId: initialTabId,
+
+  openNewDocumentTab: (options?: { title?: string; content?: string; copyCurrent?: boolean }) => {
+    const state = get();
+
+    // 1. Snapshot current active tab
+    let currentHtml = state.content;
+    try {
+      const engineHtml = TauriDocxService.getEngine().toHtml();
+      if (engineHtml && engineHtml.trim()) {
+        currentHtml = engineHtml;
+      }
+    } catch {}
+
+    const updatedTabs = (state.documentTabs || []).map((tab) => {
+      if (tab.id === state.activeTabId) {
+        return {
+          ...tab,
+          content: currentHtml,
+          metadata: { ...state.metadata },
+          hasUnsavedChanges: state.hasUnsavedChanges,
+          history: state.history,
+          historyIndex: state.historyIndex,
+        };
+      }
+      return tab;
+    });
+
+    // 2. Generate next title
+    let nextTitle = options?.title;
+    if (!nextTitle) {
+      const docNumbers = updatedTabs
+        .map((t) => {
+          const m = t.title.match(/^Document\s+(\d+)$/i);
+          return m ? parseInt(m[1], 10) : 0;
+        })
+        .filter((n) => n > 0);
+      const maxNum = docNumbers.length > 0 ? Math.max(...docNumbers) : updatedTabs.length;
+      nextTitle = `Document ${maxNum + 1}`;
+    }
+
+    const newDocId = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const newContent = options?.copyCurrent
+      ? currentHtml
+      : (options?.content ?? '<p></p>');
+    const stats = computeStats(newContent);
+
+    const newMetadata: DocumentMetadata = {
+      ...defaultMetadata,
+      id: newDocId,
+      title: nextTitle,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      wordCount: stats.wordCount,
+      charCount: stats.charCount,
+      readingTimeMinutes: stats.readingTimeMinutes,
+    };
+
+    const newTab: DocumentTab = {
+      id: newDocId,
+      title: nextTitle,
+      content: newContent,
+      metadata: newMetadata,
+      hasUnsavedChanges: false,
+      history: [newContent],
+      historyIndex: 0,
+    };
+
+    set({
+      documentTabs: [...updatedTabs, newTab],
+      activeTabId: newDocId,
+      content: newContent,
+      metadata: newMetadata,
+      hasUnsavedChanges: false,
+      history: [newContent],
+      historyIndex: 0,
+      canUndo: false,
+      canRedo: false,
+      currentPage: 1,
+      totalPages: 1,
+    });
+
+    try {
+      TauriDocxService.loadHtml(newContent, nextTitle).then(() => {
+        window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+      }).catch((err) => {
+        console.warn('Native engine loadHtml note on open tab:', err);
+      });
+    } catch {}
+
+    return newDocId;
+  },
+
+  switchDocumentTab: (tabId: string) => {
+    const state = get();
+    if (tabId === state.activeTabId) return;
+
+    // Snapshot current active tab
+    let currentHtml = state.content;
+    try {
+      const engineHtml = TauriDocxService.getEngine().toHtml();
+      if (engineHtml && engineHtml.trim()) {
+        currentHtml = engineHtml;
+      }
+    } catch {}
+
+    const updatedTabs = (state.documentTabs || []).map((tab) => {
+      if (tab.id === state.activeTabId) {
+        return {
+          ...tab,
+          content: currentHtml,
+          metadata: { ...state.metadata },
+          hasUnsavedChanges: state.hasUnsavedChanges,
+          history: state.history,
+          historyIndex: state.historyIndex,
+        };
+      }
+      return tab;
+    });
+
+    const targetTab = updatedTabs.find((t) => t.id === tabId);
+    if (!targetTab) return;
+
+    set({
+      documentTabs: updatedTabs,
+      activeTabId: targetTab.id,
+      content: targetTab.content,
+      metadata: { ...targetTab.metadata, id: targetTab.id },
+      hasUnsavedChanges: targetTab.hasUnsavedChanges,
+      history: targetTab.history || [targetTab.content],
+      historyIndex: targetTab.historyIndex ?? 0,
+      canUndo: (targetTab.historyIndex ?? 0) > 0,
+      canRedo: (targetTab.history ? targetTab.history.length - 1 > (targetTab.historyIndex ?? 0) : false),
+      currentPage: 1,
+    });
+
+    try {
+      TauriDocxService.loadHtml(targetTab.content || '<p></p>', targetTab.title).then(() => {
+        window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+      }).catch((err) => {
+        console.warn('Native engine loadHtml note on switch tab:', err);
+      });
+    } catch {}
+  },
+
+  closeDocumentTab: (tabId: string) => {
+    const state = get();
+    const tabIndex = (state.documentTabs || []).findIndex((t) => t.id === tabId);
+    if (tabIndex === -1) return;
+
+    const remainingTabs = (state.documentTabs || []).filter((t) => t.id !== tabId);
+
+    if (remainingTabs.length === 0) {
+      const freshId = `doc-${Date.now()}`;
+      const freshContent = '<p></p>';
+      const freshMetadata: DocumentMetadata = {
+        ...defaultMetadata,
+        id: freshId,
+        title: 'Document 1',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      const freshTab: DocumentTab = {
+        id: freshId,
+        title: 'Document 1',
+        content: freshContent,
+        metadata: freshMetadata,
+        hasUnsavedChanges: false,
+        history: [freshContent],
+        historyIndex: 0,
+      };
+      set({
+        documentTabs: [freshTab],
+        activeTabId: freshId,
+        content: freshContent,
+        metadata: freshMetadata,
+        hasUnsavedChanges: false,
+        history: [freshContent],
+        historyIndex: 0,
+        canUndo: false,
+        canRedo: false,
+        currentPage: 1,
+        totalPages: 1,
+      });
+      try {
+        TauriDocxService.loadHtml(freshContent, 'Document 1');
+      } catch {}
+      return;
+    }
+
+    if (state.activeTabId === tabId) {
+      const nextIndex = tabIndex > 0 ? tabIndex - 1 : 0;
+      const nextTab = remainingTabs[nextIndex];
+      set({
+        documentTabs: remainingTabs,
+        activeTabId: nextTab.id,
+        content: nextTab.content,
+        metadata: { ...nextTab.metadata, id: nextTab.id },
+        hasUnsavedChanges: nextTab.hasUnsavedChanges,
+        history: nextTab.history || [nextTab.content],
+        historyIndex: nextTab.historyIndex ?? 0,
+        canUndo: (nextTab.historyIndex ?? 0) > 0,
+        canRedo: nextTab.history ? nextTab.history.length - 1 > (nextTab.historyIndex ?? 0) : false,
+        currentPage: 1,
+      });
+      try {
+        TauriDocxService.loadHtml(nextTab.content || '<p></p>', nextTab.title).then(() => {
+          window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+        });
+      } catch {}
+    } else {
+      set({ documentTabs: remainingTabs });
+    }
+  },
+
+  renameDocumentTab: (tabId: string, newTitle: string) => {
+    const trimmed = newTitle.trim() || 'Untitled';
+    const state = get();
+    const updatedTabs = (state.documentTabs || []).map((t) => {
+      if (t.id === tabId) {
+        return {
+          ...t,
+          title: trimmed,
+          metadata: { ...t.metadata, title: trimmed, updatedAt: new Date().toISOString() },
+          hasUnsavedChanges: true,
+        };
+      }
+      return t;
+    });
+
+    if (state.activeTabId === tabId) {
+      set({
+        documentTabs: updatedTabs,
+        metadata: { ...state.metadata, title: trimmed, updatedAt: new Date().toISOString() },
+        hasUnsavedChanges: true,
+      });
+    } else {
+      set({ documentTabs: updatedTabs });
+    }
+  },
 
   undoHistory: [],
   redoHistory: [],
@@ -701,7 +990,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isZoomDialogOpen: false,
   setZoomDialogOpen: (isZoomDialogOpen) => set({ isZoomDialogOpen }),
   isMacrosDialogOpen: false,
-  setMacrosDialogOpen: (isMacrosDialogOpen) => set({ isMacrosDialogOpen }),
+  macrosDialogMode: 'view',
+  setMacrosDialogOpen: (isMacrosDialogOpen, mode = 'view') =>
+    set({ isMacrosDialogOpen, macrosDialogMode: mode }),
   fitMode: 'custom',
   setFitMode: (fitMode) => set({ fitMode }),
   appTheme: getStoredAppTheme(),
@@ -780,6 +1071,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setTableStylePreset: (preset) => set({ tableStylePreset: preset }),
   tableBorderType: 'all',
   setTableBorderType: (borderType) => set({ tableBorderType: borderType }),
+  canMergeTableCells: false,
+  setCanMergeTableCells: (canMerge) => set({ canMergeTableCells: canMerge }),
+  canSplitTableCell: false,
+  setCanSplitTableCell: (canSplit) => set({ canSplitTableCell: canSplit }),
 
   recentDocuments: loadInitialRecents(),
 
@@ -799,18 +1094,32 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       newIndex = newHistory.length - 1;
     }
 
+    const updatedMetadata = {
+      ...state.metadata,
+      ...(addToHistory ? { updatedAt: new Date().toISOString() } : {}),
+      wordCount: stats.wordCount,
+      charCount: stats.charCount,
+      readingTimeMinutes: stats.readingTimeMinutes,
+    };
+
     set({
       content: newContent,
       history: newHistory,
       historyIndex: newIndex,
+      documentTabs: (state.documentTabs || []).map((t) =>
+        t.id === state.activeTabId
+          ? {
+              ...t,
+              content: newContent,
+              hasUnsavedChanges: addToHistory ? true : t.hasUnsavedChanges,
+              history: newHistory,
+              historyIndex: newIndex,
+              metadata: updatedMetadata,
+            }
+          : t
+      ),
       ...(addToHistory ? { hasUnsavedChanges: true } : {}),
-      metadata: {
-        ...state.metadata,
-        ...(addToHistory ? { updatedAt: new Date().toISOString() } : {}),
-        wordCount: stats.wordCount,
-        charCount: stats.charCount,
-        readingTimeMinutes: stats.readingTimeMinutes,
-      },
+      metadata: updatedMetadata,
     });
   },
 
@@ -883,16 +1192,23 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   setTitle: (title: string) => {
     const current = get();
+    const updatedMetadata = { ...current.metadata, title, updatedAt: new Date().toISOString() };
     set({
-      metadata: { ...current.metadata, title, updatedAt: new Date().toISOString() },
+      metadata: updatedMetadata,
+      documentTabs: (current.documentTabs || []).map((t) =>
+        t.id === current.activeTabId
+          ? { ...t, title, metadata: updatedMetadata, hasUnsavedChanges: true }
+          : t
+      ),
       hasUnsavedChanges: true,
     });
   },
 
-  setZoom: (zoom: number) => {
+  setZoom: (zoom: number, preserveFitMode = false) => {
     const clamped = Math.min(500, Math.max(10, zoom));
     set({
       metadata: { ...get().metadata, zoom: clamped },
+      ...(preserveFitMode ? {} : { fitMode: 'custom' }),
     });
   },
 
@@ -915,6 +1231,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setInsertTableDialogOpen: (open) => set({ isInsertTableDialogOpen: open }),
   isInsertPictureUrlDialogOpen: false,
   setInsertPictureUrlDialogOpen: (open) => set({ isInsertPictureUrlDialogOpen: open }),
+  isDataImportModalOpen: false,
+  dataImportInitialMode: 'table',
+  setDataImportModalOpen: (open, mode = 'table') =>
+    set({ isDataImportModalOpen: open, dataImportInitialMode: mode }),
   isExitConfirmOpen: false,
   setExitConfirmOpen: (open) => set({ isExitConfirmOpen: open }),
   messageDialog: null,
@@ -1190,6 +1510,15 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isSelectionPaneOpen: false,
   setSelectionPaneOpen: (isSelectionPaneOpen: boolean) => set({ isSelectionPaneOpen }),
   toggleSelectionPane: () => set((s) => ({ isSelectionPaneOpen: !s.isSelectionPaneOpen })),
+  isTranslatorPaneOpen: false,
+  translatorInitialMode: 'selection',
+  setTranslatorPaneOpen: (isTranslatorPaneOpen: boolean, mode: 'selection' | 'document' = 'selection') =>
+    set({ isTranslatorPaneOpen, translatorInitialMode: mode }),
+  toggleTranslatorPane: (mode: 'selection' | 'document' = 'selection') =>
+    set((s) => ({
+      isTranslatorPaneOpen: !s.isTranslatorPaneOpen,
+      translatorInitialMode: mode,
+    })),
 
   // Custom Columns Dialog
   isColumnsDialogOpen: false,
@@ -1467,6 +1796,29 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
           headerDistanceFromTop: 0.5,
           footerDistanceFromBottom: 0.5,
         },
+        documentTabs: (get().documentTabs || []).map((t) =>
+          t.id === get().activeTabId
+            ? {
+                ...t,
+                id: newDocId,
+                title: 'Document 1',
+                content: cleanContent,
+                metadata: {
+                  ...defaultMetadata,
+                  id: newDocId,
+                  title: 'Document 1',
+                  updatedAt: new Date().toISOString(),
+                  wordCount: 0,
+                  charCount: 0,
+                  readingTimeMinutes: 1,
+                },
+                hasUnsavedChanges: false,
+                history: [cleanContent],
+                historyIndex: 0,
+              }
+            : t
+        ),
+        activeTabId: newDocId,
       });
       // Clear previous local storage session so page refresh starts clean
       try {
@@ -1504,13 +1856,92 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
           charCount: stats.charCount,
           readingTimeMinutes: stats.readingTimeMinutes,
         },
+        documentTabs: (get().documentTabs || []).map((t) =>
+          t.id === get().activeTabId
+            ? {
+                ...t,
+                id: newDocId,
+                title: template.name,
+                content: template.htmlContent,
+                metadata: {
+                  ...defaultMetadata,
+                  id: newDocId,
+                  title: template.name,
+                  updatedAt: new Date().toISOString(),
+                  wordCount: stats.wordCount,
+                  charCount: stats.charCount,
+                  readingTimeMinutes: stats.readingTimeMinutes,
+                },
+                hasUnsavedChanges: false,
+                history: [template.htmlContent],
+                historyIndex: 0,
+              }
+            : t
+        ),
+        activeTabId: newDocId,
       });
     }
   },
 
   loadDocument: (title: string, htmlContent: string, metadataUpdates?: Partial<DocumentMetadata>) => {
+    if (!htmlContent || typeof htmlContent !== 'string' || htmlContent.trim().length === 0) {
+      get().showMessageBox({
+        title: 'File Not Found or Empty',
+        message: `Cannot open "${title}". The document file is not present, cannot be found, or is empty.`,
+        type: 'error',
+      });
+      return;
+    }
+
     const stats = computeStats(htmlContent);
     const newDocId = `doc-${Date.now()}`;
+
+    const state = get();
+    const activeTab = (state.documentTabs || []).find((t) => t.id === state.activeTabId);
+    const canReuseActiveTab =
+      activeTab &&
+      !activeTab.hasUnsavedChanges &&
+      (!activeTab.content || activeTab.content === '<p></p>' || activeTab.content === '<p><br/></p>' || activeTab.metadata.wordCount === 0);
+
+    const newTabMeta: DocumentMetadata = {
+      ...state.metadata,
+      id: newDocId,
+      title,
+      updatedAt: new Date().toISOString(),
+      wordCount: stats.wordCount,
+      charCount: stats.charCount,
+      readingTimeMinutes: stats.readingTimeMinutes,
+      ...(metadataUpdates || {}),
+    };
+
+    let updatedTabs: DocumentTab[];
+    if (canReuseActiveTab) {
+      updatedTabs = (state.documentTabs || []).map((t) =>
+        t.id === state.activeTabId
+          ? {
+              ...t,
+              id: newDocId,
+              title,
+              content: htmlContent,
+              metadata: newTabMeta,
+              hasUnsavedChanges: false,
+              history: [htmlContent],
+              historyIndex: 0,
+            }
+          : t
+      );
+    } else {
+      const newTab: DocumentTab = {
+        id: newDocId,
+        title,
+        content: htmlContent,
+        metadata: newTabMeta,
+        hasUnsavedChanges: false,
+        history: [htmlContent],
+        historyIndex: 0,
+      };
+      updatedTabs = [...(state.documentTabs || []), newTab];
+    }
 
     set({
       content: htmlContent,
@@ -1518,16 +1949,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       historyIndex: 0,
       hasUnsavedChanges: false,
       isBackstageOpen: false,
-      metadata: {
-        ...get().metadata,
-        id: newDocId,
-        title,
-        updatedAt: new Date().toISOString(),
-        wordCount: stats.wordCount,
-        charCount: stats.charCount,
-        readingTimeMinutes: stats.readingTimeMinutes,
-        ...(metadataUpdates || {}),
-      },
+      documentTabs: updatedTabs,
+      activeTabId: newDocId,
+      metadata: newTabMeta,
     });
 
     // Add to recents with actual content snapshot
@@ -1602,9 +2026,16 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       console.error('Failed to serialize document to localStorage:', e);
     }
 
+    const updatedTabs = (get().documentTabs || []).map((t) =>
+      t.id === get().activeTabId
+        ? { ...t, metadata: updatedMetadata, content, hasUnsavedChanges: false }
+        : t
+    );
+
     set({
       metadata: updatedMetadata,
       hasUnsavedChanges: false,
+      documentTabs: updatedTabs,
       lastAutoSavedAt: nowIso,
       isAutoSaving: false,
       autoSaveCountdownSeconds: 30,

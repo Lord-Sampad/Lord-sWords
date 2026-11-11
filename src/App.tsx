@@ -3,25 +3,42 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback, Suspense } from 'react';
 import { WindowsTitlebar } from './components/desktop/WindowsTitlebar';
 import { OfficeRibbon } from './components/ribbon/OfficeRibbon';
+import { DocumentTabBar } from './components/tabs/DocumentTabBar';
 import { HorizontalRuler } from './components/canvas/HorizontalRuler';
 import { DocumentCanvas, DocumentCanvasHandle } from './components/canvas/DocumentCanvas';
 import { StatusBar } from './components/statusbar/StatusBar';
-import { BackstageView } from './components/backstage/BackstageView';
-import { CopilotDrawer } from './components/copilot/CopilotDrawer';
-import { SelectionPane } from './components/dialogs/SelectionPane';
-import { AppDialogContainer } from './components/dialogs/AppDialogContainer';
-import { NavigationPane } from './components/navigation/NavigationPane';
 import { BookOpen } from 'lucide-react';
 import { useDocumentStore } from './store/documentStore';
 import { useAutoSave } from './hooks/useAutoSave';
-import { exportToDocx } from './lib/exportEngine';
+import { useDocxOpener } from './hooks/useDocxOpener';
 import { TauriDocxService } from './services/tauriDocxService';
+
+// Lazy-loaded heavy components (loaded only on demand or background idle to accelerate initial load time)
+const BackstageView = React.lazy(() =>
+  import('./components/backstage/BackstageView').then((m) => ({ default: m.BackstageView }))
+);
+const CopilotDrawer = React.lazy(() =>
+  import('./components/copilot/CopilotDrawer').then((m) => ({ default: m.CopilotDrawer }))
+);
+const SelectionPane = React.lazy(() =>
+  import('./components/dialogs/SelectionPane').then((m) => ({ default: m.SelectionPane }))
+);
+const TranslatorPane = React.lazy(() =>
+  import('./components/dialogs/TranslatorPane').then((m) => ({ default: m.TranslatorPane }))
+);
+const AppDialogContainer = React.lazy(() =>
+  import('./components/dialogs/AppDialogContainer').then((m) => ({ default: m.AppDialogContainer }))
+);
+const NavigationPane = React.lazy(() =>
+  import('./components/navigation/NavigationPane').then((m) => ({ default: m.NavigationPane }))
+);
 
 export default function App() {
   useAutoSave();
+  useDocxOpener();
   const canvasRef = useRef<DocumentCanvasHandle>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [selectedText, setSelectedText] = useState('');
@@ -38,11 +55,34 @@ export default function App() {
   const splitRatio = useDocumentStore((state) => state.splitRatio);
   const setSplitRatio = useDocumentStore((state) => state.setSplitRatio);
   const setContent = useDocumentStore((state) => state.setContent);
+  const isBackstageOpen = useDocumentStore((state) => state.isBackstageOpen);
+  const isCopilotOpen = useDocumentStore((state) => state.isCopilotOpen);
+  const isSelectionPaneOpen = useDocumentStore((state) => state.isSelectionPaneOpen);
+  const isTranslatorPaneOpen = useDocumentStore((state) => state.isTranslatorPaneOpen);
+  const isNavigationPaneVisible = useDocumentStore((state) => state.isNavigationPaneVisible);
 
-  // Listen for Ctrl+K (Link Dialog), Ctrl+S (Save DOCX), and Ctrl+P (Print Backstage)
+  // Listen for Tab shortcuts (Ctrl+T, Ctrl+W, Ctrl+Tab), Ctrl+K (Link Dialog), Ctrl+S (Save DOCX), and Ctrl+P (Print Backstage)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 't') {
+        e.preventDefault();
+        useDocumentStore.getState().openNewDocumentTab();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'w') {
+        e.preventDefault();
+        const state = useDocumentStore.getState();
+        state.closeDocumentTab(state.activeTabId);
+      } else if ((e.ctrlKey || e.metaKey) && e.key === 'Tab') {
+        e.preventDefault();
+        const state = useDocumentStore.getState();
+        const tabs = state.documentTabs || [];
+        if (tabs.length > 1) {
+          const currentIndex = tabs.findIndex((t) => t.id === state.activeTabId);
+          const nextIndex = e.shiftKey
+            ? (currentIndex - 1 + tabs.length) % tabs.length
+            : (currentIndex + 1) % tabs.length;
+          state.switchDocumentTab(tabs[nextIndex].id);
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setLinkModalOpen(true);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -50,10 +90,12 @@ export default function App() {
         const state = useDocumentStore.getState();
         state.saveDocumentLocally(false);
         const currentHtml = TauriDocxService.getEngine().toHtml() || state.content;
-        exportToDocx(state.metadata.title, currentHtml, {
-          margins: state.metadata.margins,
-          orientation: state.metadata.orientation as any,
-        }).catch((err) => console.warn('Save document error:', err));
+        import('./lib/exportEngine').then(({ exportToDocx }) => {
+          exportToDocx(state.metadata.title, currentHtml, {
+            margins: state.metadata.margins,
+            orientation: state.metadata.orientation as any,
+          }).catch((err) => console.warn('Save document error:', err));
+        });
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
         e.preventDefault();
         useDocumentStore.getState().setBackstageOpen(true, 'print');
@@ -63,19 +105,75 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [setLinkModalOpen]);
 
+  // Global drag-and-drop file opening support with missing/empty file error dialog
+  useEffect(() => {
+    const handleDragOver = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+
+    const handleDrop = async (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) {
+        useDocumentStore.getState().showMessageBox({
+          title: 'Cannot Open File',
+          message: 'The dropped file is not present or could not be accessed.',
+          type: 'error',
+        });
+        return;
+      }
+
+      try {
+        if (file.size === 0) {
+          throw new Error('The dropped file is empty (0 bytes) or not present.');
+        }
+        const { importDocumentFile } = await import('./lib/importEngine');
+        const result = await importDocumentFile(file);
+        if (!result || !result.htmlContent || !result.htmlContent.trim()) {
+          throw new Error('The document content could not be read or is not present.');
+        }
+        useDocumentStore.getState().loadDocument(result.title, result.htmlContent, {
+          ...(result.metadata?.margins ? { margins: result.metadata.margins } : {}),
+          ...(result.metadata?.orientation ? { orientation: result.metadata.orientation } : {}),
+          ...(result.metadata?.pageSize ? { pageSize: result.metadata.pageSize as any } : {}),
+        });
+      } catch (err: any) {
+        useDocumentStore.getState().showMessageBox({
+          title: 'Cannot Open File',
+          message: `The file "${file.name}" is not present, cannot be found, or could not be opened: ${err?.message || 'Unsupported format'}`,
+          type: 'error',
+        });
+      }
+    };
+
+    window.addEventListener('dragover', handleDragOver);
+    window.addEventListener('drop', handleDrop);
+    return () => {
+      window.removeEventListener('dragover', handleDragOver);
+      window.removeEventListener('drop', handleDrop);
+    };
+  }, []);
+
   // Synchronous Scrolling between Split Panes
   useEffect(() => {
     if (!isSplitWindowActive || !isSynchronousScrolling) return;
 
     let isSyncing = false;
+    let pane1El: HTMLElement | null = null;
+    let pane2El: HTMLElement | null = null;
+    let handleScroll1: (() => void) | null = null;
+    let handleScroll2: (() => void) | null = null;
+
     const timer = setTimeout(() => {
-      const pane1El = document.getElementById('split-pane-1')?.querySelector('#docx-canvas-scroll-container') as HTMLElement | null;
-      const pane2El = document.getElementById('split-pane-2')?.querySelector('#docx-canvas-scroll-container') as HTMLElement | null;
+      pane1El = document.getElementById('split-pane-1')?.querySelector('#docx-canvas-scroll-container') as HTMLElement | null;
+      pane2El = document.getElementById('split-pane-2')?.querySelector('#docx-canvas-scroll-container') as HTMLElement | null;
 
       if (!pane1El || !pane2El) return;
 
-      const handleScroll1 = () => {
-        if (isSyncing) return;
+      handleScroll1 = () => {
+        if (isSyncing || !pane2El || !pane1El) return;
         isSyncing = true;
         pane2El.scrollTop = pane1El.scrollTop;
         pane2El.scrollLeft = pane1El.scrollLeft;
@@ -84,8 +182,8 @@ export default function App() {
         });
       };
 
-      const handleScroll2 = () => {
-        if (isSyncing) return;
+      handleScroll2 = () => {
+        if (isSyncing || !pane1El || !pane2El) return;
         isSyncing = true;
         pane1El.scrollTop = pane2El.scrollTop;
         pane1El.scrollLeft = pane2El.scrollLeft;
@@ -98,7 +196,15 @@ export default function App() {
       pane2El.addEventListener('scroll', handleScroll2, { passive: true });
     }, 100);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (pane1El && handleScroll1) {
+        pane1El.removeEventListener('scroll', handleScroll1);
+      }
+      if (pane2El && handleScroll2) {
+        pane2El.removeEventListener('scroll', handleScroll2);
+      }
+    };
   }, [isSplitWindowActive, isSynchronousScrolling, splitOrientation]);
 
   // Ribbon Command Handlers
@@ -136,6 +242,18 @@ export default function App() {
 
   const handleDeleteTable = () => {
     canvasRef.current?.deleteTable();
+  };
+
+  const handleMergeTableCells = () => {
+    canvasRef.current?.mergeSelectedCells?.();
+  };
+
+  const handleSplitTableCell = () => {
+    canvasRef.current?.splitTableCell?.();
+  };
+
+  const handleDistributeColumns = () => {
+    canvasRef.current?.distributeColumnsEvenly?.();
   };
 
   const handleSetTableCellShading = (color: string) => {
@@ -525,6 +643,9 @@ export default function App() {
           onDeleteTableRow={handleDeleteTableRow}
           onDeleteTableColumn={handleDeleteTableColumn}
           onDeleteTable={handleDeleteTable}
+          onMergeCells={handleMergeTableCells}
+          onSplitCells={handleSplitTableCell}
+          onDistributeColumns={handleDistributeColumns}
           onSetTableCellShading={handleSetTableCellShading}
           onInsertImage={handleInsertImageClick}
           onInsertLink={handleInsertLink}
@@ -627,17 +748,22 @@ export default function App() {
         </div>
       )}
 
+      {/* 2.5 Document Tabs Bar (Browser-style multi-document tabs) */}
+      {!isReadMode && <DocumentTabBar />}
+
       {/* 3. Horizontal Indent & Margin Ruler (Hidden in Read Mode or when Ruler is toggled off) */}
       {!isReadMode && isRulerVisible && <HorizontalRuler />}
 
       {/* 4. Main Body: Navigation Pane + Document Canvas (with Split Window option) + Dockable Copilot Drawer + Selection Pane */}
       <div className="flex-1 flex overflow-hidden relative">
-        <NavigationPane />
+        <Suspense fallback={null}>
+          {isNavigationPaneVisible && <NavigationPane />}
+        </Suspense>
 
         {isSplitWindowActive ? (
           splitOrientation === 'vertical' ? (
             <div className="flex-1 flex flex-row overflow-hidden relative">
-              <div id="split-pane-1" className="overflow-hidden" style={{ width: `${splitRatio}%` }}>
+              <div id="split-pane-1" className="overflow-hidden h-full flex flex-col" style={{ width: `${splitRatio}%` }}>
                 <DocumentCanvas ref={canvasRef} onSelectionChange={setSelectedText} />
               </div>
               {/* Vertical Splitter Bar */}
@@ -663,13 +789,13 @@ export default function App() {
               >
                 <div className="h-10 w-1 bg-app-text-muted/60 rounded-full" />
               </div>
-              <div id="split-pane-2" className="flex-1 overflow-hidden">
+              <div id="split-pane-2" className="flex-1 overflow-hidden h-full flex flex-col">
                 <DocumentCanvas onSelectionChange={setSelectedText} />
               </div>
             </div>
           ) : (
             <div className="flex-1 flex flex-col overflow-hidden relative">
-              <div id="split-pane-1" className="overflow-hidden" style={{ height: `${splitRatio}%` }}>
+              <div id="split-pane-1" className="overflow-hidden w-full flex flex-col" style={{ height: `${splitRatio}%` }}>
                 <DocumentCanvas ref={canvasRef} onSelectionChange={setSelectedText} />
               </div>
               {/* Horizontal Draggable Splitter Bar */}
@@ -695,7 +821,7 @@ export default function App() {
               >
                 <div className="w-10 h-1 bg-app-text-muted/60 rounded-full" />
               </div>
-              <div id="split-pane-2" className="flex-1 overflow-hidden">
+              <div id="split-pane-2" className="flex-1 overflow-hidden w-full flex flex-col">
                 <DocumentCanvas onSelectionChange={setSelectedText} />
               </div>
             </div>
@@ -704,86 +830,107 @@ export default function App() {
           <DocumentCanvas ref={canvasRef} onSelectionChange={setSelectedText} />
         )}
 
-        <CopilotDrawer
-          onInsertHtml={(html) => canvasRef.current?.insertHtml(html)}
-          onReplaceSelection={(html) => {
-            if (canvasRef.current?.replaceSelection) {
-              canvasRef.current.replaceSelection(html);
-            } else {
-              canvasRef.current?.insertHtml(html);
-            }
-          }}
-          selectedText={selectedText}
-        />
-
-        <SelectionPane />
+        <Suspense fallback={null}>
+          {isCopilotOpen && (
+            <CopilotDrawer
+              onInsertHtml={(html) => canvasRef.current?.insertHtml(html)}
+              onReplaceSelection={(html) => {
+                if (canvasRef.current?.replaceSelection) {
+                  canvasRef.current.replaceSelection(html);
+                } else {
+                  canvasRef.current?.insertHtml(html);
+                }
+              }}
+              selectedText={selectedText}
+            />
+          )}
+          {isSelectionPaneOpen && <SelectionPane />}
+          {isTranslatorPaneOpen && (
+            <TranslatorPane
+              onInsertHtml={(html) => canvasRef.current?.insertHtml(html)}
+              onReplaceSelection={(html) => {
+                if (canvasRef.current?.replaceSelection) {
+                  canvasRef.current.replaceSelection(html);
+                } else {
+                  canvasRef.current?.insertHtml(html);
+                }
+              }}
+              selectedText={selectedText}
+            />
+          )}
+        </Suspense>
       </div>
 
       {/* 5. Office 365 Status Bar */}
       <StatusBar />
 
       {/* Full-screen Backstage View */}
-      <BackstageView />
+      <Suspense fallback={null}>
+        {isBackstageOpen && <BackstageView />}
+      </Suspense>
 
       {/* Dialog Modals */}
-      <AppDialogContainer
-        onFind={handleFind}
-        onFindNext={handleFindNext}
-        onClearSearch={handleClearSearch}
-        onReplace={handleReplace}
-        onApplyFontSettings={(settings) => {
-          if (canvasRef.current?.applyFontSettings) {
-            canvasRef.current.applyFontSettings(settings);
-          } else {
-            if (settings.fontFamily) handleExecuteCommand('fontName', settings.fontFamily);
-            if (settings.fontSize) handleExecuteCommand('fontSize', settings.fontSize);
-            if (settings.bold) handleExecuteCommand('bold');
-            if (settings.italic) handleExecuteCommand('italic');
-            if (settings.underline && settings.underline !== 'none') handleExecuteCommand('underline');
-            if (settings.strikethrough) handleExecuteCommand('strikethrough');
-            if (settings.color) handleExecuteCommand('foreColor', settings.color);
-          }
-        }}
-        onApplyParagraphSettings={(settings) => {
-          if (canvasRef.current?.applyParagraphSettings) {
-            canvasRef.current.applyParagraphSettings(settings);
-          } else {
-            if (settings.align === 'left') handleExecuteCommand('justifyLeft');
-            else if (settings.align === 'center') handleExecuteCommand('justifyCenter');
-            else if (settings.align === 'right') handleExecuteCommand('justifyRight');
-            else if (settings.align === 'justify') handleExecuteCommand('justifyFull');
-            if (settings.lineSpacing) handleExecuteCommand('lineSpacing', settings.lineSpacing);
-            canvasRef.current?.setParagraphSpacing('before', settings.spaceBefore);
-            canvasRef.current?.setParagraphSpacing('after', settings.spaceAfter);
-          }
-        }}
-        onApplyStyle={handleApplyStyle}
-        onPreviewStyle={handlePreviewStyle}
-        onRevertPreview={handleRevertPreview}
-        isLinkModalOpen={isLinkModalOpen}
-        onCloseLinkModal={() => setLinkModalOpen(false)}
-        linkModalInitialText={linkModalInitialText || canvasRef.current?.getSelectedText() || ''}
-        linkModalInitialUrl={linkModalInitialUrl}
-        onInsertLink={(url, displayText, openNewTab) => {
-          if (canvasRef.current?.insertLink) {
-            canvasRef.current.insertLink(url, displayText);
-          } else {
-            const targetAttr = openNewTab ? ' target="_blank" rel="noopener noreferrer"' : '';
-            const text = displayText || url;
-            const linkHtml = `<a href="${url}"${targetAttr} style="color: #185ABD; text-decoration: underline;" class="doc-link">${text}</a>&nbsp;`;
-            handleInsertHtml(linkHtml);
-          }
-        }}
-        onInsertIcon={handleInsertIcon}
-        onApplyChartData={handleApplyChartData}
-        onApplyPictureCrop={handleApplyPictureCrop}
-        onUpdateSmartArtItems={handleUpdateSmartArtItems}
-        onSelectSmartArtLayout={handleSelectSmartArtLayout}
-        onInsertMergeField={handleInsertMergeField}
-        onInsertTable={handleInsertTable}
-        onInsertPicture={handleChangePicture}
-        onInsertComment={handleInsertComment}
-      />
+      <Suspense fallback={null}>
+        <AppDialogContainer
+          onFind={handleFind}
+          onFindNext={handleFindNext}
+          onClearSearch={handleClearSearch}
+          onReplace={handleReplace}
+          onApplyFontSettings={(settings) => {
+            if (canvasRef.current?.applyFontSettings) {
+              canvasRef.current.applyFontSettings(settings);
+            } else {
+              if (settings.fontFamily) handleExecuteCommand('fontName', settings.fontFamily);
+              if (settings.fontSize) handleExecuteCommand('fontSize', settings.fontSize);
+              if (settings.bold) handleExecuteCommand('bold');
+              if (settings.italic) handleExecuteCommand('italic');
+              if (settings.underline && settings.underline !== 'none') handleExecuteCommand('underline');
+              if (settings.strikethrough) handleExecuteCommand('strikethrough');
+              if (settings.color) handleExecuteCommand('foreColor', settings.color);
+            }
+          }}
+          onApplyParagraphSettings={(settings) => {
+            if (canvasRef.current?.applyParagraphSettings) {
+              canvasRef.current.applyParagraphSettings(settings);
+            } else {
+              if (settings.align === 'left') handleExecuteCommand('justifyLeft');
+              else if (settings.align === 'center') handleExecuteCommand('justifyCenter');
+              else if (settings.align === 'right') handleExecuteCommand('justifyRight');
+              else if (settings.align === 'justify') handleExecuteCommand('justifyFull');
+              if (settings.lineSpacing) handleExecuteCommand('lineSpacing', settings.lineSpacing);
+              canvasRef.current?.setParagraphSpacing('before', settings.spaceBefore);
+              canvasRef.current?.setParagraphSpacing('after', settings.spaceAfter);
+            }
+          }}
+          onApplyStyle={handleApplyStyle}
+          onPreviewStyle={handlePreviewStyle}
+          onRevertPreview={handleRevertPreview}
+          isLinkModalOpen={isLinkModalOpen}
+          onCloseLinkModal={() => setLinkModalOpen(false)}
+          linkModalInitialText={linkModalInitialText || canvasRef.current?.getSelectedText() || ''}
+          linkModalInitialUrl={linkModalInitialUrl}
+          onInsertLink={(url, displayText, openNewTab) => {
+            if (canvasRef.current?.insertLink) {
+              canvasRef.current.insertLink(url, displayText);
+            } else {
+              const targetAttr = openNewTab ? ' target="_blank" rel="noopener noreferrer"' : '';
+              const text = displayText || url;
+              const linkHtml = `<a href="${url}"${targetAttr} style="color: #185ABD; text-decoration: underline;" class="doc-link">${text}</a>&nbsp;`;
+              handleInsertHtml(linkHtml);
+            }
+          }}
+          onInsertIcon={handleInsertIcon}
+          onApplyChartData={handleApplyChartData}
+          onApplyPictureCrop={handleApplyPictureCrop}
+          onUpdateSmartArtItems={handleUpdateSmartArtItems}
+          onSelectSmartArtLayout={handleSelectSmartArtLayout}
+          onInsertMergeField={handleInsertMergeField}
+          onInsertTable={handleInsertTable}
+          onInsertPicture={handleChangePicture}
+          onInsertComment={handleInsertComment}
+          onInsertHtml={handleInsertHtml}
+        />
+      </Suspense>
     </div>
   );
 }

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 import { TauriDocxService, IllustrationItem } from '../../../services/tauriDocxService';
-import { renderDocumentPage, printDocument } from '../../../services/printService';
+import { renderDocumentPage, printDocument, preloadPagesImages } from '../../../services/printService';
 
 interface PrintSectionProps {
   printCopies: number;
@@ -64,22 +64,33 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
     }
   }, [totalPages, previewPageIndex]);
 
-  // Render the selected page onto the preview canvas
+  // Render the selected page onto the preview canvas with preloaded images and full page aspect fitting
   useEffect(() => {
-    const canvas = previewCanvasRef.current;
+    let isCancelled = false;
     const pageToDraw = pages[previewPageIndex] || pages[0];
-    if (canvas && pageToDraw) {
-      renderDocumentPage(pageToDraw, canvas, {
-        dpr: window.devicePixelRatio || 1,
-        isDarkCanvas: false,
-        isGridlinesVisible: false,
-        isSpellCheckEnabled: false,
-        isMergeFieldHighlighted: false,
-        skipOverlays: true,
-        skipSelection: true,
-        pageNumberPosition: metadata.pageNumberPosition || 'right',
-      });
-    }
+    if (!pageToDraw) return;
+
+    preloadPagesImages([pageToDraw]).then(() => {
+      if (isCancelled) return;
+      const canvas = previewCanvasRef.current;
+      if (canvas) {
+        renderDocumentPage(pageToDraw, canvas, {
+          dpr: window.devicePixelRatio || 1,
+          fitParent: true,
+          isDarkCanvas: false,
+          isGridlinesVisible: false,
+          isSpellCheckEnabled: false,
+          isMergeFieldHighlighted: false,
+          skipOverlays: true,
+          skipSelection: true,
+          pageNumberPosition: metadata.pageNumberPosition || 'right',
+        });
+      }
+    });
+
+    return () => {
+      isCancelled = true;
+    };
   }, [previewPageIndex, pages, metadata.orientation, metadata.pageSize, metadata.pageNumberPosition]);
 
   const activePage = pages[previewPageIndex] || pages[0];
@@ -113,12 +124,16 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
 
   const isLandscape = metadata.orientation === 'landscape';
 
-  // Preview paper dimensions
-  const baseWidth = isLandscape ? 380 : 270;
-  const baseHeight = isLandscape ? 270 : 380;
+  // Calculate authentic preview paper dimensions preserving exact document page aspect ratio
+  const pageWidth = activePage?.width_px || (isLandscape ? 1056 : 816);
+  const pageHeight = activePage?.height_px || (isLandscape ? 816 : 1056);
+  const pageAspect = pageWidth / pageHeight;
+
+  // Base preview height comfortably fit in preview stage; zoom scale adjusts both proportionally
+  const basePreviewHeight = isLandscape ? 340 : 460;
   const zoomScale = previewZoom / 100;
-  const scaledWidth = Math.round(baseWidth * zoomScale);
-  const scaledHeight = Math.round(baseHeight * zoomScale);
+  const scaledHeight = Math.round(basePreviewHeight * zoomScale);
+  const scaledWidth = Math.round(scaledHeight * pageAspect);
 
   return (
     <div className="max-w-6xl space-y-6">
@@ -325,9 +340,9 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
           </div>
 
           {/* Real Document Page Preview Stage */}
-          <div className="flex-1 flex items-center justify-center w-full py-4 overflow-auto">
+          <div className="flex-1 flex items-center justify-center w-full py-4 overflow-auto min-h-[440px]">
             <div
-              className="bg-white shadow-2xl rounded-xs relative border border-slate-300 transition-all duration-150 overflow-hidden"
+              className="bg-white shadow-2xl rounded-xs relative border border-slate-300 transition-all duration-150 overflow-hidden shrink-0"
               style={{
                 width: `${scaledWidth}px`,
                 height: `${scaledHeight}px`,
@@ -336,22 +351,22 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
               {/* Scaled High-DPI Page Canvas */}
               <canvas
                 ref={previewCanvasRef}
-                className="w-full h-full block pointer-events-none"
+                style={{ width: '100%', height: '100%', display: 'block' }}
+                className="pointer-events-none"
               />
 
               {/* Layered Illustrations (SmartArt, Charts, SVG equations) */}
               {illustrations.map((ill) => {
-                const scaleX = scaledWidth / (activePage?.width_px || 816);
-                const scaleY = scaledHeight / (activePage?.height_px || 1056);
+                const scale = scaledWidth / pageWidth;
                 return (
                   <div
                     key={ill.id}
-                    className="absolute pointer-events-none overflow-hidden"
+                    className="absolute pointer-events-none overflow-hidden flex items-center justify-center [&_.docx-smartart-container]:!w-full [&_.docx-smartart-container]:!h-full [&_.docx-smartart-container]:!max-w-full [&_.docx-chart-container]:!w-full [&_.docx-chart-container]:!h-full [&_.docx-chart-container]:!max-w-full [&_svg]:!w-full [&_svg]:!h-full"
                     style={{
-                      left: `${ill.x * scaleX}px`,
-                      top: `${ill.y * scaleY}px`,
-                      width: `${ill.width * scaleX}px`,
-                      height: `${ill.height * scaleY}px`,
+                      left: `${ill.x * scale}px`,
+                      top: `${ill.y * scale}px`,
+                      width: `${ill.width * scale}px`,
+                      height: `${ill.height * scale}px`,
                       transform: [
                         ill.rotation ? `rotate(${ill.rotation}deg)` : '',
                         ill.flipH ? 'scaleX(-1)' : '',

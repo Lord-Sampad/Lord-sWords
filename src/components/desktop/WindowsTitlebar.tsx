@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useDocumentStore } from '../../store/documentStore';
-import { exportToPdf, exportToDocx } from '../../lib/exportEngine';
 import { TauriDocxService } from '../../services/tauriDocxService';
 
 export const WindowsTitlebar: React.FC = () => {
@@ -227,10 +226,13 @@ export const WindowsTitlebar: React.FC = () => {
           <button
             onClick={() => {
               saveDocumentLocally(false);
-              exportToDocx(metadata.title, TauriDocxService.getEngine().toHtml() || content, {
-                margins: metadata.margins,
-                orientation: metadata.orientation as any,
-              }).catch((err) => console.warn('Save document error:', err));
+              const currentHtml = TauriDocxService.getEngine().toHtml() || content;
+              import('../../lib/exportEngine').then(({ exportToDocx }) => {
+                exportToDocx(metadata.title, currentHtml, {
+                  margins: metadata.margins,
+                  orientation: metadata.orientation as any,
+                }).catch((err) => console.warn('Save document error:', err));
+              });
             }}
             title="Save (Ctrl+S)"
             className="w-6 h-6 flex items-center justify-center rounded-[3px] border border-transparent hover:border-white/20 hover:bg-white/15 text-white active:bg-white/25 transition-colors cursor-pointer"
@@ -415,7 +417,11 @@ export const WindowsTitlebar: React.FC = () => {
             )}
           </div>
           <button
-            onClick={() => exportToPdf(metadata.title)}
+            onClick={() => {
+              import('../../lib/exportEngine').then(({ exportToPdf }) => {
+                exportToPdf(metadata.title);
+              });
+            }}
             title="Quick Print (Ctrl+P)"
             className="w-6 h-6 hidden md:flex items-center justify-center rounded-[3px] border border-transparent hover:border-white/20 hover:bg-white/15 text-white active:bg-white/25 transition-colors cursor-pointer"
           >

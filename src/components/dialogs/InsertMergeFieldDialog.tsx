@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { X, Database, Contact, Plus, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
@@ -33,11 +33,9 @@ export const InsertMergeFieldDialog: React.FC<InsertMergeFieldDialogProps> = ({ 
     }
   }, [isInsertMergeFieldDialogOpen, fieldCategory]);
 
-  if (!isInsertMergeFieldDialogOpen) return null;
-
   const currentRec = recipients[currentRecipientIndex] || recipients[0] || {};
 
-  const databaseFields: MergeFieldOption[] = [
+  const baseDatabaseFields: MergeFieldOption[] = [
     { id: 'Title', label: 'Title', placeholder: '«Title»', getValue: (r) => r.title || '' },
     { id: 'FirstName', label: 'FirstName', placeholder: '«FirstName»', getValue: (r) => r.firstName || '' },
     { id: 'LastName', label: 'LastName', placeholder: '«LastName»', getValue: (r) => r.lastName || '' },
@@ -52,6 +50,26 @@ export const InsertMergeFieldDialog: React.FC<InsertMergeFieldDialogProps> = ({ 
     { id: 'Department', label: 'Department', placeholder: '«Department»', getValue: (r) => r.department || '' },
     { id: 'JobTitle', label: 'JobTitle', placeholder: '«JobTitle»', getValue: (r) => r.jobTitle || '' },
   ];
+
+  const customFieldOptions: MergeFieldOption[] = useMemo(() => {
+    const standardKeySet = new Set([
+      'id', 'selected', 'title', 'firstName', 'lastName', 'company',
+      'address1', 'city', 'state', 'zipCode', 'country', 'email',
+      'phone', 'department', 'jobTitle',
+    ]);
+    return Object.keys(currentRec)
+      .filter((k) => !standardKeySet.has(k) && typeof currentRec[k] !== 'object' && typeof currentRec[k] !== 'function')
+      .map((k) => ({
+        id: k,
+        label: `${k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' ')} (Imported)`,
+        placeholder: `«${k}»`,
+        getValue: (r: any) => (r[k] !== undefined && r[k] !== null ? String(r[k]) : ''),
+      }));
+  }, [currentRec]);
+
+  const databaseFields: MergeFieldOption[] = useMemo(() => {
+    return [...baseDatabaseFields, ...customFieldOptions];
+  }, [customFieldOptions]);
 
   const addressFields: MergeFieldOption[] = [
     { id: 'Courtesy_Title', label: 'Courtesy_Title', placeholder: '«Courtesy_Title»', getValue: (r) => r.title || '' },
@@ -76,6 +94,8 @@ export const InsertMergeFieldDialog: React.FC<InsertMergeFieldDialogProps> = ({ 
       setInsertCount((c) => c + 1);
     }
   };
+
+  if (!isInsertMergeFieldDialogOpen) return null;
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">

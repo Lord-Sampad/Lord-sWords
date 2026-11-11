@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ChevronDown, Check, Strikethrough, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
+import { ChevronDown, Check, Strikethrough, AlignLeft, AlignCenter, AlignRight, TableCellsMerge } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 export interface MiniFormatToolbarProps {
@@ -10,6 +10,7 @@ export interface MiniFormatToolbarProps {
   onInsertComment: (commentText?: string) => void;
   onApplyStyle?: (styleName: string) => void;
   onOpenStylesPane?: () => void;
+  onMergeCells?: () => void;
 }
 
 // ================= WORD 365 MINI TOOLBAR SVG ICONS =================
@@ -184,8 +185,9 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
   onInsertComment,
   onApplyStyle,
   onOpenStylesPane,
+  onMergeCells,
 }) => {
-  const { activeFormatting, isFormatPainterActive, setStylesPaneOpen } = useDocumentStore();
+  const { activeFormatting, isFormatPainterActive, setStylesPaneOpen, canMergeTableCells } = useDocumentStore();
 
   const [activeMenu, setActiveMenu] = useState<
     'none' | 'fontFamily' | 'fontSize' | 'highlight' | 'fontColor' | 'bullets' | 'numbering' | 'styles'
@@ -920,6 +922,27 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
           New<br />Comment
         </span>
       </button>
+
+      {/* MERGE TABLE CELLS BUTTON (Shown when multi-cells are selected) */}
+      {canMergeTableCells && (
+        <>
+          <div className="w-[1px] h-[38px] bg-[#D4D4D4] dark:bg-slate-600 mx-0.5 shrink-0" />
+          <button
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            onClick={() => onMergeCells?.()}
+            className="h-[46px] px-2 p-0.5 flex flex-col items-center justify-center rounded-[3px] bg-blue-50 dark:bg-blue-950/40 hover:bg-[#E5F1FB] dark:hover:bg-slate-700 border border-blue-300 dark:border-blue-700 text-[#185ABD] dark:text-blue-400 cursor-pointer transition-colors group shrink-0"
+            title="Merge selected cells into one cell"
+          >
+            <TableCellsMerge className="w-4 h-4 text-[#185ABD] dark:text-blue-400" />
+            <span className="text-[9.5px] font-sans leading-tight text-center mt-0.5 font-semibold text-[#185ABD] dark:text-blue-400">
+              Merge<br />Cells
+            </span>
+          </button>
+        </>
+      )}
     </div>
   );
 });

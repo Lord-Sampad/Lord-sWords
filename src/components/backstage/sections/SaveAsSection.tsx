@@ -1,11 +1,13 @@
 import React from 'react';
 import { Laptop, Save } from 'lucide-react';
 
+export type SaveAsFormat = 'docx' | 'pdf' | 'odt' | 'rtf' | 'txt' | 'html' | 'md';
+
 interface SaveAsSectionProps {
   fileName: string;
   setFileName: (name: string) => void;
-  format: 'docx' | 'pdf' | 'odt' | 'txt' | 'html';
-  setFormat: (fmt: 'docx' | 'pdf' | 'odt' | 'txt' | 'html') => void;
+  format: SaveAsFormat;
+  setFormat: (fmt: SaveAsFormat) => void;
   onSave: () => void;
   onCancel: () => void;
 }
@@ -41,17 +43,19 @@ export const SaveAsSection: React.FC<SaveAsSectionProps> = ({
         {/* Format Selection Cards */}
         <div>
           <label className="block text-xs font-semibold text-surface-text mb-2">Save as type</label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
             {[
               { id: 'docx', label: 'Word Document (.docx)', desc: 'Standard Microsoft Word format' },
-              { id: 'pdf', label: 'PDF Document (.pdf)', desc: 'Fixed layout for printing and sharing' },
-              { id: 'odt', label: 'OpenDocument Text (.odt)', desc: 'LibreOffice & open standards' },
+              { id: 'pdf', label: 'PDF Document (.pdf)', desc: 'High-DPI fixed layout for printing and sharing' },
+              { id: 'odt', label: 'OpenDocument Text (.odt)', desc: 'Apache OpenOffice & LibreOffice' },
+              { id: 'rtf', label: 'Rich Text Format (.rtf)', desc: 'WordPad, TextEdit & cross-platform' },
               { id: 'txt', label: 'Plain Text (.txt)', desc: 'Unformatted plain text' },
-              { id: 'html', label: 'Web Page (.html)', desc: 'Standalone formatted HTML' },
+              { id: 'html', label: 'Web Page (.html)', desc: 'Standalone formatted HTML web page' },
+              { id: 'md', label: 'Markdown (.md)', desc: 'GitHub Flavored Markdown for notes' },
             ].map((fmt) => (
               <button
                 key={fmt.id}
-                onClick={() => setFormat(fmt.id as any)}
+                onClick={() => setFormat(fmt.id as SaveAsFormat)}
                 className={`text-left p-3 rounded-lg border transition cursor-pointer flex flex-col justify-between ${
                   format === fmt.id
                     ? 'border-brand-primary bg-brand-primary/10 ring-2 ring-brand-primary/20'

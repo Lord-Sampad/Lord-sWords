@@ -2,7 +2,6 @@ import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useDocumentStore } from '../../store/documentStore';
-import { exportToDocx } from '../../lib/exportEngine';
 import { TauriDocxService } from '../../services/tauriDocxService';
 
 export const UnsavedChangesDialog: React.FC = () => {
@@ -45,9 +44,11 @@ export const UnsavedChangesDialog: React.FC = () => {
     try {
       saveDocumentLocally(false);
       const currentHtml = TauriDocxService.getEngine().toHtml() || content;
-      exportToDocx(metadata.title || 'Document', currentHtml, {
-        margins: metadata.margins,
-        orientation: metadata.orientation as any,
+      import('../../lib/exportEngine').then(({ exportToDocx }) => {
+        exportToDocx(metadata.title || 'Document', currentHtml, {
+          margins: metadata.margins,
+          orientation: metadata.orientation as any,
+        }).catch((err) => console.warn('Auto save on exit failed:', err));
       });
     } catch (err) {
       console.warn('Auto save on exit failed:', err);

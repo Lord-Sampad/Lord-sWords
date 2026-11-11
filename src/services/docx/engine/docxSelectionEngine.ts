@@ -72,6 +72,37 @@ export class DocxSelectionEngine extends DocxBaseEngine {
     this.caret = { ...this.selection.end };
   }
 
+  public getSelectedTableCellRange(): {
+    blockIdx: number;
+    minRow: number;
+    maxRow: number;
+    minCol: number;
+    maxCol: number;
+    isMultiCell: boolean;
+  } | null {
+    if (!this.selection) return null;
+    const { start, end } = this.selection;
+    if (
+      start.block_idx === end.block_idx &&
+      start.table_cell !== undefined &&
+      end.table_cell !== undefined
+    ) {
+      const minRow = Math.min(start.table_cell.row_idx, end.table_cell.row_idx);
+      const maxRow = Math.max(start.table_cell.row_idx, end.table_cell.row_idx);
+      const minCol = Math.min(start.table_cell.col_idx, end.table_cell.col_idx);
+      const maxCol = Math.max(start.table_cell.col_idx, end.table_cell.col_idx);
+      return {
+        blockIdx: start.block_idx,
+        minRow,
+        maxRow,
+        minCol,
+        maxCol,
+        isMultiCell: minRow !== maxRow || minCol !== maxCol,
+      };
+    }
+    return null;
+  }
+
   public getSelectedText(): string {
     if (!this.selection) return '';
     const { start, end } = this.selection;
@@ -83,6 +114,26 @@ export class DocxSelectionEngine extends DocxBaseEngine {
 
       if (block.type === 'table') {
         const tbl = block.data;
+        const cellRange = this.getSelectedTableCellRange();
+        if (cellRange && cellRange.isMultiCell && cellRange.blockIdx === bIdx) {
+          for (let r = cellRange.minRow; r <= cellRange.maxRow; r++) {
+            const row = tbl.rows[r];
+            if (!row) continue;
+            for (let c = cellRange.minCol; c <= cellRange.maxCol; c++) {
+              const cell = row.cells[c];
+              if (cell && cell.paragraphs) {
+                const cellText = cell.paragraphs
+                  .map((p) => p.runs.map((rn) => rn.text).join(''))
+                  .join(' ');
+                result += cellText;
+              }
+              if (c < cellRange.maxCol) result += '\t';
+            }
+            result += '\n';
+          }
+          continue;
+        }
+
         const rStart = (bIdx === start.block_idx && start.table_cell) ? start.table_cell.row_idx : 0;
         const rEnd = (bIdx === end.block_idx && end.table_cell) ? end.table_cell.row_idx : tbl.rows.length - 1;
 
@@ -158,6 +209,41 @@ export class DocxSelectionEngine extends DocxBaseEngine {
     if (start.block_idx === end.block_idx) {
       const block = this.document.body[start.block_idx];
       if (block && block.type === 'table') {
+        const cellRange = this.getSelectedTableCellRange();
+        if (cellRange && cellRange.isMultiCell && cellRange.blockIdx === start.block_idx) {
+          for (let r = cellRange.minRow; r <= cellRange.maxRow; r++) {
+            const row = block.data.rows[r];
+            if (!row) continue;
+            for (let c = cellRange.minCol; c <= cellRange.maxCol; c++) {
+              const cell = row.cells[c];
+              if (cell) {
+                cell.paragraphs = [
+                  {
+                    id: `p-${Date.now()}-${r}-${c}`,
+                    alignment: 'left',
+                    indent_left_twips: 0,
+                    indent_right_twips: 0,
+                    first_line_twips: 0,
+                    spacing_before_twips: 0,
+                    spacing_after_twips: 0,
+                    line_spacing_multiplier: 1.15,
+                    runs: [createDefaultRun('')],
+                  },
+                ];
+              }
+            }
+          }
+          this.caret = {
+            block_idx: cellRange.blockIdx,
+            run_idx: 0,
+            char_offset: 0,
+            table_cell: { row_idx: cellRange.minRow, col_idx: cellRange.minCol },
+          };
+          this.selection = null;
+          this.refreshLayout();
+          return { caret: this.getCaretRect(), pages: this.pages };
+        }
+
         const rIdx = start.table_cell?.row_idx ?? 0;
         const cIdx = start.table_cell?.col_idx ?? 0;
         const cell = block.data.rows[rIdx]?.cells[cIdx];
@@ -282,6 +368,39 @@ export class DocxSelectionEngine extends DocxBaseEngine {
     if (!this.selection) return [];
     const { start, end } = this.selection;
     const rects: SelectionRect[] = [];
+
+    // 1. Multi-cell table selection handling
+    const cellRange = this.getSelectedTableCellRange();
+    if (cellRange && cellRange.isMultiCell) {
+      for (const page of this.pages) {
+        for (const item of page.items) {
+          if (
+            item.type === 'Rect' &&
+            item.block_idx === cellRange.blockIdx &&
+            item.table_cell !== undefined
+          ) {
+            const r = item.table_cell.row_idx;
+            const c = item.table_cell.col_idx;
+            if (
+              r >= cellRange.minRow &&
+              r <= cellRange.maxRow &&
+              c >= cellRange.minCol &&
+              c <= cellRange.maxCol
+            ) {
+              rects.push({
+                page_index: page.page_index,
+                x: item.x,
+                y: item.y,
+                width: item.width,
+                height: item.height,
+                isTableCell: true,
+              });
+            }
+          }
+        }
+      }
+      return rects;
+    }
 
     for (const page of this.pages) {
       for (const item of page.items) {

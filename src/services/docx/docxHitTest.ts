@@ -110,7 +110,7 @@ export function hitTestLayout(
   }
 
   // 1. Direct hit-test against table cell Rects
-  const cellRect = page.items.find(
+  let cellRect = page.items.find(
     (it): it is ({ type: 'Rect' } & RectItem) =>
       it.type === 'Rect' &&
       it.table_cell !== undefined &&
@@ -119,6 +119,19 @@ export function hitTestLayout(
       clickY >= it.y &&
       clickY <= it.y + it.height
   );
+
+  if (!cellRect) {
+    const TOL = 4;
+    cellRect = page.items.find(
+      (it): it is ({ type: 'Rect' } & RectItem) =>
+        it.type === 'Rect' &&
+        it.table_cell !== undefined &&
+        clickX >= it.x - TOL &&
+        clickX <= it.x + it.width + TOL &&
+        clickY >= it.y - TOL &&
+        clickY <= it.y + it.height + TOL
+    );
+  }
 
   if (cellRect && cellRect.table_cell) {
     const { row_idx, col_idx } = cellRect.table_cell;
@@ -149,8 +162,18 @@ export function hitTestLayout(
       };
     }
 
-    let targetItem = cellTexts[0];
+    // Find items on the text line closest to clickY inside the cell
+    let bestDistY = Infinity;
     for (const it of cellTexts) {
+      const dist = Math.abs(clickY - it.y);
+      if (dist < bestDistY) {
+        bestDistY = dist;
+      }
+    }
+    const lineTexts = cellTexts.filter((it) => Math.abs(clickY - it.y) <= bestDistY + 8);
+
+    let targetItem = lineTexts[0] || cellTexts[0];
+    for (const it of lineTexts) {
       if (clickX >= it.x && clickX <= it.x + it.width_px) {
         targetItem = it;
         break;

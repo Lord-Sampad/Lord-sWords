@@ -9,6 +9,7 @@ import {
   WrapText,
   RotateCw,
   Layers,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 
@@ -249,22 +250,39 @@ export const ChartDesignTab: React.FC<ChartDesignTabProps> = React.memo(({
         </span>
       </div>
 
-      {/* GROUP 2: DATA (Edit Data in Excel/Grid Button) */}
+      {/* GROUP 2: DATA (Edit Data in Grid & Import Spreadsheet Buttons) */}
       <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0">
-        <div className="flex items-center justify-center h-[68px]">
+        <div className="flex items-center justify-center gap-1.5 h-[68px]">
           <button
             onClick={() => {
               closeAllMenus();
               onOpenChartDataEditor?.();
             }}
             className="flex flex-col items-center justify-center min-w-[56px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
-            title="Edit Category Labels and Series Values"
+            title="Edit Category Labels and Series Values in Table"
           >
             <div className="w-7 h-7 rounded bg-emerald-600 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition">
               <TableIcon className="w-4 h-4" />
             </div>
             <span className="text-[10.5px] leading-tight text-center mt-1 font-sans font-medium group-hover:text-[#185ABD]">
               Edit Data
+            </span>
+          </button>
+
+          {/* Standalone Import Spreadsheet / Data Button */}
+          <button
+            onClick={() => {
+              closeAllMenus();
+              useDocumentStore.getState().setDataImportModalOpen(true, 'chart');
+            }}
+            className="flex flex-col items-center justify-center min-w-[56px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+            title="Import Spreadsheet: Load data from Excel (.xlsx, .xls), CSV, or ODS to update or create charts"
+          >
+            <div className="w-7 h-7 rounded bg-[#107C41] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition">
+              <FileSpreadsheet className="w-4 h-4" />
+            </div>
+            <span className="text-[10.5px] leading-tight text-center mt-1 font-sans font-medium group-hover:text-[#107C41]">
+              Import Data
             </span>
           </button>
         </div>

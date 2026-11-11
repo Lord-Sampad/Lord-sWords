@@ -8,6 +8,9 @@ import {
   Trash2,
   Check,
   Square,
+  TableCellsMerge,
+  TableCellsSplit,
+  Columns3,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 import {
@@ -41,6 +44,9 @@ export interface TableDesignTabProps {
   onDeleteTableRow?: () => void;
   onDeleteTableColumn?: () => void;
   onDeleteTable?: () => void;
+  onMergeCells?: () => void;
+  onSplitCells?: () => void;
+  onDistributeColumns?: () => void;
 }
 
 export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
@@ -58,6 +64,9 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
   onDeleteTableRow,
   onDeleteTableColumn,
   onDeleteTable,
+  onMergeCells,
+  onSplitCells,
+  onDistributeColumns,
 }) => {
   const {
     isTableActive,
@@ -69,6 +78,8 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
     setTableStylePreset,
     tableBorderType = 'all',
     setTableBorderType,
+    canMergeTableCells,
+    canSplitTableCell,
   } = useDocumentStore();
 
   const showTableStylesMenu = activeMenu === 'tableStyles';
@@ -611,6 +622,60 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
                 </div>
                 <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
                   Rows & Columns
+                </span>
+              </div>
+
+              {/* GROUP 4.5: MERGE & CELL SIZING */}
+              <div className="flex flex-col justify-between h-full border-r border-[#E1DFDD] dark:border-slate-700 pr-2.5 shrink-0 relative">
+                <div className="flex items-center gap-1 pt-0.5">
+                  {/* Merge Cells Button */}
+                  <button
+                    disabled={!canMergeTableCells}
+                    onClick={() => onMergeCells?.()}
+                    className={`flex flex-col items-center justify-center min-w-[46px] h-[58px] p-1 rounded border transition font-sans ${
+                      canMergeTableCells
+                        ? 'hover:bg-slate-100 hover:border-slate-300 border-transparent text-slate-700 dark:text-slate-200 cursor-pointer active:scale-95'
+                        : 'opacity-40 cursor-not-allowed border-transparent text-slate-400 dark:text-slate-500'
+                    }`}
+                    title={canMergeTableCells ? 'Merge selected cells into one cell' : 'Select multiple cells to merge them'}
+                  >
+                    <TableCellsMerge className={`w-5 h-5 ${canMergeTableCells ? 'text-[#0f6cbd]' : 'text-slate-400'}`} />
+                    <span className="text-[10px] leading-tight text-center mt-1">
+                      Merge<br />Cells
+                    </span>
+                  </button>
+
+                  {/* Split Cells Button */}
+                  <button
+                    disabled={!canSplitTableCell}
+                    onClick={() => onSplitCells?.()}
+                    className={`flex flex-col items-center justify-center min-w-[46px] h-[58px] p-1 rounded border transition font-sans ${
+                      canSplitTableCell
+                        ? 'hover:bg-slate-100 hover:border-slate-300 border-transparent text-slate-700 dark:text-slate-200 cursor-pointer active:scale-95'
+                        : 'opacity-40 cursor-not-allowed border-transparent text-slate-400 dark:text-slate-500'
+                    }`}
+                    title={canSplitTableCell ? 'Split merged cell back into individual cells' : 'Select a merged cell to split'}
+                  >
+                    <TableCellsSplit className={`w-5 h-5 ${canSplitTableCell ? 'text-[#0f6cbd]' : 'text-slate-400'}`} />
+                    <span className="text-[10px] leading-tight text-center mt-1">
+                      Split<br />Cell
+                    </span>
+                  </button>
+
+                  {/* Distribute Columns Evenly Button */}
+                  <button
+                    onClick={() => onDistributeColumns?.()}
+                    className="flex flex-col items-center justify-center min-w-[48px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer text-slate-700 dark:text-slate-200 font-sans active:scale-95"
+                    title="Distribute columns evenly across the table width"
+                  >
+                    <Columns3 className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+                    <span className="text-[10px] leading-tight text-center mt-1">
+                      Distribute<br />Columns
+                    </span>
+                  </button>
+                </div>
+                <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                  Merge & Sizing
                 </span>
               </div>
 

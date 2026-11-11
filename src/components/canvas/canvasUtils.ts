@@ -27,6 +27,11 @@ export interface DocumentCanvasHandle {
   setTableCellShading: (color: string) => void;
   setTableCellAlignment: (align: string) => void;
   setTableBorders: (borderType: string) => void;
+  mergeSelectedCells?: () => void;
+  splitTableCell?: () => void;
+  distributeColumnsEvenly?: () => void;
+  resizeTableColumn?: (colIdx: number, deltaPx: number) => void;
+  setTableColumnWidth?: (colIdx: number, widthPx: number) => void;
   insertImage: (src: string, width?: number, height?: number) => void;
   getSelectedText: () => string;
   changeCase: (type: 'sentence' | 'lowercase' | 'uppercase' | 'capitalize' | 'toggle') => void;
@@ -118,6 +123,8 @@ export interface DocumentCanvasHandle {
   insertComment?: (commentText: string, author?: string) => void | Promise<any>;
   deleteComment?: (commentId: string) => Promise<any>;
 }
+
+export const imageElementCache = new Map<string, HTMLImageElement>();
 
 export function hexToRgb(hex: string): { r: number; g: number; b: number } {
   let c = hex.replace('#', '').trim();

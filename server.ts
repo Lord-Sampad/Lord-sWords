@@ -14,30 +14,20 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 app.use(express.json({ limit: "15mb" }));
 
-// Initialize Google GenAI with recommended telemetry header
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY || "",
-  httpOptions: {
-    headers: {
-      "User-Agent": "aistudio-build",
-    },
-  },
-});
-
 // Endpoint: AI Copilot Generation & Document Transformation
 app.post("/api/gemini/generate", async (req, res) => {
   try {
     const { action, prompt, selectedText, fullDocumentText, tone } = req.body;
 
     const clientKey = (req.headers["x-gemini-api-key"] as string) || req.body?.apiKey || process.env.GEMINI_API_KEY;
-    if (!clientKey) {
-      return res.status(503).json({
-        error: "GEMINI_API_KEY is not configured on the server or provided in request.",
+    if (!clientKey || !clientKey.trim()) {
+      return res.status(400).json({
+        error: "API key is required. Please enter your API key in the Copilot Settings dialog.",
       });
     }
 
-    const activeAi = clientKey === process.env.GEMINI_API_KEY ? ai : new GoogleGenAI({
-      apiKey: clientKey,
+    const activeAi = new GoogleGenAI({
+      apiKey: clientKey.trim(),
       httpOptions: { headers: { "User-Agent": "aistudio-build" } },
     });
 
@@ -76,8 +66,9 @@ app.post("/api/gemini/generate", async (req, res) => {
         break;
     }
 
+    const targetModel = req.body?.model || "gemini-2.5-flash";
     const response = await activeAi.models.generateContent({
-      model: "gemini-3.8-flash",
+      model: targetModel === "gemini-3.8-flash" ? "gemini-2.5-flash" : targetModel,
       contents: promptContent,
       config: {
         systemInstruction,
@@ -109,16 +100,17 @@ app.post("/api/gemini/analyze", async (req, res) => {
     }
 
     const clientKey = (req.headers["x-gemini-api-key"] as string) || req.body?.apiKey || process.env.GEMINI_API_KEY;
-    if (!clientKey) {
-      return res.status(503).json({ error: "GEMINI_API_KEY is not configured on the server or provided in request." });
+    if (!clientKey || !clientKey.trim()) {
+      return res.status(400).json({ error: "API key is required. Please enter your API key in the Copilot Settings dialog." });
     }
-    const activeAi = clientKey === process.env.GEMINI_API_KEY ? ai : new GoogleGenAI({
-      apiKey: clientKey,
+    const activeAi = new GoogleGenAI({
+      apiKey: clientKey.trim(),
       httpOptions: { headers: { "User-Agent": "aistudio-build" } },
     });
 
+    const targetModel = req.body?.model || "gemini-2.5-flash";
     const response = await activeAi.models.generateContent({
-      model: "gemini-3.8-flash",
+      model: targetModel === "gemini-3.8-flash" ? "gemini-2.5-flash" : targetModel,
       contents: `Analyze this document and provide:
 1. Overall tone assessment (1 sentence)
 2. Readability level (e.g. Grade 10, Professional, Academic)

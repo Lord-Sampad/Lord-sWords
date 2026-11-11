@@ -15,9 +15,9 @@ import {
   Table as TableIcon,
   FileText,
   CheckCircle,
-  ListTodo,
   Key,
-  Globe,
+  ChevronDown,
+  ArrowRight,
 } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 import { useCopilotStore } from '../../store/copilotStore';
@@ -120,7 +120,7 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
 
       if (!isTranslateAction && !hasKey) {
         const providerName = settings.provider === 'gemini' ? 'Google Gemini' : 'OpenAI';
-        setErrorMsg(`${providerName} API Key required. Please click "AI Settings" to configure your API key.`);
+        setErrorMsg(`${providerName} API Key required. Please configure your API key in Settings.`);
         setSettingsOpen(true);
         return;
       }
@@ -136,8 +136,8 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
         actionType === 'draft'
           ? execPrompt
           : actionType === 'translate'
-          ? `Google Translate to ${execPrompt || 'Spanish'}: ${selectedText ? 'Selected Text' : 'Document'}`
-          : `${actionType.toUpperCase().replace('_', ' ')}: ${execPrompt || (selectedText ? 'Selected Text' : 'Document')}`;
+          ? `Translate to ${execPrompt || 'Spanish'}`
+          : `${actionType.charAt(0).toUpperCase() + actionType.slice(1).replace('_', ' ')}: ${execPrompt || (selectedText ? 'Selection' : 'Document')}`;
 
       addMessage({
         role: 'user',
@@ -182,7 +182,7 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
     [prompt, isOnline, content, activeTone, selectedText, addMessage, settings, messages, setIsLoading, setSettingsOpen]
   );
 
-  // React to pending actions triggered from Ribbon (always executes real AI API prompt)
+  // React to pending actions triggered from Ribbon
   useEffect(() => {
     if (!pendingAction) return;
 
@@ -213,248 +213,218 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
   };
 
   const selectedWordCount = selectedText.trim() ? selectedText.trim().split(/\s+/).length : 0;
-  const fullDocWordCount = content.replace(/<[^>]*>?/gm, ' ').trim()
-    ? content.replace(/<[^>]*>?/gm, ' ').trim().split(/\s+/).length
-    : 0;
-
   const isActionDisabled = isLoading || !isOnline || (!hasApiKey && settings.provider !== 'custom');
+
+  const providerDisplayName =
+    settings.provider === 'gemini'
+      ? settings.model || 'Gemini 2.5 Flash'
+      : settings.provider === 'openai'
+      ? settings.model || 'GPT-4o Mini'
+      : 'Custom API';
 
   return (
     <div
       style={{ width: `${paneWidth}px` }}
-      className="bg-pane-bg text-dialog-text border-l border-border-subtle flex flex-col h-full shadow-xl z-30 shrink-0 select-none no-print relative transition-[width] duration-75 ease-out animate-in slide-in-from-right duration-200"
+      className="bg-[#F9FBFD] dark:bg-[#181818] text-slate-800 dark:text-slate-100 border-l border-slate-200 dark:border-slate-800 flex flex-col h-full shadow-2xl z-30 shrink-0 select-none no-print relative transition-[width] duration-75 ease-out animate-in slide-in-from-right duration-200 font-sans"
     >
       {/* Left resize handle */}
       <div
         onMouseDown={handleMouseDownResize}
-        className="absolute top-0 bottom-0 left-0 w-1.5 hover:w-2 hover:bg-brand-primary/50 cursor-ew-resize transition-all z-40 group"
+        className="absolute top-0 bottom-0 left-0 w-1.5 hover:w-2 hover:bg-[#0f6cbd]/40 cursor-ew-resize transition-all z-40 group"
         title="Drag to resize Copilot pane"
       >
-        <div className="w-0.5 h-8 bg-border-subtle group-hover:bg-brand-primary rounded-full absolute top-1/2 left-0.5 -translate-y-1/2" />
+        <div className="w-0.5 h-8 bg-slate-300 dark:bg-slate-700 group-hover:bg-[#0f6cbd] rounded-full absolute top-1/2 left-0.5 -translate-y-1/2 transition-colors" />
       </div>
 
-      {/* 1. Header Bar */}
-      <div className="h-12 bg-dialog-header-bg border-b border-border-subtle px-3.5 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="p-1.5 rounded-md bg-gradient-to-tr from-blue-600 via-indigo-600 to-purple-600 text-white shadow-xs">
-            <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+      {/* 1. Sleek Modern Header Bar */}
+      <div className="h-13 bg-white/95 dark:bg-[#1f1f1f]/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-blue-600 via-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-2xs">
+            <Sparkles className="w-4 h-4 text-amber-300 animate-pulse" />
           </div>
-          <div className="flex flex-col">
-            <span className="font-semibold text-xs tracking-tight text-dialog-text">
-              Word 365 Copilot
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-sm text-slate-800 dark:text-slate-100 tracking-tight">
+              Copilot
             </span>
             <button
               onClick={() => setSettingsOpen(true)}
-              className="text-[10px] text-dialog-text-muted hover:text-brand-primary flex items-center gap-1 text-left transition"
-              title="Change model or API key"
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200/70 dark:border-slate-700 text-slate-600 dark:text-slate-300 transition cursor-pointer"
+              title="Click to configure AI Model & API Key"
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   hasApiKey || settings.provider === 'custom' ? 'bg-emerald-500' : 'bg-amber-500'
                 }`}
               />
-              <span className="truncate max-w-[140px]">
-                {settings.provider === 'gemini'
-                  ? settings.model || 'Gemini 3.8 Flash'
-                  : settings.provider === 'openai'
-                  ? settings.model || 'GPT-4o Mini'
-                  : 'Custom Endpoint'}
-              </span>
+              <span className="truncate max-w-[120px]">{providerDisplayName}</span>
             </button>
           </div>
         </div>
 
         {/* Header Action Buttons */}
-        <div className="flex items-center gap-1 text-dialog-text-muted">
+        <div className="flex items-center gap-0.5 text-slate-400">
           <button
             onClick={() => clearMessages()}
-            className="p-1.5 hover:bg-dialog-hover hover:text-dialog-text rounded-md transition cursor-pointer"
-            title="Start New Topic"
+            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition cursor-pointer"
+            title="New Chat Topic"
           >
-            <PlusCircle className="w-3.5 h-3.5" />
+            <PlusCircle className="w-4 h-4" />
           </button>
           <button
             onClick={() => setSettingsOpen(true)}
-            className="p-1.5 hover:bg-dialog-hover hover:text-dialog-text rounded-md transition cursor-pointer"
-            title="Copilot Settings (BYOK)"
+            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition cursor-pointer"
+            title="AI Settings (BYOK)"
           >
-            <Settings className="w-3.5 h-3.5" />
+            <Settings className="w-4 h-4" />
           </button>
           <button
             onClick={() => setCopilotOpen(false)}
-            className="p-1.5 hover:bg-dialog-hover hover:text-dialog-text rounded-md transition cursor-pointer"
-            title="Close Copilot (Ctrl+Shift+C)"
+            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition cursor-pointer ml-1"
+            title="Close Copilot"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* 2. Offline Warning Banner */}
+      {/* 2. Offline Banner */}
       {!isOnline && (
-        <div className="bg-rose-50 dark:bg-rose-950/40 border-b border-rose-200 dark:border-rose-800/50 px-3 py-1.5 flex items-center gap-2 text-[11px] text-rose-800 dark:text-rose-300">
+        <div className="mx-4 mt-2 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl px-3.5 py-2 flex items-center gap-2 text-xs text-rose-800 dark:text-rose-300 shrink-0 shadow-2xs">
           <WifiOff className="w-3.5 h-3.5 shrink-0" />
-          <span>You are offline. Copilot AI requires an active internet connection to contact your API.</span>
+          <span>You are offline. Copilot AI requires an active internet connection.</span>
         </div>
       )}
 
-      {/* 3. API Key Required Notice Banner */}
+      {/* 3. API Key Required Slim Pill (only if unconfigured) */}
       {!hasApiKey && settings.provider !== 'custom' && (
-        <div className="bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800/50 px-3 py-2 flex items-center justify-between text-[11px] text-amber-900 dark:text-amber-200">
+        <div className="mx-4 mt-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl px-3.5 py-2 flex items-center justify-between text-xs text-amber-900 dark:text-amber-200 shrink-0 shadow-2xs">
           <div className="flex items-center gap-2">
             <Key className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>API Key required: Configure your API key to use Copilot AI</span>
+            <span className="font-medium text-[11px]">API Key required to generate content</span>
           </div>
           <button
             onClick={() => setSettingsOpen(true)}
-            className="text-[11px] font-semibold text-brand-primary hover:underline px-2 py-0.5 rounded transition cursor-pointer"
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0f6cbd] hover:underline transition cursor-pointer"
           >
-            Enter Key
+            <span>Set Key</span>
+            <ArrowRight className="w-3 h-3" />
           </button>
         </div>
       )}
 
-      {/* 4. Active Document / Selection Context Bar */}
-      <div className="px-3.5 py-2 bg-input-bg/50 border-b border-border-subtle flex items-center justify-between text-[11px]">
-        {selectedWordCount > 0 ? (
-          <div className="flex items-center gap-2 text-brand-primary font-medium truncate">
-            <span className="w-2 h-2 rounded-full bg-brand-primary animate-ping" />
-            <span className="truncate">
-              Selected Text: <strong>{selectedWordCount} words</strong>
-            </span>
-          </div>
-        ) : (
-          <span className="text-dialog-text-muted">
-            Context: Full Document ({fullDocWordCount} words)
-          </span>
-        )}
+      {/* 4. Streamlined Quick Action Pills */}
+      <div className="px-4 py-2.5 border-b border-slate-200/70 dark:border-slate-800/60 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0 bg-white/50 dark:bg-[#1c1c1c]/50">
+        <button
+          onClick={() => handleExecute('rewrite')}
+          disabled={isActionDisabled}
+          className="text-[11px] px-3 py-1 rounded-full bg-violet-50/90 hover:bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300 border border-violet-200/70 dark:border-violet-800/60 font-medium transition flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-40 shadow-2xs active:scale-95"
+          title="Rewrite to polish tone and clarity"
+        >
+          <Wand2 className="w-3 h-3 text-violet-600 dark:text-violet-400" />
+          <span>Rewrite</span>
+        </button>
 
-        {/* Tone Selector */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-[10.5px] text-dialog-text-muted">Tone:</span>
-          <select
-            value={activeTone}
-            onChange={(e) => setActiveTone(e.target.value)}
-            className="text-[11px] bg-input-bg border border-input-border rounded px-1.5 py-0.5 outline-none text-dialog-text font-medium cursor-pointer"
-          >
-            <option value="Professional">Professional</option>
-            <option value="Executive">Executive</option>
-            <option value="Academic">Academic</option>
-            <option value="Creative">Creative</option>
-            <option value="Casual">Casual</option>
-            <option value="Direct">Direct & Concise</option>
-          </select>
-        </div>
-      </div>
+        <button
+          onClick={() => handleExecute('summarize')}
+          disabled={isActionDisabled}
+          className="text-[11px] px-3 py-1 rounded-full bg-sky-50/90 hover:bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60 font-medium transition flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-40 shadow-2xs active:scale-95"
+          title="Summarize key takeaways"
+        >
+          <FileText className="w-3 h-3 text-sky-600 dark:text-sky-400" />
+          <span>Summarize</span>
+        </button>
 
-      {/* 5. Quick Action Chips */}
-      <div className="px-3 py-2 border-b border-border-subtle flex flex-wrap gap-1.5 bg-pane-bg shrink-0">
         <button
           onClick={() => handleExecute('proofread')}
           disabled={isActionDisabled}
-          className="text-[10.5px] bg-input-bg hover:bg-dialog-hover border border-border-subtle text-dialog-text px-2 py-0.5 rounded-full font-medium transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
+          className="text-[11px] px-3 py-1 rounded-full bg-emerald-50/90 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 font-medium transition flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-40 shadow-2xs active:scale-95"
+          title="Proofread spelling and grammar"
         >
           <CheckCircle className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
           <span>Proofread</span>
         </button>
 
         <button
-          onClick={() => handleExecute('summarize')}
+          onClick={() => handleExecute('table', 'Structured comparison table')}
           disabled={isActionDisabled}
-          className="text-[10.5px] bg-input-bg hover:bg-dialog-hover border border-border-subtle text-dialog-text px-2 py-0.5 rounded-full font-medium transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
+          className="text-[11px] px-3 py-1 rounded-full bg-amber-50/90 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 font-medium transition flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-40 shadow-2xs active:scale-95"
+          title="Generate a formatted table"
         >
-          <FileText className="w-3 h-3 text-blue-600 dark:text-blue-400" />
-          <span>Summarize</span>
-        </button>
-
-        <button
-          onClick={() => handleExecute('action_items')}
-          disabled={isActionDisabled}
-          className="text-[10.5px] bg-input-bg hover:bg-dialog-hover border border-border-subtle text-dialog-text px-2 py-0.5 rounded-full font-medium transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
-        >
-          <ListTodo className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-          <span>Action Items</span>
-        </button>
-
-        <button
-          onClick={() => handleExecute('table', 'Product Comparison Matrix with key criteria')}
-          disabled={isActionDisabled}
-          className="text-[10.5px] bg-input-bg hover:bg-dialog-hover border border-border-subtle text-dialog-text px-2 py-0.5 rounded-full font-medium transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
-        >
-          <TableIcon className="w-3 h-3 text-purple-600 dark:text-purple-400" />
-          <span>Data Table</span>
-        </button>
-
-        <button
-          onClick={() => handleExecute('rewrite')}
-          disabled={isActionDisabled}
-          className="text-[10.5px] bg-input-bg hover:bg-dialog-hover border border-border-subtle text-dialog-text px-2 py-0.5 rounded-full font-medium transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
-        >
-          <Wand2 className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
-          <span>Rewrite</span>
-        </button>
-
-        <button
-          onClick={() => handleExecute('translate', 'Spanish')}
-          disabled={!isOnline || isLoading}
-          className="text-[10.5px] bg-input-bg hover:bg-dialog-hover border border-border-subtle text-dialog-text px-2 py-0.5 rounded-full font-medium transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
-          title="Google Translate selection or document to Spanish"
-        >
-          <Globe className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
-          <span>Translate</span>
+          <TableIcon className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+          <span>Table</span>
         </button>
       </div>
 
-      {/* 6. Conversation Feed Area */}
-      <div className="flex-1 p-3.5 overflow-y-auto space-y-4">
-        {/* Welcome Empty State */}
+      {/* 5. Main Conversation Feed */}
+      <div className="flex-1 p-4 overflow-y-auto space-y-4">
+        {/* Welcome Screen when no messages */}
         {messages.length === 0 && !isLoading && (
-          <div className="py-6 px-2 text-center text-dialog-text-muted space-y-3">
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-tr from-blue-600/20 to-purple-600/20 flex items-center justify-center text-brand-primary">
+          <div className="py-6 px-1 flex flex-col items-center text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600/15 via-indigo-600/15 to-purple-600/15 border border-[#0f6cbd]/20 flex items-center justify-center text-[#0f6cbd] shadow-xs">
               <Sparkles className="w-6 h-6 text-amber-500" />
             </div>
+
             <div>
-              <p className="text-xs font-semibold text-dialog-text">Microsoft Word Copilot</p>
-              <p className="text-[11px] text-dialog-text-muted mt-0.5">
-                Connect directly to your AI API (Google Gemini, OpenAI, or local endpoint) to draft, polish, analyze, and generate document content.
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                How can Copilot help you today?
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-[280px]">
+                Draft new content, refine wording, generate structured tables, or summarize documents.
               </p>
             </div>
 
-            {/* Starter Suggestion Chips */}
-            <div className="pt-2 flex flex-col gap-1.5 text-left">
-              <p className="text-[10.5px] font-semibold text-dialog-text-muted uppercase tracking-wider px-1">
-                Suggested Prompts
-              </p>
+            {/* Prompt Starter Cards */}
+            <div className="w-full pt-1 space-y-2">
               <button
                 onClick={() =>
-                  handleExecute('draft', 'Draft an executive summary outlining strategic objectives and milestones')
+                  handleExecute('draft', 'Draft a clear, professional project summary and goals')
                 }
                 disabled={isActionDisabled}
-                className="text-[11px] p-2 rounded-lg border border-border-subtle bg-input-bg hover:bg-dialog-hover text-dialog-text text-left transition cursor-pointer disabled:opacity-50"
+                className="w-full text-left p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-[#232323] hover:border-[#0f6cbd]/50 hover:shadow-xs transition cursor-pointer disabled:opacity-50 group"
               >
-                📝 <strong>Draft Executive Summary:</strong> Strategic objectives and deliverables
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100 group-hover:text-[#0f6cbd]">
+                  <FileText className="w-3.5 h-3.5 text-blue-500" />
+                  <span>Draft a proposal or summary</span>
+                </div>
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                  Generate structured headings, goals, and milestones
+                </p>
               </button>
+
               <button
-                onClick={() => handleExecute('action_items')}
+                onClick={() => handleExecute('rewrite')}
                 disabled={isActionDisabled}
-                className="text-[11px] p-2 rounded-lg border border-border-subtle bg-input-bg hover:bg-dialog-hover text-dialog-text text-left transition cursor-pointer disabled:opacity-50"
+                className="w-full text-left p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-[#232323] hover:border-[#0f6cbd]/50 hover:shadow-xs transition cursor-pointer disabled:opacity-50 group"
               >
-                📋 <strong>Extract Action Items:</strong> Turn notes into an organized task table
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100 group-hover:text-[#0f6cbd]">
+                  <Wand2 className="w-3.5 h-3.5 text-indigo-500" />
+                  <span>Polish and enhance text</span>
+                </div>
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                  Elevate vocabulary, tone, and professional clarity
+                </p>
               </button>
+
               <button
                 onClick={() =>
-                  handleExecute('table', 'Comparison Matrix of pricing, features, and target audience')
+                  handleExecute('table', 'Product Comparison Matrix with key criteria and ratings')
                 }
                 disabled={isActionDisabled}
-                className="text-[11px] p-2 rounded-lg border border-border-subtle bg-input-bg hover:bg-dialog-hover text-dialog-text text-left transition cursor-pointer disabled:opacity-50"
+                className="w-full text-left p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-[#232323] hover:border-[#0f6cbd]/50 hover:shadow-xs transition cursor-pointer disabled:opacity-50 group"
               >
-                📊 <strong>Generate Data Table:</strong> Evaluation matrix with formatted columns
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100 group-hover:text-[#0f6cbd]">
+                  <TableIcon className="w-3.5 h-3.5 text-purple-500" />
+                  <span>Create a comparison table</span>
+                </div>
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                  Build beautifully styled HTML tables with rows and headers
+                </p>
               </button>
             </div>
           </div>
         )}
 
-        {/* Message Bubbles */}
+        {/* Messages */}
         {messages.map((msg) => (
           <div
             key={msg.id}
@@ -463,29 +433,29 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
             }`}
           >
             {msg.role === 'user' ? (
-              <div className="inline-block max-w-[85%] bg-brand-primary text-white text-xs px-3.5 py-2 rounded-2xl rounded-tr-xs shadow-xs text-left leading-relaxed">
+              <div className="inline-block max-w-[85%] bg-[#0f6cbd] text-white text-xs px-3.5 py-2.5 rounded-2xl rounded-tr-xs shadow-xs text-left leading-relaxed">
                 {msg.content}
               </div>
             ) : (
-              <div className="bg-input-bg border border-border-subtle rounded-xl p-3.5 text-xs text-dialog-text space-y-2.5 shadow-xs">
-                {/* Assistant Bubble Header */}
-                <div className="flex items-center justify-between text-[10.5px] text-dialog-text-muted border-b border-border-subtle pb-1.5">
-                  <span className="font-semibold text-dialog-text flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-amber-500" />
-                    <span>Copilot Output</span>
+              <div className="bg-white dark:bg-[#232323] border border-slate-200/90 dark:border-slate-700/80 rounded-2xl p-4 text-xs text-slate-800 dark:text-slate-100 space-y-3 shadow-xs">
+                {/* Header */}
+                <div className="flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-800 pb-2">
+                  <span className="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Copilot</span>
                     {msg.modelUsed && (
-                      <span className="text-[9.5px] font-normal opacity-75">
-                        ({msg.modelUsed})
+                      <span className="text-[10px] font-normal opacity-70">
+                        • {msg.modelUsed}
                       </span>
                     )}
                   </span>
                   <button
                     onClick={() => handleCopy(msg.id, msg.rawText || msg.content)}
-                    className="flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-dialog-hover transition text-dialog-text-muted hover:text-dialog-text cursor-pointer"
-                    title="Copy content"
+                    className="flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer font-medium"
+                    title="Copy to clipboard"
                   >
                     {copiedId === msg.id ? (
-                      <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                      <Check className="w-3 h-3 text-emerald-500" />
                     ) : (
                       <Copy className="w-3 h-3" />
                     )}
@@ -493,18 +463,18 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
                   </button>
                 </div>
 
-                {/* Formatted HTML Content */}
+                {/* Content */}
                 <div
-                  className="document-editor-content leading-relaxed max-h-80 overflow-y-auto pr-1 text-xs select-text"
+                  className="copilot-rendered-content leading-relaxed max-h-96 overflow-y-auto pr-1 text-xs select-text"
                   dangerouslySetInnerHTML={{ __html: msg.content }}
                 />
 
-                {/* Action Buttons */}
+                {/* Actions */}
                 {msg.action !== 'error' && (
-                  <div className="flex items-center gap-2 pt-1 border-t border-border-subtle">
+                  <div className="flex items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
                     <button
                       onClick={() => handleInsert(msg.content)}
-                      className="flex-1 bg-brand-primary hover:bg-brand-primary-hover text-white py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-2xs"
+                      className="flex-1 bg-[#0f6cbd] hover:bg-[#115ea3] active:scale-[0.98] text-white py-2 px-3.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs"
                     >
                       <CornerDownLeft className="w-3.5 h-3.5" />
                       <span>Insert at Cursor</span>
@@ -513,10 +483,10 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
                     {selectedWordCount > 0 && (
                       <button
                         onClick={() => handleReplace(msg.content)}
-                        className="bg-input-bg hover:bg-dialog-hover border border-border-subtle text-dialog-text py-1.5 px-2.5 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer"
-                        title="Replace current selection with this output"
+                        className="bg-white dark:bg-[#282828] hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 py-2 px-3.5 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs active:scale-[0.98]"
+                        title="Replace current document selection"
                       >
-                        <Replace className="w-3.5 h-3.5 text-brand-primary" />
+                        <Replace className="w-3.5 h-3.5 text-[#0f6cbd]" />
                         <span>Replace Selection</span>
                       </button>
                     )}
@@ -529,18 +499,26 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
 
         {/* Loading Spinner */}
         {isLoading && (
-          <div className="flex flex-col items-center justify-center py-6 text-dialog-text-muted gap-2 animate-in fade-in">
-            <Loader2 className="w-5 h-5 animate-spin text-brand-primary" />
-            <span className="text-xs font-medium">Copilot is contacting AI API...</span>
+          <div className="flex flex-col items-center justify-center py-6 text-slate-400 gap-2 animate-in fade-in">
+            <Loader2 className="w-5 h-5 animate-spin text-[#0f6cbd]" />
+            <span className="text-xs font-medium">Copilot is generating...</span>
           </div>
         )}
 
         <div ref={messagesEndRef} />
       </div>
 
-      {/* 7. Input & Prompt Controls */}
-      <div className="p-3 border-t border-border-subtle bg-dialog-header-bg shrink-0">
-        <div className="relative">
+      {/* 6. Premium Floating Input Card */}
+      <div className="p-3.5 border-t border-slate-200/80 dark:border-slate-800 bg-[#F9FBFD] dark:bg-[#181818] shrink-0">
+        <div className="bg-white dark:bg-[#232323] border border-slate-200/90 dark:border-slate-700/80 focus-within:border-[#0f6cbd] focus-within:ring-2 focus-within:ring-[#0f6cbd]/15 rounded-2xl shadow-xs transition-all p-3 space-y-2">
+          {/* Subtle Context Indicator if text is selected */}
+          {selectedWordCount > 0 && (
+            <div className="flex items-center gap-1.5 text-[11px] text-[#0f6cbd] dark:text-blue-400 font-semibold px-0.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#0f6cbd]" />
+              <span>Target: Selection ({selectedWordCount} words)</span>
+            </div>
+          )}
+
           <textarea
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
@@ -549,13 +527,13 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
               !isOnline
                 ? 'AI is unavailable while offline...'
                 : !hasApiKey && settings.provider !== 'custom'
-                ? 'Configure your API key in Settings to use Copilot...'
+                ? 'Click Settings above to add your API key...'
                 : selectedWordCount > 0
-                ? 'Ask Copilot to rewrite, summarize, or transform selected text...'
-                : 'Ask Copilot to draft an article, propose ideas, generate tables...'
+                ? 'Rewrite, summarize, or transform selected text...'
+                : 'Ask Copilot to draft, summarize, or edit...'
             }
-            rows={3}
-            className="w-full text-xs p-2.5 pr-10 bg-input-bg border border-input-border rounded-xl outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary transition resize-none text-dialog-text disabled:opacity-50 disabled:cursor-not-allowed"
+            rows={2}
+            className="w-full text-xs bg-transparent outline-none resize-none text-slate-800 dark:text-slate-100 placeholder:text-slate-400 leading-relaxed block"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
@@ -563,26 +541,47 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
               }
             }}
           />
-          <button
-            onClick={() => handleExecute('draft')}
-            disabled={isActionDisabled || !prompt.trim()}
-            className={`absolute bottom-2.5 right-2.5 p-1.5 rounded-lg transition ${
-              isActionDisabled || !prompt.trim()
-                ? 'text-dialog-text-muted bg-border-subtle/40 cursor-not-allowed'
-                : 'text-white bg-brand-primary hover:bg-brand-primary-hover shadow-xs cursor-pointer'
-            }`}
-            title="Generate via API (Enter)"
-          >
-            {isLoading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Send className="w-3.5 h-3.5" />
-            )}
-          </button>
-        </div>
-        <div className="flex items-center justify-between mt-1 text-[10px] text-dialog-text-muted px-1">
-          <span>Enter to submit • Shift+Enter for new line</span>
-          <span>Direct BYOK API</span>
+
+          {/* Footer Controls inside Input Card */}
+          <div className="flex items-center justify-between pt-1">
+            {/* Tone Selector Pill */}
+            <div className="flex items-center gap-1">
+              <div className="relative">
+                <select
+                  value={activeTone}
+                  onChange={(e) => setActiveTone(e.target.value)}
+                  className="appearance-none text-[11px] font-medium bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200/70 dark:border-slate-700 rounded-full pl-2.5 pr-6 py-1 text-slate-700 dark:text-slate-300 cursor-pointer transition outline-none"
+                  title="Output Tone"
+                >
+                  <option value="Professional">Tone: Professional</option>
+                  <option value="Executive">Tone: Executive</option>
+                  <option value="Academic">Tone: Academic</option>
+                  <option value="Creative">Tone: Creative</option>
+                  <option value="Casual">Tone: Casual</option>
+                  <option value="Direct">Tone: Direct & Concise</option>
+                </select>
+                <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* Send Button */}
+            <button
+              onClick={() => handleExecute('draft')}
+              disabled={isActionDisabled || !prompt.trim()}
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                isActionDisabled || !prompt.trim()
+                  ? 'text-slate-300 dark:text-slate-600 bg-slate-100 dark:bg-slate-800 cursor-not-allowed'
+                  : 'text-white bg-[#0f6cbd] hover:bg-[#115ea3] active:scale-95 shadow-xs'
+              }`}
+              title="Send to Copilot (Enter)"
+            >
+              {isLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -210,6 +210,39 @@ export class DocxFormattingEngine extends DocxEditingEngine {
     if (start.block_idx === end.block_idx) {
       const block = this.document.body[start.block_idx];
       if (block && block.type === 'table') {
+        const cellRange = this.getSelectedTableCellRange();
+        if (cellRange && cellRange.isMultiCell && cellRange.blockIdx === start.block_idx) {
+          for (let r = cellRange.minRow; r <= cellRange.maxRow; r++) {
+            const row = block.data.rows[r];
+            if (!row) continue;
+            for (let c = cellRange.minCol; c <= cellRange.maxCol; c++) {
+              const cell = row.cells[c];
+              if (!cell) continue;
+
+              for (const p of cell.paragraphs) {
+                if (command === 'justifyLeft') p.alignment = 'left';
+                else if (command === 'justifyCenter') p.alignment = 'center';
+                else if (command === 'justifyRight') p.alignment = 'right';
+                else if (command === 'justifyFull') p.alignment = 'justify';
+                else if (command === 'lineSpacing' && value) {
+                  const mult = parseFloat(value);
+                  if (!isNaN(mult)) p.line_spacing_multiplier = mult;
+                } else if (command === 'clearFormatting') {
+                  p.alignment = 'left';
+                }
+
+                if (p.runs.length === 0) {
+                  p.runs.push(createDefaultRun(''));
+                }
+                for (const run of p.runs) {
+                  applyToRun(run);
+                }
+              }
+            }
+          }
+          return;
+        }
+
         const rIdx = start.table_cell?.row_idx ?? 0;
         const cIdx = start.table_cell?.col_idx ?? 0;
         const cell = block.data.rows[rIdx]?.cells[cIdx];

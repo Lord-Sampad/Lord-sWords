@@ -384,6 +384,34 @@ export const TauriDocxService = {
     return localEngine.setTableBorders(borderType);
   },
 
+  mergeSelectedCells(): PageDisplayList[] {
+    return localEngine.mergeSelectedCells();
+  },
+
+  splitTableCell(): PageDisplayList[] {
+    return localEngine.splitTableCell();
+  },
+
+  canMergeCells(): boolean {
+    return localEngine.canMergeCells();
+  },
+
+  canSplitCells(): boolean {
+    return localEngine.canSplitCells();
+  },
+
+  resizeTableColumn(colIdx: number, deltaPx: number, blockIdx?: number): PageDisplayList[] {
+    return localEngine.resizeTableColumn(colIdx, deltaPx, blockIdx);
+  },
+
+  setTableColumnWidth(colIdx: number, widthPx: number, blockIdx?: number): PageDisplayList[] {
+    return localEngine.setTableColumnWidth(colIdx, widthPx, blockIdx);
+  },
+
+  distributeColumnsEvenly(blockIdx?: number): PageDisplayList[] {
+    return localEngine.distributeColumnsEvenly(blockIdx);
+  },
+
   async insertImage(src: string, width: number = 350, height: number = 220): Promise<PageDisplayList[]> {
     const pages = localEngine.insertImage(src, width, height);
     return pages;
@@ -762,8 +790,9 @@ export const TauriDocxService = {
     if (isTauriEnvironment()) {
       try {
         return await invoke<PageDisplayList[]>('docx_open_file', { path });
-      } catch (e) {
+      } catch (e: any) {
         console.warn('Tauri docx_open_file invoke failed:', e);
+        throw new Error(`The file at "${path}" is not present or cannot be opened: ${e?.message || e}`);
       }
     }
     return localEngine.pages;

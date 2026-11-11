@@ -537,11 +537,30 @@ export const CopilotTab: React.FC = React.memo(() => {
             </button>
 
             {activeMenu === 'translateMenu' && (
-              <div className="absolute top-full left-0 mt-1 w-48 bg-dialog-bg border border-dialog-border rounded-lg shadow-xl py-1.5 z-50 text-xs animate-in fade-in duration-100 max-h-72 overflow-y-auto">
+              <div className="absolute top-full left-0 mt-1 w-56 bg-dialog-bg border border-dialog-border rounded-lg shadow-xl py-1.5 z-50 text-xs animate-in fade-in duration-100 max-h-80 overflow-y-auto">
                 <div className="px-3 py-1 text-[10px] font-semibold text-dialog-text-muted uppercase tracking-wider flex items-center justify-between border-b border-border-subtle mb-1">
-                  <span>Google Translate</span>
-                  <span className="text-[9px] text-cyan-600 font-normal">Auto-Detect</span>
+                  <span>Translator</span>
+                  <span className="text-[9px] text-[#185ABD] font-normal">Dedicated Pane</span>
                 </div>
+
+                <button
+                  onClick={() => {
+                    toggleMenu('translateMenu');
+                    useDocumentStore.getState().setTranslatorPaneOpen(true, 'selection');
+                  }}
+                  className="w-full px-3 py-2 text-left text-[#185ABD] hover:bg-dialog-hover font-semibold text-xs flex items-center justify-between transition cursor-pointer border-b border-border-subtle mb-1"
+                >
+                  <div className="flex flex-col">
+                    <span>Open Translator Pane</span>
+                    <span className="text-[10px] text-dialog-text-muted font-normal">Translate selection or document</span>
+                  </div>
+                  <Globe className="w-3.5 h-3.5" />
+                </button>
+
+                <div className="px-3 py-1 text-[10px] font-semibold text-dialog-text-muted uppercase tracking-wider">
+                  Quick Translate:
+                </div>
+
                 {[
                   { name: 'Spanish', code: 'es' },
                   { name: 'French', code: 'fr' },
@@ -558,13 +577,10 @@ export const CopilotTab: React.FC = React.memo(() => {
                 ].map(({ name, code }) => (
                   <button
                     key={code}
-                    onClick={() =>
-                      handleRunAction(
-                        'translate',
-                        name,
-                        `Google Translate to ${name}`
-                      )
-                    }
+                    onClick={() => {
+                      toggleMenu('translateMenu');
+                      useDocumentStore.getState().setTranslatorPaneOpen(true, 'selection');
+                    }}
                     className="w-full px-3 py-1.5 text-left hover:bg-dialog-hover text-dialog-text transition cursor-pointer flex items-center justify-between"
                   >
                     <span>{name}</span>

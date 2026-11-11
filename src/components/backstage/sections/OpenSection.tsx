@@ -73,7 +73,15 @@ export const OpenSection: React.FC<OpenSectionProps> = ({
                 key={doc.id}
                 className="p-3.5 hover:bg-surface-hover flex items-center justify-between transition cursor-pointer group"
                 onClick={() => {
-                  loadDocument(doc.title, doc.content || content);
+                  if (!doc.content || !doc.content.trim()) {
+                    useDocumentStore.getState().showMessageBox({
+                      title: 'File Not Found',
+                      message: `Cannot open "${doc.title}". The file is not present on this device or has been moved, renamed, or deleted.`,
+                      type: 'error',
+                    });
+                    return;
+                  }
+                  loadDocument(doc.title, doc.content);
                   onCloseBackstage();
                 }}
               >

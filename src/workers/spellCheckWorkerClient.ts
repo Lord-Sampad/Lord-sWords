@@ -27,11 +27,17 @@ class SpellCheckWorkerClient {
   private isSupported = typeof window !== 'undefined' && typeof Worker !== 'undefined';
 
   constructor() {
-    this.initWorker();
+    if (typeof window !== 'undefined') {
+      if ('requestIdleCallback' in window) {
+        (window as any).requestIdleCallback(() => this.initWorker(), { timeout: 3000 });
+      } else {
+        setTimeout(() => this.initWorker(), 1500);
+      }
+    }
   }
 
   private initWorker() {
-    if (!this.isSupported) return;
+    if (!this.isSupported || this.worker) return;
     try {
       this.worker = new Worker(
         new URL('./spellcheck.worker.ts', import.meta.url),

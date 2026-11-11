@@ -21,8 +21,10 @@ import {
   AlertCircle,
   Sparkles,
   ChevronDown,
+  MousePointerClick,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { translateWithGoogleTranslate } from '../../../services/aiService';
 
 export interface ReviewTabProps {
   onOpenCommentModal?: () => void;
@@ -41,6 +43,7 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
     setStatsOpen,
     content,
     setCopilotOpen,
+    setTranslatorPaneOpen,
   } = useDocumentStore();
 
   // Speech (Read Aloud) State
@@ -56,8 +59,21 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
   const [isTrackChangesActive, setIsTrackChangesActive] = useState(false);
   const [isReviewingPaneOpen, setIsReviewingPaneOpen] = useState(false);
   const [isProofingLangMenuOpen, setIsProofingLangMenuOpen] = useState(false);
+  const [isTranslateMenuOpen, setIsTranslateMenuOpen] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState('English (United States)');
   const [accessibilityNotice, setAccessibilityNotice] = useState<string | null>(null);
+
+  // Close menus on outside click
+  useEffect(() => {
+    const handleOutsideClick = () => {
+      setIsProofingLangMenuOpen(false);
+      setIsTranslateMenuOpen(false);
+    };
+    if (isProofingLangMenuOpen || isTranslateMenuOpen) {
+      window.addEventListener('click', handleOutsideClick);
+      return () => window.removeEventListener('click', handleOutsideClick);
+    }
+  }, [isProofingLangMenuOpen, isTranslateMenuOpen]);
 
   // Common synonyms dictionary for instant client-side lookup
   const COMMON_SYNONYMS: Record<string, string[]> = {
@@ -257,15 +273,126 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
       {/* 4. LANGUAGE */}
       <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2 shrink-0 relative">
         <div className="flex items-center gap-1 h-[68px]">
-          {/* Translate */}
-          <button
-            onClick={() => setCopilotOpen(true)}
-            className="flex flex-col items-center justify-center p-1.5 hover:bg-slate-200 rounded transition min-w-[48px] cursor-pointer text-slate-700"
-            title="Translate: Translate selection or whole document with AI"
-          >
-            <Globe className="w-5 h-5 text-[#185ABD]" />
-            <span className="text-[10px] mt-1">Translate</span>
-          </button>
+          {/* Translate Dropdown */}
+          <div className="relative">
+            <button
+              onClick={() => {
+                setIsTranslateMenuOpen(!isTranslateMenuOpen);
+                setIsProofingLangMenuOpen(false);
+              }}
+              className={`flex flex-col items-center justify-center p-1.5 hover:bg-slate-200 rounded transition min-w-[52px] cursor-pointer text-slate-700 ${
+                isTranslateMenuOpen ? 'bg-slate-200 ring-1 ring-[#185ABD]' : ''
+              }`}
+              title="Translate: Translate selection or whole document"
+            >
+              <Globe className="w-5 h-5 text-[#185ABD]" />
+              <div className="flex items-center gap-0.5 text-[10px] mt-1">
+                <span>Translate</span>
+                <ChevronDown className="w-2.5 h-2.5" />
+              </div>
+            </button>
+
+            {isTranslateMenuOpen && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute top-16 left-0 bg-white border border-slate-300 rounded-lg shadow-2xl py-1 z-50 w-64 text-xs text-slate-800 animate-in fade-in duration-100"
+              >
+                <div className="px-3 py-1.5 border-b border-slate-100">
+                  <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
+                    Document Translation
+                  </span>
+                </div>
+
+                <button
+                  onClick={() => {
+                    setIsTranslateMenuOpen(false);
+                    setTranslatorPaneOpen(true, 'selection');
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-slate-100 flex items-center justify-between cursor-pointer group"
+                >
+                  <div className="flex flex-col">
+                    <span className="font-medium text-slate-800 group-hover:text-[#185ABD]">
+                      Translate Selection
+                    </span>
+                    <span className="text-[10px] text-slate-500">
+                      Inspect & translate selected text
+                    </span>
+                  </div>
+                  <MousePointerClick className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#185ABD]" />
+                </button>
+
+                <button
+                  onClick={() => {
+                    setIsTranslateMenuOpen(false);
+                    setTranslatorPaneOpen(true, 'document');
+                  }}
+                  className="w-full px-3 py-2 text-left hover:bg-slate-100 flex items-center justify-between cursor-pointer group"
+                >
+                  <div className="flex flex-col">
+                    <span className="font-medium text-slate-800 group-hover:text-[#185ABD]">
+                      Translate Document
+                    </span>
+                    <span className="text-[10px] text-slate-500">
+                      Translate the entire document
+                    </span>
+                  </div>
+                  <FileText className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#185ABD]" />
+                </button>
+
+                <div className="my-1 border-t border-slate-200" />
+
+                <div className="px-3 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                  Quick Translate Selection:
+                </div>
+
+                {[
+                  { name: 'Spanish', code: 'es' },
+                  { name: 'French', code: 'fr' },
+                  { name: 'German', code: 'de' },
+                  { name: 'Japanese', code: 'ja' },
+                  { name: 'Chinese (Simplified)', code: 'zh-CN' },
+                  { name: 'Hindi', code: 'hi' },
+                  { name: 'Arabic', code: 'ar' },
+                ].map((l) => (
+                  <button
+                    key={l.code}
+                    onClick={async () => {
+                      setIsTranslateMenuOpen(false);
+                      if (!selectedText.trim()) {
+                        setTranslatorPaneOpen(true, 'selection');
+                        return;
+                      }
+                      try {
+                        const res = await translateWithGoogleTranslate(selectedText, l.code);
+                        if (onExecuteCommand) {
+                          onExecuteCommand('insertText', res);
+                        }
+                      } catch (err) {
+                        setTranslatorPaneOpen(true, 'selection');
+                      }
+                    }}
+                    className="w-full px-3 py-1.5 text-left hover:bg-slate-100 flex items-center justify-between text-xs cursor-pointer"
+                  >
+                    <span>{l.name}</span>
+                    <span className="text-[10px] font-mono text-slate-400">{l.code}</span>
+                  </button>
+                ))}
+
+                <div className="my-1 border-t border-slate-200" />
+
+                <button
+                  onClick={() => {
+                    setIsTranslateMenuOpen(false);
+                    setTranslatorPaneOpen(true, 'selection');
+                  }}
+                  className="w-full px-3 py-2 text-left text-[#185ABD] hover:bg-blue-50 font-medium text-xs flex items-center justify-between cursor-pointer rounded-b-lg"
+                >
+                  <span>Open Translator Pane...</span>
+                  <Globe className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
 
           {/* Language selector */}
           <div className="relative">

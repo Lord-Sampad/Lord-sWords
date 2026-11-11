@@ -54,6 +54,9 @@ interface RibbonProps {
   onDeleteTableRow?: () => void;
   onDeleteTableColumn?: () => void;
   onDeleteTable?: () => void;
+  onMergeCells?: () => void;
+  onSplitCells?: () => void;
+  onDistributeColumns?: () => void;
   onSetTableCellShading?: (color: string) => void;
   onInsertImage: () => void;
   onInsertLink: () => void;
@@ -157,6 +160,9 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   onDeleteTableRow,
   onDeleteTableColumn,
   onDeleteTable,
+  onMergeCells,
+  onSplitCells,
+  onDistributeColumns,
   onSetTableCellShading,
   onInsertImage,
   onInsertLink,
@@ -647,6 +653,9 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
               onDeleteTableRow={onDeleteTableRow}
               onDeleteTableColumn={onDeleteTableColumn}
               onDeleteTable={onDeleteTable}
+              onMergeCells={onMergeCells}
+              onSplitCells={onSplitCells}
+              onDistributeColumns={onDistributeColumns}
             />
           )}
 

@@ -109,10 +109,15 @@ export const NavigationPane: React.FC = () => {
 
   const handleJumpToPage = (pIdx: number) => {
     setCurrentPage(pIdx + 1);
-    const container = document.getElementById('docx-canvas-scroll-container');
-    if (container) {
-      // 1056 is default page height + 32 gap
-      container.scrollTo({ top: pIdx * (1056 + 32), behavior: 'smooth' });
+    const pageEl = document.getElementById(`page-sheet-${pIdx}`);
+    if (pageEl) {
+      pageEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else {
+      const container = document.getElementById('docx-canvas-scroll-container');
+      if (container) {
+        // 1056 is default page height + 32 gap
+        container.scrollTo({ top: pIdx * (1056 + 32), behavior: 'smooth' });
+      }
     }
   };
 

@@ -106,11 +106,16 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
           const cells: TableCell[] = [];
           const tds = Array.from(tr.querySelectorAll('th, td'));
           for (const td of tds) {
+            const el = td as HTMLElement;
+            const colSpan = parseInt(el.getAttribute('colspan') || '1', 10);
+            const rowSpan = parseInt(el.getAttribute('rowspan') || '1', 10);
             cells.push({
               id: `cell-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
               paragraphs: [createDefaultParagraph(td.textContent || '')],
               width_twips: 2880,
-              shading: (td as HTMLElement).style.backgroundColor || null,
+              shading: el.style.backgroundColor || null,
+              col_span: isNaN(colSpan) ? 1 : colSpan,
+              row_span: isNaN(rowSpan) ? 1 : rowSpan,
             });
           }
           if (cells.length > 0) {
@@ -582,12 +587,17 @@ export function docxToHtml(doc: DocxDocument): string {
       const rowsHtml = block.data.rows
         .map((r) => {
           const cellsHtml = r.cells
+            .filter((c) => !c.is_merged)
             .map((c) => {
               const cText = c.paragraphs
                 .flatMap((p) => p.runs.map((rn) => rn.text))
                 .join(' ');
-              const bg = c.shading ? ` style="background-color: ${c.shading};"` : '';
-              return `<td${bg}>${cText}</td>`;
+              const bg = c.shading ? `background-color: ${c.shading};` : '';
+              const w = c.width_px ? `width: ${c.width_px}px;` : '';
+              const styleAttr = bg || w ? ` style="${bg} ${w}"` : '';
+              const colSpanAttr = c.col_span && c.col_span > 1 ? ` colspan="${c.col_span}"` : '';
+              const rowSpanAttr = c.row_span && c.row_span > 1 ? ` rowspan="${c.row_span}"` : '';
+              return `<td${colSpanAttr}${rowSpanAttr}${styleAttr}>${cText}</td>`;
             })
             .join('');
           return `<tr>${cellsHtml}</tr>`;

@@ -13,7 +13,7 @@ interface MacroDefinition {
 }
 
 export const MacrosDialog: React.FC = () => {
-  const { isMacrosDialogOpen, setMacrosDialogOpen } = useDocumentStore();
+  const { isMacrosDialogOpen, setMacrosDialogOpen, macrosDialogMode } = useDocumentStore();
 
   const [macros, setMacros] = useState<MacroDefinition[]>([
     {
@@ -183,9 +183,15 @@ End Sub`,
 
   useEffect(() => {
     if (isMacrosDialogOpen) {
-      setStatusMessage(null);
+      if (macrosDialogMode === 'record') {
+        const defaultName = `RecordMacro${macros.length + 1}`;
+        setMacroNameInput(defaultName);
+        setStatusMessage('Type macro name and click "Create" to record document automation actions.');
+      } else {
+        setStatusMessage(null);
+      }
     }
-  }, [isMacrosDialogOpen]);
+  }, [isMacrosDialogOpen, macrosDialogMode, macros.length]);
 
   if (!isMacrosDialogOpen) return null;
 

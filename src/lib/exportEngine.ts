@@ -35,6 +35,23 @@ import {
 import saveAs from 'file-saver';
 import { rasterizeIllustration } from './illustrationRasterizer';
 import { printDocument } from '../services/printService';
+import { exportToPdf, PdfExportOptions } from './pdfExport';
+import { exportToOdt, OdtExportOptions } from './odtExport';
+import { exportToRtf, RtfExportOptions } from './rtfExport';
+import { exportToMarkdown, MarkdownExportOptions } from './markdownExport';
+
+export {
+  exportToPdf,
+  exportToOdt,
+  exportToRtf,
+  exportToMarkdown,
+};
+export type {
+  PdfExportOptions,
+  OdtExportOptions,
+  RtfExportOptions,
+  MarkdownExportOptions,
+};
 
 interface ChartInjection {
   id: string;
@@ -1018,56 +1035,30 @@ export async function exportToDocx(
 }
 
 /**
- * 2. Export as PDF (.pdf) via High-Fidelity Print Engine
- */
-export async function exportToPdf(title: string) {
-  await printDocument({ title });
-}
-
-/**
- * 3. Export as OpenDocument Text (.odt)
- */
-export function exportToOdt(title: string, htmlContent: string) {
-  const odtXmlContent = `<?xml version="1.0" encoding="UTF-8"?>
-<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
-  xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
-  xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
-  xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
-  office:version="1.2">
-  <office:body>
-    <office:text>
-      <text:h text:outline-level="1">${title}</text:h>
-      <text:p>${htmlContent.replace(/<[^>]*>?/gm, ' ')}</text:p>
-    </office:text>
-  </office:body>
-</office:document-content>`;
-
-  const blob = new Blob([odtXmlContent], { type: 'application/vnd.oasis.opendocument.text;charset=utf-8' });
-  const sanitizedTitle = (title || 'Document').replace(/[^a-zA-Z0-9_-]/g, '_');
-  saveAs(blob, `${sanitizedTitle}.odt`);
-}
-
-/**
- * 4. Export as Plain Text (.txt)
+ * 2. Export as Plain Text (.txt)
  */
 export function exportToTxt(title: string, htmlContent: string) {
   const tempDiv = document.createElement('div');
   tempDiv.innerHTML = htmlContent;
-  const plainText = tempDiv.innerText || tempDiv.textContent || '';
+  const rawText = tempDiv.innerText || tempDiv.textContent || '';
+  const plainText = rawText.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const blob = new Blob([plainText], { type: 'text/plain;charset=utf-8' });
-  const sanitizedTitle = (title || 'Document').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const sanitizedTitle = (title || 'Document').replace(/[^a-zA-Z0-9_\-\s]/g, '_').trim() || 'Document';
   saveAs(blob, `${sanitizedTitle}.txt`);
+  return blob;
 }
 
 /**
- * 5. Export as Web Page / HTML (.html)
+ * 3. Export as Web Page / HTML (.html)
  */
 export function exportToHtml(title: string, htmlContent: string) {
+  const safeTitle = (title || 'Document').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const fullHtml = `<!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>${title}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${safeTitle}</title>
   <style>
     body {
       font-family: 'Aptos', 'Calibri', 'Segoe UI', Arial, sans-serif;
@@ -1078,14 +1069,16 @@ export function exportToHtml(title: string, htmlContent: string) {
       color: #1E293B;
       background: #FFFFFF;
     }
-    h1 { color: #185ABD; font-size: 24pt; margin-top: 24px; margin-bottom: 12px; }
-    h2 { color: #2E75B5; font-size: 18pt; margin-top: 18px; margin-bottom: 8px; }
-    h3 { color: #1F4E79; font-size: 14pt; margin-top: 14px; margin-bottom: 6px; }
+    h1 { color: #185ABD; font-size: 24pt; margin-top: 24px; margin-bottom: 12px; font-weight: 700; }
+    h2 { color: #2E75B5; font-size: 18pt; margin-top: 18px; margin-bottom: 8px; font-weight: 600; }
+    h3 { color: #1F4E79; font-size: 14pt; margin-top: 14px; margin-bottom: 6px; font-weight: 600; }
     table { width: 100%; border-collapse: collapse; margin: 16px 0; }
-    th, td { border: 1px solid #CBD5E1; padding: 8px 12px; }
+    th, td { border: 1px solid #CBD5E1; padding: 8px 12px; text-align: left; }
     th { background: #F1F5F9; font-weight: 600; }
     blockquote { border-left: 3px solid #185ABD; margin: 12px 0; padding-left: 16px; color: #475569; font-style: italic; }
-    .doc-illustration { margin: 16px auto; text-align: center; }
+    code { background: #F1F5F9; padding: 2px 6px; border-radius: 4px; font-family: Consolas, monospace; font-size: 0.9em; }
+    pre { background: #0F172A; color: #F8FAFC; padding: 14px; border-radius: 6px; overflow-x: auto; }
+    img { max-width: 100%; height: auto; }
   </style>
 </head>
 <body>
@@ -1094,6 +1087,7 @@ export function exportToHtml(title: string, htmlContent: string) {
 </html>`;
 
   const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
-  const sanitizedTitle = (title || 'Document').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const sanitizedTitle = (title || 'Document').replace(/[^a-zA-Z0-9_\-\s]/g, '_').trim() || 'Document';
   saveAs(blob, `${sanitizedTitle}.html`);
+  return blob;
 }

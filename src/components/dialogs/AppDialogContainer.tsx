@@ -35,6 +35,7 @@ import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 import { InsertTableDialog } from './InsertTableDialog';
 import { InsertPictureUrlDialog } from './InsertPictureUrlDialog';
 import { CommentModal } from './CommentModal';
+import { DataImportModal } from './DataImportModal';
 import { useDocumentStore } from '../../store/documentStore';
 import { TauriDocxService } from '../../services/tauriDocxService';
 
@@ -62,6 +63,7 @@ export interface AppDialogContainerProps {
   onInsertTable?: (rows: number, cols: number, style?: string) => void;
   onInsertPicture?: (url: string) => void;
   onInsertComment?: (commentText: string, author: string) => void;
+  onInsertHtml?: (html: string) => void;
 }
 
 export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
@@ -88,6 +90,7 @@ export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
   onInsertTable,
   onInsertPicture,
   onInsertComment,
+  onInsertHtml,
 }) => {
   const isCommentModalOpen = useDocumentStore((s) => s.isCommentModalOpen);
   const setCommentModalOpen = useDocumentStore((s) => s.setCommentModalOpen);
@@ -149,6 +152,9 @@ export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
       <ZoomDialog />
       <MacrosDialog />
       <CopilotSettingsDialog />
+
+      {/* Universal Spreadsheet Data Import Modal */}
+      <DataImportModal onInsertHtml={onInsertHtml} onApplyChartData={onApplyChartData} />
     </div>
   );
 };

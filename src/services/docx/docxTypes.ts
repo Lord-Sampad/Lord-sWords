@@ -124,15 +124,20 @@ export interface TableCell {
   id: string;
   paragraphs: Paragraph[];
   width_twips: number;
+  width_px?: number;
   shading?: string | null;
   border_color?: string;
   border_width_pt?: number;
   border_edges?: { top?: boolean; bottom?: boolean; left?: boolean; right?: boolean } | null;
+  col_span?: number;
+  row_span?: number;
+  is_merged?: boolean;
 }
 
 export interface TableRow {
   id: string;
   cells: TableCell[];
+  height_px?: number;
 }
 
 export interface TableBlock {
@@ -142,6 +147,7 @@ export interface TableBlock {
   theme_color?: string;
   style_preset?: string;
   border_type?: string;
+  col_widths_px?: number[];
   style_options?: {
     headerRow?: boolean;
     totalRow?: boolean;

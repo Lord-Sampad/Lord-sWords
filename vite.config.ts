@@ -21,5 +21,33 @@ export default defineConfig(() => {
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
+    build: {
+      target: 'esnext',
+      chunkSizeWarningLimit: 1500,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/docx')) {
+              return 'vendor-docx';
+            }
+            if (id.includes('node_modules/jszip')) {
+              return 'vendor-jszip';
+            }
+            if (id.includes('node_modules/mammoth')) {
+              return 'vendor-mammoth';
+            }
+            if (id.includes('node_modules/katex')) {
+              return 'vendor-katex';
+            }
+            if (id.includes('node_modules/nspell')) {
+              return 'vendor-nspell';
+            }
+            if (id.includes('node_modules/lucide-react')) {
+              return 'vendor-icons';
+            }
+          },
+        },
+      },
+    },
   };
 });

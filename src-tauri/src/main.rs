@@ -9,12 +9,59 @@ mod render_tree;
 
 use std::fs;
 use std::sync::Mutex;
-use tauri::State;
+use tauri::{Emitter, Manager, State};
 
 use docx_io::converter::DocumentConverter;
 use engine::DocxEngine;
 use model::*;
 use render_tree::*;
+
+// Managed state holding the startup file path on cold start
+pub struct StartupFile(pub Mutex<Option<String>>);
+
+// Helper to inspect process CLI arguments and extract any argument matching document extensions
+fn extract_file_path(args: &[String]) -> Option<String> {
+    for arg in args.iter().skip(1) {
+        let trimmed = arg.trim_matches('"').trim();
+        if trimmed.starts_with('-') || trimmed.starts_with('/') {
+            continue;
+        }
+        let lower = trimmed.to_lowercase();
+        if lower.ends_with(".docx")
+            || lower.ends_with(".odt")
+            || lower.ends_with(".dotx")
+            || lower.ends_with(".doc")
+            || lower.ends_with(".rtf")
+            || lower.ends_with(".txt")
+            || lower.ends_with(".html")
+            || lower.ends_with(".htm")
+        {
+            let path = std::path::Path::new(trimmed);
+            if path.exists() {
+                if let Ok(canonical) = path.canonicalize() {
+                    let mut path_str = canonical.to_string_lossy().to_string();
+                    if path_str.starts_with(r"\\?\") {
+                        path_str = path_str[4..].to_string();
+                    }
+                    return Some(path_str);
+                }
+            }
+            return Some(trimmed.to_string());
+        }
+    }
+    None
+}
+
+#[tauri::command]
+fn get_startup_file(state: State<'_, StartupFile>) -> Option<String> {
+    let mut lock = state.0.lock().ok()?;
+    lock.take()
+}
+
+#[tauri::command]
+fn read_file_bytes(path: String) -> Result<Vec<u8>, String> {
+    fs::read(&path).map_err(|e| format!("Failed to read file '{}': {}", path, e))
+}
 
 pub struct AppState {
     pub engine: Mutex<DocxEngine>,
@@ -307,11 +354,27 @@ fn get_system_info() -> Result<String, String> {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let initial_file = extract_file_path(&args);
+
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(file_path) = extract_file_path(&args) {
+                let _ = app.emit("open-file", file_path);
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .manage(AppState {
             engine: Mutex::new(DocxEngine::default()),
         })
+        .manage(StartupFile(Mutex::new(initial_file)))
         .invoke_handler(tauri::generate_handler![
+            get_startup_file,
+            read_file_bytes,
             read_local_file,
             save_local_file,
             get_system_info,

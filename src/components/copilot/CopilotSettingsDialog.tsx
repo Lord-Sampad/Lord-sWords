@@ -17,15 +17,16 @@ import { useCopilotStore, CopilotProvider, CopilotSettings } from '../../store/c
 import { testAiConnection } from '../../services/aiService';
 
 const GEMINI_MODELS = [
-  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (Latest & Recommended)', speed: 'Ultra-Fast' },
-  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', speed: 'Fast' },
-  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro (Deep Reasoning)', speed: 'Standard' },
+  { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash (Recommended - Fast & Capable)', speed: 'Ultra-Fast' },
+  { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash-Lite (Lightweight & Economical)', speed: 'Ultra-Fast' },
+  { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro (Advanced Reasoning & Long Context)', speed: 'Standard' },
+  { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', speed: 'Fast' },
 ];
 
 const OPENAI_MODELS = [
   { id: 'gpt-4o-mini', name: 'GPT-4o Mini (Fast & Cost Efficient)', speed: 'Fast' },
   { id: 'gpt-4o', name: 'GPT-4o (Omni Flagship)', speed: 'Standard' },
-  { id: 'gpt-4-turbo', name: 'GPT-4 Turbo', speed: 'Standard' },
+  { id: 'o3-mini', name: 'o3-mini (Reasoning & Analysis)', speed: 'Standard' },
 ];
 
 export const CopilotSettingsDialog: React.FC = () => {
@@ -56,7 +57,7 @@ export const CopilotSettingsDialog: React.FC = () => {
   if (!isSettingsOpen) return null;
 
   const handleProviderSelect = (provider: CopilotProvider) => {
-    let defaultModel = 'gemini-3.8-flash';
+    let defaultModel = 'gemini-2.5-flash';
     if (provider === 'openai') defaultModel = 'gpt-4o-mini';
     if (provider === 'custom') defaultModel = 'llama3.2';
 
@@ -69,8 +70,22 @@ export const CopilotSettingsDialog: React.FC = () => {
   };
 
   const handleTestConnection = async () => {
+    if (localSettings.provider !== 'custom' && !localSettings.apiKey?.trim()) {
+      setTestResult({
+        success: false,
+        message: `Please enter your ${localSettings.provider === 'gemini' ? 'Google Gemini' : 'OpenAI'} API key above first.`,
+      });
+      return;
+    }
+
     setIsTesting(true);
     setTestResult(null);
+
+    // Guaranteed failsafe timer so the UI never gets stuck in testing state
+    const safetyTimer = setTimeout(() => {
+      setIsTesting(false);
+    }, 8000);
+
     try {
       const res = await testAiConnection(localSettings);
       setTestResult(res);
@@ -80,6 +95,7 @@ export const CopilotSettingsDialog: React.FC = () => {
         message: err?.message || 'Connection test failed',
       });
     } finally {
+      clearTimeout(safetyTimer);
       setIsTesting(false);
     }
   };
@@ -387,7 +403,7 @@ export const CopilotSettingsDialog: React.FC = () => {
               setLocalSettings({
                 provider: 'gemini',
                 apiKey: '',
-                model: 'gemini-3.8-flash',
+                model: 'gemini-2.5-flash',
                 customEndpoint: 'http://localhost:11434/v1',
                 temperature: 0.7,
               });
