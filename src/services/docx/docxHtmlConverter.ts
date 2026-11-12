@@ -21,17 +21,103 @@ import {
 } from './docxFactory';
 import { DEFAULT_SMARTART_ITEMS } from '../../lib/graphicsGenerators';
 
+function hasCls(el: any, cls: string): boolean {
+  if (!el) return false;
+  if (el.classList && typeof el.classList.contains === 'function') {
+    return el.classList.contains(cls);
+  }
+  const c = (typeof el.getAttribute === 'function' ? el.getAttribute('class') : '') || '';
+  return c.split(/\s+/).includes(cls);
+}
+
+function findFirst(el: any, selectorOrTag: string): any {
+  if (!el) return null;
+  if (typeof el.querySelector === 'function') {
+    try {
+      return el.querySelector(selectorOrTag);
+    } catch {}
+  }
+  if (typeof el.getElementsByTagName === 'function') {
+    const isClass = selectorOrTag.startsWith('.');
+    const isAttr = selectorOrTag.startsWith('[');
+    if (!isClass && !isAttr) {
+      const list = el.getElementsByTagName(selectorOrTag);
+      return list && list.length > 0 ? list[0] : null;
+    }
+    const queue = Array.from(el.childNodes || []);
+    while (queue.length > 0) {
+      const curr = queue.shift() as any;
+      if (!curr) continue;
+      if (curr.nodeType === 1) {
+        if (isClass && hasCls(curr, selectorOrTag.slice(1))) return curr;
+        if (isAttr) {
+          const attrName = selectorOrTag.replace(/[\[\]]/g, '');
+          if (curr.hasAttribute && curr.hasAttribute(attrName)) return curr;
+        }
+        if (curr.childNodes) queue.push(...Array.from(curr.childNodes));
+      }
+    }
+  }
+  return null;
+}
+
+function findAll(el: any, selector: string): any[] {
+  if (!el) return [];
+  if (typeof el.querySelectorAll === 'function') {
+    try {
+      return Array.from(el.querySelectorAll(selector));
+    } catch {}
+  }
+  if (typeof el.getElementsByTagName === 'function') {
+    if (selector.includes(',')) {
+      const parts = selector.split(',').map((s) => s.trim());
+      const results: any[] = [];
+      for (const p of parts) {
+        results.push(...Array.from(el.getElementsByTagName(p)));
+      }
+      return results;
+    }
+    return Array.from(el.getElementsByTagName(selector));
+  }
+  return [];
+}
+
+function getElStyle(el: any): Record<string, string> {
+  if (!el) return {};
+  if (el.style && typeof el.style === 'object') return el.style;
+  const styleAttr = typeof el.getAttribute === 'function' ? el.getAttribute('style') : '';
+  if (!styleAttr || typeof styleAttr !== 'string') return {};
+  const res: Record<string, string> = {};
+  styleAttr.split(';').forEach((rule: string) => {
+    const colon = rule.indexOf(':');
+    if (colon > 0) {
+      const k = rule.substring(0, colon).trim().replace(/-([a-z])/g, (_, l) => l.toUpperCase());
+      const v = rule.substring(colon + 1).trim();
+      res[k] = v;
+    }
+  });
+  return res;
+}
+
 export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocument {
   const doc = createCleanDocument();
   doc.title = title;
 
-  if (typeof DOMParser === 'undefined') {
+  const ParserClass = typeof DOMParser !== 'undefined' ? DOMParser : (globalThis as any).DOMParser;
+  if (!ParserClass) {
     return doc;
   }
 
-  const parser = new DOMParser();
-  const parsed = parser.parseFromString(html, 'text/html');
-  const bodyNodes = Array.from(parsed.body.childNodes);
+  const parser = new ParserClass();
+  let parsed: any;
+  const wrappedHtml = html.includes('<html') || html.includes('<body') ? html : `<html><body>${html}</body></html>`;
+  try {
+    parsed = parser.parseFromString(wrappedHtml, 'text/html');
+  } catch {
+    parsed = parser.parseFromString(wrappedHtml, 'text/xml');
+  }
+  const docBody = parsed.body || (parsed.getElementsByTagName ? parsed.getElementsByTagName('body')[0] : null) || parsed.documentElement || parsed;
+  const bodyNodes = Array.from(docBody.childNodes || []);
 
   if (bodyNodes.length === 0) {
     return doc;
@@ -52,59 +138,62 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
   const flushInlineGroup = () => {
     if (inlineGroup.length > 0) {
       const hasMeaningfulContent = inlineGroup.some(
-        (n) => n.nodeType === Node.ELEMENT_NODE || (n.textContent && n.textContent.trim().length > 0)
+        (n) => n.nodeType === 1 || (n.textContent && n.textContent.trim().length > 0)
       );
       if (hasMeaningfulContent) {
-        const p = parsed.createElement('p');
-        for (const n of inlineGroup) {
-          p.appendChild(n);
+        const createElem = (tag: string) => (parsed.createElement ? parsed.createElement(tag) : docBody.ownerDocument?.createElement(tag));
+        const p = createElem('p');
+        if (p) {
+          for (const n of inlineGroup) {
+            p.appendChild(n);
+          }
+          normalizedNodes.push(p);
         }
-        normalizedNodes.push(p);
       }
       inlineGroup = [];
     }
   };
 
-  for (const node of bodyNodes) {
-    if (node.nodeType === Node.TEXT_NODE) {
+  for (const node of bodyNodes as any[]) {
+    if (node.nodeType === 3) {
       if (node.textContent && (node.textContent.trim().length > 0 || inlineGroup.length > 0)) {
-        inlineGroup.push(node);
+        inlineGroup.push(node as Node);
       }
-    } else if (node.nodeType === Node.ELEMENT_NODE) {
+    } else if (node.nodeType === 1) {
       const el = node as HTMLElement;
-      const tag = el.tagName.toLowerCase();
+      const tag = (el.tagName || '').toLowerCase();
       const isBlock =
         blockTagNames.has(tag) ||
-        el.classList.contains('page-break') ||
-        el.classList.contains('column-break') ||
-        el.classList.contains('docx-page-break-divider') ||
-        el.classList.contains('smartart-container') ||
-        el.classList.contains('chart-container') ||
-        el.classList.contains('doc-math-equation') ||
-        el.classList.contains('doc-drawing-wrapper') ||
+        hasCls(el, 'page-break') ||
+        hasCls(el, 'column-break') ||
+        hasCls(el, 'docx-page-break-divider') ||
+        hasCls(el, 'smartart-container') ||
+        hasCls(el, 'chart-container') ||
+        hasCls(el, 'doc-math-equation') ||
+        hasCls(el, 'doc-drawing-wrapper') ||
         tag === 'img';
 
       if (!isBlock) {
-        inlineGroup.push(node);
+        inlineGroup.push(node as Node);
       } else {
         flushInlineGroup();
-        normalizedNodes.push(node);
+        normalizedNodes.push(node as Node);
       }
     }
   }
   flushInlineGroup();
 
   for (const node of normalizedNodes) {
-    if (node.nodeType === Node.ELEMENT_NODE) {
+    if (node.nodeType === 1) {
       const el = node as HTMLElement;
-      const tag = el.tagName.toLowerCase();
+      const tag = (el.tagName || '').toLowerCase();
 
       if (tag === 'table') {
         const rows: TableRow[] = [];
-        const trs = Array.from(el.querySelectorAll('tr'));
+        const trs = findAll(el, 'tr');
         for (const tr of trs) {
           const cells: TableCell[] = [];
-          const tds = Array.from(tr.querySelectorAll('th, td'));
+          const tds = findAll(tr, 'th, td');
           for (const td of tds) {
             const el = td as HTMLElement;
             const colSpan = parseInt(el.getAttribute('colspan') || '1', 10);
@@ -139,19 +228,19 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
       }
 
       // Detect Breaks (Column Break, Page Break)
-      if (el.classList.contains('column-break') || (el as HTMLElement).style.breakAfter === 'column') {
+      if (hasCls(el, 'column-break') || (el as HTMLElement).style?.breakAfter === 'column') {
         doc.body.push({ type: 'column_break' });
         continue;
       }
       if (
-        el.classList.contains('docx-page-break-divider') ||
+        hasCls(el, 'docx-page-break-divider') ||
         el.hasAttribute('data-page-break') ||
-        el.classList.contains('page-break') ||
-        (el as HTMLElement).style.breakAfter === 'page' ||
-        (el as HTMLElement).style.pageBreakAfter === 'always'
+        hasCls(el, 'page-break') ||
+        (el as HTMLElement).style?.breakAfter === 'page' ||
+        (el as HTMLElement).style?.pageBreakAfter === 'always'
       ) {
-        const isDivider = el.classList.contains('docx-page-break-divider') || el.hasAttribute('data-page-break');
-        const style = (el.getAttribute('data-style') as 'dotted' | 'solid') || (el.classList.contains('solid') ? 'solid' : 'dotted');
+        const isDivider = hasCls(el, 'docx-page-break-divider') || el.hasAttribute('data-page-break');
+        const style = (el.getAttribute('data-style') as 'dotted' | 'solid') || (hasCls(el, 'solid') ? 'solid' : 'dotted');
         const breakPage = el.getAttribute('data-break-page') === 'true' || (!isDivider);
         const rawLabelAttr = el.getAttribute('data-label');
         let label: string | undefined = undefined;
@@ -162,7 +251,8 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
             label = rawLabelAttr;
           }
         } else {
-          const spanText = el.querySelector('span')?.textContent?.trim();
+          const spanEl = findFirst(el, 'span');
+          const spanText = spanEl?.textContent?.trim();
           if (spanText && spanText !== '———— Page Break ————' && spanText !== '···· Page Break ····' && spanText !== '— Page Break —' && spanText !== '··· Page Break ···') {
             label = spanText;
           }
@@ -173,11 +263,11 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
 
       // Detect Equations (doc-math-equation, doc-math-inline, data-latex, katex)
       if (
-        el.classList.contains('doc-math-equation') ||
-        el.classList.contains('doc-math-inline') ||
+        hasCls(el, 'doc-math-equation') ||
+        hasCls(el, 'doc-math-inline') ||
         el.hasAttribute('data-latex') ||
-        el.classList.contains('katex') ||
-        Boolean(el.querySelector('.katex'))
+        hasCls(el, 'katex') ||
+        Boolean(findFirst(el, '.katex'))
       ) {
         const rawLatex = el.getAttribute('data-latex')
           ? decodeURIComponent(el.getAttribute('data-latex')!)
@@ -186,7 +276,7 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
         let renderedMath = el.innerHTML || el.outerHTML;
         try {
           renderedMath = katex.renderToString(rawLatex, {
-            displayMode: !el.classList.contains('doc-math-inline'),
+            displayMode: !hasCls(el, 'doc-math-inline'),
             throwOnError: false,
           });
         } catch {}
@@ -207,16 +297,16 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
 
       // Detect Illustration Blocks (SmartArt, Chart, Drawing, Icons)
       if (
-        el.classList.contains('doc-illustration') ||
-        el.classList.contains('smartart-container') ||
-        el.classList.contains('chart-container') ||
-        el.classList.contains('doc-drawing-wrapper') ||
+        hasCls(el, 'doc-illustration') ||
+        hasCls(el, 'smartart-container') ||
+        hasCls(el, 'chart-container') ||
+        hasCls(el, 'doc-drawing-wrapper') ||
         el.hasAttribute('data-illustration-type')
       ) {
         const illType = (el.getAttribute('data-illustration-type') ||
-          (el.classList.contains('smartart-container') ? 'smartart' :
-           el.classList.contains('chart-container') ? 'chart' :
-           el.classList.contains('doc-drawing-wrapper') ? 'drawing' : 'smartart')) as 'smartart' | 'chart' | 'drawing' | 'icon';
+          (hasCls(el, 'smartart-container') ? 'smartart' :
+           hasCls(el, 'chart-container') ? 'chart' :
+           hasCls(el, 'doc-drawing-wrapper') ? 'drawing' : 'smartart')) as 'smartart' | 'chart' | 'drawing' | 'icon';
 
         let rawData: any = null;
         const dataAttr = el.getAttribute('data-illustration-data');
@@ -227,13 +317,13 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
         }
         if (illType === 'smartart') {
           if (!rawData) rawData = {};
-          const themeAttr = el.getAttribute('data-theme') || el.querySelector('[data-theme]')?.getAttribute('data-theme');
+          const themeAttr = el.getAttribute('data-theme') || findFirst(el, '[data-theme]')?.getAttribute('data-theme');
           if (themeAttr && !rawData.theme) rawData.theme = themeAttr;
-          const layoutAttr = el.getAttribute('data-layout') || el.querySelector('[data-layout]')?.getAttribute('data-layout');
+          const layoutAttr = el.getAttribute('data-layout') || findFirst(el, '[data-layout]')?.getAttribute('data-layout');
           if (layoutAttr && !rawData.layout) rawData.layout = layoutAttr;
         }
-        const w = parseFloat(el.style.width) || (illType === 'chart' ? 560 : 540);
-        const h = parseFloat(el.style.height) || (illType === 'chart' ? 280 : 240);
+        const w = parseFloat(el.style?.width) || (illType === 'chart' ? 560 : 540);
+        const h = parseFloat(el.style?.height) || (illType === 'chart' ? 280 : 240);
 
         const wrapMode = (el.getAttribute('data-wrap') || 'inline') as any;
         const rot = el.getAttribute('data-rotation') ? parseFloat(el.getAttribute('data-rotation')!) : undefined;
@@ -266,9 +356,9 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
       }
 
       // Check if div contains an image (like Drawing or standalone image in wrapper)
-      const childImg = el.querySelector('img');
+      const childImg = findFirst(el, 'img');
       if (childImg && el.childNodes.length <= 3 && !el.textContent?.trim()) {
-        const isDrawing = childImg.alt?.includes('Drawing Canvas') || el.classList.contains('doc-drawing-wrapper');
+        const isDrawing = childImg.alt?.includes('Drawing Canvas') || hasCls(el, 'doc-drawing-wrapper');
         const wrapMode = (el.getAttribute('data-wrap') || childImg.getAttribute('data-wrap') || 'inline') as any;
         const rot = el.getAttribute('data-rotation') ? parseFloat(el.getAttribute('data-rotation')!) : undefined;
         const flipH = el.getAttribute('data-flip-h') === 'true';
@@ -370,42 +460,176 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
         continue;
       }
 
+      // Handle Monospace Code Blocks (<pre>, .doc-code-block, [data-code-block])
+      const isCodeBlock = tag === 'pre' || hasCls(el, 'doc-code-block') || el.hasAttribute('data-code-block');
+      if (isCodeBlock) {
+        const p = createDefaultParagraph('');
+        p.is_code_block = true;
+        p.code_language = el.getAttribute('data-language') || 'plaintext';
+        p.background_color = el.style?.backgroundColor || '#F8FAFC';
+        p.border = 'box';
+        p.border_color = '#CBD5E1';
+        p.border_width_pt = 1;
+        p.spacing_before_twips = 160;
+        p.spacing_after_twips = 160;
+
+        const codeText = el.textContent || '';
+        p.runs = [createDefaultRun(codeText)];
+        p.runs[0].font_family = 'Consolas';
+        p.runs[0].font_size_pt = 10;
+        doc.body.push({ type: 'paragraph', data: p });
+        continue;
+      }
+
+      // Handle Lists (ul, ol) with full multi-level hierarchy & nesting
+      if (tag === 'ul' || tag === 'ol') {
+        const processList = (listEl: HTMLElement, currentLevel: number = 0) => {
+          const currentListType: 'bullet' | 'number' = (listEl.tagName || '').toLowerCase() === 'ol' ? 'number' : 'bullet';
+          const listChildren = Array.from(listEl.children || (listEl.childNodes ? Array.from(listEl.childNodes).filter((n: any) => n.nodeType === 1) : []));
+          for (const item of listChildren as any[]) {
+            const itemTag = (item.tagName || '').toLowerCase();
+            if (itemTag === 'li') {
+              const liEl = item as HTMLElement;
+              const liP = createDefaultParagraph('');
+              liP.list_type = currentListType;
+              liP.list_level = currentLevel;
+              liP.indent_left_twips = (currentLevel + 1) * 360;
+
+              // Extract inline runs for this li (excluding nested ul/ol)
+              const liRuns: Run[] = [];
+              const walkLiChildren = (parent: Node, inherited?: Partial<Run>) => {
+                Array.from(parent.childNodes || []).forEach((child: any) => {
+                  if (child.nodeType === Node.TEXT_NODE) {
+                    const txt = child.textContent || '';
+                    if (txt) {
+                      const run = createDefaultRun(txt);
+                      if (inherited) Object.assign(run, inherited);
+                      liRuns.push(run);
+                    }
+                  } else if (child.nodeType === Node.ELEMENT_NODE) {
+                    const cEl = child as HTMLElement;
+                    const cTag = (cEl.tagName || '').toLowerCase();
+                    if (cTag === 'ul' || cTag === 'ol') {
+                      return;
+                    }
+                    if (hasCls(cEl, 'doc-list-marker')) return;
+                    if (cTag === 'br') {
+                      liRuns.push(createDefaultRun('\n'));
+                      return;
+                    }
+                    const cStyle = getElStyle(cEl);
+                    const currentStyle: Partial<Run> = { ...(inherited || {}) };
+                    if (cTag === 'strong' || cTag === 'b' || cStyle.fontWeight === 'bold') currentStyle.bold = true;
+                    if (cTag === 'em' || cTag === 'i' || cStyle.fontStyle === 'italic') currentStyle.italic = true;
+                    if (cTag === 'u' || cStyle.textDecoration?.includes('underline')) currentStyle.underline = true;
+                    if (cTag === 's' || cTag === 'del' || cTag === 'strike' || cStyle.textDecoration?.includes('line-through')) currentStyle.strikethrough = true;
+                    if (cTag === 'sub') currentStyle.subscript = true;
+                    if (cTag === 'sup') currentStyle.superscript = true;
+                    if (cTag === 'a') {
+                      currentStyle.underline = true;
+                      currentStyle.color = '#185ABD';
+                      currentStyle.link_url = cEl.getAttribute('href') || '';
+                    }
+                    if (cStyle.color) currentStyle.color = cStyle.color;
+                    if (cStyle.backgroundColor) currentStyle.highlight = cStyle.backgroundColor;
+                    if (cStyle.fontFamily) currentStyle.font_family = cStyle.fontFamily.replace(/['"]/g, '').split(',')[0].trim();
+                    if (cStyle.fontSize) {
+                      const fs = parseFloat(cStyle.fontSize);
+                      if (!isNaN(fs)) currentStyle.font_size_pt = cStyle.fontSize.includes('px') ? Math.round(fs * 0.75) : Math.round(fs);
+                    }
+                    if (cEl.childNodes.length > 0) {
+                      walkLiChildren(cEl, currentStyle);
+                    } else if (cEl.textContent) {
+                      const r = createDefaultRun(cEl.textContent);
+                      Object.assign(r, currentStyle);
+                      liRuns.push(r);
+                    }
+                  }
+                });
+              };
+
+              walkLiChildren(liEl);
+              liP.runs = liRuns.length > 0 ? liRuns : [createDefaultRun('')];
+              doc.body.push({ type: 'paragraph', data: liP });
+
+              // Check for nested lists inside this li
+              const liChildren = Array.from(liEl.children || (liEl.childNodes ? Array.from(liEl.childNodes).filter((n: any) => n.nodeType === 1) : []));
+              const nestedLists = liChildren.filter((c: any) => (c.tagName || '').toLowerCase() === 'ul' || (c.tagName || '').toLowerCase() === 'ol');
+              for (const nList of nestedLists) {
+                processList(nList as HTMLElement, currentLevel + 1);
+              }
+            } else if (itemTag === 'ul' || itemTag === 'ol') {
+              processList(item as HTMLElement, currentLevel + 1);
+            }
+          }
+        };
+
+        processList(el, 0);
+        continue;
+      }
+
       const p = createDefaultParagraph('');
       if (tag === 'h1') p.heading_level = 1;
       else if (tag === 'h2') p.heading_level = 2;
       else if (tag === 'h3') p.heading_level = 3;
 
-      if (el.style.textAlign === 'center') p.alignment = 'center';
-      else if (el.style.textAlign === 'right') p.alignment = 'right';
-      else if (el.style.textAlign === 'justify') p.alignment = 'justify';
+      // Detect list attributes or list marker in paragraph
+      let listType: 'bullet' | 'number' | null = null;
+      let listLevel = 0;
+      if (el.hasAttribute('data-list-type')) {
+        listType = el.getAttribute('data-list-type') as 'bullet' | 'number';
+        listLevel = parseInt(el.getAttribute('data-list-level') || '0', 10);
+      } else {
+        const markerEl = findFirst(el, '.doc-list-marker');
+        if (markerEl) {
+          const markerText = markerEl.textContent?.trim() || '';
+          if (/\d/.test(markerText) || /^[a-z]\./i.test(markerText)) {
+            listType = 'number';
+          } else {
+            listType = 'bullet';
+          }
+          const pl = parseFloat(el.style?.paddingLeft || '24');
+          listLevel = Math.max(0, Math.min(8, Math.round(pl / 24) - 1));
+        }
+      }
+      if (listType) {
+        p.list_type = listType;
+        p.list_level = listLevel;
+        if (!p.indent_left_twips) p.indent_left_twips = (listLevel + 1) * 360;
+      }
 
-      if (el.style.marginTop) {
-        const mt = parseFloat(el.style.marginTop);
+      const pStyle = getElStyle(el);
+      if (pStyle.textAlign === 'center') p.alignment = 'center';
+      else if (pStyle.textAlign === 'right') p.alignment = 'right';
+      else if (pStyle.textAlign === 'justify') p.alignment = 'justify';
+
+      if (pStyle.marginTop) {
+        const mt = parseFloat(pStyle.marginTop);
         if (!isNaN(mt)) p.spacing_before_twips = Math.round(mt * 15);
       }
-      if (el.style.marginBottom) {
-        const mb = parseFloat(el.style.marginBottom);
+      if (pStyle.marginBottom) {
+        const mb = parseFloat(pStyle.marginBottom);
         if (!isNaN(mb)) p.spacing_after_twips = Math.round(mb * 15);
       }
-      if (el.style.lineHeight) {
-        const lh = parseFloat(el.style.lineHeight);
+      if (pStyle.lineHeight) {
+        const lh = parseFloat(pStyle.lineHeight);
         if (!isNaN(lh)) p.line_spacing_multiplier = lh > 3 ? lh / 16 : lh;
       }
-      if (el.style.paddingLeft || el.style.marginLeft) {
-        const pl = parseFloat(el.style.paddingLeft || el.style.marginLeft);
+      if (pStyle.paddingLeft || pStyle.marginLeft) {
+        const pl = parseFloat(pStyle.paddingLeft || pStyle.marginLeft);
         if (!isNaN(pl)) p.indent_left_twips = Math.round(pl * 15);
       }
-      if (el.style.textIndent) {
-        const ti = parseFloat(el.style.textIndent);
+      if (pStyle.textIndent) {
+        const ti = parseFloat(pStyle.textIndent);
         if (!isNaN(ti)) p.first_line_twips = Math.round(ti * 15);
       }
-      if (el.style.backgroundColor && el.style.backgroundColor !== 'transparent') {
-        p.background_color = el.style.backgroundColor;
+      if (pStyle.backgroundColor && pStyle.backgroundColor !== 'transparent') {
+        p.background_color = pStyle.backgroundColor;
       }
 
       const runs: Run[] = [];
       const walkChildren = (parent: Node, inherited?: Partial<Run>) => {
-        parent.childNodes.forEach((child) => {
+        Array.from(parent.childNodes || []).forEach((child: any) => {
           if (child.nodeType === Node.TEXT_NODE) {
             const txt = child.textContent || '';
             if (txt) {
@@ -430,24 +654,29 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
             const cEl = child as HTMLElement;
             const cTag = cEl.tagName.toLowerCase();
 
+            if (hasCls(cEl, 'doc-list-marker')) {
+              return;
+            }
+
             if (cTag === 'br') {
               runs.push(createDefaultRun('\n'));
               return;
             }
 
+            const cStyle = getElStyle(cEl);
             const currentStyle: Partial<Run> = { ...(inherited || {}) };
-            if (cTag === 'strong' || cTag === 'b' || cEl.style.fontWeight === 'bold') currentStyle.bold = true;
-            if (cTag === 'em' || cTag === 'i' || cEl.style.fontStyle === 'italic') currentStyle.italic = true;
-            if (cTag === 'u' || cEl.style.textDecoration?.includes('underline')) currentStyle.underline = true;
+            if (cTag === 'strong' || cTag === 'b' || cStyle.fontWeight === 'bold') currentStyle.bold = true;
+            if (cTag === 'em' || cTag === 'i' || cStyle.fontStyle === 'italic') currentStyle.italic = true;
+            if (cTag === 'u' || cStyle.textDecoration?.includes('underline')) currentStyle.underline = true;
             if (cTag === 'a') {
               currentStyle.underline = true;
               currentStyle.color = '#185ABD';
               currentStyle.link_url = cEl.getAttribute('href') || '';
             }
-            if (cEl.classList.contains('doc-bookmark') || cEl.hasAttribute('data-bookmark-name')) {
+            if (hasCls(cEl, 'doc-bookmark') || cEl.hasAttribute('data-bookmark-name')) {
               currentStyle.bookmark_name = cEl.getAttribute('data-bookmark-name') || cEl.id.replace('bookmark-', '') || 'bookmark';
             }
-            if (cEl.classList.contains('doc-comment-highlight') || cEl.hasAttribute('data-comment')) {
+            if (hasCls(cEl, 'doc-comment-highlight') || cEl.hasAttribute('data-comment')) {
               const commentText = cEl.getAttribute('data-comment') || '';
               const author = cEl.getAttribute('data-author') || 'Reviewer';
               const date = cEl.getAttribute('data-date') || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -464,18 +693,18 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
               currentStyle.comment_id = commentId;
               currentStyle.highlight = '#FEF08A';
             }
-            if (cTag === 's' || cTag === 'del' || cTag === 'strike' || cEl.style.textDecoration?.includes('line-through')) currentStyle.strikethrough = true;
+            if (cTag === 's' || cTag === 'del' || cTag === 'strike' || cStyle.textDecoration?.includes('line-through')) currentStyle.strikethrough = true;
             if (cTag === 'sub') currentStyle.subscript = true;
             if (cTag === 'sup') currentStyle.superscript = true;
-            if (cEl.style.color) currentStyle.color = cEl.style.color;
-            if (cEl.style.backgroundColor) currentStyle.highlight = cEl.style.backgroundColor;
-            if (cEl.style.fontFamily) {
-              currentStyle.font_family = cEl.style.fontFamily.replace(/['"]/g, '').split(',')[0].trim();
+            if (cStyle.color) currentStyle.color = cStyle.color;
+            if (cStyle.backgroundColor) currentStyle.highlight = cStyle.backgroundColor;
+            if (cStyle.fontFamily) {
+              currentStyle.font_family = cStyle.fontFamily.replace(/['"]/g, '').split(',')[0].trim();
             }
-            if (cEl.style.fontSize) {
-              const fs = parseFloat(cEl.style.fontSize);
+            if (cStyle.fontSize) {
+              const fs = parseFloat(cStyle.fontSize);
               if (!isNaN(fs)) {
-                currentStyle.font_size_pt = cEl.style.fontSize.includes('px') ? Math.round(fs * 0.75) : Math.round(fs);
+                currentStyle.font_size_pt = cStyle.fontSize.includes('px') ? Math.round(fs * 0.75) : Math.round(fs);
               }
             }
 
@@ -609,7 +838,17 @@ export function docxToHtml(doc: DocxDocument): string {
 
     if (block.type === 'paragraph') {
       const p = block.data;
+      if (p.is_code_block) {
+        const codeText = p.runs.map((r) => r.text).join('');
+        const langAttr = p.code_language ? ` data-language="${p.code_language}"` : '';
+        parts.push(
+          `<pre class="doc-code-block" data-code-block="true"${langAttr} style="background-color: ${p.background_color || '#F8FAFC'}; border: 1px solid ${p.border_color || '#CBD5E1'}; border-radius: 4px; padding: 10px 14px; font-family: Consolas, monospace; font-size: 10.5pt; color: #0F172A; white-space: pre-wrap; margin: 8px 0;"><code>${codeText}</code></pre>`
+        );
+        continue;
+      }
+
       const tag = p.heading_level ? `h${p.heading_level}` : 'p';
+      const listAttrs = p.list_type ? ` data-list-type="${p.list_type}" data-list-level="${p.list_level || 0}"` : '';
       const pStyles: string[] = [];
       if (p.alignment && p.alignment !== 'left') pStyles.push(`text-align: ${p.alignment};`);
       if (p.spacing_before_twips !== undefined && p.spacing_before_twips > 0) {
@@ -669,7 +908,7 @@ export function docxToHtml(doc: DocxDocument): string {
         })
         .join('');
 
-      parts.push(`<${tag}${styleAttr}>${runsHtml || '<br/>'}</${tag}>`);
+      parts.push(`<${tag}${listAttrs}${styleAttr}>${runsHtml || '<br/>'}</${tag}>`);
     }
   }
 

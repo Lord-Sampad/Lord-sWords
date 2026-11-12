@@ -578,6 +578,9 @@ function processParagraphElement(
   let listPrefix = '';
   let listIndentPx = 0;
   let isListItem = false;
+  let listLevel = 0;
+  let listType: 'bullet' | 'number' = 'bullet';
+  let pStyle = '';
 
   if (pPr) {
     // Numbering / List checking
@@ -588,6 +591,8 @@ function processParagraphElement(
       const info = numberingDefs.formatFor(numId, ilvl);
       listPrefix = info.prefix;
       listIndentPx = (ilvl + 1) * 24;
+      listLevel = ilvl;
+      listType = info.isBullet ? 'bullet' : 'number';
       isListItem = true;
     }
 
@@ -596,7 +601,7 @@ function processParagraphElement(
     else if (jc === 'right') alignment = 'right';
     else if (jc === 'both' || jc === 'distribute') alignment = 'justify';
 
-    const pStyle = getAttr(findChild(pPr, 'pStyle'), 'val') || '';
+    pStyle = getAttr(findChild(pPr, 'pStyle'), 'val') || '';
     if (/heading\s*1/i.test(pStyle) || pStyle === 'Heading1') headingLevel = 1;
     else if (/heading\s*2/i.test(pStyle) || pStyle === 'Heading2') headingLevel = 2;
     else if (/heading\s*3/i.test(pStyle) || pStyle === 'Heading3') headingLevel = 3;
@@ -825,13 +830,19 @@ function processParagraphElement(
     innerHtml = `<span class="doc-list-marker" style="display: inline-block; min-width: 20px; font-weight: 500; user-select: none;">${listPrefix}</span>${innerHtml}`;
   }
 
+  const isCode = pStyle === 'Code' || pStyle === 'HTMLPreformatted' || /code|preformat|monospace/i.test(pStyle);
+  const listAttrs = isListItem ? ` data-list-type="${listType}" data-list-level="${listLevel}"` : '';
   const styleAttr = pStyles.length > 0 ? ` style="${pStyles.join(' ')}"` : '';
 
-  if (headingLevel === 1) return `<h1${styleAttr}>${innerHtml}</h1>`;
-  if (headingLevel === 2) return `<h2${styleAttr}>${innerHtml}</h2>`;
-  if (headingLevel === 3) return `<h3${styleAttr}>${innerHtml}</h3>`;
+  if (isCode) {
+    return `<pre class="doc-code-block" data-code-block="true"${styleAttr}><code>${innerHtml}</code></pre>`;
+  }
 
-  return `<p${styleAttr}>${innerHtml}</p>`;
+  if (headingLevel === 1) return `<h1${listAttrs}${styleAttr}>${innerHtml}</h1>`;
+  if (headingLevel === 2) return `<h2${listAttrs}${styleAttr}>${innerHtml}</h2>`;
+  if (headingLevel === 3) return `<h3${listAttrs}${styleAttr}>${innerHtml}</h3>`;
+
+  return `<p${listAttrs}${styleAttr}>${innerHtml}</p>`;
 }
 
 /**

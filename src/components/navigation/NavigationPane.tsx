@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { X, Search, FileText, List, Layers, ChevronRight, ChevronDown } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { X, Search, FileText, List, Layers, ChevronRight, ChevronDown, Hash } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 import { TauriDocxService } from '../../services/tauriDocxService';
 
@@ -19,13 +19,27 @@ export const NavigationPane: React.FC = () => {
     setCurrentPage,
     searchMatchIndex,
     searchMatchTotal,
+    content,
+    activeTabId,
   } = useDocumentStore();
 
   const [activeTab, setActiveTab] = useState<'headings' | 'pages' | 'results'>('headings');
   const [navSearchQuery, setNavSearchQuery] = useState('');
   const [collapsedHeadings, setCollapsedHeadings] = useState<Record<string, boolean>>({});
+  const [refreshTick, setRefreshTick] = useState(0);
 
-  // Extract Headings from docx AST
+  // Re-sync headings when canvas changes or document is updated
+  useEffect(() => {
+    const onDocChange = () => setRefreshTick((t) => t + 1);
+    window.addEventListener('native-docx-undo-redo', onDocChange);
+    window.addEventListener('lordswords:canvas-updated', onDocChange);
+    return () => {
+      window.removeEventListener('native-docx-undo-redo', onDocChange);
+      window.removeEventListener('lordswords:canvas-updated', onDocChange);
+    };
+  }, []);
+
+  // Extract Headings from docx AST (re-evaluates on document content or tab switch)
   const headings = useMemo<HeadingItem[]>(() => {
     try {
       const eng = TauriDocxService.getEngine();
@@ -48,7 +62,7 @@ export const NavigationPane: React.FC = () => {
     } catch {
       return [];
     }
-  }, [isNavigationPaneVisible, totalPages]);
+  }, [isNavigationPaneVisible, totalPages, content, activeTabId, refreshTick]);
 
   // Search Results
   const searchResults = useMemo(() => {
@@ -95,28 +109,108 @@ export const NavigationPane: React.FC = () => {
   };
 
   const handleJumpToHeading = (h: HeadingItem) => {
-    const eng = TauriDocxService.getEngine();
-    eng.setCaret({ block_idx: h.blockIdx, run_idx: 0, char_offset: 0 });
-    const caretRect = eng.getCaretRect();
-    if (caretRect && caretRect.page_index !== undefined) {
-      setCurrentPage(caretRect.page_index + 1);
-    }
-    const container = document.getElementById('docx-canvas-scroll-container');
-    if (container && caretRect) {
-      container.scrollTo({ top: Math.max(0, caretRect.y * 1.0 - 120), behavior: 'smooth' });
+    try {
+      const eng = TauriDocxService.getEngine();
+      eng.setCaret({ block_idx: h.blockIdx, run_idx: 0, char_offset: 0 });
+
+      // 1. Locate heading's exact page sheet and physical coordinates in page display list
+      let targetPage = 0;
+      let headingX = 96;
+      let headingY = 96;
+      let foundExact = false;
+
+      if (eng && eng.pages) {
+        for (let p = 0; p < eng.pages.length; p++) {
+          const item = eng.pages[p].items.find(
+            (it) => it.type === 'Text' && it.block_idx === h.blockIdx
+          );
+          if (item && item.type === 'Text') {
+            targetPage = p;
+            headingX = item.x;
+            headingY = item.y - item.font_size_px * 0.85;
+            foundExact = true;
+            break;
+          }
+        }
+      }
+
+      // If not found in items, fallback to caretRect
+      if (!foundExact) {
+        const caretRect = eng.getCaretRect();
+        if (caretRect && caretRect.page_index !== undefined) {
+          targetPage = caretRect.page_index;
+          headingX = caretRect.x;
+          headingY = caretRect.y;
+        }
+      }
+
+      setCurrentPage(targetPage + 1);
+
+      // 2. Dispatch caret jump event so DocumentCanvas updates blinking cursor & focus
+      window.dispatchEvent(
+        new CustomEvent('native-docx-caret-jump', {
+          detail: {
+            caret: {
+              page_index: targetPage,
+              x: headingX,
+              y: headingY,
+              height: 20,
+              visible: true,
+            },
+            targetPage,
+          },
+        })
+      );
+
+      // 3. Scroll container smoothly to line up the heading perfectly near top of viewport
+      const container = document.getElementById('docx-canvas-scroll-container');
+      const pageEl = document.getElementById(`page-sheet-${targetPage}`) ||
+                     document.querySelector(`[data-page-index="${targetPage}"]`);
+
+      if (container && pageEl) {
+        const pageMovement = useDocumentStore.getState().pageMovement;
+        if (pageMovement === 'side-to-side') {
+          pageEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        } else {
+          const containerRect = container.getBoundingClientRect();
+          const pageRect = pageEl.getBoundingClientRect();
+          const zoom = (useDocumentStore.getState().metadata.zoom || 100) / 100;
+
+          // Invariant: page top inside scrollable content = (pageRect.top - containerRect.top) + container.scrollTop
+          const pageContentTop = pageRect.top - containerRect.top + container.scrollTop;
+          const headingContentTop = pageContentTop + headingY * zoom;
+          // Target 56px below container top (comfortable viewing margin beneath ribbon/ruler)
+          const targetScrollTop = Math.max(0, Math.round(headingContentTop - 56));
+
+          container.scrollTo({
+            top: targetScrollTop,
+            behavior: 'smooth',
+          });
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to jump to heading:', e);
     }
   };
 
   const handleJumpToPage = (pIdx: number) => {
     setCurrentPage(pIdx + 1);
-    const pageEl = document.getElementById(`page-sheet-${pIdx}`);
+    const pageEl = document.getElementById(`page-sheet-${pIdx}`) ||
+                   document.querySelector(`[data-page-index="${pIdx}"]`);
     if (pageEl) {
-      pageEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    } else {
-      const container = document.getElementById('docx-canvas-scroll-container');
-      if (container) {
-        // 1056 is default page height + 32 gap
-        container.scrollTo({ top: pIdx * (1056 + 32), behavior: 'smooth' });
+      const pageMovement = useDocumentStore.getState().pageMovement;
+      if (pageMovement === 'side-to-side') {
+        pageEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      } else {
+        const container = document.getElementById('docx-canvas-scroll-container');
+        if (container) {
+          const containerRect = container.getBoundingClientRect();
+          const pageRect = pageEl.getBoundingClientRect();
+          const pageContentTop = pageRect.top - containerRect.top + container.scrollTop;
+          container.scrollTo({ top: Math.max(0, Math.round(pageContentTop - 32)), behavior: 'smooth' });
+        } else {
+          pageEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
       }
     }
   };
@@ -177,8 +271,9 @@ export const NavigationPane: React.FC = () => {
               ? 'border-brand-primary text-brand-primary font-semibold'
               : 'border-transparent text-surface-text-muted hover:text-surface-text'
           }`}
+          title="Document Headings & Outline"
         >
-          Headings
+          Headings {headings.length > 0 && `(${headings.length})`}
         </button>
         <button
           onClick={() => setActiveTab('pages')}
@@ -204,27 +299,54 @@ export const NavigationPane: React.FC = () => {
 
       {/* Tab Panels */}
       <div className="flex-1 overflow-y-auto p-2">
-        {/* Headings Tab */}
+        {/* Headings / Outline Tab */}
         {activeTab === 'headings' && (
           <div className="space-y-1">
+            <div className="flex items-center justify-between px-1 pt-0.5 pb-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+              <span>Document Outline</span>
+              {headings.length > 0 && (
+                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-bold">
+                  {headings.length}
+                </span>
+              )}
+            </div>
+
             {headings.length === 0 ? (
-              <div className="text-center py-8 text-slate-400 px-4">
-                <List className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                <p className="font-medium text-slate-600 dark:text-slate-300 mb-1">No headings found</p>
-                <p className="text-[11px] text-slate-400">Apply Heading styles from the Home tab to organize your document.</p>
+              <div className="text-center py-8 px-4 text-slate-400 space-y-2">
+                <Hash className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600" />
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-400">No headings found</p>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Format headings (Heading 1, 2, or 3) from the Home tab to build your document outline and navigate structure here.
+                </p>
               </div>
             ) : (
               headings.map((h) => {
-                const indent = h.level === 1 ? 'pl-1 font-semibold' : h.level === 2 ? 'pl-4' : 'pl-7 text-slate-600 dark:text-slate-400';
+                const isLvl1 = h.level === 1;
+                const isLvl2 = h.level === 2;
                 return (
-                  <div
+                  <button
                     key={h.id}
                     onClick={() => handleJumpToHeading(h)}
-                    className={`flex items-center gap-1.5 py-1 px-2 rounded cursor-pointer transition hover:bg-surface-hover text-surface-text ${indent}`}
+                    style={{ paddingLeft: `${Math.max(8, (h.level - 1) * 14 + 8)}px` }}
+                    className="w-full text-left py-1.5 pr-2 rounded-md hover:bg-surface-secondary text-slate-700 dark:text-slate-300 hover:text-brand-primary flex items-center gap-2 transition group cursor-pointer"
                   >
-                    <ChevronRight className="w-3 h-3 text-slate-400 shrink-0" />
-                    <span className="truncate">{h.text}</span>
-                  </div>
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 transition-transform group-hover:scale-125 ${
+                        isLvl1 ? 'bg-brand-primary shadow-2xs' : isLvl2 ? 'bg-cyan-500' : 'bg-slate-400'
+                      }`}
+                    />
+                    <span
+                      className={`truncate text-xs ${
+                        isLvl1
+                          ? 'font-bold text-slate-900 dark:text-slate-100'
+                          : isLvl2
+                          ? 'font-semibold text-slate-800 dark:text-slate-200'
+                          : 'font-normal text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {h.text}
+                    </span>
+                  </button>
                 );
               })
             )}

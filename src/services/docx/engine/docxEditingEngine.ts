@@ -240,8 +240,25 @@ export class DocxEditingEngine extends DocxSelectionEngine {
           pages: this.pages,
         };
       } else if (this.caret.run_idx === 0 && this.caret.char_offset === 0 && block.data.list_type) {
-        // Backspace at beginning of bulleted/numbered paragraph removes list formatting
-        block.data.list_type = null;
+        // Backspace at beginning of bulleted/numbered paragraph outdents level or removes list formatting
+        if ((block.data.list_level || 0) > 0) {
+          block.data.list_level = (block.data.list_level || 0) - 1;
+          block.data.indent_left_twips = Math.max(0, (block.data.list_level + 1) * 360);
+        } else {
+          block.data.list_type = null;
+          block.data.list_level = 0;
+          block.data.indent_left_twips = 0;
+        }
+        this.refreshLayout();
+        return {
+          caret: this.getCaretRect(),
+          pages: this.pages,
+        };
+      } else if (this.caret.run_idx === 0 && this.caret.char_offset === 0 && block.data.is_code_block && isCurrentEmpty) {
+        block.data.is_code_block = false;
+        block.data.background_color = null;
+        block.data.border = null;
+        block.data.border_edges = null;
         this.refreshLayout();
         return {
           caret: this.getCaretRect(),
@@ -530,10 +547,31 @@ export class DocxEditingEngine extends DocxSelectionEngine {
     }
 
     if (block && block.type === 'paragraph') {
-      // If pressing enter on an empty bullet/number list item, exit the list
+      // If inside a code block, keep the code block continuous by inserting newline until clicked outside
+      if (block.data.is_code_block) {
+        const currentRun = block.data.runs[this.caret.run_idx] || block.data.runs[0];
+        if (currentRun) {
+          const offset = Math.min(this.caret.char_offset, currentRun.text.length);
+          currentRun.text = currentRun.text.substring(0, offset) + '\n' + currentRun.text.substring(offset);
+          this.caret.char_offset = offset + 1;
+          this.refreshLayout();
+          return {
+            caret: this.getCaretRect(),
+            pages: this.pages,
+          };
+        }
+      }
+
+      // If pressing enter on an empty bullet/number list item, outdent or exit the list
       if (block.data.list_type && block.data.runs.every((r) => !r.text || r.text.trim() === '')) {
-        block.data.list_type = null;
-        block.data.indent_left_twips = 0;
+        if ((block.data.list_level || 0) > 0) {
+          block.data.list_level = (block.data.list_level || 0) - 1;
+          block.data.indent_left_twips = Math.max(0, (block.data.list_level + 1) * 360);
+        } else {
+          block.data.list_type = null;
+          block.data.list_level = 0;
+          block.data.indent_left_twips = 0;
+        }
         this.refreshLayout();
         return {
           caret: this.getCaretRect(),
@@ -569,6 +607,16 @@ export class DocxEditingEngine extends DocxSelectionEngine {
         spacing_after_twips: block.data.spacing_after_twips,
         line_spacing_multiplier: block.data.line_spacing_multiplier,
         list_type: block.data.list_type,
+        list_level: block.data.list_level,
+        list_style: block.data.list_style,
+        list_id: block.data.list_id,
+        is_code_block: block.data.is_code_block,
+        code_language: block.data.code_language,
+        background_color: block.data.background_color,
+        border: block.data.border,
+        border_color: block.data.border_color,
+        border_edges: block.data.border_edges,
+        border_width_pt: block.data.border_width_pt,
         heading_level: null,
       };
 

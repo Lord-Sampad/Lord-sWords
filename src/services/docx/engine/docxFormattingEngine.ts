@@ -266,16 +266,76 @@ export class DocxFormattingEngine extends DocxEditingEngine {
       else if (command === 'justifyCenter') p.alignment = 'center';
       else if (command === 'justifyRight') p.alignment = 'right';
       else if (command === 'justifyFull') p.alignment = 'justify';
-      else if (command === 'insertUnorderedList') p.list_type = p.list_type === 'bullet' ? null : 'bullet';
-      else if (command === 'insertOrderedList') p.list_type = p.list_type === 'number' ? null : 'number';
-      else if (command === 'indent') p.indent_left_twips += 720;
-      else if (command === 'outdent') p.indent_left_twips = Math.max(0, p.indent_left_twips - 720);
+      else if (command === 'insertUnorderedList') {
+        if (p.list_type === 'bullet') {
+          p.list_type = null;
+          p.list_level = 0;
+        } else {
+          p.list_type = 'bullet';
+          p.list_level = p.list_level ?? 0;
+          if (!p.indent_left_twips) p.indent_left_twips = (p.list_level + 1) * 360;
+        }
+      }
+      else if (command === 'insertOrderedList') {
+        if (p.list_type === 'number') {
+          p.list_type = null;
+          p.list_level = 0;
+        } else {
+          p.list_type = 'number';
+          p.list_level = p.list_level ?? 0;
+          if (!p.indent_left_twips) p.indent_left_twips = (p.list_level + 1) * 360;
+        }
+      }
+      else if (command === 'indent') {
+        if (p.list_type) {
+          p.list_level = Math.min(8, (p.list_level || 0) + 1);
+          p.indent_left_twips = (p.list_level + 1) * 360;
+        } else {
+          p.indent_left_twips += 720;
+        }
+      }
+      else if (command === 'outdent') {
+        if (p.list_type) {
+          if ((p.list_level || 0) > 0) {
+            p.list_level = (p.list_level || 0) - 1;
+            p.indent_left_twips = (p.list_level + 1) * 360;
+          } else {
+            p.list_type = null;
+            p.list_level = 0;
+            p.indent_left_twips = 0;
+          }
+        } else {
+          p.indent_left_twips = Math.max(0, p.indent_left_twips - 720);
+        }
+      }
       else if (command === 'lineSpacing' && value) {
         const mult = parseFloat(value);
         if (!isNaN(mult)) p.line_spacing_multiplier = mult;
       }
       else if (command === 'heading' || command === 'style') {
         this.applyStyleToParagraph(p, value);
+      }
+      else if (command === 'codeBlock' || command === 'insertCodeBlock' || command === 'toggleCodeBlock') {
+        const turnOn = !p.is_code_block;
+        p.is_code_block = turnOn;
+        if (turnOn) {
+          p.code_language = value || p.code_language || 'plaintext';
+          p.background_color = '#F8FAFC';
+          p.border = 'box';
+          p.border_color = '#CBD5E1';
+          p.border_width_pt = 1;
+          for (const r of p.runs) {
+            r.font_family = 'Consolas';
+          }
+        } else {
+          p.code_language = null;
+          p.background_color = null;
+          p.border = null;
+          p.border_color = null;
+          for (const r of p.runs) {
+            if (r.font_family === 'Consolas') r.font_family = 'Calibri';
+          }
+        }
       }
       else if (command === 'clearFormatting') {
         p.alignment = 'left';
@@ -518,10 +578,48 @@ export class DocxFormattingEngine extends DocxEditingEngine {
         case 'justifyCenter': p.alignment = 'center'; break;
         case 'justifyRight': p.alignment = 'right'; break;
         case 'justifyFull': p.alignment = 'justify'; break;
-        case 'insertUnorderedList': p.list_type = p.list_type === 'bullet' ? null : 'bullet'; break;
-        case 'insertOrderedList': p.list_type = p.list_type === 'number' ? null : 'number'; break;
-        case 'indent': p.indent_left_twips += 720; break;
-        case 'outdent': p.indent_left_twips = Math.max(0, p.indent_left_twips - 720); break;
+        case 'insertUnorderedList':
+          if (p.list_type === 'bullet') {
+            p.list_type = null;
+            p.list_level = 0;
+          } else {
+            p.list_type = 'bullet';
+            p.list_level = p.list_level ?? 0;
+            if (!p.indent_left_twips) p.indent_left_twips = (p.list_level + 1) * 360;
+          }
+          break;
+        case 'insertOrderedList':
+          if (p.list_type === 'number') {
+            p.list_type = null;
+            p.list_level = 0;
+          } else {
+            p.list_type = 'number';
+            p.list_level = p.list_level ?? 0;
+            if (!p.indent_left_twips) p.indent_left_twips = (p.list_level + 1) * 360;
+          }
+          break;
+        case 'indent':
+          if (p.list_type) {
+            p.list_level = Math.min(8, (p.list_level || 0) + 1);
+            p.indent_left_twips = (p.list_level + 1) * 360;
+          } else {
+            p.indent_left_twips += 720;
+          }
+          break;
+        case 'outdent':
+          if (p.list_type) {
+            if ((p.list_level || 0) > 0) {
+              p.list_level = (p.list_level || 0) - 1;
+              p.indent_left_twips = (p.list_level + 1) * 360;
+            } else {
+              p.list_type = null;
+              p.list_level = 0;
+              p.indent_left_twips = 0;
+            }
+          } else {
+            p.indent_left_twips = Math.max(0, p.indent_left_twips - 720);
+          }
+          break;
         case 'lineSpacing':
           if (value) {
             const mult = parseFloat(value);
@@ -533,6 +631,11 @@ export class DocxFormattingEngine extends DocxEditingEngine {
           if (value) {
             this.applyStyleToParagraph(p, value);
           }
+          break;
+        case 'codeBlock':
+        case 'insertCodeBlock':
+        case 'toggleCodeBlock':
+          this.toggleCodeBlock(value);
           break;
         case 'textEffect':
           if (run) {
@@ -976,6 +1079,85 @@ export class DocxFormattingEngine extends DocxEditingEngine {
     this.caret.run_idx = 0;
     this.caret.char_offset = 'WordArt'.length;
     this.refreshLayout();
+    return this.pages;
+  }
+
+  public insertCodeBlock(codeText: string = '// Type or paste code here', language: string = 'javascript'): PageDisplayList[] {
+    this.pushUndoSnapshot('Insert Code Block');
+    const run = createDefaultRun(codeText || '// Monospace Code Block');
+    run.font_family = 'Consolas';
+    run.font_size_pt = 10;
+    run.color = '#0F172A';
+    const p: Paragraph = {
+      id: `code-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      runs: [run],
+      alignment: 'left',
+      indent_left_twips: 360,
+      indent_right_twips: 360,
+      first_line_twips: 0,
+      spacing_before_twips: 140,
+      spacing_after_twips: 140,
+      line_spacing_multiplier: 1.25,
+      background_color: '#F8FAFC',
+      border: 'box',
+      border_color: '#CBD5E1',
+      border_width_pt: 1,
+      border_edges: {
+        top: true,
+        bottom: true,
+        left: true,
+        right: true,
+      },
+      is_code_block: true,
+      code_language: language,
+      style_name: 'Code',
+    };
+
+    const insertIdx = this.caret.block_idx + 1;
+    this.document.body.splice(insertIdx, 0, { type: 'paragraph', data: p });
+    this.ensureTrailingParagraph();
+    this.caret.block_idx = insertIdx;
+    this.caret.run_idx = 0;
+    this.caret.char_offset = run.text.length;
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public toggleCodeBlock(language: string = 'javascript'): PageDisplayList[] {
+    this.pushUndoSnapshot('Toggle Code Block');
+    const block = this.document.body[this.caret.block_idx];
+    if (block && block.type === 'paragraph') {
+      const p = block.data;
+      if (p.is_code_block) {
+        p.is_code_block = false;
+        p.background_color = null;
+        p.border = null;
+        p.border_edges = null;
+        p.border_color = null;
+        p.style_name = 'Normal';
+        for (const r of p.runs) {
+          r.font_family = 'Calibri';
+          r.font_size_pt = 11;
+        }
+      } else {
+        p.is_code_block = true;
+        p.code_language = language;
+        p.background_color = '#F8FAFC';
+        p.border = 'box';
+        p.border_color = '#CBD5E1';
+        p.border_width_pt = 1;
+        p.border_edges = { top: true, bottom: true, left: true, right: true };
+        p.style_name = 'Code';
+        p.spacing_before_twips = 100;
+        p.spacing_after_twips = 100;
+        p.line_spacing_multiplier = 1.25;
+        for (const r of p.runs) {
+          r.font_family = 'Consolas';
+          r.font_size_pt = 10;
+        }
+      }
+      this.refreshLayout();
+    }
     return this.pages;
   }
 

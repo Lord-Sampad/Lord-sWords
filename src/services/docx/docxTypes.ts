@@ -95,6 +95,11 @@ export interface Paragraph {
   spacing_after_twips: number;
   line_spacing_multiplier: number;
   list_type?: 'bullet' | 'number' | null;
+  list_level?: number;
+  list_style?: 'bullet' | 'circle' | 'square' | 'dash' | 'arrow' | 'decimal' | 'lower-alpha' | 'upper-alpha' | 'lower-roman' | 'upper-roman' | null;
+  list_id?: string;
+  is_code_block?: boolean;
+  code_language?: string | null;
   heading_level?: number | null;
   border?: 'none' | 'bottom' | 'top' | 'left' | 'right' | 'box' | 'shadow' | 'custom' | null;
   border_color?: string | null;

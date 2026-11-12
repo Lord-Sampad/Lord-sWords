@@ -7,6 +7,7 @@ import {
   Globe,
   Hash,
   FileSpreadsheet,
+  Code,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 import {
@@ -43,6 +44,7 @@ export interface InsertTabProps {
   onInsertBlankPage?: () => void;
   onInsertTextBox?: (style?: string) => void;
   onInsertWordArt?: (preset?: string) => void;
+  onInsertCodeBlock?: (codeText?: string, language?: string) => void;
   onInsertImage: () => void;
   onInsertLink: () => void;
   onPageBreak?: (style?: 'dotted' | 'solid') => void;
@@ -70,6 +72,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
   onInsertBlankPage,
   onInsertTextBox,
   onInsertWordArt,
+  onInsertCodeBlock,
   onInsertImage,
   onInsertLink,
   onPageBreak,
@@ -992,6 +995,29 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                         </div>
                       </div>
                     )}
+                  </div>
+
+                  {/* Code Block Button */}
+                  <div className="relative">
+                    <button
+                      onClick={() => {
+                        if (onInsertCodeBlock) {
+                          onInsertCodeBlock();
+                        } else {
+                          onExecuteCommand('insertCodeBlock');
+                        }
+                        closeAllMenus();
+                      }}
+                      className="flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                      title="Insert Monospace Code Block"
+                    >
+                      <div className="w-8 h-8 rounded bg-slate-100 group-hover:bg-indigo-50 border border-slate-200 group-hover:border-indigo-300 flex items-center justify-center transition">
+                        <Code className="w-4 h-4 text-indigo-600" />
+                      </div>
+                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                        Code Block
+                      </span>
+                    </button>
                   </div>
                 </div>
                 <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">

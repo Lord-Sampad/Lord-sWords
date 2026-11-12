@@ -221,6 +221,8 @@ export interface ActiveFormatting {
   heading: string;
   textEffect?: string | null;
   style?: string | null;
+  isCodeBlock?: boolean;
+  listLevel?: number;
 }
 
 export interface RecentDocumentItem {

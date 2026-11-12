@@ -103,7 +103,17 @@ interface DocumentState {
   openNewDocumentTab: (options?: { title?: string; content?: string; copyCurrent?: boolean }) => string;
   switchDocumentTab: (tabId: string) => void;
   closeDocumentTab: (tabId: string) => void;
+  requestCloseTab: (tabId: string) => void;
+  tabToCloseConfirm: DocumentTab | null;
+  setTabToCloseConfirm: (tab: DocumentTab | null) => void;
   renameDocumentTab: (tabId: string, newTitle: string) => void;
+
+  // Right Collapsible Sidebar (Open Documents & Outline)
+  isRightSidebarOpen: boolean;
+  setRightSidebarOpen: (open: boolean) => void;
+  toggleRightSidebar: () => void;
+  rightSidebarActiveTab: 'documents' | 'outline';
+  setRightSidebarActiveTab: (tab: 'documents' | 'outline') => void;
 
   // History for Undo / Redo
   undoHistory: HistoryEntry[];
@@ -506,9 +516,14 @@ const STORAGE_KEY_RECENT = 'docuword_recent_docs_v1';
 const STORAGE_KEY_CURRENT = 'docuword_current_doc_v1';
 const STORAGE_KEY_AUTOSAVE_BACKUP = 'docuword_autosave_backup_v1';
 
-// Calculate text statistics from HTML with ultra-fast zero-DOM-reflow string processing
+// Memoized fast stats computation to optimize typing and formatting on big documents
+let lastStatsHtml = '';
+let lastStatsResult = { wordCount: 0, charCount: 0, readingTimeMinutes: 1 };
+
 function computeStats(html: string) {
   if (!html) return { wordCount: 0, charCount: 0, readingTimeMinutes: 1 };
+  if (html === lastStatsHtml) return lastStatsResult;
+
   const text = html
     .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
     .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
@@ -521,14 +536,18 @@ function computeStats(html: string) {
   const charCount = text.length;
   const readingTimeMinutes = Math.max(1, Math.ceil(wordCount / 200));
 
-  return { wordCount, charCount, readingTimeMinutes };
+  lastStatsHtml = html;
+  lastStatsResult = { wordCount, charCount, readingTimeMinutes };
+  return lastStatsResult;
 }
 
 // Load recents from localStorage
 function loadInitialRecents(): RecentDocumentItem[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_RECENT);
-    if (raw) return JSON.parse(raw);
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(STORAGE_KEY_RECENT);
+      if (raw) return JSON.parse(raw);
+    }
   } catch (e) {
     console.error('Failed to load recent documents:', e);
   }
@@ -558,11 +577,13 @@ function loadInitialRecents(): RecentDocumentItem[] {
 // Load previously saved document from localStorage if available
 function loadInitialCurrentDoc(): { metadata: DocumentMetadata; content: string; savedAt?: string } | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_CURRENT);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.content === 'string' && parsed.metadata) {
-        return parsed;
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(STORAGE_KEY_CURRENT);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.content === 'string' && parsed.metadata) {
+          return parsed;
+        }
       }
     }
   } catch (e) {
@@ -912,6 +933,34 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       set({ documentTabs: updatedTabs });
     }
   },
+
+  tabToCloseConfirm: null,
+  setTabToCloseConfirm: (tab) => set({ tabToCloseConfirm: tab }),
+
+  requestCloseTab: (tabId: string) => {
+    const state = get();
+    const tab = (state.documentTabs || []).find((t) => t.id === tabId);
+    if (!tab) return;
+    const isCurrentActive = tab.id === state.activeTabId;
+    const isUnsaved = tab.hasUnsavedChanges || (isCurrentActive && state.hasUnsavedChanges);
+    if (isUnsaved) {
+      set({
+        tabToCloseConfirm: {
+          ...tab,
+          title: tab.title || state.metadata.title || 'Untitled Document',
+          hasUnsavedChanges: true,
+        },
+      });
+    } else {
+      state.closeDocumentTab(tabId);
+    }
+  },
+
+  isRightSidebarOpen: false,
+  setRightSidebarOpen: (open) => set({ isRightSidebarOpen: open }),
+  toggleRightSidebar: () => set((s) => ({ isRightSidebarOpen: !s.isRightSidebarOpen })),
+  rightSidebarActiveTab: 'documents',
+  setRightSidebarActiveTab: (tab) => set({ rightSidebarActiveTab: tab }),
 
   undoHistory: [],
   redoHistory: [],

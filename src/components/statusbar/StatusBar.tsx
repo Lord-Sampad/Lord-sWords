@@ -40,7 +40,6 @@ export const StatusBar: React.FC = React.memo(() => {
     toggleReadMode,
     isAutoSaveEnabled,
     toggleAutoSave,
-    autoSaveCountdownSeconds,
   } = useDocumentStore();
 
   const [showPageMenu, setShowPageMenu] = useState(false);
@@ -261,13 +260,13 @@ export const StatusBar: React.FC = React.memo(() => {
           className="hidden sm:flex items-center gap-1.5 text-white/80 hover:bg-white/15 px-2 py-0.5 rounded cursor-pointer transition select-none"
           title={
             isAutoSaveEnabled
-              ? `AutoSave is active (saving to localStorage every 30s; next save in ${autoSaveCountdownSeconds}s). Click to toggle.`
+              ? 'AutoSave is active (saving to localStorage every 30s). Click to toggle.'
               : 'AutoSave is off. Click to turn on 30-second auto-save.'
           }
         >
           <Save className={`w-3 h-3 ${isAutoSaveEnabled ? 'text-emerald-300' : 'text-white/40'}`} />
           <span className="hidden md:inline">
-            AutoSave {isAutoSaveEnabled ? `${autoSaveCountdownSeconds}s` : 'Off'}
+            AutoSave {isAutoSaveEnabled ? 'On' : 'Off'}
           </span>
         </button>
 

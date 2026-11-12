@@ -97,6 +97,8 @@ export interface TextItem {
   italic: boolean;
   underline: boolean;
   strikethrough: boolean;
+  subscript?: boolean;
+  superscript?: boolean;
   color: string;
   highlight?: string | null;
   text_effect?: 'none' | 'shadow' | 'reflection' | 'glow' | 'outline' | null;
@@ -104,6 +106,7 @@ export interface TextItem {
   bookmark_name?: string | null;
   link_url?: string | null;
   comment_id?: string | null;
+  is_code_block?: boolean;
   block_idx: number;
   run_idx: number;
   char_start: number;
@@ -156,6 +159,8 @@ export interface BulletItem {
   text: string;
   font_size_px: number;
   color: string;
+  level?: number;
+  list_type?: 'bullet' | 'number' | null;
 }
 
 export interface ImageItem {
@@ -230,6 +235,9 @@ export interface ActiveFormattingDto {
   heading: string;
   text_effect?: string | null;
   style?: string | null;
+  is_code_block?: boolean;
+  list_level?: number;
+  list_type?: string | null;
 }
 
 export interface DocPosition {
@@ -317,6 +325,14 @@ export const TauriDocxService = {
       previewSnapshot = null;
     }
     return localEngine.applyFormat(command, value);
+  },
+
+  insertCodeBlock(codeText?: string, language?: string): PageDisplayList[] {
+    return localEngine.insertCodeBlock(codeText, language);
+  },
+
+  toggleCodeBlock(language?: string): PageDisplayList[] {
+    return localEngine.toggleCodeBlock(language);
   },
 
   async hitTest(pageIdx: number, x: number, y: number): Promise<CaretRect> {

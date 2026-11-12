@@ -6,9 +6,9 @@
 import React, { useRef, useState, useEffect, useCallback, Suspense } from 'react';
 import { WindowsTitlebar } from './components/desktop/WindowsTitlebar';
 import { OfficeRibbon } from './components/ribbon/OfficeRibbon';
-import { DocumentTabBar } from './components/tabs/DocumentTabBar';
 import { HorizontalRuler } from './components/canvas/HorizontalRuler';
 import { DocumentCanvas, DocumentCanvasHandle } from './components/canvas/DocumentCanvas';
+import { DocumentTabsSidebar } from './components/tabs/DocumentTabsSidebar';
 import { StatusBar } from './components/statusbar/StatusBar';
 import { BookOpen } from 'lucide-react';
 import { useDocumentStore } from './store/documentStore';
@@ -325,6 +325,10 @@ export default function App() {
 
   const handleInsertWordArt = (preset?: string) => {
     canvasRef.current?.insertWordArt(preset);
+  };
+
+  const handleInsertCodeBlock = (codeText?: string, language?: string) => {
+    canvasRef.current?.insertCodeBlock?.(codeText, language);
   };
 
   // Home Tab Advanced Feature Handlers
@@ -655,6 +659,7 @@ export default function App() {
           onInsertComment={handleInsertComment}
           onInsertTextBox={handleInsertTextBox}
           onInsertWordArt={handleInsertWordArt}
+          onInsertCodeBlock={handleInsertCodeBlock}
           onInsertHtml={handleInsertHtml}
           onChangeCase={handleChangeCase}
           onClearFormatting={handleClearFormatting}
@@ -748,9 +753,6 @@ export default function App() {
         </div>
       )}
 
-      {/* 2.5 Document Tabs Bar (Browser-style multi-document tabs) */}
-      {!isReadMode && <DocumentTabBar />}
-
       {/* 3. Horizontal Indent & Margin Ruler (Hidden in Read Mode or when Ruler is toggled off) */}
       {!isReadMode && isRulerVisible && <HorizontalRuler />}
 
@@ -790,7 +792,7 @@ export default function App() {
                 <div className="h-10 w-1 bg-app-text-muted/60 rounded-full" />
               </div>
               <div id="split-pane-2" className="flex-1 overflow-hidden h-full flex flex-col">
-                <DocumentCanvas onSelectionChange={setSelectedText} />
+                <DocumentCanvas onSelectionChange={setSelectedText} isSecondarySplit />
               </div>
             </div>
           ) : (
@@ -822,7 +824,7 @@ export default function App() {
                 <div className="w-10 h-1 bg-app-text-muted/60 rounded-full" />
               </div>
               <div id="split-pane-2" className="flex-1 overflow-hidden w-full flex flex-col">
-                <DocumentCanvas onSelectionChange={setSelectedText} />
+                <DocumentCanvas onSelectionChange={setSelectedText} isSecondarySplit />
               </div>
             </div>
           )
@@ -859,6 +861,9 @@ export default function App() {
             />
           )}
         </Suspense>
+
+        {/* Right Collapsible Documents & Outline Sidebar */}
+        {!isReadMode && <DocumentTabsSidebar />}
       </div>
 
       {/* 5. Office 365 Status Bar */}

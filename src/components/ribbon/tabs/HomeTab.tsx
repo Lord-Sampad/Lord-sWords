@@ -33,6 +33,7 @@ import {
   PaintBucket,
   MousePointer,
   Check,
+  Code,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 import { GoldClipboardIcon } from '../../icons';
@@ -1391,6 +1392,17 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                         </div>
                       )}
                     </div>
+
+                    {/* Code Block Toggle Button */}
+                    <button
+                      onClick={() => onExecuteCommand('codeBlock')}
+                      className={`p-1 rounded transition ${
+                        activeFormatting.isCodeBlock ? 'bg-indigo-100 text-indigo-700 ring-1 ring-indigo-400' : 'hover:bg-slate-200 text-slate-700'
+                      }`}
+                      title="Monospace Code Block"
+                    >
+                      <Code className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
 

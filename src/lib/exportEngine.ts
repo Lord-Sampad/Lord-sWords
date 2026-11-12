@@ -28,6 +28,7 @@ import {
   ExternalHyperlink,
   PageOrientation,
   UnderlineType,
+  LevelFormat,
   TextWrappingType,
   HorizontalPositionRelativeFrom,
   VerticalPositionRelativeFrom,
@@ -305,6 +306,167 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
     return { elements, charts, smartArts };
   }
 
+  interface InlineFormattingContext {
+    font?: string;
+    size?: number;
+    color?: string;
+    bold?: boolean;
+    italics?: boolean;
+    underline?: boolean;
+    strike?: boolean;
+    subScript?: boolean;
+    superScript?: boolean;
+    highlightHex?: string;
+  }
+
+  const extractTextRuns = (root: Node, initialFmt: InlineFormattingContext = {}): (TextRun | ExternalHyperlink | Bookmark | ColumnBreak)[] => {
+    const textRuns: (TextRun | ExternalHyperlink | Bookmark | ColumnBreak)[] = [];
+
+    const walk = (node: Node, inherited: InlineFormattingContext) => {
+      if (node.nodeType === 3) {
+        const text = node.textContent || '';
+        if (text) {
+          textRuns.push(
+            new TextRun({
+              text,
+              font: inherited.font || 'Aptos',
+              size: inherited.size || 22,
+              color: inherited.color || undefined,
+              bold: inherited.bold,
+              italics: inherited.italics,
+              underline: inherited.underline ? { type: UnderlineType.SINGLE } : undefined,
+              strike: inherited.strike,
+              subScript: inherited.subScript,
+              superScript: inherited.superScript,
+              shading: inherited.highlightHex ? { fill: inherited.highlightHex } : undefined,
+            })
+          );
+        }
+        return;
+      }
+
+      if (node.nodeType === 1) {
+        const el = node as Element;
+        const tag = el.tagName.toLowerCase();
+
+        // Skip doc-list-marker so it doesn't duplicate bullets into text runs
+        if (hasCls(el, 'doc-list-marker')) {
+          return;
+        }
+
+        // Check for line break or column break
+        if (tag === 'br') {
+          if (hasCls(el, 'column-break') || el.getAttribute('type') === 'column') {
+            textRuns.push(new ColumnBreak());
+          } else {
+            textRuns.push(new TextRun({ break: 1 }));
+          }
+          return;
+        }
+
+        // Check for Column Break span/div
+        if (hasCls(el, 'column-break')) {
+          textRuns.push(new ColumnBreak());
+          return;
+        }
+
+        // Check for Bookmark
+        if (hasCls(el, 'doc-bookmark') || el.hasAttribute('data-bookmark-name')) {
+          const bmName = el.getAttribute('data-bookmark-name') || el.id.replace('bookmark-', '') || 'bookmark';
+          textRuns.push(
+            new Bookmark({
+              id: bmName,
+              children: [
+                new TextRun({
+                  text: el.textContent || '',
+                  font: inherited.font || 'Aptos',
+                  size: inherited.size || 22,
+                }),
+              ],
+            })
+          );
+          return;
+        }
+
+        // Check for Hyperlink
+        if (tag === 'a' || hasCls(el, 'doc-link')) {
+          const href = el.getAttribute('href') || '#';
+          textRuns.push(
+            new ExternalHyperlink({
+              children: [
+                new TextRun({
+                  text: el.textContent || href,
+                  font: inherited.font || 'Aptos',
+                  size: inherited.size || 22,
+                  color: '185ABD',
+                  underline: { type: UnderlineType.SINGLE },
+                }),
+              ],
+              link: href,
+            })
+          );
+          return;
+        }
+
+        const elStyles = parseInlineStyle(el);
+        const isMono = tag === 'code' || tag === 'pre' || hasCls(el, 'doc-code-block');
+        const font = isMono ? 'Consolas' : (cleanFontFamily(elStyles.fontFamily) || inherited.font);
+        const size = cssFontSizeToHalfPoints(elStyles.fontSize) || inherited.size;
+        const color = cssColorToHex(elStyles.color) || inherited.color;
+        const bold = inherited.bold || tag === 'strong' || tag === 'b' || elStyles.fontWeight === 'bold' || parseInt(elStyles.fontWeight || '400', 10) >= 600;
+        const italics = inherited.italics || tag === 'em' || tag === 'i' || elStyles.fontStyle === 'italic';
+        const underline = inherited.underline || tag === 'u' || Boolean(elStyles.textDecoration && elStyles.textDecoration.includes('underline'));
+        const strike = inherited.strike || tag === 'del' || tag === 's' || tag === 'strike' || Boolean(elStyles.textDecoration && elStyles.textDecoration.includes('line-through'));
+        const subScript = tag === 'sub' || inherited.subScript;
+        const superScript = tag === 'sup' || inherited.superScript;
+        const highlightHex = cssColorToHex(elStyles.backgroundColor) || inherited.highlightHex;
+
+        const currentFmt: InlineFormattingContext = {
+          font,
+          size,
+          color,
+          bold,
+          italics,
+          underline,
+          strike,
+          subScript,
+          superScript,
+          highlightHex,
+        };
+
+        const children = Array.from(el.childNodes || []);
+        if (children.length > 0) {
+          for (const cNode of children) {
+            walk(cNode, currentFmt);
+          }
+        } else if (el.textContent) {
+          textRuns.push(
+            new TextRun({
+              text: el.textContent,
+              font: font || 'Aptos',
+              size: size || 22,
+              color: color || undefined,
+              bold,
+              italics,
+              underline: underline ? { type: UnderlineType.SINGLE } : undefined,
+              strike,
+              subScript,
+              superScript,
+              shading: highlightHex ? { fill: highlightHex } : undefined,
+            })
+          );
+        }
+      }
+    };
+
+    const childNodes = Array.from(root.childNodes || []);
+    for (const cNode of childNodes) {
+      walk(cNode, initialFmt);
+    }
+
+    return textRuns;
+  };
+
   for (const child of bodyChildren) {
     const tagName = child.tagName.toLowerCase();
     const childStyles = parseInlineStyle(child);
@@ -384,25 +546,52 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
       continue;
     }
 
-    // 3. Lists (ul, ol)
+    // 3. Lists (ul, ol) with full multi-level hierarchy & rich inline runs
     if (tagName === 'ul' || tagName === 'ol') {
-      const isOrdered = tagName === 'ol';
-      const items = getChildElements(child);
-      items.forEach((item, index) => {
-        elements.push(
-          new Paragraph({
-            children: [
-              new TextRun({
-                text: isOrdered ? `${index + 1}.  ${item.textContent || ''}` : `•  ${item.textContent || ''}`,
-                font: 'Aptos',
-                size: 22,
-              }),
-            ],
-            indent: { left: 720, hanging: 360 },
-            spacing: { before: 40, after: 40 },
-          })
-        );
-      });
+      const processList = (listEl: Element, currentLevel: number = 0) => {
+        const isOrdered = listEl.tagName.toLowerCase() === 'ol';
+        const items = getChildElements(listEl);
+        items.forEach((item) => {
+          if (item.tagName.toLowerCase() === 'li') {
+            const liRuns = extractTextRuns(item);
+            elements.push(
+              new Paragraph({
+                children: liRuns.length > 0 ? liRuns : [new TextRun(item.textContent || '')],
+                numbering: {
+                  reference: isOrdered ? 'default-numbered-list' : 'default-bullet-list',
+                  level: Math.min(4, currentLevel),
+                },
+                spacing: { before: 40, after: 40 },
+              })
+            );
+            const nested = getChildElements(item).filter((c) => c.tagName.toLowerCase() === 'ul' || c.tagName.toLowerCase() === 'ol');
+            nested.forEach((n) => processList(n, currentLevel + 1));
+          } else if (item.tagName.toLowerCase() === 'ul' || item.tagName.toLowerCase() === 'ol') {
+            processList(item, currentLevel + 1);
+          }
+        });
+      };
+      processList(child, 0);
+      continue;
+    }
+
+    // 3b. Code Blocks (pre, .doc-code-block, [data-code-block])
+    if (tagName === 'pre' || hasCls(child, 'doc-code-block') || child.getAttribute('data-code-block') === 'true') {
+      const codeRuns = extractTextRuns(child, { font: 'Consolas', size: 20 });
+      elements.push(
+        new Paragraph({
+          children: codeRuns.length > 0 ? codeRuns : [new TextRun({ text: child.textContent || '', font: 'Consolas', size: 20 })],
+          shading: { fill: 'F8FAFC' },
+          border: {
+            top: { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' },
+            bottom: { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' },
+            left: { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' },
+            right: { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' },
+          },
+          indent: { left: 360, right: 360 },
+          spacing: { before: 120, after: 120, line: 240 },
+        })
+      );
       continue;
     }
 
@@ -712,156 +901,7 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
     }
 
     // 8. General Paragraphs with full Run Styling
-    const textRuns: (TextRun | ExternalHyperlink | Bookmark | ColumnBreak)[] = [];
-
-    interface InlineFormattingContext {
-      font?: string;
-      size?: number;
-      color?: string;
-      bold?: boolean;
-      italics?: boolean;
-      underline?: boolean;
-      strike?: boolean;
-      subScript?: boolean;
-      superScript?: boolean;
-      highlightHex?: string;
-    }
-
-    const walkNodes = (node: Node, inherited: InlineFormattingContext) => {
-      if (node.nodeType === 3) {
-        const text = node.textContent || '';
-        if (text) {
-          textRuns.push(
-            new TextRun({
-              text,
-              font: inherited.font || 'Aptos',
-              size: inherited.size || 22,
-              color: inherited.color || undefined,
-              bold: inherited.bold,
-              italics: inherited.italics,
-              underline: inherited.underline ? { type: UnderlineType.SINGLE } : undefined,
-              strike: inherited.strike,
-              subScript: inherited.subScript,
-              superScript: inherited.superScript,
-              shading: inherited.highlightHex ? { fill: inherited.highlightHex } : undefined,
-            })
-          );
-        }
-        return;
-      }
-
-      if (node.nodeType === 1) {
-        const el = node as Element;
-        const tag = el.tagName.toLowerCase();
-
-        // Check for line break or column break
-        if (tag === 'br') {
-          if (hasCls(el, 'column-break') || el.getAttribute('type') === 'column') {
-            textRuns.push(new ColumnBreak());
-          } else {
-            textRuns.push(new TextRun({ break: 1 }));
-          }
-          return;
-        }
-
-        // Check for Column Break span/div
-        if (hasCls(el, 'column-break')) {
-          textRuns.push(new ColumnBreak());
-          return;
-        }
-
-        // Check for Bookmark
-        if (hasCls(el, 'doc-bookmark') || el.hasAttribute('data-bookmark-name')) {
-          const bmName = el.getAttribute('data-bookmark-name') || el.id.replace('bookmark-', '') || 'bookmark';
-          textRuns.push(
-            new Bookmark({
-              id: bmName,
-              children: [
-                new TextRun({
-                  text: el.textContent || '',
-                  font: inherited.font || 'Aptos',
-                  size: inherited.size || 22,
-                }),
-              ],
-            })
-          );
-          return;
-        }
-
-        // Check for Hyperlink
-        if (tag === 'a' || hasCls(el, 'doc-link')) {
-          const href = el.getAttribute('href') || '#';
-          textRuns.push(
-            new ExternalHyperlink({
-              children: [
-                new TextRun({
-                  text: el.textContent || href,
-                  font: inherited.font || 'Aptos',
-                  size: inherited.size || 22,
-                  color: '185ABD',
-                  underline: { type: UnderlineType.SINGLE },
-                }),
-              ],
-              link: href,
-            })
-          );
-          return;
-        }
-
-        const elStyles = parseInlineStyle(el);
-        const font = cleanFontFamily(elStyles.fontFamily) || inherited.font;
-        const size = cssFontSizeToHalfPoints(elStyles.fontSize) || inherited.size;
-        const color = cssColorToHex(elStyles.color) || inherited.color;
-        const bold = inherited.bold || tag === 'strong' || tag === 'b' || elStyles.fontWeight === 'bold' || parseInt(elStyles.fontWeight || '400', 10) >= 600;
-        const italics = inherited.italics || tag === 'em' || tag === 'i' || elStyles.fontStyle === 'italic';
-        const underline = inherited.underline || tag === 'u' || Boolean(elStyles.textDecoration && elStyles.textDecoration.includes('underline'));
-        const strike = inherited.strike || tag === 'del' || tag === 's' || tag === 'strike' || Boolean(elStyles.textDecoration && elStyles.textDecoration.includes('line-through'));
-        const subScript = tag === 'sub' || inherited.subScript;
-        const superScript = tag === 'sup' || inherited.superScript;
-        const highlightHex = cssColorToHex(elStyles.backgroundColor) || inherited.highlightHex;
-
-        const currentFmt: InlineFormattingContext = {
-          font,
-          size,
-          color,
-          bold,
-          italics,
-          underline,
-          strike,
-          subScript,
-          superScript,
-          highlightHex,
-        };
-
-        const children = Array.from(el.childNodes || []);
-        if (children.length > 0) {
-          for (const cNode of children) {
-            walkNodes(cNode, currentFmt);
-          }
-        } else if (el.textContent) {
-          textRuns.push(
-            new TextRun({
-              text: el.textContent,
-              font: font || 'Aptos',
-              size: size || 22,
-              color: color || undefined,
-              bold,
-              italics,
-              underline: underline ? { type: UnderlineType.SINGLE } : undefined,
-              strike,
-              subScript,
-              superScript,
-              shading: highlightHex ? { fill: highlightHex } : undefined,
-            })
-          );
-        }
-      }
-    };
-
-    const childNodes = child.childNodes || [];
-    for (let i = 0; i < childNodes.length; i++) {
-      walkNodes(childNodes[i], {});
-    }
+    const textRuns = extractTextRuns(child);
 
     // Paragraph properties
     let alignment: (typeof AlignmentType)[keyof typeof AlignmentType] = AlignmentType.LEFT;
@@ -920,11 +960,21 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
       }
     }
 
+    const listTypeAttr = child.getAttribute('data-list-type');
+    const listLvlAttr = parseInt(child.getAttribute('data-list-level') || '0', 10);
+    const numberingConfig = listTypeAttr
+      ? {
+          reference: listTypeAttr === 'number' ? 'default-numbered-list' : 'default-bullet-list',
+          level: Math.min(4, listLvlAttr),
+        }
+      : undefined;
+
     elements.push(
       new Paragraph({
         children: textRuns.length > 0 ? textRuns : [new TextRun(child.textContent || '')],
         alignment,
-        indent: {
+        numbering: numberingConfig,
+        indent: numberingConfig ? undefined : {
           left: pIndentLeft,
           firstLine: pFirstLine,
         },
@@ -974,6 +1024,90 @@ export async function generateDocxPackage(
 
   const doc = new Document({
     title: title || 'Document',
+    numbering: {
+      config: [
+        {
+          reference: 'default-bullet-list',
+          levels: [
+            {
+              level: 0,
+              format: LevelFormat.BULLET,
+              text: '\u2022',
+              alignment: AlignmentType.LEFT,
+              style: { paragraph: { indent: { left: 720, hanging: 360 } } },
+            },
+            {
+              level: 1,
+              format: LevelFormat.BULLET,
+              text: '\u25E6',
+              alignment: AlignmentType.LEFT,
+              style: { paragraph: { indent: { left: 1440, hanging: 360 } } },
+            },
+            {
+              level: 2,
+              format: LevelFormat.BULLET,
+              text: '\u25AA',
+              alignment: AlignmentType.LEFT,
+              style: { paragraph: { indent: { left: 2160, hanging: 360 } } },
+            },
+            {
+              level: 3,
+              format: LevelFormat.BULLET,
+              text: '\u2013',
+              alignment: AlignmentType.LEFT,
+              style: { paragraph: { indent: { left: 2880, hanging: 360 } } },
+            },
+            {
+              level: 4,
+              format: LevelFormat.BULLET,
+              text: '\u203A',
+              alignment: AlignmentType.LEFT,
+              style: { paragraph: { indent: { left: 3600, hanging: 360 } } },
+            },
+          ],
+        },
+        {
+          reference: 'default-numbered-list',
+          levels: [
+            {
+              level: 0,
+              format: LevelFormat.DECIMAL,
+              text: '%1.',
+              alignment: AlignmentType.LEFT,
+              style: { paragraph: { indent: { left: 720, hanging: 360 } } },
+            },
+            {
+              level: 1,
+              format: LevelFormat.LOWER_LETTER,
+              text: '%2.',
+              alignment: AlignmentType.LEFT,
+              style: { paragraph: { indent: { left: 1440, hanging: 360 } } },
+            },
+            {
+              level: 2,
+              format: LevelFormat.LOWER_ROMAN,
+              text: '%3.',
+              alignment: AlignmentType.LEFT,
+              style: { paragraph: { indent: { left: 2160, hanging: 360 } } },
+            },
+            {
+              level: 3,
+              format: LevelFormat.UPPER_LETTER,
+              text: '%4.',
+              alignment: AlignmentType.LEFT,
+              style: { paragraph: { indent: { left: 2880, hanging: 360 } } },
+            },
+            {
+              level: 4,
+              format: LevelFormat.UPPER_ROMAN,
+              text: '%5.',
+              alignment: AlignmentType.LEFT,
+              style: { paragraph: { indent: { left: 3600, hanging: 360 } } },
+            },
+          ],
+        },
+      ],
+    },
     styles: {
       default: {
         document: {

@@ -27,6 +27,7 @@ import { MarkAuthorityDialog } from '../dialogs/MarkAuthorityDialog';
 import { FootnoteOptionsDialog } from '../dialogs/FootnoteOptionsDialog';
 
 
+
 // Modular Tabs
 import {
   HomeTab,
@@ -99,6 +100,7 @@ interface RibbonProps {
   onInsertComment?: (commentText: string, author: string) => void;
   onInsertTextBox?: (style?: string) => void;
   onInsertWordArt?: (stylePreset?: string) => void;
+  onInsertCodeBlock?: (codeText?: string, language?: string) => void;
   // Layout Tab handlers
   onSetParagraphIndent?: (type: 'left' | 'right', valueInInches: number) => void;
   onSetParagraphSpacing?: (type: 'before' | 'after', valueInPt: number) => void;
@@ -172,6 +174,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   onInsertComment,
   onInsertTextBox,
   onInsertWordArt,
+  onInsertCodeBlock,
   onInsertHtml,
   onChangeCase,
   onClearFormatting,
@@ -467,8 +470,8 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
           )}
         </div>
 
-        {/* Right side of tab header */}
-        <div className="flex items-center gap-2 pb-1">
+        {/* Right side of tab header: Utility actions */}
+        <div className="flex items-center gap-2 pb-1 shrink-0 ml-auto pl-2">
           <button
             onClick={() => setCopilotOpen(!isCopilotOpen)}
             className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium transition shadow-xs cursor-pointer ${
@@ -532,6 +535,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
               onInsertBlankPage={onInsertBlankPage}
               onInsertTextBox={onInsertTextBox}
               onInsertWordArt={onInsertWordArt}
+              onInsertCodeBlock={onInsertCodeBlock}
               onInsertImage={onInsertImage}
               onInsertLink={onInsertLink}
               onPageBreak={onPageBreak}

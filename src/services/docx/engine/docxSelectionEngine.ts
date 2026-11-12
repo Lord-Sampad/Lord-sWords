@@ -514,6 +514,9 @@ export class DocxSelectionEngine extends DocxBaseEngine {
         heading: p?.style_name || 'Normal',
         text_effect: run?.text_effect || null,
         style: p?.style_name || 'Normal',
+        is_code_block: false,
+        list_level: 0,
+        list_type: null,
       };
     }
 
@@ -537,6 +540,9 @@ export class DocxSelectionEngine extends DocxBaseEngine {
         heading: block.data.style_name || (block.data.heading_level ? `Heading ${block.data.heading_level}` : 'Normal'),
         text_effect: run?.text_effect || null,
         style: block.data.style_name || 'Normal',
+        is_code_block: Boolean(block.data.is_code_block),
+        list_level: block.data.list_level || 0,
+        list_type: block.data.list_type || null,
       };
     }
 
@@ -558,6 +564,9 @@ export class DocxSelectionEngine extends DocxBaseEngine {
       heading: 'Normal',
       text_effect: null,
       style: 'Normal',
+      is_code_block: false,
+      list_level: 0,
+      list_type: null,
     };
   }
 

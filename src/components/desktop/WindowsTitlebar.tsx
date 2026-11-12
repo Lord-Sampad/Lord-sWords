@@ -28,7 +28,6 @@ export const WindowsTitlebar: React.FC = () => {
     isAutoSaveEnabled,
     toggleAutoSave,
     isAutoSaving,
-    autoSaveCountdownSeconds,
     lastAutoSavedAt,
     undo,
     redo,
@@ -466,14 +465,12 @@ export const WindowsTitlebar: React.FC = () => {
                 className="flex items-center gap-1 text-amber-200 font-medium"
                 title={
                   isAutoSaveEnabled
-                    ? `Auto-saving in ${autoSaveCountdownSeconds}s to localStorage`
+                    ? 'Auto-save is active (saving periodically to localStorage)'
                     : 'Unsaved changes (AutoSave paused)'
                 }
               >
                 <AlertCircle className="w-2.5 h-2.5" strokeWidth={2.2} />
-                <span>
-                  {isAutoSaveEnabled ? `Saving in ${autoSaveCountdownSeconds}s` : 'Unsaved'}
-                </span>
+                <span>Unsaved</span>
               </span>
             ) : (
               <span

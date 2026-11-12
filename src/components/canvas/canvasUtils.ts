@@ -66,6 +66,8 @@ export interface DocumentCanvasHandle {
   }) => void;
   insertTextBox: (style?: string) => void;
   insertWordArt: (stylePreset?: string) => void;
+  insertCodeBlock?: (codeText?: string, language?: string) => void;
+  toggleCodeBlock?: (language?: string) => void;
   // Layout & Arrange operations
   setParagraphIndent: (type: 'left' | 'right', valueInInches: number) => void;
   setParagraphSpacing: (type: 'before' | 'after', valueInPt: number) => void;

@@ -1,362 +1,647 @@
-# Lord's Words (DocuWord Pro) - Codebase Index & Feature Map
+# Lord's Words (DocuWord Pro) - Codebase Index & AI Agent Architecture Map
 
-> **Purpose**: This file provides a comprehensive, structured map of the entire codebase for AI assistants and developers. Use this index to locate features instantly, understand module relationships, and make rapid, safe edits without regressions.
-
----
-
-## 1. High-Level Architecture Overview
-
-**Lord's Words (DocuWord Pro)** is a desktop-grade web and native (Tauri) Microsoft Word 365 clone. It features a high-fidelity Microsoft 365 Ribbon UI, an offline-first high-DPI HTML5 Canvas typography and page layout engine, extensive dialogs/modals, comprehensive OpenXML `.docx` import/export, offline spellchecking via web workers, and Gemini AI Copilot integration.
-
-### Core Architecture Layers:
-1. **Application Shell (`src/App.tsx`)**:
-   - Manages top-level layout, hotkeys (e.g. `Ctrl+K`), ribbon command execution, and acts as the orchestrator between the ribbon, canvas ref, and dialogs.
-2. **Global State Store (`src/store/documentStore.ts`)**:
-   - Central Zustand store managing document content, typography metadata, pagination, undo/redo history, ribbon tabs, active formatting, modal visibility states, theme, and mail merge state.
-3. **Canvas Engine (`src/components/canvas/DocumentCanvas.tsx` & `src/services/nativeDocxEngine.ts`)**:
-   - Canvas-based multi-page renderer handling high-DPI font rasterization, caret positioning, text selections, floating Microsoft Word Mini Toolbar (`MiniFormatToolbar.tsx`), page breaks, watermarks, headers/footers, table cells, squiggly spellcheck underlines, and hybrid DOM overlays for interactive graphics (SmartArt, Charts, Images, Drawings).
-4. **Office Ribbon System (`src/components/ribbon/`)**:
-   - Tab header, collapse/expand toggle, Quick Access tools, standard navigation tabs, and dynamic contextual tabs that light up when elements (tables, images, SmartArt, charts, drawings) are selected.
-   - *Note*: As per design rules, each tab in `src/components/ribbon/tabs/` is maintained as a cohesive unit.
-5. **Backstage System (`src/components/backstage/`)**:
-   - Full-screen Microsoft Word Backstage ("File" button) split into modular sections for Info, New Templates, Open, Save, Save As, Print, Share, Export, Account, and Word Options.
-6. **Dialogs & Modals (`src/components/dialogs/`)**:
-   - 30+ dedicated Word-authentic modals for formatting, page setup, borders, mail merge, equations, symbols, charts, bookmarks, links, etc.
-7. **Document Import / Export (`src/lib/`)**:
-   - Client-side OpenXML/DOCX parser, HTML exporter, PDF exporter, ODT exporter, and text converters.
+> **Version**: 2.5.0 (Multi-Document Desktop & Web Edition)  
+> **Last Updated**: November 2026  
+> **Target Audience**: AI Coding Agents & Core Developers  
+> **Purpose**: Single source of truth for repository structure, module responsibilities, state contracts, engine hierarchies, imperative canvas APIs, and safe extension recipes.
 
 ---
 
-## 2. Directory Structure
+## 1. Executive System Summary
+
+**Lord's Words (DocuWord Pro)** is a desktop-grade Microsoft Word 365 clone built for modern browsers and native desktop (Tauri v2 + Rust). It provides an authentic Office 365 Ribbon UI, an offline-first HTML5 Canvas 2D pagination and typography engine, multi-document tabbed editing with a right-hand outline navigation sidebar, rich modal dialogs, client-side OpenXML `.docx` import/export, Excel/CSV data wizardry, offline Hunspell spellchecking, and a multi-provider AI Copilot (Gemini, OpenAI, Anthropic, Ollama).
+
+### Key Architectural Pillars:
+- **Presentation Layer**: React 19 + TypeScript + Tailwind CSS (dynamic Office themes: Colorful, Dark, Light, System).
+- **Global State Store**: Zustand (`useDocumentStore` and `useCopilotStore`), with memoized zero-DOM-reflow statistics, multi-document tab management, and 30+ modal controllers.
+- **Canvas Typography Engine**: Multi-page high-DPI HTML5 Canvas 2D engine (`DocumentCanvas.tsx` backed by `NativeDocxEngine`), supporting custom zoom (10% - 500%), mouse-anchored wheel zooming, side-by-side multi-page layout, caret tracking via a floating invisible `<textarea>`, selection ranges, squiggly spellcheck underlines, paragraph borders, watermarks, and hybrid HTML illustration overlays (SmartArt, Charts, Drawings, Images).
+- **Native Desktop & CLI Layer**: Tauri v2 with Rust backend (`DocxEngine`), IPC commands, Windows file association ("Open with..." / double-click `.docx`, `.odt`, `.rtf`, `.doc`, `.txt`, `.html`), and cold/warm single-instance lifecycle (`useDocxOpener.ts`).
+- **OpenXML / Format Engines**: Client-side JSZip-based ISO/IEC 29500 & ECMA-376 OpenXML `.docx` parser and exporter (`docxOpenXmlImporter.ts`, `exportEngine.ts`), Rich Text Format (.rtf 1.5) exporter (`rtfExport.ts`), GitHub Markdown exporter (`markdownExport.ts`), OpenDocument Text exporter (`odtExport.ts`), high-DPI print & PDF rasterizer (`printService.ts`, `pdfExport.ts`), and Excel/CSV data importer (`spreadsheetImporter.ts`).
+- **Intelligence & Multilingual**: Copilot Assistant (`CopilotDrawer.tsx`, `aiService.ts`, `server.ts`) and Word 365 Translator Pane (`TranslatorPane.tsx`) supporting 100+ languages.
+
+---
+
+## 2. High-Level Architecture & Data Flow
+
+```mermaid
+flowchart TD
+    subgraph UI ["User Interface Layer"]
+        Titlebar["WindowsTitlebar.tsx\n(Quick Access, AutoSave, Undo/Redo Stacks)"]
+        Ribbon["OfficeRibbon.tsx\n(9 Core Tabs + 5 Contextual Tabs)"]
+        TabBar["DocumentTabBar.tsx\n(Embedded Tab Heads)"]
+        RightSidebar["DocumentTabsSidebar.tsx\n(Open Documents & Heading Outline)"]
+        NavPane["NavigationPane.tsx\n(Headings, Pages, Search Results)"]
+        StatusBar["StatusBar.tsx\n(Pages, Words, Proofing, Zoom Slider)"]
+        DialogContainer["AppDialogContainer.tsx\n(35+ Word Modals)"]
+        Copilot["CopilotDrawer.tsx & TranslatorPane.tsx"]
+    end
+
+    subgraph State ["Global State Stores (Zustand)"]
+        DocStore["useDocumentStore\n(Tabs, Metadata, Formatting, History, UI Flags)"]
+        CoStore["useCopilotStore\n(BYOK Keys, Models, Chat History, Prompts)"]
+    end
+
+    subgraph Canvas ["Canvas Typography & Editing Pipeline"]
+        DocCanvas["DocumentCanvas.tsx\n(High-DPI 2D Canvas Multi-Page Sheets)"]
+        Ruler["HorizontalRuler.tsx\n(Margins, Indents, Interactive Tab Stops)"]
+        MiniToolbar["MiniFormatToolbar.tsx\n(Floating Selection Toolbar)"]
+        Overlays["Overlays & Illustrators\n(SmartArt, Charts, Shapes, Comments)"]
+        CanvasUtils["canvasUtils.ts\n(DocumentCanvasHandle API)"]
+    end
+
+    subgraph Engine ["Layout & Document Engine"]
+        NativeFacade["NativeDocxEngine.ts\n(Unified Facade & Search Engine)"]
+        DocxHierarchy["DocxReferenceEngine -> DocxDesignEngine -> DocxMediaEngine\n-> DocxTableEngine -> DocxFormattingEngine -> DocxEditingEngine\n-> DocxSelectionEngine -> DocxBaseEngine"]
+        DocxLayout["docxLayout.ts\n(Word-wrap, Pagination, Table Cells, Borders)"]
+        DocxAST["DocxDocument AST\n(Blocks, Paragraphs, Runs, Tables)"]
+    end
+
+    subgraph IO ["I/O & Import / Export Engines"]
+        OpenXmlImp["docxOpenXmlImporter.ts\n(OpenXML .docx Unpacker)"]
+        ExportEng["exportEngine.ts\n(Official ISO/IEC 29500 .docx Exporter)"]
+        OtherExp["rtfExport.ts / markdownExport.ts / odtExport.ts / pdfExport.ts"]
+        SheetImp["spreadsheetImporter.ts\n(Excel/CSV Parser & Table/Chart Wizard)"]
+        PrintServ["printService.ts\n(High-Resolution Print & Vector PDF)"]
+    end
+
+    subgraph Desktop ["Tauri Native Desktop (Rust)"]
+        TauriMain["src-tauri/src/main.rs\n(IPC Commands & File Associations)"]
+        RustEngine["src-tauri/src/engine.rs\n(Native Multithreaded Docx Engine)"]
+        DocxOpener["useDocxOpener.ts\n(Cold & Warm Start File Loader)"]
+    end
+
+    Titlebar --> DocStore
+    Ribbon --> DocStore
+    Ribbon --> CanvasUtils
+    TabBar --> DocStore
+    RightSidebar --> DocStore
+    RightSidebar --> NativeFacade
+    NavPane --> NativeFacade
+    DocStore --> DocCanvas
+    CanvasUtils --> DocCanvas
+    DocCanvas --> NativeFacade
+    NativeFacade --> DocxHierarchy
+    DocxHierarchy --> DocxLayout
+    DocxLayout --> DocxAST
+    DocCanvas --> Overlays
+    DocCanvas --> MiniToolbar
+    Ruler --> DocStore
+    Ruler --> CanvasUtils
+    DialogContainer --> DocStore
+    DialogContainer --> CanvasUtils
+    Copilot --> CoStore
+    Copilot --> CanvasUtils
+
+    OpenXmlImp --> NativeFacade
+    DocxAST --> ExportEng
+    DocxAST --> OtherExp
+    SheetImp --> DialogContainer
+    DocCanvas --> PrintServ
+    Desktop --> DocStore
+    Desktop --> NativeFacade
+```
+
+---
+
+## 3. Directory & File Reference Map
 
 ```
 Lord-sWords/
-├── public/                     # Static assets, KaTeX fonts, icons, dictionary files
+├── index.html                           # Single-page application root HTML
+├── index.md                             # AI Agent codebase index & architectural documentation
+├── server.ts                            # Express backend: Gemini Copilot API proxy & static host
+├── package.json                         # Node dependencies, scripts, Vite config
+├── tsconfig.json                        # TypeScript strict compiler configuration
+├── vite.config.ts                       # Vite build configuration, plugins, base paths
+├── public/                              # Static fonts, KaTeX assets, dictionary files, icons
+│   ├── dictionaries/                    # Hunspell .dic and .aff files for offline spellchecker
+│   └── fonts/                           # KaTeX math fonts and web fonts
 ├── src/
-│   ├── App.tsx                 # Root application component & command orchestration
-│   ├── index.css               # Global Tailwind CSS styles & typography fonts
-│   ├── main.tsx                # React root mount entry point
+│   ├── App.tsx                          # App Shell: orchestrates layout, split views, hotkeys, modals
+│   ├── index.css                        # Tailwind CSS imports, Office color variables, fonts
+│   ├── main.tsx                         # React 19 mount entry point
 │   ├── components/
-│   │   ├── backstage/          # Word "File" backstage view & navigation
-│   │   │   ├── BackstageView.tsx       # Main backstage container
-│   │   │   ├── BackstageSidebar.tsx    # Left navigation rail
-│   │   │   └── sections/               # Modular backstage views
-│   │   │       ├── HomeSection.tsx     # Word 365 Home / Landing Page with templates & recents
-│   │   │       ├── AccountSection.tsx  # User info & Office theme switcher
-│   │   │       ├── CloseModal.tsx      # Unsaved changes save prompt
-│   │   │       ├── CloseSection.tsx    # Close document panel
-│   │   │       ├── ExportSection.tsx   # Export to DOCX, PDF, ODT, TXT, HTML
-│   │   │       ├── InfoSection.tsx     # Document properties, stats, dates
-│   │   │       ├── NewSection.tsx      # Templates gallery
-│   │   │       ├── OpenSection.tsx     # Recent files & disk file picker
-│   │   │       ├── OptionsSection.tsx  # Word Options dialog (6 tabs)
-│   │   │       ├── PrintSection.tsx    # Print preview & printer configuration
-│   │   │       ├── SaveAsSection.tsx   # Save as filename & format selector
-│   │   │       └── ShareSection.tsx    # Web link, email attachment, copy HTML
-│   │   ├── canvas/             # Document rendering, rulers & canvas overlays
-│   │   │   ├── canvasUtils.ts          # Geometric helpers, page breaks, borders
-│   │   │   ├── CanvasCommentItem.tsx   # Yellow comment sticky note & anchor
-│   │   │   ├── CanvasIllustrationItem.tsx # DOM wrapper for Charts, SmartArt, Drawings
-│   │   │   ├── DocumentCanvas.tsx      # Main hardware-accelerated 2D canvas
-│   │   │   ├── HorizontalRuler.tsx     # Ruler scale, margins & tab stop selector
-│   │   │   ├── MiniFormatToolbar.tsx   # Word 365 floating selection Mini Toolbar
-│   │   │   ├── NativeDocxCanvas.tsx    # Native docx layout fallback canvas
-│   │   │   ├── PageFooter.tsx          # Page footer renderer
-│   │   │   ├── PageHeader.tsx          # Page header renderer
-│   │   │   ├── ReadModeView.tsx        # Distraction-free Read Mode view
-│   │   │   ├── SpellingPopover.tsx     # Spellcheck suggestion popover
-│   │   │   ├── WebLayoutToolbar.tsx    # Web responsive viewport switcher
+│   │   ├── backstage/                   # Word "File" Backstage View
+│   │   │   ├── BackstageSidebar.tsx     # Left rail: Home, New, Open, Info, Save, Print, etc.
+│   │   │   ├── BackstageView.tsx        # Backstage container & ESC dismiss controller
+│   │   │   └── sections/
+│   │   │       ├── HomeSection.tsx      # Landing page: greeting, blank doc, featured templates, recents
+│   │   │       ├── NewSection.tsx       # Template gallery with search and categories
+│   │   │       ├── OpenSection.tsx      # Disk file picker (.docx, .odt, .txt, .html) & recent docs
+│   │   │       ├── InfoSection.tsx      # Document metadata, word counts, dates, inspect doc
+│   │   │       ├── SaveAsSection.tsx    # Format selection (.docx, .pdf, .odt, .txt, .html) & save
+│   │   │       ├── PrintSection.tsx     # Sheet preview, printer selector, copies, page range
+│   │   │       ├── ShareSection.tsx     # Copy web link, copy rich HTML for email, compose mail
+│   │   │       ├── ExportSection.tsx    # Dedicated export cards with descriptions
+│   │   │       ├── AccountSection.tsx   # User profile, subscription info, Office theme switcher
+│   │   │       ├── OptionsSection.tsx   # Word Options tabbed dialog (General, Display, Proofing, Save)
+│   │   │       ├── CloseSection.tsx     # Close document with save check
+│   │   │       └── CloseModal.tsx       # Save changes confirmation modal
+│   │   ├── canvas/                      # Canvas 2D multi-page rendering engine
+│   │   │   ├── DocumentCanvas.tsx       # Core high-DPI 2D canvas, caret, selection, virtual renderer
+│   │   │   ├── canvasUtils.ts           # DocumentCanvasHandle interface, borders, WordArt, geometry
+│   │   │   ├── HorizontalRuler.tsx      # Top margin & indent ruler with interactive tab stops
+│   │   │   ├── MiniFormatToolbar.tsx    # Floating selection Mini Toolbar (opacity ramp, fonts, colors)
+│   │   │   ├── CanvasCommentItem.tsx    # Yellow comment sticky note & anchor pins
+│   │   │   ├── CanvasIllustrationItem.tsx # DOM wrapper for SmartArt, Charts, Drawings (resize, rotate)
+│   │   │   ├── PageHeader.tsx           # Page header renderer
+│   │   │   ├── PageFooter.tsx           # Page footer renderer
+│   │   │   ├── ReadModeView.tsx         # Distraction-free Read Mode view
+│   │   │   ├── SpellingPopover.tsx      # Contextual spellcheck suggestion popup
+│   │   │   ├── WebLayoutToolbar.tsx     # Responsive viewport switcher (Desktop, Tablet, Mobile, Fluid)
 │   │   │   └── overlays/
-│   │   │       ├── ImageOverlay.tsx    # Image selection, handles & rotation
-│   │   │       └── SmartArtOverlay.tsx # SmartArt selection bounding box
-│   │   ├── copilot/            # AI Copilot assistant
-│   │   │   └── CopilotDrawer.tsx       # Slide-out AI writing assistant drawer
-│   │   ├── desktop/            # Desktop titlebar & window chrome
-│   │   │   └── WindowsTitlebar.tsx     # Quick Access, Title rename, Window controls
-│   │   ├── dialogs/            # Modal dialogs & property panes
-│   │   │   ├── AppDialogContainer.tsx  # Registry hosting 25+ application dialogs
-│   │   │   ├── PageBorderDialog.tsx    # Borders and Shading dialog controller
-│   │   │   ├── PageSetupDialog.tsx     # Page Setup dialog controller
-│   │   │   ├── pageborder/             # Modular subcomponents for PageBorderDialog
-│   │   │   │   ├── BorderOptionsModal.tsx
-│   │   │   │   ├── PageBorderIcons.tsx
-│   │   │   │   ├── PageBorderTab.tsx
-│   │   │   │   ├── ParagraphBordersTab.tsx
-│   │   │   │   └── ShadingTab.tsx
-│   │   │   ├── pagesetup/              # Modular subcomponents for PageSetupDialog
-│   │   │   │   ├── PageSetupColumnsTab.tsx
-│   │   │   │   ├── PageSetupLayoutTab.tsx
+│   │   │       ├── ImageOverlay.tsx     # Image selection bounding box, handles & crop triggers
+│   │   │       └── SmartArtOverlay.tsx  # SmartArt selection box & quick actions
+│   │   ├── copilot/                     # AI Copilot assistant
+│   │   │   ├── CopilotDrawer.tsx        # Slide-out Copilot assistant drawer with prompt actions
+│   │   │   └── CopilotSettingsDialog.tsx # BYOK setup dialog (Gemini, OpenAI, Anthropic, Ollama)
+│   │   ├── desktop/                     # Desktop window chrome
+│   │   │   └── WindowsTitlebar.tsx      # Quick Access toolbar, Undo/Redo history popovers, title rename
+│   │   ├── dialogs/                     # 35+ Word modal dialogs
+│   │   │   ├── AppDialogContainer.tsx   # Registry injecting global application modals
+│   │   │   ├── CloseTabConfirmDialog.tsx # "Want to save your changes to <Doc>?" tab close prompt
+│   │   │   ├── UnsavedChangesDialog.tsx # Window exit interception with Save / Don't Save / Cancel
+│   │   │   ├── OfficeMessageDialog.tsx  # Word native message box (alert, confirm, error, warning)
+│   │   │   ├── DataImportModal.tsx      # Wizard: import Excel (.xlsx/.xls) or CSV to tables/charts
+│   │   │   ├── TranslatorPane.tsx       # Right-hand translation pane (Selection vs Document, 100+ langs)
+│   │   │   ├── EmojiPopover.tsx         # Categorized emoji picker (Smileys, Nature, Food, Travel, etc.)
+│   │   │   ├── InsertTableDialog.tsx    # Interactive table grid & row/column size input
+│   │   │   ├── InsertPictureUrlDialog.tsx # Web image URL insertion with live image preview
+│   │   │   ├── FindReplaceDialog.tsx    # Ctrl+H Find & Replace with glowing active matches
+│   │   │   ├── WordCountDialog.tsx      # Word, character, line, and paragraph statistics
+│   │   │   ├── FontDialog.tsx           # Advanced typography, font sizing, strikethrough, small caps
+│   │   │   ├── ParagraphDialog.tsx      # Alignment, indentation, line spacing, spacing before/after
+│   │   │   ├── StylesDialog.tsx         # Styles manager pane with live previews
+│   │   │   ├── ClipboardDialog.tsx      # Office Clipboard history pane
+│   │   │   ├── SpellingDialog.tsx       # Spelling & Grammar proofing wizard
+│   │   │   ├── LinkModal.tsx            # Ctrl+K Hyperlink modal
+│   │   │   ├── BookmarksModal.tsx       # Named bookmarks manager & jump-to
+│   │   │   ├── PageSetupDialog.tsx      # Modular Page Setup controller
+│   │   │   ├── pagesetup/               # Subcomponents for Page Setup dialog
 │   │   │   │   ├── PageSetupMarginsTab.tsx
 │   │   │   │   ├── PageSetupPaperTab.tsx
+│   │   │   │   ├── PageSetupLayoutTab.tsx
+│   │   │   │   ├── PageSetupColumnsTab.tsx
 │   │   │   │   └── PageSetupPreview.tsx
-│   │   │   └── [Individual Dialog Modals - see Section 4]
-│   │   ├── icons/              # Word 365 bespoke SVG icons
-│   │   │   └── OfficeIcons.tsx         # Comprehensive Office 365 SVG icon library
-│   │   ├── navigation/         # Word left-hand navigation pane
-│   │   │   └── NavigationPane.tsx      # Headings, Pages thumbnails, and Search Results
-│   │   ├── ribbon/             # Microsoft Word Ribbon
-│   │   │   ├── OfficeRibbon.tsx        # Ribbon container, tab bar, portaled modals
-│   │   │   └── tabs/                   # Tab components (kept intact)
-│   │   │       ├── HomeTab.tsx
-│   │   │       ├── InsertTab.tsx
-│   │   │       ├── DesignTab.tsx
-│   │   │       ├── LayoutTab.tsx
-│   │   │       ├── ReferencesTab.tsx
-│   │   │       ├── MailingsTab.tsx
-│   │   │       ├── ReviewTab.tsx
-│   │   │       ├── ViewTab.tsx
-│   │   │       ├── CopilotTab.tsx
-│   │   │       ├── TableDesignTab.tsx      (Contextual)
-│   │   │       ├── SmartArtDesignTab.tsx   (Contextual)
-│   │   │       ├── ChartDesignTab.tsx      (Contextual)
-│   │   │       ├── PictureFormatTab.tsx    (Contextual)
-│   │   │       └── DrawingToolsTab.tsx     (Contextual)
-│   │   └── statusbar/          # Office 365 Status Bar
-│   │       └── StatusBar.tsx           # Page count, word count, spell status, zoom
+│   │   │   ├── PageBorderDialog.tsx     # Borders & Shading controller
+│   │   │   ├── pageborder/              # Subcomponents for Page Border dialog
+│   │   │   │   ├── PageBorderTab.tsx
+│   │   │   │   ├── ShadingTab.tsx
+│   │   │   │   ├── BorderOptionsModal.tsx
+│   │   │   │   └── PageBorderIcons.tsx
+│   │   │   ├── WatermarkDialog.tsx      # Text & custom watermark dialog
+│   │   │   ├── ColumnsDialog.tsx        # Multi-column presets and custom spacing
+│   │   │   ├── SelectionPane.tsx        # Layer ordering & visibility toggle for graphics
+│   │   │   ├── DrawingModal.tsx         # Freehand canvas drawing & geometric shapes
+│   │   │   ├── EquationModal.tsx        # KaTeX LaTeX equation editor with math keyboard
+│   │   │   ├── SymbolModal.tsx          # Unicode symbol library
+│   │   │   ├── IconLibraryModal.tsx     # Searchable SVG icon library
+│   │   │   ├── StockImagesModal.tsx     # Curated royalty-free photo library
+│   │   │   ├── OnlineVideoModal.tsx     # Responsive video embedder (YouTube, Vimeo)
+│   │   │   ├── SmartArtGalleryModal.tsx # SmartArt diagram category gallery
+│   │   │   ├── SmartArtTextPane.tsx     # Real-time bullet-list editor for SmartArt shapes
+│   │   │   ├── ChartDataModal.tsx       # Spreadsheet grid to edit chart series and categories
+│   │   │   ├── PictureCropDialog.tsx    # Image crop with aspect ratios (1:1, 4:3, 16:9)
+│   │   │   ├── HeaderFooterModal.tsx    # Header & footer text and edge distances
+│   │   │   ├── PageNumberDialog.tsx     # Page number position and format dialog
+│   │   │   ├── CommentModal.tsx         # Comment text editor with author and timestamp
+│   │   │   ├── TableOfContentsDialog.tsx # TOC generator, heading levels, leader dots
+│   │   │   ├── SmartLookupModal.tsx     # Web search & dictionary lookup pane
+│   │   │   ├── CitationSourceModal.tsx  # Manage Sources: APA, MLA, Chicago citations
+│   │   │   ├── CaptionDialog.tsx        # Figure, Table, Equation captions
+│   │   │   ├── CrossReferenceDialog.tsx # Cross-references to headings, bookmarks, figures
+│   │   │   ├── MarkIndexDialog.tsx      # Mark Index entries for document index
+│   │   │   ├── MarkAuthorityDialog.tsx  # Mark Citations for Table of Authorities
+│   │   │   ├── FootnoteOptionsDialog.tsx # Footnote / Endnote numbering formats
+│   │   │   ├── ZoomDialog.tsx           # Word 365 Zoom dialog with scaling preview
+│   │   │   ├── MacrosDialog.tsx         # Macros manager with VBA code preview and engine
+│   │   │   ├── NativeDesktopModal.tsx   # Tauri desktop features status modal
+│   │   │   └── [Mailings Dialogs]       # EnvelopesLabels, Recipients, AddressBlock, GreetingLine,
+│   │   │                                # InsertMergeField, MatchFields, FindRecipient, CheckErrors, FinishMerge
+│   │   ├── icons/                       # Office 365 bespoke SVG icons
+│   │   │   ├── OfficeIcons.tsx          # 200+ bespoke Office 365 SVG icon components
+│   │   │   └── index.ts                 # Clean barrel exports
+│   │   ├── navigation/                  # Word navigation panes
+│   │   │   └── NavigationPane.tsx       # Dockable left pane: Headings outline, Pages thumbnails, Results
+│   │   ├── ribbon/                      # Microsoft Word Ribbon
+│   │   │   ├── OfficeRibbon.tsx         # Ribbon header, tabs bar, embedded tabs, contextual logic
+│   │   │   └── tabs/                    # Kept intact as single cohesive tab files
+│   │   │       ├── HomeTab.tsx          # Font, Paragraph, Styles, Editing, Clipboard
+│   │   │       ├── InsertTab.tsx        # Pages, Tables, Illustrations, Links, Comments, Header, Text, Symbols
+│   │   │       ├── DesignTab.tsx        # Themes, Style Sets, Palettes, Watermark, Page Borders
+│   │   │       ├── LayoutTab.tsx        # Margins, Orientation, Size, Columns, Breaks, Spacing, Arrange
+│   │   │       ├── ReferencesTab.tsx    # TOC, Footnotes, Citations, Captions, Index, Authorities
+│   │   │       ├── MailingsTab.tsx      # Envelopes, Labels, Mail Merge, Recipients, Preview, Finish
+│   │   │       ├── ReviewTab.tsx        # Proofing, Speech, Accessibility, Language, Comments, Tracking
+│   │   │       ├── ViewTab.tsx          # Views, Immersive Reader, Page Movement, Show/Hide, Zoom, Window Split
+│   │   │       ├── CopilotTab.tsx       # AI Copilot trigger and quick prompt actions
+│   │   │       ├── TableDesignTab.tsx   # Contextual: Table styles, shading, borders, alignment
+│   │   │       ├── SmartArtDesignTab.tsx # Contextual: Layouts, color themes, shape promote/demote
+│   │   │       ├── ChartDesignTab.tsx   # Contextual: Types, elements, data editing, dimensions
+│   │   │       ├── PictureFormatTab.tsx # Contextual: Adjust, styles, border, crop, wrap text
+│   │   │       ├── DrawingToolsTab.tsx  # Contextual: Fill, stroke, width, edit in canvas
+│   │   │       └── index.ts             # Clean barrel exports
+│   │   ├── statusbar/                   # Office 365 Status Bar
+│   │   │   └── StatusBar.tsx            # Pages, Word Count, Proofing status, View Switcher, Zoom slider
+│   │   └── tabs/                        # Multi-document tabs system
+│   │       ├── DocumentTabBar.tsx       # Embedded (in ribbon/titlebar) or standalone tab bar
+│   │       └── DocumentTabsSidebar.tsx  # Right collapsible sidebar: Open Documents & Heading Outline
 │   ├── hooks/
-│   │   ├── useAutoSave.ts              # LocalStorage auto-save ticker (30s interval)
-│   │   └── useSpellCheck.ts            # Hook bridging document text to spell worker
+│   │   ├── useAutoSave.ts               # Periodic 30s auto-save to localStorage without CPU thrashing
+│   │   ├── useDocxOpener.ts             # Cold/warm start file opener via Tauri IPC & single-instance
+│   │   └── useSpellCheck.ts             # High-speed spellchecking bridge to Web Worker
 │   ├── lib/
-│   │   ├── designThemes.ts             # Office color palettes, theme fonts & styling
-│   │   ├── docxOpenXmlImporter.ts      # Native client-side DOCX OpenXML unpacker
-│   │   ├── exportEngine.ts             # DOCX, PDF, ODT, TXT, HTML generation
-│   │   ├── graphicsGenerators.ts       # SmartArt & Chart SVG generators
-│   │   ├── hunspellEngine.ts           # Offline dictionary lookup engine
-│   │   ├── illustrationRasterizer.ts   # Vector to bitmap rasterization
-│   │   ├── importEngine.ts             # File upload processor
-│   │   ├── spellChecker.ts             # Trie-based dictionary spellcheck with soundex
-│   │   └── templates.ts                # Word templates (Resume, Newsletter, etc.)
+│   │   ├── designThemes.ts              # Office themes, style sets, color palettes, font pairings
+│   │   ├── docxOpenXmlImporter.ts       # OpenXML .docx ZIP decoder (XML, styles, numbering, tables, media)
+│   │   ├── exportEngine.ts              # Official ISO/IEC 29500 OpenXML .docx, HTML, TXT exporter
+│   │   ├── graphicsGenerators.ts        # SVG diagram generators for SmartArt and Charts
+│   │   ├── hunspellEngine.ts            # Offline dictionary lookup engine
+│   │   ├── illustrationRasterizer.ts    # Vector to bitmap rasterization for docx export
+│   │   ├── importEngine.ts              # Generic file upload dispatcher
+│   │   ├── markdownExport.ts            # GitHub Flavored Markdown (.md) exporter
+│   │   ├── odtExport.ts                 # OpenDocument Text (.odt) XML ZIP exporter
+│   │   ├── pdfExport.ts                 # Vector PDF export via print or raster fallback
+│   │   ├── rtfExport.ts                 # Rich Text Format (.rtf 1.5) exporter
+│   │   ├── spellChecker.ts              # Trie-based spellchecker with Soundex phonetics
+│   │   ├── spreadsheetImporter.ts       # SheetJS Excel/CSV parser, table presets, mail merge mapping
+│   │   └── templates.ts                 # Word templates (Resume, Executive Report, Paper, Minutes)
 │   ├── services/
-│   │   ├── docx/                       # Modularized DOCX layout and editing engine
-│   │   │   ├── docxTypes.ts            # AST definitions, block types, selection & history types
-│   │   │   ├── docxUnits.ts            # Twips, px, pt conversion & canvas font measurement
-│   │   │   ├── docxFactory.ts          # Default run, paragraph, and clean document factories
-│   │   │   ├── docxLayout.ts           # Word-wrap, line layout, paragraph borders, pagination
-│   │   │   ├── docxHitTest.ts          # Geometric hit-testing, caret rects, coordinates
-│   │   │   ├── docxHtmlConverter.ts    # Rich HTML <-> Docx AST bidirectional converter
-│   │   │   └── engine/                 # Layered, single-inheritance engine classes
-│   │   │       ├── docxBaseEngine.ts       # State, history, undo/redo, layout refresh
-│   │   │       ├── docxSelectionEngine.ts  # Selections, bounding boxes, active formatting
-│   │   │       ├── docxEditingEngine.ts    # Text typing, backspace, delete, split, breaks
-│   │   │       ├── docxFormattingEngine.ts # Fonts, paragraph borders, shading, WordArt
-│   │   │       ├── docxTableEngine.ts      # Table manipulation, rows/cols, cell borders
-│   │   │       ├── docxMediaEngine.ts      # Pictures, crop, effects, SmartArt, Charts
-│   │   │       ├── docxDesignEngine.ts     # Themes, style sets, color palettes, watermark
-│   │   │       └── docxReferenceEngine.ts  # Bookmarks, comments, TOC, footnotes, index
-│   │   ├── microservices.ts            # Copilot Gemini AI API calls
-│   │   ├── nativeDocxEngine.ts         # Unified engine facade & search engine (subclasses docxReferenceEngine)
-│   │   └── tauriDocxService.ts         # Bridge between Canvas UI and layout engine
+│   │   ├── aiService.ts                 # Multi-provider Copilot & Google Translate API service
+│   │   ├── microservices.ts             # Lightweight Gemini API connector
+│   │   ├── printService.ts              # 1,320-line print & canvas rasterizer with phonetic syllables
+│   │   ├── tauriDocxService.ts          # Unified bridge between Canvas UI and layout engine
+│   │   ├── nativeDocxEngine.ts          # Top-level unified engine facade & document-wide search
+│   │   └── docx/                        # Modular single-inheritance DOCX layout & editing engine
+│   │       ├── docxTypes.ts             # AST interfaces: blocks, paragraphs, runs, tables, history
+│   │       ├── docxUnits.ts             # Twips, pt, px conversion & text measurement with cache
+│   │       ├── docxFactory.ts           # Factory generators for clean runs, paragraphs, documents
+│   │       ├── docxLayout.ts            # Word-wrap, line layout, pagination, borders, watermarks
+│   │       ├── docxHitTest.ts           # 2D coordinate-to-caret hit testing & bounding boxes
+│   │       ├── docxHtmlConverter.ts     # Rich HTML <-> Docx AST bidirectional converter
+│   │       └── engine/                  # Single-inheritance layered engine classes
+│   │           ├── docxBaseEngine.ts        # Base state, layout caching, undo/redo snapshots
+│   │           ├── docxSelectionEngine.ts   # Caret positions, selection ranges, active formatting
+│   │           ├── docxEditingEngine.ts     # Typing, backspace, delete, split, breaks, HTML insert
+│   │           ├── docxFormattingEngine.ts  # Fonts, paragraph borders, shading, WordArt
+│   │           ├── docxTableEngine.ts       # Tables, rows/cols, cell borders & shading
+│   │           ├── docxMediaEngine.ts       # Images, SmartArt, Charts, Shapes, alignment
+│   │           ├── docxDesignEngine.ts      # Themes, style sets, palettes, watermark, margins
+│   │           └── docxReferenceEngine.ts   # Bookmarks, comments, TOC, footnotes, citations
 │   ├── store/
-│   │   └── documentStore.ts            # Central Zustand store (state & actions)
+│   │   ├── documentStore.ts             # Central Zustand store (2,200+ lines): tabs, content, modals
+│   │   └── copilotStore.ts              # Copilot store: BYOK settings, messages, pending actions
 │   ├── types/
-│   │   └── document.ts                 # TypeScript types and interfaces
+│   │   └── document.ts                  # Shared TypeScript interfaces & types
 │   └── workers/
-│       ├── spellcheck.worker.ts        # Web Worker running background spell checks
-│       └── spellCheckWorkerClient.ts   # Web Worker RPC client wrapper
+│       ├── spellcheck.worker.ts         # Dedicated Web Worker running Trie spellchecks at 60fps
+│       └── spellCheckWorkerClient.ts    # RPC client wrapper communicating with worker
+└── src-tauri/                           # Tauri v2 native desktop application (Rust)
+    ├── Cargo.toml                       # Rust crate dependencies (tauri, tauri-plugin-single-instance)
+    ├── tauri.conf.json                  # Window geometry, file associations, app identifier
+    └── src/
+        ├── main.rs                      # Native IPC commands, CLI arguments parser, file opener
+        ├── engine.rs                    # Native Rust DocxEngine implementation
+        ├── docx_io/                     # Rust DOCX reader and writer
+        ├── layout/                      # Rust paginator & font metrics
+        ├── model/                       # Rust document AST data structures
+        └── render_tree/                 # Rust display list & spatial index hit-testing
 ```
 
 ---
 
-## 3. Ribbon Tabs Feature Matrix
+## 4. Global State Architecture (`src/store/`)
 
-The ribbon tabs are located in `src/components/ribbon/tabs/`. Each tab component encapsulates its ribbon toolbar groups, dropdown galleries, and command dispatchers:
+### A. Document Store (`documentStore.ts`)
+The main Zustand store (`useDocumentStore`) manages all operational state across the application:
 
-| Ribbon Tab | File | Key Features & Commands Implemented |
+| Store Slice | Key State Variables | Core Action Methods | Purpose / Invariants |
+|---|---|---|---|
+| **Multi-Document Tabs** | `documentTabs`, `activeTabId`, `tabToCloseConfirm` | `openNewDocumentTab()`, `switchDocumentTab()`, `closeDocumentTab()`, `requestCloseTab()`, `renameDocumentTab()` | Manages browser-style tabs. `requestCloseTab` checks `hasUnsavedChanges` and displays `CloseTabConfirmDialog` before discarding. |
+| **Right Sidebar** | `isRightSidebarOpen`, `rightSidebarActiveTab` | `toggleRightSidebar()`, `setRightSidebarOpen()`, `setRightSidebarActiveTab('documents' \| 'outline')` | Controls right-hand sidebar for managing tabs and clicking document outline headings to scroll directly to canvas pages. |
+| **Document Content & Stats** | `content` (HTML string), `metadata` (`title`, `margins`, `pageSize`, `zoom`, `watermark`, `pageBorder`, `columns`, `differentFirstPage`, etc.) | `setContent()`, `setTitle()`, `setMargins()`, `setOrientation()`, `setPageSize()`, `setZoom()`, `setWatermark()`, `setPageBorder()` | Document body and metadata. `computeStats` memoizes text word counts to prevent DOM reflows during fast typing. |
+| **Undo / Redo History** | `undoHistory`, `redoHistory`, `canUndo`, `canRedo`, `historyIndex`, `maxHistorySteps` | `undo()`, `redo()`, `undoMultiple(n)`, `redoMultiple(n)`, `refreshHistory()` | Synchronizes with `NativeDocxEngine.pushUndoSnapshot()`. Event listener on `native-docx-undo-redo` triggers canvas repaint. |
+| **Active Formatting** | `activeFormatting` (`fontName`, `fontSize`, `bold`, `italic`, `underline`, `color`, `highlight`, `align`, `heading`, `textEffect`) | `setActiveFormatting()` | Updated in real time as the caret moves to light up active buttons in the Ribbon and Mini Toolbar. |
+| **UI Modes & View** | `activeTab`, `isBackstageOpen`, `viewMode` (`print` \| `web` \| `outline` \| `draft`), `isReadMode`, `isRulerVisible`, `isDarkCanvas`, `appTheme`, `pageMovement` (`vertical` \| `side-to-side`), `fitMode` | `setActiveTab()`, `setBackstageOpen()`, `setViewMode()`, `toggleReadMode()`, `toggleRuler()`, `setAppTheme()`, `setPageMovement()`, `setFitMode()` | View configurations. `fitMode` controls One Page, Page Width, Multiple Pages, or Custom zoom. |
+| **Split Window** | `isSplitWindowActive`, `splitOrientation`, `splitRatio`, `isSynchronousScrolling` | `toggleSplitWindow()`, `setSplitOrientation()`, `setSplitRatio()`, `toggleSynchronousScrolling()` | Word 365 split view. Secondary split canvas is isolated with `isSecondarySplit` prop to avoid event conflicts. |
+| **Mail Merge** | `mailMergeType`, `recipients`, `currentRecipientIndex`, `isPreviewResultsActive`, `isMergeFieldHighlighted`, `fieldMappings` | `setMailMergeType()`, `setRecipients()`, `addRecipient()`, `nextRecipient()`, `prevRecipient()`, `togglePreviewResults()`, `toggleMergeFieldHighlight()` | Supports Letters, Email, Envelopes, Labels. Field placeholders like `«FirstName»` are rendered with live data when preview is on. |
+| **Auto-Save** | `isAutoSaveEnabled`, `isAutoSaving`, `lastAutoSavedAt` | `setAutoSaveEnabled()`, `toggleAutoSave()`, `saveDocumentLocally()` | Clean 30-second interval auto-saves to `localStorage` with zero-loss backup snapshots on tab blur/unload. |
+| **Contextual Tools** | `isTableActive`, `tableStyleOptions`, `isSmartArtActive`, `smartArtLayout`, `smartArtItems`, `isChartActive`, `chartType`, `chartData`, `isPictureActive`, `pictureDimensions`, `activeIllustrationId` | Corresponding setters and toggles for each contextual graphic type | Drives contextual ribbon tabs (`TableDesignTab`, `SmartArtDesignTab`, `ChartDesignTab`, `PictureFormatTab`, `DrawingToolsTab`). |
+| **Dialog Modals** | 35+ boolean flags (`isFontDialogOpen`, `isParagraphDialogOpen`, `isPageSetupDialogOpen`, `isDataImportModalOpen`, etc.) | Setters for each modal dialog | Coordinates dialog visibility without passing deep prop callbacks. |
+
+### B. Copilot Store (`copilotStore.ts`)
+Specialized store (`useCopilotStore`) powering the AI Copilot Assistant:
+- **Settings**: Provider (`gemini`, `openai`, `custom`), `apiKey`, `model`, `customEndpoint`, `temperature`, `systemInstruction`.
+- **Chat State**: `messages` array, `isLoading`, `paneWidth` (resizable drawer), `activeTone` (`Professional`, `Executive`, `Casual`, `Formal`, `Creative`).
+- **Pending Actions**: `triggerAction({ action: 'draft' | 'rewrite' | 'summarize' | 'action_items' | 'proofread' | 'table' | 'translate', prompt })`.
+
+---
+
+## 5. Native DOCX Engine & Layout Architecture
+
+The native DOCX engine is written in TypeScript (`src/services/docx/`) and mirrored in native Rust (`src-tauri/src/`). It implements a clean, single-inheritance class hierarchy.
+
+### A. Engine Inheritance Chain
+```
+DocxBaseEngine           # Document state, layout caching, undo/redo snapshots
+       ▲
+DocxSelectionEngine      # Caret positioning, selection ranges, word/line bounding boxes
+       ▲
+DocxEditingEngine        # Typing, backspace, delete, enter/split, breaks, HTML insertion
+       ▲
+DocxFormattingEngine     # Bold/italic/underline, fonts, alignment, paragraph borders/shading
+       ▲
+DocxTableEngine          # Table insertions, rows/cols, cell borders, shading, cell merging
+       ▲
+DocxMediaEngine          # Images, SmartArt, Charts, Drawings, rotation, wrap text, arrange
+       ▲
+DocxDesignEngine         # Themes, style sets, color palettes, margins, watermarks, paper sizes
+       ▲
+DocxReferenceEngine      # Bookmarks, comments, TOC generation, footnotes, citations, index
+       ▲
+NativeDocxEngine         # Top facade: live document search & replace, search highlights
+```
+
+### B. Abstract Syntax Tree (AST) Model (`docxTypes.ts`)
+```typescript
+export interface DocxDocument {
+  metadata: DocxMetadata;
+  settings: DocxSettings;
+  body: Block[];
+  headers?: { default?: Block[]; first?: Block[] };
+  footers?: { default?: Block[]; first?: Block[] };
+}
+
+export type Block =
+  | { type: 'paragraph'; data: Paragraph }
+  | { type: 'table'; data: InlineTable }
+  | { type: 'page_break'; data: PageBreakBlock }
+  | { type: 'illustration'; data: IllustrationBlock };
+
+export interface Paragraph {
+  runs: Run[];
+  align?: 'left' | 'center' | 'right' | 'justify';
+  heading_level?: number; // 1-6
+  bullet_preset?: string;
+  bullet_level?: number;
+  spacing_before_pt?: number;
+  spacing_after_pt?: number;
+  line_spacing_mult?: number;
+  shading_color?: string;
+  border_edges?: { top?: boolean; bottom?: boolean; left?: boolean; right?: boolean; color?: string; width_pt?: number };
+}
+
+export interface Run {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean | string;
+  strikethrough?: boolean;
+  subscript?: boolean;
+  superscript?: boolean;
+  font_family?: string;
+  font_size_pt?: number;
+  color?: string;
+  highlight?: string;
+  text_effect?: string;
+}
+```
+
+### C. Layout & Pagination Engine (`docxLayout.ts`)
+- **Unit Conversions**: 1 inch = 1440 twips = 96 px = 72 pt. All OpenXML dimensions are computed with precision (`docxUnits.ts`).
+- **Word Wrap**: Calculates line metrics by measuring runs on an offscreen canvas with text measurement caching (`measureText`). Breaks text at word boundaries or hyphens.
+- **Page Splitting**: Automatically flows paragraphs, table rows, and illustrations across pages based on page height minus margins.
+- **Display List Output**: Produces a `PageDisplayList` per page containing flat drawable items:
+  - `TextItem`: `{ x, y, text, font_family, font_size_px, bold, italic, color, highlight, block_idx, run_idx }`
+  - `ImageItem`: `{ x, y, width_px, height_px, src, style, crop }`
+  - `IllustrationItem`: `{ id, x, y, width_px, height_px, type: 'smartart' | 'chart' | 'drawing', data }`
+  - `TableBorderItem`: `{ x1, y1, x2, y2, color, width_px, style }`
+  - `TableCellShadingItem`: `{ x, y, width_px, height_px, color }`
+
+---
+
+## 6. Document Canvas & Imperative Handle Reference
+
+`DocumentCanvas.tsx` exposes an extensive imperative API via `DocumentCanvasHandle` (`canvasUtils.ts`). When implementing ribbon buttons or hotkeys in `App.tsx`, invoke these methods via `canvasRef.current`:
+
+### Complete Method Index:
+
+| Category | Method Signature | Description |
 |---|---|---|
-| **Home** | [`HomeTab.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/tabs/HomeTab.tsx) | Clipboard (Cut, Copy, Paste, Format Painter), Font styling (Family picker, Size, Bold, Italic, Underline styles, Strikethrough, Subscript, Superscript, Text Effects, Highlight, Font Color, Change Case, Clear Formatting), Paragraph (Bullets, Numbering, Multilevel list, Indents, Sort, Alignment, Line Spacing, Shading, Individual Paragraph Borders: Top, Bottom, Left, Right toggleable independently or combined, Outside Borders, No Border), Styles Gallery (Normal, Heading 1-4, Title, Subtitle, Quote), Editing (Find, Replace with live document-wide highlight and navigation, Select All / Block). |
-| **Insert** | [`InsertTab.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/tabs/InsertTab.tsx) | Pages (Cover Page, Blank Page, Page Break), Tables (Interactive grid insert, Table Presets), Illustrations (Pictures from disk, Stock Images, Shapes / Drawing Modal, Icons library, 3D/SmartArt Gallery, Charts), Media (Online Video), Links (Hyperlink Ctrl+K, Bookmark, Cross-reference), Comments (New comment), Header & Footer (Header, Footer, Page Numbers), Text (Text Box, WordArt, Drop Cap), Symbols (Equation editor with KaTeX, Symbol library). |
-| **Design** | [`DesignTab.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/tabs/DesignTab.tsx) | Document Themes (Office, Celestial, Circuit, Damask, etc.), Style Sets (Basic, Elegant, Modern, Centered), Color Palettes, Font Pairings, Paragraph Spacing presets, Page Background (Watermark dialog, Page Color picker, Page Borders dialog). |
-| **Layout** | [`LayoutTab.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/tabs/LayoutTab.tsx) | Page Setup (Margins dropdown & custom dialog, Orientation Portrait/Landscape, Size Letter/A4/Legal, Columns 1/2/3/Left/Right, Breaks Page/Column/Section, Line Numbers, Hyphenation), Paragraph Indents (Left & Right in inches), Paragraph Spacing (Before & After in pt), Arrange (Position, Wrap Text, Bring Forward, Send Backward, Selection Pane, Align, Group, Rotate). |
-| **References** | [`ReferencesTab.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/tabs/ReferencesTab.tsx) | Table of Contents (Automatic tables, Custom TOC dialog), Footnotes (Insert Footnote, Insert Endnote, Next Footnote, Footnote Options), Research (Smart Lookup, Researcher), Citations & Bibliography (Insert Citation, Manage Sources, Citation Style APA/MLA/Chicago, Bibliography), Captions (Insert Caption, Table of Figures), Index (Mark Entry, Insert Index), Table of Authorities. |
-| **Mailings** | [`MailingsTab.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/tabs/MailingsTab.tsx) | Create (Envelopes, Labels dialogs), Start Mail Merge (Letters, Email, Envelopes, Labels, Directory), Select Recipients (Type New List, Use Existing, Outlook Contacts), Write & Insert Fields (Highlight Merge Fields, Address Block, Greeting Line, Insert Merge Field), Preview Results (First, Previous, Record Index, Next, Last, Find Recipient, Auto Check for Errors), Finish & Merge (Edit Individual Documents, Print, Send Email). |
-| **Review** | [`ReviewTab.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/tabs/ReviewTab.tsx) | Proofing (Spelling & Grammar dialog, Thesaurus, Word Count dialog), Speech (Read Aloud), Accessibility (Check Accessibility), Language (Translate, Language preferences), Comments (New Comment, Delete, Previous, Next, Show Comments), Tracking (Track Changes, Display for Review), Compare Documents. |
-| **View** | [`ViewTab.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/tabs/ViewTab.tsx) | Views (Read Mode, Print Layout, Web Layout, Outline View, Draft View), Immersive (Learning Tools / Immersive Reader with Column Width, Page Color, Text Spacing, Syllables, Read Aloud), Page Movement (Vertical vs. Side-to-Side with horizontal scrolling & page turners), Show (Ruler, Gridlines, Navigation Pane), Zoom (Zoom dialog with scaling preview, 100%, One Page, Multiple Pages, Page Width), Window (New Window, Arrange All, Split / Remove Split with draggable resize bar, View Side by Side, Synchronous Scrolling, Reset Window Position, Switch Windows menu), Macros (View Macros dialog & dropdown). |
-| **Copilot** | [`CopilotTab.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/tabs/CopilotTab.tsx) | Quick action to launch the AI Copilot Assistant drawer for drafting, rewriting, summarizing, and document brainstorming. |
-| **Table Design** *(Contextual)* | [`TableDesignTab.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/tabs/TableDesignTab.tsx) | Appears when table is selected. Table Style Options (Header Row, Total Row, Banded Rows, First Column, Last Column, Banded Columns), Table Styles Gallery (Light, Medium, Dark colored styles), Shading, Borders (Borders dropdown, Border Styles, Border Color), Rows & Columns (Insert Above/Below, Insert Left/Right, Delete Row/Col/Table), Cell Alignment. |
-| **SmartArt Design** *(Contextual)* | [`SmartArtDesignTab.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/tabs/SmartArtDesignTab.tsx) | Appears when SmartArt is selected. Create Graphic (Add Shape, Promote, Demote, Text Pane toggle), Layouts (List, Process, Cycle, Hierarchy, Relationship, Matrix, Pyramid), Change Colors theme, Reset Graphic, Arrange & Wrap Text. |
-| **Chart Design** *(Contextual)* | [`ChartDesignTab.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/tabs/ChartDesignTab.tsx) | Appears when Chart is selected. Chart Elements (Title, Legend pos, Data labels), Chart Types (Bar, Column, Line, Pie, Area, Doughnut), Data (Edit Data in Grid), Dimensions (Width & Height in px), Arrange & Text Wrap. |
-| **Picture Format** *(Contextual)* | [`PictureFormatTab.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/tabs/PictureFormatTab.tsx) | Appears when an Image is selected. Adjust (Remove Background, Corrections Brightness/Contrast, Color saturation/tone, Artistic Effects, Reset Picture), Picture Styles (Frames, Soft edges, Shadows), Picture Border & Effects, Alt Text, Size & Crop (Free crop, Aspect Ratio, Crop to Shape), Arrange & Text Wrap. |
-| **Drawing Tools** *(Contextual)* | [`DrawingToolsTab.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/tabs/DrawingToolsTab.tsx) | Appears when an illustration/shape canvas is selected. Shape Styles, Fill Color, Stroke Color, Stroke Width, Edit in Drawing Modal, Delete Illustration. |
+| **Text Commands** | `executeCommand(cmd, val?)` | Standard document command execution (bold, italic, underline, font, etc.). |
+| | `getSelectedText(): string` | Returns currently highlighted plain text. |
+| | `changeCase(type)` | Transforms selection: `'sentence'`, `'lowercase'`, `'uppercase'`, `'capitalize'`, `'toggle'`. |
+| | `clearFormatting()` | Resets all inline formatting to Normal style. |
+| | `sortParagraphs(ascending?)` | Alphabetically sorts selected paragraphs. |
+| | `applyStyle(styleName)` | Applies paragraph style: `'Normal'`, `'Heading 1'`, `'Title'`, `'Quote'`, etc. |
+| | `setUnderlineStyle(style, color?)` | Sets underline pattern: `'single'`, `'double'`, `'dotted'`, `'dashed'`, `'wave'`. |
+| | `setParagraphShading(color)` | Sets background highlight fill for the current paragraph. |
+| | `setParagraphBorder(borderType)` | Toggles paragraph border: `'top'`, `'bottom'`, `'left'`, `'right'`, `'box'`, `'none'`. |
+| | `setTextEffect(effectType)` | Applies WordArt / 3D text effect styling. |
+| | `selectCurrentBlock()` | Expands selection to encompass the entire active paragraph or table cell. |
+| **Clipboard** | `cut()` / `copy()` | Cuts or copies selected text to system clipboard. |
+| | `paste(mode?)` | Pastes with format mode: `'source'`, `'merge'`, or `'text'`. |
+| **Live Previews** | `previewFont(fontFamily)` | Temporarily previews font family on hover without committing to history. |
+| | `previewFontSize(fontSize)` | Temporarily previews font size. |
+| | `previewStyle(styleName)` | Temporarily previews style preset. |
+| | `revertPreview()` | Cancels hover preview and restores original formatting. |
+| **Insert Elements** | `insertHtml(html)` | Injects rich HTML at caret coordinates and triggers layout update. |
+| | `replaceSelection(html)` | Drops replacement HTML in place of active selection range. |
+| | `insertBlankPage()` | Inserts a hard page break with clean initial paragraph. |
+| | `insertPageBreak(style?)` | Inserts page break divider (`'dotted'` or `'solid'`). |
+| | `insertColumnBreak(opts?)` | Inserts column break with custom label and spacing. |
+| | `insertTextBox(style?)` | Injects a floating or inline Word text box. |
+| | `insertWordArt(preset?)` | Injects stylized WordArt text with 3D gradient/reflection. |
+| | `insertBookmark(name)` | Registers a named bookmark at current cursor position. |
+| | `insertLink(url, text?)` | Inserts or updates hyperlink on selection. |
+| | `insertComment(text, author?)` | Attaches a yellow sticky comment to selection. |
+| | `deleteComment(id)` | Deletes comment pin and sticky note. |
+| **Tables** | `insertTable(rows, cols, preset?)` | Creates an interactive grid table with customizable preset styling. |
+| | `formatTable(style, color?)` | Applies table style theme and accent colors. |
+| | `updateTableStyleOptions(opts)` | Toggles header row, total row, banded rows/columns. |
+| | `insertTableRow('above' \| 'below')` | Inserts a new row relative to active cell. |
+| | `insertTableColumn('left' \| 'right')` | Inserts a new column relative to active cell. |
+| | `deleteTableRow()` / `deleteTableColumn()` / `deleteTable()` | Deletes row, column, or entire table. |
+| | `setTableCellShading(color)` | Sets fill color of active cell. |
+| | `setTableCellAlignment(align)` | Sets vertical & horizontal cell text alignment. |
+| | `setTableBorders(borderType)` | Updates cell border lines: `'all'`, `'outside'`, `'inside'`, `'none'`. |
+| | `mergeSelectedCells()` | Merges multi-cell selection into a single cell. |
+| | `splitTableCell()` | Splits active merged cell back into individual cells. |
+| | `distributeColumnsEvenly()` | Equalizes all column widths across the table. |
+| | `resizeTableColumn(colIdx, deltaPx)` | Interactive drag-resizing of column boundaries. |
+| **Graphics & Illustrations** | `insertImage(src, w?, h?)` | Inserts image from data URL or blob. |
+| | `applyPictureStyle(styleId)` | Applies picture frame, soft edge, or shadow preset. |
+| | `applyPictureBorder(color, w?, style?)`| Sets picture border stroke. |
+| | `applyPictureEffect(effectId)` | Applies shadow, reflection, or glow effect. |
+| | `applyPictureCorrection(br, ct)` | Adjusts brightness (-100% to +100%) and contrast. |
+| | `applyPictureColor(preset)` | Color saturation and temperature adjustment. |
+| | `applyPictureCrop(type, val?)` | Crops picture by aspect ratio or freeform bounds. |
+| | `resetPicture()` | Resets image adjustments and crop to original state. |
+| | `insertSmartArt(layout?, theme?)` | Creates interactive SmartArt diagram. |
+| | `updateSmartArtItems(items)` | Updates diagram node hierarchy and text labels. |
+| | `addSmartArtShape()` | Adds node to active SmartArt diagram. |
+| | `promoteSmartArtItem()` / `demoteSmartArtItem()` | Adjusts bullet hierarchy level. |
+| | `insertChart(type?)` | Injects bar, column, line, pie, area, or doughnut chart. |
+| | `updateActiveChart(type, title, ...)` | Updates chart properties and Excel-like series data. |
+| | `insertDrawing(dataUrl, w?, h?, data?)` | Injects freehand drawing or shape from Drawing Modal. |
+| | `rotateElement(deg, flip?, isAbs?)` | Rotates graphic element with 90° snapping. |
+| | `wrapTextElement(mode)` | Sets text wrapping: `'inline'`, `'square'`, `'tight'`, `'behind'`, `'front'`. |
+| | `bringForwardElement()` / `sendBackwardElement()` | Reorders graphic z-index layers. |
+| **Find & Replace** | `findText(query, matchCase?, forward?)` | Searches document and advances active glowing match. |
+| | `findNext(forward?)` | Jumps to next or previous match. |
+| | `replaceText(find, replace, all?, case?)`| Replaces active match or all matches throughout document. |
+| | `replaceWord(old, new, all?)` | Word-boundary search and replace for spellcheck wizard. |
+| | `clearSearch()` | Clears glowing match overlays. |
 
 ---
 
-## 4. Dialogs & Modals Matrix
+## 7. Ribbon Navigation & Contextual Matrix
 
-All 30+ application dialogs reside in `src/components/dialogs/`. Root-level dialogs are registered and rendered via [`AppDialogContainer.tsx`](file:///g:/Apps/Lord-sWords/src/components/dialogs/AppDialogContainer.tsx), while tab-specific contextual dialogs are portaled via [`OfficeRibbon.tsx`](file:///g:/Apps/Lord-sWords/src/components/ribbon/OfficeRibbon.tsx):
+The Ribbon is structured in `src/components/ribbon/` with tab modules in `src/components/ribbon/tabs/`.
 
-| Modal Name | File Path | Trigger / Purpose |
+> [!IMPORTANT]
+> **Cohesion Rule**: Each file in `src/components/ribbon/tabs/` is maintained as a single cohesive unit. Do NOT fragment tab files into smaller sub-files unless explicitly instructed.
+
+### A. Standard Ribbon Tabs
+
+| Tab | Component | Core Groups & Capabilities |
 |---|---|---|
-| **App Dialog Container** | `src/components/dialogs/AppDialogContainer.tsx` | Hosts and provides clean dependency injection for all global application dialogs. |
-| **Find & Replace** | `src/components/dialogs/FindReplaceDialog.tsx` | `Ctrl+H` / Home Tab Find & Replace button. Supports live highlighting of all occurrences throughout the document, glowing active match with outline, prev/next match navigation, match counter badge (`Match X of Y`), single Replace with auto-advance, and Replace All. |
-| **Word Count** | `src/components/dialogs/WordCountDialog.tsx` | Status Bar word count button or Review Tab. Shows pages, words, characters (with/without spaces), paragraphs, lines. |
-| **Font Dialog** | `src/components/dialogs/FontDialog.tsx` | Home Tab Font corner launcher. Advanced font typography, sizing, effects, strikethrough, small caps. |
-| **Paragraph Dialog** | `src/components/dialogs/ParagraphDialog.tsx` | Home Tab Paragraph corner launcher. Alignment, indents, line spacing, spacing before/after. |
-| **Styles Pane** | `src/components/dialogs/StylesDialog.tsx` | Home Tab Styles corner launcher. List of document styles with live preview and apply button. |
-| **Clipboard Pane** | `src/components/dialogs/ClipboardDialog.tsx` | Home Tab Clipboard corner launcher. History of copied items with paste-all and clear. |
-| **Spelling & Grammar** | `src/components/dialogs/SpellingDialog.tsx` | Review Tab or Status Bar proofing button. Full document proofing wizard with suggestions, Ignore, and Add to Dictionary. |
-| **Hyperlink Modal** | `src/components/dialogs/LinkModal.tsx` | `Ctrl+K` or Insert Tab Link button. URL, display text, open in new tab. |
-| **Page Setup** | `src/components/dialogs/PageSetupDialog.tsx` | Layout Tab Page Setup corner launcher or ruler double-click. Modularized with `pagesetup/` subcomponents: Margins, Paper size, Layout (different first page), Columns. |
-| **Page Borders & Shading** | `src/components/dialogs/PageBorderDialog.tsx` | Design Tab Page Borders button. Dedicated to page borders and shading: Presets (Box, Shadow, 3D, Custom, Art), Line styles, Colors, Edge toggles, and Page Shading. |
-| **Watermark Dialog** | `src/components/dialogs/WatermarkDialog.tsx` | Design Tab Watermark button. Text watermark (Confidential, Draft, Urgent, Custom), font, size, angle, opacity, color. |
-| **Columns Dialog** | `src/components/dialogs/ColumnsDialog.tsx` | Layout Tab Columns -> More Columns. Presets (1, 2, 3, Left, Right), custom column count, spacing gap, line between. |
-| **Selection Pane** | `src/components/dialogs/SelectionPane.tsx` | Layout Tab Selection Pane. Displays all shapes, pictures, SmartArt, and illustrations on the page with visibility toggle and layer ordering. |
-| **Drawing Modal** | `src/components/dialogs/DrawingModal.tsx` | Insert Tab Shapes / Drawing Tools. Full canvas freehand drawing, geometric shapes, colors, stroke width. |
-| **Equation Editor** | `src/components/dialogs/EquationModal.tsx` | Insert Tab Equation button. Live KaTeX LaTeX equation editor with mathematical symbol keyboard. |
-| **Symbol Modal** | `src/components/dialogs/SymbolModal.tsx` | Insert Tab Symbol button. Unicode symbol library (currency, math, arrows, latin). |
-| **Icon Library** | `src/components/dialogs/IconLibraryModal.tsx` | Insert Tab Icons button. Searchable SVG icon library with category filtering. |
-| **Stock Images** | `src/components/dialogs/StockImagesModal.tsx` | Insert Tab Stock Images. Curated high-resolution royalty-free photos. |
-| **Online Video** | `src/components/dialogs/OnlineVideoModal.tsx` | Insert Tab Online Video. Embeds responsive YouTube, Vimeo, or web video players. |
-| **SmartArt Gallery** | `src/components/dialogs/SmartArtGalleryModal.tsx` | Insert Tab SmartArt. Category gallery (List, Process, Cycle, Hierarchy, Relationship, Matrix, Pyramid). |
-| **SmartArt Text Pane** | `src/components/dialogs/SmartArtTextPane.tsx` | SmartArt quick action or SmartArt Design tab. Bullet-list text editor synchronizing in real time with diagram shapes. |
-| **Chart Data Modal** | `src/components/dialogs/ChartDataModal.tsx` | Chart quick action "Edit Data". Excel-like spreadsheet grid to edit chart categories and series numbers. |
-| **Picture Crop Dialog** | `src/components/dialogs/PictureCropDialog.tsx` | Image overlay crop button or Picture Format tab. Aspect ratio presets (1:1, 4:3, 16:9), free crop. |
-| **Header & Footer** | `src/components/dialogs/HeaderFooterModal.tsx` | Insert Tab Header/Footer. Custom header/footer text, distance from edge, presets. |
-| **Page Number Dialog** | `src/components/dialogs/PageNumberDialog.tsx` | Insert Tab Page Number button or Backstage Info. Position (top/bottom, left/center/right), format (1, 2, 3 vs. Page X of Y). |
-| **Bookmarks Modal** | `src/components/dialogs/BookmarksModal.tsx` | Insert Tab Bookmark button. Add named bookmarks, delete bookmarks, navigate to bookmark. |
-| **Comment Modal** | `src/components/dialogs/CommentModal.tsx` | Review Tab or Insert Tab Comment button. Add comment text with author and timestamp. |
-| **Table of Contents** | `src/components/dialogs/TableOfContentsDialog.tsx` | References Tab TOC. Formats, heading levels, tab leader dots. |
-| **Smart Lookup Modal** | `src/components/dialogs/SmartLookupModal.tsx` | References Tab Smart Lookup. Web definition, search context, and researcher tool. |
-| **Citation & Sources** | `src/components/dialogs/CitationSourceModal.tsx` | References Tab Manage Sources. Add/edit book, journal, website citations. |
-| **Caption Dialog** | `src/components/dialogs/CaptionDialog.tsx` | References Tab Insert Caption. Figure, Table, Equation captions. |
-| **Cross Reference** | `src/components/dialogs/CrossReferenceDialog.tsx` | References Tab Cross-reference. Link to headings, bookmarks, footnotes, figures. |
-| **Mark Index** | `src/components/dialogs/MarkIndexDialog.tsx` | References Tab Mark Index. Main entry, subentry, cross-reference index marker. |
-| **Mark Authority** | `src/components/dialogs/MarkAuthorityDialog.tsx` | References Tab Mark Citation for Table of Authorities. |
-| **Footnote Options** | `src/components/dialogs/FootnoteOptionsDialog.tsx` | References Tab Footnotes corner launcher. Numbering format, starting number, continuous vs restart. |
-| **Mail Merge Dialogs** | `EnvelopesLabelsDialog.tsx`, `MailMergeRecipientsDialog.tsx`, `AddressBlockDialog.tsx`, `GreetingLineDialog.tsx`, `InsertMergeFieldDialog.tsx`, `MatchFieldsDialog.tsx`, `FindRecipientDialog.tsx`, `CheckErrorsDialog.tsx`, `FinishMergeDialog.tsx` | Full Mailings suite: envelopes printing, CSV/JSON recipient management, field matching, preview, and output generation. |
-| **Zoom Dialog** | `src/components/dialogs/ZoomDialog.tsx` | View Tab Zoom button. Authentic Word 365 Zoom dialog with presets (200%, 100%, 75%, Page width, Text width, Whole page, Many pages), custom percent spinner (10% - 500%), and interactive document preview thumbnail. |
-| **Macros Dialog** | `src/components/dialogs/MacrosDialog.tsx` | View Tab Macros button. Word 365 Macros manager with macro definitions list, VBA code preview, built-in macros (`WordCountReport`, `CleanAllFormatting`, `FormatHeadingsModern`, `InsertTimestampSignature`, `ConvertHeadersUppercase`), run engine, and custom macro creation/deletion. |
-| **Navigation Pane** | `src/components/navigation/NavigationPane.tsx` | View Tab Navigation Pane checkbox or Ctrl+F. Dockable left pane with three tabs: Headings (document outline with jump-to-section), Pages (thumbnail cards with click-to-navigate), and Results (live document search with match excerpts and highlights). |
-| **Native Desktop Modal**| `src/components/dialogs/NativeDesktopModal.tsx` | Tauri native desktop integration status, features, and offline file system details. |
+| **File** | `BackstageView.tsx` | Full-screen backstage: Home, New, Open, Info, Save, Save As, Print, Share, Export, Account, Options. |
+| **Home** | `HomeTab.tsx` | **Clipboard** (Cut, Copy, Paste, Format Painter), **Font** (Family, Size, Grow/Shrink, Case, Bold, Italic, Underline styles, Strikethrough, Sub/Super, Highlight, Color, Clear), **Paragraph** (Bullets, Numbers, Multilevel, Indents, Align, Line Spacing, Shading, Borders), **Styles** (Quick styles gallery), **Editing** (Find, Replace, Select). |
+| **Insert** | `InsertTab.tsx` | **Pages** (Cover Page, Blank Page, Page Break), **Tables** (Grid picker, Excel spreadsheet import), **Illustrations** (Pictures from disk/URL, Stock Photos, Shapes/Drawing, Icons library, SmartArt, Charts), **Media** (Online Video), **Links** (Hyperlink, Bookmark, Cross-reference), **Comments** (New Comment), **Header & Footer** (Header, Footer, Page Number), **Text** (Text Box, WordArt, Drop Cap), **Symbols** (KaTeX Equation, Symbols, Emoji). |
+| **Design** | `DesignTab.tsx` | **Document Formatting** (Themes: Office, Celestial, Circuit, etc.; Style Sets: Basic, Elegant, Modern; Color Palettes; Font Pairings; Paragraph Spacing presets), **Page Background** (Watermark dialog, Page Color picker, Page Borders dialog). |
+| **Layout** | `LayoutTab.tsx` | **Page Setup** (Margins dropdown & Page Setup dialog, Orientation, Size, Columns, Breaks, Line Numbers, Hyphenation), **Paragraph** (Left/Right Indent in inches, Before/After Spacing in pt), **Arrange** (Position, Wrap Text, Bring Forward, Send Backward, Selection Pane, Align, Rotate). |
+| **References** | `ReferencesTab.tsx` | **Table of Contents** (Custom TOC dialog, Add Text, Update Table), **Footnotes** (Insert Footnote, Endnote, Options), **Research** (Smart Lookup), **Citations & Bibliography** (Insert Citation, Manage Sources, APA/MLA style), **Captions** (Insert Caption, Figures), **Index** (Mark Entry, Insert Index), **Table of Authorities**. |
+| **Mailings** | `MailingsTab.tsx` | **Create** (Envelopes, Labels), **Start Mail Merge** (Letters, Email, Envelopes, Labels, Directory), **Select Recipients** (New List, Existing File / Excel import), **Write & Insert Fields** (Highlight Fields, Address Block, Greeting Line, Insert Field), **Preview Results** (First, Prev, Record #, Next, Last, Find, Check Errors), **Finish & Merge** (Edit Individual Docs, Print, Email). |
+| **Review** | `ReviewTab.tsx` | **Proofing** (Spelling & Grammar wizard, Thesaurus, Word Count dialog), **Speech** (Read Aloud), **Accessibility** (Check Accessibility), **Language** (Translate Selection / Document via Translator Pane, Language prefs), **Comments** (New, Delete, Previous, Next), **Tracking** (Track Changes toggle), **Compare**. |
+| **View** | `ViewTab.tsx` | **Views** (Read Mode, Print Layout, Web Layout, Outline, Draft), **Immersive** (Learning Tools: Column Width, Page Color, Text Spacing, Syllables, Read Aloud), **Page Movement** (Vertical vs Side-to-Side), **Show** (Ruler, Gridlines, Navigation Pane), **Zoom** (Zoom Dialog, 100%, One Page, Multiple Pages, Page Width), **Window** (Split / Remove Split with draggable divider, View Side by Side, Synchronous Scrolling, Switch Windows), **Macros** (View / Run Macros). |
+| **Copilot** | `CopilotTab.tsx` | Quick prompts bar: Draft Section, Rewrite & Polish, Summarize Document, Action Items Table, Proofread, Generate Table, and AI Settings trigger. |
+
+### B. Dynamic Contextual Tabs
+Contextual tabs appear automatically when specific document graphics or structures are focused:
+
+| Contextual Tab | Trigger Condition | Component | Key Operations |
+|---|---|---|---|
+| **Table Design** | Cursor inside a table cell | `TableDesignTab.tsx` | Header/Total/Banded rows toggles, Table Styles gallery, Shading picker, Borders dropdown, Row/Column insertions and deletions, Cell alignment, Cell merging. |
+| **SmartArt Design** | SmartArt diagram selected | `SmartArtDesignTab.tsx` | Add Shape, Promote, Demote, Text Pane toggle, Layout selector (List, Process, Cycle, Hierarchy, Matrix, Pyramid), Color Themes, Reset Graphic. |
+| **Chart Design** | Chart element selected | `ChartDesignTab.tsx` | Chart Types (Bar, Column, Line, Pie, Area, Doughnut), Chart Elements (Title, Legend, Data Labels), Edit Data in Spreadsheet Grid, Dimensions. |
+| **Picture Format** | Image selected | `PictureFormatTab.tsx` | Remove Background, Brightness & Contrast corrections, Color saturation, Artistic effects, Picture Styles & borders, Alt Text, Crop (presets & freeform), Text wrap. |
+| **Drawing Tools** | Shape / canvas drawing selected | `DrawingToolsTab.tsx` | Fill color, Stroke color, Stroke width, Shadow effects, Re-open in Drawing Modal, Delete illustration. |
 
 ---
 
-## 5. Backstage System ("File" Tab)
+## 8. Multi-Document Tabs & Right Sidebar System
 
-The Backstage system is located in `src/components/backstage/`. When the app launches or when clicking the blue **File** button on the ribbon, the full-screen view opens:
+### A. Document Tab Bar (`DocumentTabBar.tsx`)
+- **Embedded vs Standalone**: The tab bar is rendered directly inside `OfficeRibbon.tsx` aligned to the right of the tab headers (`embedded={true}`).
+- **Wheel Scrolling**: Horizontal mouse wheel scrolling over tabs without layout jumps.
+- **Dirty State**: Amber indicator dot on tabs with unsaved changes.
+- **Inline Rename**: Double-clicking a tab title transforms it into an inline `<input>`.
+- **Close Safety**: Clicking the `X` button calls `requestCloseTab(tabId)`. If unsaved, `CloseTabConfirmDialog` prompts the user.
+- **Shortcuts**: `Ctrl+T` opens a new blank document tab; `Ctrl+W` requests closing the active tab.
 
-- [`BackstageView.tsx`](file:///g:/Apps/Lord-sWords/src/components/backstage/BackstageView.tsx): Controller component managing file I/O inputs, toast notifications, active section dispatch, keyboard `Escape` handler, and save execution.
-- [`BackstageSidebar.tsx`](file:///g:/Apps/Lord-sWords/src/components/backstage/BackstageSidebar.tsx): Authentic Word navigation sidebar with back arrow, navigation items (Home, New, Open, Info, Save, Save As, Print, Share, Export, Close), and bottom items (Account, Options).
-- **Sections (`src/components/backstage/sections/`)**:
-  - `HomeSection.tsx`: Word 365 Start & Landing page displaying dynamic time-aware greeting ("Good morning / afternoon / evening"), "Blank document" card, featured templates row with "More templates" link, and recent documents list with single-click open and delete actions.
-  - `NewSection.tsx`: Template selector (Blank, Resume, Proposal, Newsletter, Meeting Minutes, Academic Paper) with category filters and search bar.
-  - `OpenSection.tsx`: Local file picker (.docx, .odt, .txt, .html) and recent documents list with delete action.
-  - `SaveAsSection.tsx`: Custom filename input, format card selector (.docx, .pdf, .odt, .txt, .html), direct download execution.
-  - `PrintSection.tsx`: Live sheet print preview, printer selector, copies counter, page range, orientation, and paper size.
-  - `ShareSection.tsx`: Copy web link, copy rich HTML for email clients, compose mail with attachment preview, system share sheet.
-  - `ExportSection.tsx`: Dedicated format export cards with descriptions for DOCX, PDF, ODT, TXT, HTML.
-  - `CloseSection.tsx`: Close document handler with save prompt.
-  - `AccountSection.tsx`: Executive user info, subscription status, Office Theme selector (Colorful, Dark, Light, System).
-  - `OptionsSection.tsx`: Word Options tabbed dialog (General, Display, Proofing, Save, Language, Advanced).
-  - `CloseModal.tsx`: Unsaved changes confirmation modal.
+### B. Right Sidebar (`DocumentTabsSidebar.tsx`)
+A dockable, collapsible right-hand panel with two operational tabs:
+1. **Open Documents**: Displays all active tabs with unsaved indicators, rename buttons, close buttons, and a "New Document" button.
+2. **Outline**: Parses `TauriDocxService.getEngine().document.body` for headings (`heading_level 1-6`), rendering an interactive outline tree. Clicking a heading calculates its target page sheet and smoothly scrolls the canvas directly to that section.
 
 ---
 
-## 6. Document Canvas & Page Layout Engine
+## 9. Import, Export & Data Processing Pipeline
 
-The canvas rendering pipeline is located in `src/components/canvas/` and backed by `src/services/nativeDocxEngine.ts`:
-
-- [`DocumentCanvas.tsx`](file:///g:/Apps/Lord-sWords/src/components/canvas/DocumentCanvas.tsx):
-  - Hardware-accelerated 2D canvas per page sheet (`HTMLCanvasElement`).
-  - Virtualized rendering based on zoom factor (`metadata.zoom`).
-  - Invisible `<textarea>` tethered directly to the caret coordinates (`CaretRect`) to capture IME, keystrokes, navigation, and clipboard events.
-  - Blinking vertical blue caret.
-  - Imperative handle (`DocumentCanvasHandle`) exposing 40+ editing and formatting commands to `App.tsx`.
-- [`ReadModeView.tsx`](file:///g:/Apps/Lord-sWords/src/components/canvas/ReadModeView.tsx):
-  - Distraction-free, centered reading mode disabling editing tools and maximizing readability.
-- [`CanvasCommentItem.tsx`](file:///g:/Apps/Lord-sWords/src/components/canvas/CanvasCommentItem.tsx):
-  - Floating yellow speech icon and expandible sticky note with folded kink, author, timestamp, selected snippet, and delete button.
-- [`CanvasIllustrationItem.tsx`](file:///g:/Apps/Lord-sWords/src/components/canvas/CanvasIllustrationItem.tsx):
-  - Interactive HTML graphic wrapper for SmartArt, Charts, Equations, and Drawings.
-  - Freeform dragging, 8 resize handles with live dimension badge pill, circular rotation handle with 90° snap detection, and floating quick action bar.
-- [`HorizontalRuler.tsx`](file:///g:/Apps/Lord-sWords/src/components/canvas/HorizontalRuler.tsx):
-  - Top margin ruler synchronized with canvas scroll and zoom.
-  - Interactive markers for Left Margin, Right Margin, First-Line Indent, and Hanging Indent.
-  - Tab Stop Selector button cycling through Left (`⌐`), Center (`┴`), Right (`¬`), Decimal (`┴·`), and Bar (`│`) tab stops.
-- [`SpellingPopover.tsx`](file:///g:/Apps/Lord-sWords/src/components/canvas/SpellingPopover.tsx):
-  - Contextual proofing menu on misspelled word click with spellcheck suggestions, Ignore Once, Ignore All, and Add to Dictionary.
+| Format | Source / Library | Implementation File | Key Features & Output |
+|---|---|---|---|
+| **DOCX (Import)** | JSZip + DOMParser | `src/lib/docxOpenXmlImporter.ts` | Decodes `.docx` packages directly in browser/desktop. Extracts `document.xml`, `numbering.xml` (bullets/numbers), `styles.xml`, images (`media/`), SmartArt vector models, charts, equations, tables (widths, borders, shading, colspan), and margins. Dispatches `native-docx-undo-redo` for instant canvas repaint. |
+| **DOCX (Export)** | docx npm package | `src/lib/exportEngine.ts` | Generates official ISO/IEC 29500 & ECMA-376 compliant OpenXML `.docx` files natively editable in Microsoft Word, LibreOffice, and Google Docs without corruption prompts. Supports recursive inline formatting trees (`walkNodes`), precise margin-to-twip conversions, high-DPI rasterized illustrations with roundtrip metadata, tables, headings, and lists. |
+| **RTF (Export)** | Native string builder | `src/lib/rtfExport.ts` | Produces RTF 1.5 specification compliant `.rtf` files supported by Windows WordPad, macOS TextEdit, Word, and LibreOffice. Handles signed 16-bit unicode escapes (`\uN?`), fonts, and tables. |
+| **Markdown (Export)**| Native DOM walker | `src/lib/markdownExport.ts` | Cleanly converts document AST/HTML into GitHub Flavored Markdown (`.md`) with tables, headers, code, blockquotes, and lists. |
+| **ODT (Export)** | JSZip + XML builder | `src/lib/odtExport.ts` | Generates OpenDocument Text XML packages compliant with OASIS ODT standard. |
+| **PDF (Export)** | Canvas 2D / Print API | `src/services/printService.ts` & `src/lib/pdfExport.ts` | High-resolution multi-page PDF generation via direct canvas vector rendering or `window.print` styling with page break preservation. |
+| **Spreadsheet Data Wizard** | SheetJS (XLSX) | `src/lib/spreadsheetImporter.ts` & `DataImportModal.tsx` | Parses Excel (`.xlsx`, `.xls`) and CSV files. Wizard allows converting sheets into: 1) Styled HTML Tables (with presets: Office Blue, Light Grid, Modern Minimal, Dark Header, Zebra), 2) Interactive Charts with auto-detected categories/series, or 3) Mail Merge Recipients with automatic field mapping. |
 
 ---
 
-## 7. Global State Management (`src/store/documentStore.ts`)
+## 10. AI Copilot, Multilingual & Desktop Intelligence
 
-The store uses Zustand (`useDocumentStore`) and contains the following slices:
+### A. Copilot Engine (`src/services/aiService.ts` & `server.ts`)
+- **Multi-Provider BYOK (Bring Your Own Key)**:
+  - **Google Gemini**: Direct API calls to `generativelanguage.googleapis.com` or fallback to `/api/gemini/generate` Express proxy. Supports `gemini-2.5-flash`, `gemini-2.5-pro`, etc.
+  - **OpenAI**: `api.openai.com/v1/chat/completions` (`gpt-4o`, `gpt-4o-mini`).
+  - **Anthropic Claude**: `api.anthropic.com/v1/messages`.
+  - **Custom / Local LLMs**: Ollama, LM Studio, vLLM, DeepSeek via OpenAI-compatible endpoints.
+- **Action Dispatcher**: `draft`, `rewrite`, `concise`, `elaborate`, `summarize`, `action_items`, `proofread`, `table`, `translate`.
+- **Output Sanitizer (`cleanAiHtml`)**: Strips markdown code fences (` ```html `) and normalizes output to pure HTML blocks (`<p>`, `<h1>`, `<table>`, `<ul>`) ready for instant insertion into the document canvas.
 
-| State Slice | Description & Key Properties |
-|---|---|
-| **Document Content & Metadata** | `content` (HTML string), `metadata` (title, author, margins, orientation, pageSize, zoom, pageBorder, watermark, columns, columnGap, columnLineBetween, differentFirstPage, pageNumberFormat, pageNumberPosition). |
-| **History & Undo/Redo** | `undoHistory`, `redoHistory`, `canUndo`, `canRedo`, `undo()`, `redo()`, `maxHistorySteps`. |
-| **UI & View Mode** | `activeTab`, `isBackstageOpen`, `backstageActiveSection`, `isCopilotOpen`, `viewMode` (`print` \| `web`), `webViewport` (`desktop` \| `tablet` \| `mobile` \| `fluid`), `isReadMode`, `isRulerVisible`, `isDarkCanvas`, `appTheme` (`colorful` \| `dark` \| `light` \| `system`). |
-| **Pagination** | `currentPage`, `totalPages`, `setCurrentPage()`, `setTotalPages()`. |
-| **Active Selection Formatting** | `activeFormatting` (bold, italic, underline, strikethrough, fontFamily, fontSize, color, highlight, align, listType). |
-| **Mail Merge** | `mailMergeType`, `recipients`, `currentRecipientIndex`, `isPreviewResultsActive`, `isMergeFieldHighlighted`, `fieldMappings`. |
-| **Modal Visibility Flags** | Individual boolean flags for each dialog (e.g. `isFontDialogOpen`, `isParagraphDialogOpen`, `isPageSetupDialogOpen`, `isPageBorderDialogOpen`, `isWatermarkDialogOpen`, etc.). |
+### B. Translator Pane (`src/components/dialogs/TranslatorPane.tsx`)
+- Resizable right-hand sidebar modeled after Microsoft Word 365 Translator.
+- Translates **Selection** or **Entire Document** into 100+ languages via `translateWithGoogleTranslate` with automatic source language detection.
+- Provides side-by-side preview with "Insert at Cursor", "Replace Selection", or "Open as New Translated Document".
 
----
-
-## 8. Services & Import / Export Engines
-
-- [`nativeDocxEngine.ts`](file:///g:/Apps/Lord-sWords/src/services/nativeDocxEngine.ts):
-  - Top-level unified engine facade inheriting through the full hierarchy (`DocxReferenceEngine` -> `DocxDesignEngine` -> `DocxMediaEngine` -> `DocxTableEngine` -> `DocxFormattingEngine` -> `DocxEditingEngine` -> `DocxSelectionEngine` -> `DocxBaseEngine`).
-  - Contains search & replace logic (`searchDocument`, `findNextMatch`, `selectSearchMatch`, `findText`, `replaceText`, `replaceWord`).
-  - Re-exports all AST types, units, factory helpers, layout, hit-testing, and engine classes for complete backwards compatibility.
-- **DOCX Engine Submodules (`src/services/docx/`)**:
-  - [`docxTypes.ts`](file:///g:/Apps/Lord-sWords/src/services/docx/docxTypes.ts): TypeScript AST interfaces for document blocks, paragraphs, runs, inline tables, media, bookmarks, comments, undo history, and selection models.
-  - [`docxUnits.ts`](file:///g:/Apps/Lord-sWords/src/services/docx/docxUnits.ts): Pure unit conversion utilities (`twipsToPt`, `ptToTwips`, `twipsToPx`, `pxToTwips`, `ptToPx`, `pxToPt`, `getPageDimensionsPx`) and Canvas-based text measurement with cache.
-  - [`docxFactory.ts`](file:///g:/Apps/Lord-sWords/src/services/docx/docxFactory.ts): Factories to generate default clean runs, paragraphs, and blank documents.
-  - [`docxLayout.ts`](file:///g:/Apps/Lord-sWords/src/services/docx/docxLayout.ts): Complete typography and layout engine (`layoutDocxDocument`). Performs multi-page word wrap, table cell layout, line fragments, paragraph borders (`border_edges`), watermarks, headers/footers, and produces `PageDisplayList` objects.
-  - [`docxHitTest.ts`](file:///g:/Apps/Lord-sWords/src/services/docx/docxHitTest.ts): Precise 2D coordinate-to-caret hit testing (`hitTestLayout`, `getCaretRectFromPos`).
-  - [`docxHtmlConverter.ts`](file:///g:/Apps/Lord-sWords/src/services/docx/docxHtmlConverter.ts): Bidirectional conversion between standard HTML and native Docx AST (`htmlToDocx`, `docxToHtml`).
-  - **Class Hierarchy (`src/services/docx/engine/`)**:
-    - [`docxBaseEngine.ts`](file:///g:/Apps/Lord-sWords/src/services/docx/engine/docxBaseEngine.ts): Document state, layout caching, undo/redo snapshots, hit-testing, and coordinate translation.
-    - [`docxSelectionEngine.ts`](file:///g:/Apps/Lord-sWords/src/services/docx/engine/docxSelectionEngine.ts): Selection ranges, caret movements, word/line/paragraph bounding boxes, and active formatting queries.
-    - [`docxEditingEngine.ts`](file:///g:/Apps/Lord-sWords/src/services/docx/engine/docxEditingEngine.ts): Typing text, customizable page break labels via direct keyboard editing, backspace, forward delete, selection deletion, paragraph splitting, line breaks, page breaks, HTML insertion.
-    - [`docxFormattingEngine.ts`](file:///g:/Apps/Lord-sWords/src/services/docx/engine/docxFormattingEngine.ts): Font styling, run toggles (bold/italic/underline/strikethrough/sub/super), paragraph alignment, line spacing, margins, individual paragraph borders & shading, WordArt styles.
-    - [`docxTableEngine.ts`](file:///g:/Apps/Lord-sWords/src/services/docx/engine/docxTableEngine.ts): Table insertions, row/column addition & deletion, cell merging, table borders, and cell shading.
-    - [`docxMediaEngine.ts`](file:///g:/Apps/Lord-sWords/src/services/docx/engine/docxMediaEngine.ts): Picture insertions, live resizing, cropping, artistic effects, corrections, shadows/reflections/glow, SmartArt creation & styling, Chart insertions & types, Shape drawings, alignment & rotation.
-    - [`docxDesignEngine.ts`](file:///g:/Apps/Lord-sWords/src/services/docx/engine/docxDesignEngine.ts): Office themes, style sets, color palettes, page margins, orientation, paper sizes, page borders, and watermarks.
-    - [`docxReferenceEngine.ts`](file:///g:/Apps/Lord-sWords/src/services/docx/engine/docxReferenceEngine.ts): Bookmarks, comments, Table of Contents generation, footnotes, endnotes, citations, bibliography, captions, and index entries.
-- [`tauriDocxService.ts`](file:///g:/Apps/Lord-sWords/src/services/tauriDocxService.ts):
-  - Bridge connecting UI components to either native Tauri backend IPC commands or the embedded high-performance engine (`localEngine`).
-- [`docxOpenXmlImporter.ts`](file:///g:/Apps/Lord-sWords/src/lib/docxOpenXmlImporter.ts):
-  - Decodes `.docx` OpenXML ZIP packages directly in browser/desktop: extracts `document.xml`, `numbering.xml` (bullet points & sequential numbering formats), `styles.xml`, images (`media/`), SmartArt vector models, charts, equations, tables (with column widths, cell borders, shading, colspan), and margins in inches.
-  - Automatically loads parsed documents into `TauriDocxService` and dispatches `native-docx-undo-redo` for instant canvas rendering.
-- [`exportEngine.ts`](file:///g:/Apps/Lord-sWords/src/lib/exportEngine.ts):
-  - `exportToDocx`: Generates official ISO/IEC 29500 & ECMA-376 compliant OpenXML `.docx` files natively importable and editable in Microsoft Word, Wordcraft, LibreOffice, and Google Docs without corruption prompts or unreadable content warnings.
-  - Implements recursive inline formatting trees (`walkNodes`), precise margin-to-twip conversions (1440 twips/inch), high-DPI rasterized illustration runs with roundtrip metadata, tables, headings, and lists.
-  - Global `Ctrl+S` / `Cmd+S` and Quick Access Toolbar Save icon trigger immediate local backup and `.docx` package generation.
-  - `exportToPdf`: High-resolution vector PDF export via `window.print` or canvas rasterization.
-  - `exportToOdt`: OpenDocument Text XML ZIP generation.
-  - `exportToTxt` & `exportToHtml`: Clean text and standalone styled HTML exports.
-- [`spellChecker.ts`](file:///g:/Apps/Lord-sWords/src/lib/spellChecker.ts) & [`spellcheck.worker.ts`](file:///g:/Apps/Lord-sWords/src/workers/spellcheck.worker.ts):
-  - High-speed dictionary Trie covering 50,000+ words.
-  - Offloaded to a Web Worker to ensure 60fps typing without UI thread stutter.
-  - Supports user-added custom dictionary words stored in localStorage.
-- [`microservices.ts`](file:///g:/Apps/Lord-sWords/src/services/microservices.ts):
-  - Integration with `@google/genai` (Gemini models) providing Copilot chat, document rewriting, translation, and text expansion.
+### C. Tauri Desktop & File Associations (`src-tauri/` & `useDocxOpener.ts`)
+- **Cold Start**: Double-clicking a `.docx`, `.odt`, `.rtf`, `.txt`, or `.html` file launches DocuWord Pro, loads the file content via Rust `read_file_bytes`, replaces the initial blank tab, and auto-dismisses the Backstage view.
+- **Warm Start**: Double-clicking another file while the app is already open sends a single-instance event with the file path, opening it in a new tab without reloading the window.
 
 ---
 
-## 9. Cheatsheet: How to Safely Edit Features
+## 11. AI Agent Developer Playbook: How-To Recipes
 
-### A. Adding a New Button to a Ribbon Tab
-1. Open the respective tab in `src/components/ribbon/tabs/` (e.g., `HomeTab.tsx` or `InsertTab.tsx`).
-2. **Do not break or split the tab file**. Locate the appropriate ribbon group `<div>`.
-3. Add your button using icons from `src/components/icons/OfficeIcons.tsx` or `lucide-react`.
-4. Connect the action to `onExecuteCommand` or trigger a method on `canvasRef.current` / `useDocumentStore`.
+### Recipe 1: Adding a New Ribbon Button
+1. Open the target tab file in `src/components/ribbon/tabs/` (e.g. `HomeTab.tsx`).
+2. **Do not split or refactor the tab file**. Locate the appropriate ribbon group `<div>`.
+3. Pick an SVG icon from `src/components/icons/OfficeIcons.tsx` or `lucide-react`.
+4. Connect the button's `onClick` handler:
+   - If calling an imperative canvas command: pass through `onExecuteCommand('myCommand', value)` or call `canvasRef.current?.myCommand()`.
+   - If toggling global state or a dialog: call `useDocumentStore.getState().setMyDialogOpen(true)`.
 
-### B. Adding or Modifying a Modal Dialog
-1. If modifying **Page Setup**: Edit `src/components/dialogs/pagesetup/` subcomponents.
-2. If modifying **Page Borders & Shading**: Edit `src/components/dialogs/pageborder/` subcomponents.
-3. If creating a new global dialog: Create the modal in `src/components/dialogs/`, add its toggle state in `src/store/documentStore.ts`, and register it in `src/components/dialogs/AppDialogContainer.tsx`.
+### Recipe 2: Adding a New Modal Dialog
+1. Create your modal component in `src/components/dialogs/MyNewDialog.tsx` (using Office styling tokens: `bg-dialog-bg`, `text-dialog-text`, `border-dialog-border`).
+2. Add its visibility flag and setter in `src/store/documentStore.ts`:
+   ```typescript
+   isMyNewDialogOpen: boolean;
+   setMyNewDialogOpen: (open: boolean) => void;
+   ```
+3. Register the dialog in `src/components/dialogs/AppDialogContainer.tsx`.
+4. Trigger it from any ribbon tab or hotkey by calling `useDocumentStore.getState().setMyNewDialogOpen(true)`.
 
-### C. Modifying Backstage Views
-1. To change an existing section (e.g., Info, Print, Export): Edit the corresponding file in `src/components/backstage/sections/`.
-2. To add a new navigation item: Add its definition to `src/components/backstage/BackstageSidebar.tsx` and render the section in `src/components/backstage/BackstageView.tsx`.
+### Recipe 3: Adding a New Canvas Editing / Formatting Command
+1. Define the method in `DocumentCanvasHandle` in `src/components/canvas/canvasUtils.ts`.
+2. Implement the method in `useImperativeHandle` inside `src/components/canvas/DocumentCanvas.tsx`.
+3. If mutating the document AST:
+   - Always call `engine.pushUndoSnapshot()` first.
+   - Mutate `engine.document`.
+   - Call `engine.refreshLayout()`.
+   - Call `setPages([...engine.pages])`.
+   - Trigger `notifySelectionChange()` and `markUnsaved()`.
 
-### D. Modifying Canvas Drawing or Overlays
-1. For HTML-based overlay graphics (SmartArt, Charts, Drawings): Edit `src/components/canvas/CanvasIllustrationItem.tsx`.
-2. For Comment pins and notes: Edit `src/components/canvas/CanvasCommentItem.tsx`.
-3. For low-level 2D canvas drawing (text runs, borders, squiggles): Edit `renderPageCanvas` in `src/components/canvas/DocumentCanvas.tsx` or helpers in `canvasUtils.ts`.
+### Recipe 4: Adding a New Document Exporter
+1. Create your exporter function in `src/lib/myFormatExport.ts` taking `(title: string, htmlContent: string, options?: any) => Blob`.
+2. Register the format in `src/components/backstage/sections/ExportSection.tsx` and `SaveAsSection.tsx`.
+3. Call `file-saver`'s `saveAs(blob, `${title}.ext`)`.
+
+### Recipe 5: Handling Multi-Document Tabs in Code
+- To open a file in a new tab:
+  ```typescript
+  const tabId = useDocumentStore.getState().openNewDocumentTab({
+    title: 'My File.docx',
+    content: htmlContent,
+  });
+  ```
+- To switch tabs safely: `useDocumentStore.getState().switchDocumentTab(tabId)`.
+- To close with unsaved check: `useDocumentStore.getState().requestCloseTab(tabId)`.
+
+---
+
+## 12. Golden Rules, Invariants & Anti-Patterns
+
+> [!CAUTION]
+> **Violating these invariants will cause regressions in document layout, history, or desktop builds:**
+
+1. **Tab File Cohesion**: Keep all ribbon tab components in `src/components/ribbon/tabs/` as self-contained, unified files. Never split `HomeTab.tsx`, `InsertTab.tsx`, etc., into dozens of sub-files.
+2. **Undo History Integrity**: Never mutate `engine.document` without first calling `this.pushUndoSnapshot()`. Bypassing snapshots breaks `Ctrl+Z` / `Ctrl+Y` and the visual history popovers in the Titlebar.
+3. **Typography Unit Exactness**: Never mix twips, points, and pixels without conversion functions (`twipsToPt`, `ptToTwips`, `twipsToPx`, `pxToTwips`). Standard conversion: `1 inch = 1440 twips = 72 pt = 96 px`.
+4. **Canvas Split Pane Isolation**: When rendering a secondary split canvas, always pass `isSecondarySplit={true}` to prevent secondary instances from stealing keyboard events, window wheel listeners, or dispatching conflicting undo events.
+5. **No 1-Second Interval Thrashing**: Never implement 1-second polling intervals in global React hooks. Timers like `useAutoSave` must run on clean `30 * 1000ms` intervals to prevent CPU spikes and typing stutter.
+6. **Zero-DOM-Reflow Stats**: Fast text statistics calculations must use the memoized `computeStats(html)` function in `documentStore.ts`. Avoid creating temporary DOM nodes (`document.createElement('div')`) on every keystroke.
+7. **System Execution Guardrail**: Never run system shutdown, reboot, logoff, or sleep commands autonomously.
 
 ---
 

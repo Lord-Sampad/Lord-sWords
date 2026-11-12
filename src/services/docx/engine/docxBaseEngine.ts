@@ -1,4 +1,4 @@
-import { PageDisplayList, CaretRect } from '../../tauriDocxService';
+import { PageDisplayList, CaretRect, RectItem } from '../../tauriDocxService';
 import {
   DocPosition,
   SelectionRange,
@@ -165,7 +165,7 @@ export class DocxBaseEngine {
       return true;
     }
     const lastBlock = this.document.body[this.document.body.length - 1];
-    if (lastBlock.type === 'table') {
+    if (lastBlock.type === 'table' || (lastBlock.type === 'paragraph' && lastBlock.data.is_code_block)) {
       this.document.body.push({ type: 'paragraph', data: createDefaultParagraph('') });
       return true;
     }
@@ -225,6 +225,31 @@ export class DocxBaseEngine {
       res.pos.table_cell = undefined;
       this.caret = res.pos;
       return this.getCaretRect();
+    }
+
+    // If landed on a code block, but click is outside below the code block rect:
+    if (block && block.type === 'paragraph' && block.data.is_code_block) {
+      const codeRect = this.pages[pageIdx]?.items.find(
+        (it): it is ({ type: 'Rect' } & RectItem) =>
+          it.type === 'Rect' && it.block_idx === res.pos.block_idx
+      );
+      if (codeRect && y > codeRect.y + codeRect.height + 4) {
+        if (res.pos.block_idx + 1 < this.document.body.length && this.document.body[res.pos.block_idx + 1].type === 'paragraph') {
+          res.pos.block_idx += 1;
+        } else {
+          this.document.body.splice(res.pos.block_idx + 1, 0, {
+            type: 'paragraph',
+            data: createDefaultParagraph(''),
+          });
+          this.refreshLayout();
+          res.pos.block_idx += 1;
+        }
+        res.pos.run_idx = 0;
+        res.pos.char_offset = 0;
+        res.pos.table_cell = undefined;
+        this.caret = res.pos;
+        return this.getCaretRect();
+      }
     }
 
     this.caret = res.pos;

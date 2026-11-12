@@ -194,19 +194,72 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
     return marginLeftPx + colIdx * (columnWidthPx + columnGapPx);
   }
 
+  function getBulletString(
+    listType: 'bullet' | 'number',
+    level: number,
+    counter: number,
+    customStyle?: string | null
+  ): string {
+    if (listType === 'bullet') {
+      if (customStyle === 'circle') return '◦';
+      if (customStyle === 'square') return '▪';
+      if (customStyle === 'dash') return '–';
+      if (customStyle === 'arrow') return '›';
+      const bulletGlyphs = ['•', '◦', '▪', '–', '›'];
+      return bulletGlyphs[level % bulletGlyphs.length] || '•';
+    } else {
+      const lvl = level % 5;
+      if (lvl === 0) {
+        return `${counter}.`;
+      } else if (lvl === 1) {
+        const letter = String.fromCharCode(97 + ((counter - 1) % 26));
+        return `${letter}.`;
+      } else if (lvl === 2) {
+        const romans = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii'];
+        return `${romans[counter - 1] || counter}.`;
+      } else if (lvl === 3) {
+        const letter = String.fromCharCode(65 + ((counter - 1) % 26));
+        return `${letter}.`;
+      } else {
+        const romans = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+        return `${romans[counter - 1] || counter}.`;
+      }
+    }
+  }
+
   // Iterate Block Elements
-  let listNumberCounter = 0;
+  const listCounters: number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  let lastListType: 'bullet' | 'number' | null = null;
+  let lastListId: string | null = null;
+
   for (let blockIdx = 0; blockIdx < doc.body.length; blockIdx++) {
     const block = doc.body[blockIdx];
 
     if (block.type === 'paragraph') {
-      if (block.data.list_type === 'number') {
-        listNumberCounter++;
+      const p = block.data;
+      if (p.list_type === 'number') {
+        const lvl = Math.min(8, Math.max(0, p.list_level || 0));
+        const listId = p.list_id || 'default_num_list';
+        if (lastListType !== 'number' || (p.list_id && p.list_id !== lastListId)) {
+          listCounters.fill(0);
+        }
+        listCounters[lvl]++;
+        for (let k = lvl + 1; k < listCounters.length; k++) {
+          listCounters[k] = 0;
+        }
+        lastListType = 'number';
+        lastListId = listId;
+      } else if (p.list_type === 'bullet') {
+        lastListType = 'bullet';
       } else {
-        listNumberCounter = 0;
+        listCounters.fill(0);
+        lastListType = null;
+        lastListId = null;
       }
     } else {
-      listNumberCounter = 0;
+      listCounters.fill(0);
+      lastListType = null;
+      lastListId = null;
     }
 
     if (block.type === 'page_break') {
@@ -598,7 +651,11 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
               if (isHeader && cellFill && cellFill !== 'transparent') {
                 runColor = isColorDark(cellFill) ? '#FFFFFF' : '#0F172A';
               }
-              const fontPt = r.font_size_pt || 10.5;
+              const isSub = Boolean(r.subscript);
+              const isSuper = Boolean(r.superscript);
+              const scale = (isSub || isSuper) ? 0.7 : 1.0;
+              const effectiveFontPt = Math.max(6, Math.round((r.font_size_pt || 10.5) * scale));
+              const fontPt = effectiveFontPt;
               const fontPx = ptToPx(fontPt);
               const fragLineH = Math.max(18, Math.round(fontPx * 1.3));
               if (fragLineH > curLineHeight) curLineHeight = fragLineH;
@@ -728,11 +785,14 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             const baselineY = lineY + Math.round(line.lineHeight * 0.72);
 
             for (const frag of line.fragments) {
+              const isSub = Boolean(frag.run.subscript);
+              const isSuper = Boolean(frag.run.superscript);
+              const vertShift = isSuper ? -ptToPx(frag.run.font_size_pt || 10.5) * 0.35 : (isSub ? ptToPx(frag.run.font_size_pt || 10.5) * 0.20 : 0);
               currentPage.items.push({
                 type: 'Text',
                 id: `${cell.id}-r${frag.runIdx}-c${frag.charStart}`,
                 x: curX,
-                y: baselineY,
+                y: baselineY + vertShift,
                 text: frag.text,
                 font_family: frag.run.font_family || 'Calibri',
                 font_size_px: frag.fontPx,
@@ -740,6 +800,8 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
                 italic: Boolean(frag.run.italic),
                 underline: Boolean(frag.run.underline),
                 strikethrough: Boolean(frag.run.strikethrough),
+                subscript: isSub,
+                superscript: isSuper,
                 color: frag.runColor,
                 highlight: frag.run.highlight || null,
                 text_effect: frag.run.text_effect || null,
@@ -770,23 +832,31 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
 
     if (block.type === 'paragraph') {
       const p = block.data;
+      const level = Math.min(8, Math.max(0, p.list_level || 0));
       let indentLeft = twipsToPx(p.indent_left_twips || 0);
-      if (p.list_type && indentLeft < 24) {
-        indentLeft = 24;
+      if (p.list_type && indentLeft < (24 + level * 24)) {
+        indentLeft = 24 + level * 24;
       }
       const indentRight = twipsToPx(p.indent_right_twips || 0);
       const firstLineIndent = twipsToPx(p.first_line_twips || 0);
-      const spaceBefore = twipsToPx(p.spacing_before_twips !== undefined ? p.spacing_before_twips : 0);
-      const spaceAfter = twipsToPx(p.spacing_after_twips !== undefined ? p.spacing_after_twips : 0);
-      const lineMultiplier = Math.max(1.0, p.line_spacing_multiplier || 1.15);
+      const prevBlock = blockIdx > 0 ? doc.body[blockIdx - 1] : null;
+      const nextBlock = blockIdx + 1 < doc.body.length ? doc.body[blockIdx + 1] : null;
+      const isPrevCode = prevBlock && prevBlock.type === 'paragraph' && Boolean(prevBlock.data.is_code_block);
+      const isNextCode = nextBlock && nextBlock.type === 'paragraph' && Boolean(nextBlock.data.is_code_block);
 
-      cursorY += spaceBefore;
+      const spaceBefore = twipsToPx(p.spacing_before_twips !== undefined ? p.spacing_before_twips : (isPrevCode ? 0 : 0));
+      const spaceAfter = twipsToPx(p.spacing_after_twips !== undefined ? p.spacing_after_twips : (isNextCode ? 0 : 0));
+      const lineMultiplier = Math.max(1.0, p.line_spacing_multiplier || (p.is_code_block ? 1.25 : 1.15));
+
+      cursorY += isPrevCode ? 0 : spaceBefore;
 
       const hasBorderEdges = Boolean(p.border_edges && (p.border_edges.top || p.border_edges.bottom || p.border_edges.left || p.border_edges.right));
-      const hasBorder = Boolean(p.border && p.border !== 'none') || hasBorderEdges;
-      const isBoxed = Boolean(p.is_textbox || p.background_color || hasBorder);
-      const padX = isBoxed ? (p.padding_pt ? ptToPx(p.padding_pt) : (p.is_textbox ? 16 : 8)) : 0;
-      const padY = isBoxed ? (p.padding_pt ? ptToPx(p.padding_pt) * 0.75 : (p.is_textbox ? 12 : 4)) : 0;
+      const hasBorder = Boolean(p.border && p.border !== 'none') || hasBorderEdges || Boolean(p.is_code_block);
+      const isBoxed = Boolean(p.is_textbox || p.background_color || hasBorder || p.is_code_block);
+      const padX = isBoxed ? (p.padding_pt ? ptToPx(p.padding_pt) : (p.is_code_block ? 14 : (p.is_textbox ? 16 : 8))) : 0;
+      const padY = isBoxed ? (p.padding_pt ? ptToPx(p.padding_pt) * 0.75 : (p.is_code_block ? 8 : (p.is_textbox ? 12 : 4))) : 0;
+
+      const bulletStr = p.list_type ? getBulletString(p.list_type, level, listCounters[level] || 1, p.list_style) : '';
 
       const hasAnyText = p.runs.some((r) => r.text.replace(/\r?\n/g, '').length > 0);
       if (!hasAnyText) {
@@ -805,12 +875,15 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         const boxWidth = Math.max(80, boxRight - boxLeft);
 
         if (isBoxed) {
-          const strokeWidth = p.border_width_pt ? ptToPx(p.border_width_pt) : (p.is_textbox ? 1.5 : 1);
-          const strokeColor = hasBorder ? (p.border_color || '#185ABD') : (p.is_textbox ? '#CBD5E1' : null);
-          const fillColor = p.background_color || (p.is_textbox ? '#FFFFFF' : null);
+          const strokeWidth = p.border_width_pt ? ptToPx(p.border_width_pt) : (p.is_code_block ? 1 : (p.is_textbox ? 1.5 : 1));
+          const strokeColor = p.is_code_block ? (p.border_color || '#CBD5E1') : (hasBorder ? (p.border_color || '#185ABD') : (p.is_textbox ? '#CBD5E1' : null));
+          const fillColor = p.is_code_block ? (p.background_color || '#F8FAFC') : (p.background_color || (p.is_textbox ? '#FFFFFF' : null));
+          const boxRadius = p.is_code_block ? ((isPrevCode || isNextCode) ? 0 : 4) : (p.is_textbox ? 8 : 0);
 
           let effectiveEdges = p.border_edges;
-          if (!effectiveEdges && p.border && p.border !== 'none') {
+          if (p.is_code_block) {
+            effectiveEdges = { top: !isPrevCode, bottom: !isNextCode, left: true, right: true };
+          } else if (!effectiveEdges && (p.border && p.border !== 'none')) {
             if (p.border === 'bottom') effectiveEdges = { top: false, bottom: true, left: false, right: false };
             else if (p.border === 'top') effectiveEdges = { top: true, bottom: false, left: false, right: false };
             else if (p.border === 'left') effectiveEdges = { top: false, bottom: false, left: true, right: false };
@@ -827,7 +900,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             fill_color: fillColor,
             stroke_color: strokeColor,
             stroke_width: strokeWidth,
-            radius: p.is_textbox ? 8 : 0,
+            radius: boxRadius,
             border_edges: effectiveEdges,
             shadow: Boolean(p.is_textbox),
             block_idx: blockIdx,
@@ -857,7 +930,6 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         const baselineY = cursorY + padY + fontSizePx * 0.85;
 
         if (p.list_type) {
-          const bulletStr = p.list_type === 'number' ? `${listNumberCounter}.` : '•';
           const bulletW = measureText(bulletStr, 'Calibri', 11, false, false);
           currentPage.items.push({
             type: 'Bullet',
@@ -866,10 +938,13 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             text: bulletStr,
             font_size_px: fontSizePx,
             color: '#1E293B',
+            level: level,
+            list_type: p.list_type || undefined,
           });
         }
 
-        const placeholderText = primaryRun.placeholder || p.placeholder || (p.is_textbox ? 'Type your text here...' : null);
+        const placeholderText = primaryRun.placeholder || p.placeholder || (p.is_textbox ? 'Type your text here...' : (p.is_code_block ? '// Type code here...' : null));
+        const defaultFont = p.is_code_block ? 'Consolas' : (primaryRun.font_family || 'Calibri');
 
         currentPage.items.push({
           type: 'Text',
@@ -878,12 +953,15 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           y: baselineY,
           text: '',
           placeholder: placeholderText,
-          font_family: primaryRun.font_family,
+          font_family: defaultFont,
           font_size_px: fontSizePx,
           bold: primaryRun.bold,
           italic: primaryRun.italic,
           underline: primaryRun.underline,
           strikethrough: primaryRun.strikethrough,
+          subscript: primaryRun.subscript,
+          superscript: primaryRun.superscript,
+          is_code_block: Boolean(p.is_code_block),
           color: primaryRun.color,
           highlight: primaryRun.highlight,
           text_effect: primaryRun.text_effect || null,
@@ -894,7 +972,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           height_px: lineHeight,
         });
 
-        cursorY += totalBoxHeight + spaceAfter;
+        cursorY += totalBoxHeight + (isNextCode ? 0 : spaceAfter);
         continue;
       }
 
@@ -909,7 +987,12 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
 
       for (let rIdx = 0; rIdx < p.runs.length; rIdx++) {
         const run = p.runs[rIdx];
-        const fontSizePx = ptToPx(run.font_size_pt);
+        const isSub = Boolean(run.subscript);
+        const isSuper = Boolean(run.superscript);
+        const scale = (isSub || isSuper) ? 0.7 : 1.0;
+        const effectiveFontSizePt = Math.max(6, Math.round(run.font_size_pt * scale));
+        const fontSizePx = ptToPx(effectiveFontSizePt);
+        const runFontFamily = p.is_code_block ? (run.font_family || 'Consolas') : (run.font_family || 'Calibri');
         const text = run.text;
         let charStart = 0;
 
@@ -942,8 +1025,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           if (lIdx > 0) {
             // Explicit soft line break: flush current line
             const lineHeight = curLineMaxFontSize * lineMultiplier;
-            const isBulletLine = lines.length === 0 && (p.list_type === 'bullet' || p.list_type === 'number');
-            const bulletStr = p.list_type === 'number' ? `${listNumberCounter}.` : '•';
+            const isBulletLine = lines.length === 0 && Boolean(p.list_type);
             lines.push({
               fragments: curLineFrags.length > 0 ? curLineFrags : [{
                 run,
@@ -973,22 +1055,21 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           const lineSegment = textLines[lIdx];
           if (!lineSegment) continue;
 
-          const words = isBookmarkTag ? [lineSegment] : lineSegment.split(/(?<=\s)/);
+          const words = isBookmarkTag ? [lineSegment] : (p.is_code_block ? lineSegment.split(/(?<=\t| )/) : lineSegment.split(/(?<=\s)/));
 
           for (const word of words) {
             if (!word) continue;
             const wordWidth = measureText(
               word,
-              run.font_family,
-              run.font_size_pt,
+              runFontFamily,
+              effectiveFontSizePt,
               run.bold,
               run.italic
             );
 
             if (curLineWidth + wordWidth > effectiveMaxWidth && curLineFrags.length > 0) {
               const lineHeight = curLineMaxFontSize * lineMultiplier;
-              const isBulletLine = lines.length === 0 && (p.list_type === 'bullet' || p.list_type === 'number');
-              const bulletStr = p.list_type === 'number' ? `${listNumberCounter}.` : '•';
+              const isBulletLine = lines.length === 0 && Boolean(p.list_type);
               lines.push({
                 fragments: curLineFrags,
                 width: curLineWidth,
@@ -1026,8 +1107,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
 
       if (curLineFrags.length > 0) {
         const lineHeight = curLineMaxFontSize * lineMultiplier;
-        const isBulletLine = lines.length === 0 && (p.list_type === 'bullet' || p.list_type === 'number');
-        const bulletStr = p.list_type === 'number' ? `${listNumberCounter}.` : '•';
+        const isBulletLine = lines.length === 0 && Boolean(p.list_type);
         lines.push({
           fragments: curLineFrags,
           width: curLineWidth,
@@ -1053,12 +1133,15 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
       }
 
       if (isBoxed) {
-        const strokeWidth = p.border_width_pt ? ptToPx(p.border_width_pt) : (p.is_textbox ? 1.5 : 1);
-        const strokeColor = hasBorder ? (p.border_color || '#185ABD') : (p.is_textbox ? '#CBD5E1' : null);
-        const fillColor = p.background_color || (p.is_textbox ? '#FFFFFF' : null);
+        const strokeWidth = p.border_width_pt ? ptToPx(p.border_width_pt) : (p.is_code_block ? 1 : (p.is_textbox ? 1.5 : 1));
+        const strokeColor = p.is_code_block ? (p.border_color || '#CBD5E1') : (hasBorder ? (p.border_color || '#185ABD') : (p.is_textbox ? '#CBD5E1' : null));
+        const fillColor = p.is_code_block ? (p.background_color || '#F8FAFC') : (p.background_color || (p.is_textbox ? '#FFFFFF' : null));
+        const boxRadius = p.is_code_block ? ((isPrevCode || isNextCode) ? 0 : 4) : (p.is_textbox ? 8 : 0);
 
         let effectiveEdges = p.border_edges;
-        if (!effectiveEdges && p.border && p.border !== 'none') {
+        if (p.is_code_block) {
+          effectiveEdges = { top: !isPrevCode, bottom: !isNextCode, left: true, right: true };
+        } else if (!effectiveEdges && (p.border && p.border !== 'none')) {
           if (p.border === 'bottom') effectiveEdges = { top: false, bottom: true, left: false, right: false };
           else if (p.border === 'top') effectiveEdges = { top: true, bottom: false, left: false, right: false };
           else if (p.border === 'left') effectiveEdges = { top: false, bottom: false, left: true, right: false };
@@ -1075,7 +1158,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           fill_color: fillColor,
           stroke_color: strokeColor,
           stroke_width: strokeWidth,
-          radius: p.is_textbox ? 8 : 0,
+          radius: boxRadius,
           border_edges: effectiveEdges,
           shadow: Boolean(p.is_textbox),
           block_idx: blockIdx,
@@ -1115,22 +1198,26 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         }
 
         if (line.isBullet) {
-          const bulletStr = p.list_type === 'number' ? `${listNumberCounter}.` : '•';
-          const bulletW = measureText(bulletStr, 'Calibri', 11, false, false);
+          const bulletW = measureText(line.bulletText || bulletStr, 'Calibri', 11, false, false);
           currentPage.items.push({
             type: 'Bullet',
             x: Math.max(marginLeftPx, lineX - bulletW - 6),
             y: lineCursorY + line.ascent,
-            text: bulletStr,
+            text: line.bulletText || bulletStr,
             font_size_px: line.bulletFontSizePx || 14,
             color: '#1E293B',
+            level: level,
+            list_type: p.list_type || undefined,
           });
         }
 
         let fragX = lineX;
         for (let fIdx = 0; fIdx < line.fragments.length; fIdx++) {
           const frag = line.fragments[fIdx];
-          const baselineY = lineCursorY + line.ascent;
+          const isSub = Boolean(frag.run.subscript);
+          const isSuper = Boolean(frag.run.superscript);
+          const vertShift = isSuper ? -ptToPx(frag.run.font_size_pt) * 0.35 : (isSub ? ptToPx(frag.run.font_size_pt) * 0.20 : 0);
+          const baselineY = lineCursorY + line.ascent + vertShift;
 
           currentPage.items.push({
             type: 'Text',
@@ -1138,12 +1225,15 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             x: fragX,
             y: baselineY,
             text: frag.text,
-            font_family: frag.run.font_family,
+            font_family: p.is_code_block ? (frag.run.font_family || 'Consolas') : (frag.run.font_family || 'Calibri'),
             font_size_px: frag.fontSizePx,
             bold: frag.run.bold,
             italic: frag.run.italic,
             underline: frag.run.underline,
             strikethrough: frag.run.strikethrough,
+            subscript: isSub,
+            superscript: isSuper,
+            is_code_block: Boolean(p.is_code_block),
             color: frag.run.color,
             highlight: frag.run.highlight,
             text_effect: frag.run.text_effect || null,
@@ -1186,7 +1276,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         lineCursorY += line.height;
       }
 
-      cursorY += totalBoxHeight + spaceAfter;
+      cursorY += totalBoxHeight + (isNextCode ? 0 : spaceAfter);
     }
   }
 

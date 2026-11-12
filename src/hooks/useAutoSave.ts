@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useDocumentStore } from '../store/documentStore';
 
 export const AUTOSAVE_INTERVAL_SECONDS = 30;
@@ -9,50 +9,25 @@ export const AUTOSAVE_INTERVAL_SECONDS = 30;
  * and creates a disaster-recovery backup snapshot to prevent any data loss.
  */
 export function useAutoSave() {
-  const {
-    isAutoSaveEnabled,
-    hasUnsavedChanges,
-    saveDocumentLocally,
-    setIsAutoSaving,
-    autoSaveCountdownSeconds,
-    setAutoSaveCountdown,
-  } = useDocumentStore();
+  const isAutoSaveEnabled = useDocumentStore((state) => state.isAutoSaveEnabled);
 
-  const countdownRef = useRef(AUTOSAVE_INTERVAL_SECONDS);
-
-  // Sync ref with store state
-  useEffect(() => {
-    countdownRef.current = autoSaveCountdownSeconds;
-  }, [autoSaveCountdownSeconds]);
-
-  // Periodic 30-second auto-save interval and countdown
+  // Periodic 30-second auto-save interval (no 1-second interval thrashing)
   useEffect(() => {
     if (!isAutoSaveEnabled) return;
 
     const timer = setInterval(() => {
-      const nextCount = countdownRef.current - 1;
-
-      if (nextCount <= 0) {
-        // Reset countdown to 30 seconds
-        countdownRef.current = AUTOSAVE_INTERVAL_SECONDS;
-        setAutoSaveCountdown(AUTOSAVE_INTERVAL_SECONDS);
-
-        const state = useDocumentStore.getState();
-        if (state.hasUnsavedChanges && state.isAutoSaveEnabled) {
-          // Visual saving indicator
-          state.setIsAutoSaving(true);
-          setTimeout(() => {
-            state.saveDocumentLocally(true);
-          }, 350);
-        }
-      } else {
-        countdownRef.current = nextCount;
-        setAutoSaveCountdown(nextCount);
+      const state = useDocumentStore.getState();
+      if (state.hasUnsavedChanges && state.isAutoSaveEnabled) {
+        // Visual saving indicator
+        state.setIsAutoSaving(true);
+        setTimeout(() => {
+          state.saveDocumentLocally(true);
+        }, 350);
       }
-    }, 1000);
+    }, AUTOSAVE_INTERVAL_SECONDS * 1000);
 
     return () => clearInterval(timer);
-  }, [isAutoSaveEnabled, setAutoSaveCountdown]);
+  }, [isAutoSaveEnabled]);
 
   // Zero-loss protection: auto-save on tab close, reload, or tab blur
   useEffect(() => {

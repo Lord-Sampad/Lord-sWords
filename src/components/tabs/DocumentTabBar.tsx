@@ -1,16 +1,22 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Plus, X, FileText, Check, Copy } from 'lucide-react';
+import { Plus, X, FileText, Check, Copy, Columns, PanelRightOpen, PanelRightClose } from 'lucide-react';
 import { useDocumentStore, DocumentTab } from '../../store/documentStore';
 
-export const DocumentTabBar: React.FC = () => {
+export interface DocumentTabBarProps {
+  embedded?: boolean;
+}
+
+export const DocumentTabBar: React.FC<DocumentTabBarProps> = ({ embedded = false }) => {
   const documentTabs = useDocumentStore((state) => state.documentTabs || []);
   const activeTabId = useDocumentStore((state) => state.activeTabId);
   const switchDocumentTab = useDocumentStore((state) => state.switchDocumentTab);
-  const closeDocumentTab = useDocumentStore((state) => state.closeDocumentTab);
+  const requestCloseTab = useDocumentStore((state) => state.requestCloseTab);
   const openNewDocumentTab = useDocumentStore((state) => state.openNewDocumentTab);
   const renameDocumentTab = useDocumentStore((state) => state.renameDocumentTab);
   const isSplitWindowActive = useDocumentStore((state) => state.isSplitWindowActive);
   const splitOrientation = useDocumentStore((state) => state.splitOrientation);
+  const isRightSidebarOpen = useDocumentStore((state) => state.isRightSidebarOpen);
+  const toggleRightSidebar = useDocumentStore((state) => state.toggleRightSidebar);
 
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
@@ -55,6 +61,118 @@ export const DocumentTabBar: React.FC = () => {
     }
   };
 
+  if (embedded) {
+    return (
+      <div
+        className="flex items-center gap-1 select-none text-xs ml-auto shrink-0 max-w-[500px]"
+        onWheel={handleWheel}
+      >
+        {/* Scrollable Tab Heads Container */}
+        <div
+          ref={scrollContainerRef}
+          className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 max-w-[420px]"
+        >
+          {documentTabs.map((tab, idx) => {
+            const isActive = tab.id === activeTabId;
+            const isEditing = editingTabId === tab.id;
+
+            return (
+              <div
+                key={tab.id}
+                onClick={() => {
+                  if (!isActive) switchDocumentTab(tab.id);
+                }}
+                onDoubleClick={(e) => startRename(tab, e)}
+                className={`group relative flex items-center gap-1.5 px-2.5 h-[27px] rounded-t-md transition-all cursor-pointer shrink-0 max-w-[140px] min-w-[70px] border-t-2 ${
+                  isActive
+                    ? 'bg-white dark:bg-[#1E1E1E] border-t-[#185ABD] dark:border-t-blue-400 text-[#185ABD] dark:text-blue-400 font-semibold shadow-xs border-x border-slate-200 dark:border-slate-700/60'
+                    : 'bg-black/5 dark:bg-white/5 border-t-transparent text-slate-600 dark:text-slate-400 hover:bg-black/10 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-slate-200 border-x border-transparent'
+                }`}
+                title={`${tab.title} (Double-click to rename)`}
+              >
+                {/* Document Icon (Word Blue) */}
+                <FileText
+                  className={`w-3 h-3 shrink-0 ${
+                    isActive ? 'text-[#185ABD] dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'
+                  }`}
+                />
+
+                {/* Title or Inline Edit Input */}
+                {isEditing ? (
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    value={editingTitle}
+                    onChange={(e) => setEditingTitle(e.target.value)}
+                    onBlur={() => commitRename(tab.id)}
+                    onKeyDown={(e) => handleKeyDown(e, tab.id)}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full text-[11px] bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-[#185ABD] rounded px-1 py-0 outline-none font-normal"
+                  />
+                ) : (
+                  <span className="truncate text-[11px] leading-tight select-none">
+                    {tab.title || `Doc ${idx + 1}`}
+                  </span>
+                )}
+
+                {/* Dirty / Unsaved Changes Indicator Dot */}
+                {tab.hasUnsavedChanges && (
+                  <span
+                    className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
+                    title="Document has unsaved changes"
+                  />
+                )}
+
+                {/* Close Tab Button */}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    requestCloseTab(tab.id);
+                  }}
+                  className={`p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition shrink-0 ml-auto ${
+                    isActive ? 'opacity-80 hover:opacity-100' : 'opacity-0 group-hover:opacity-80'
+                  }`}
+                  title="Close Tab (Ctrl+W)"
+                >
+                  <X className="w-2.5 h-2.5" />
+                </button>
+              </div>
+            );
+          })}
+
+          {/* Plus Button to open a new document tab */}
+          <button
+            onClick={() => openNewDocumentTab()}
+            className="flex items-center justify-center w-6 h-6 rounded hover:bg-black/10 dark:hover:bg-white/10 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition cursor-pointer shrink-0"
+            title="New Document Tab (Ctrl+T)"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Toggle Right Documents Sidebar Button */}
+        <button
+          onClick={toggleRightSidebar}
+          className={`p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 transition cursor-pointer shrink-0 ${
+            isRightSidebarOpen ? 'text-[#185ABD] dark:text-blue-400 bg-black/5 dark:bg-white/5' : 'text-slate-500 dark:text-slate-400'
+          }`}
+          title={isRightSidebarOpen ? 'Collapse Documents Sidebar' : 'Expand Open Documents Sidebar'}
+        >
+          {isRightSidebarOpen ? <PanelRightClose className="w-3.5 h-3.5" /> : <PanelRightOpen className="w-3.5 h-3.5" />}
+        </button>
+
+        {/* Split Window Indicator Badge */}
+        {isSplitWindowActive && (
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950/60 text-[#185ABD] dark:text-blue-300 font-medium text-[10px] shrink-0 border border-blue-200 dark:border-blue-800">
+            <Columns className="w-2.5 h-2.5" />
+            <span>Split</span>
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  // Standalone mode fallback
   return (
     <div
       className="flex items-center justify-between h-[34px] px-2 bg-[#f3f4f6] dark:bg-[#1f1f23] border-b border-[#e5e7eb] dark:border-[#2d2d32] select-none text-xs z-20 shrink-0 transition-colors"
@@ -83,10 +201,8 @@ export const DocumentTabBar: React.FC = () => {
               }`}
               title={`${tab.title} (Double-click to rename)`}
             >
-              {/* Document Icon (Word Blue) */}
               <FileText className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[#185abd] dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'}`} />
 
-              {/* Title or Inline Edit Input */}
               {isEditing ? (
                 <input
                   ref={inputRef}
@@ -104,7 +220,6 @@ export const DocumentTabBar: React.FC = () => {
                 </span>
               )}
 
-              {/* Dirty / Unsaved Changes Indicator Dot */}
               {tab.hasUnsavedChanges && (
                 <span
                   className="w-2 h-2 rounded-full bg-amber-500 shrink-0 transition-opacity"
@@ -112,11 +227,10 @@ export const DocumentTabBar: React.FC = () => {
                 />
               )}
 
-              {/* Close Tab Button */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  closeDocumentTab(tab.id);
+                  requestCloseTab(tab.id);
                 }}
                 className={`p-0.5 rounded hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition shrink-0 ml-auto ${
                   isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
@@ -129,7 +243,6 @@ export const DocumentTabBar: React.FC = () => {
           );
         })}
 
-        {/* Plus Button to open a new document tab */}
         <button
           onClick={() => openNewDocumentTab()}
           className="flex items-center justify-center w-7 h-7 rounded hover:bg-slate-200 dark:hover:bg-[#2d2d32] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition cursor-pointer shrink-0 ml-0.5"
@@ -139,7 +252,6 @@ export const DocumentTabBar: React.FC = () => {
         </button>
       </div>
 
-      {/* Right-side Status / Quick Tools */}
       <div className="flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-800 shrink-0 text-[11px] text-slate-500 dark:text-slate-400">
         {isSplitWindowActive && (
           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950/60 text-[#185abd] dark:text-blue-300 font-medium text-[10.5px]">

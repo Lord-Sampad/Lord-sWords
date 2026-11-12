@@ -32,6 +32,7 @@ import { MacrosDialog } from './MacrosDialog';
 import { CopilotSettingsDialog } from '../copilot/CopilotSettingsDialog';
 import { OfficeMessageDialog } from './OfficeMessageDialog';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
+import { CloseTabConfirmDialog } from './CloseTabConfirmDialog';
 import { InsertTableDialog } from './InsertTableDialog';
 import { InsertPictureUrlDialog } from './InsertPictureUrlDialog';
 import { CommentModal } from './CommentModal';
@@ -99,6 +100,7 @@ export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
     <div className="no-print" style={{ display: 'contents' }}>
       <OfficeMessageDialog />
       <UnsavedChangesDialog />
+      <CloseTabConfirmDialog />
       {onInsertTable && <InsertTableDialog onInsertTable={onInsertTable} />}
       {onInsertPicture && <InsertPictureUrlDialog onInsertPicture={onInsertPicture} />}
       {onInsertComment && (
