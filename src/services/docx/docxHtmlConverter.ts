@@ -904,6 +904,11 @@ export function docxToHtml(doc: DocxDocument): string {
             const cDate = cMeta?.date || '';
             t = `<span class="doc-comment-highlight" data-comment-id="${r.comment_id}" data-comment="${cText}" data-author="${cAuthor}" data-date="${cDate}" style="background-color: #FEF08A; border-bottom: 2px solid #EAB308;">${t}</span>`;
           }
+          if (r.revision_type === 'insert') {
+            t = `<ins class="doc-tracked-insert" data-revision-id="${r.revision_id}" data-author="${r.revision_author || 'Author'}" data-date="${r.revision_date || ''}" style="color: #059669; text-decoration: underline;">${t}</ins>`;
+          } else if (r.revision_type === 'delete') {
+            t = `<del class="doc-tracked-delete" data-revision-id="${r.revision_id}" data-author="${r.revision_author || 'Author'}" data-date="${r.revision_date || ''}" style="color: #E11D48; text-decoration: line-through;">${t}</del>`;
+          }
           return t;
         })
         .join('');

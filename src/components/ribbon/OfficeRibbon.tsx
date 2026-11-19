@@ -151,6 +151,7 @@ interface RibbonProps {
   // Mailings Tab
   onInsertMergeField?: (fieldName: string) => void;
   selectedText?: string;
+  onReplaceSelection?: (html: string) => void;
 }
 
 export const OfficeRibbon: React.FC<RibbonProps> = ({
@@ -239,6 +240,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   onDeleteDrawing,
   onInsertMergeField,
   selectedText = '',
+  onReplaceSelection,
 }) => {
   const {
     activeTab,
@@ -639,7 +641,14 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
             />
           )}
 
-          {activeTab === 'copilot' && <CopilotTab />}
+          {activeTab === 'copilot' && (
+            <CopilotTab
+              selectedText={selectedText}
+              onInsertHtml={onInsertHtml}
+              onReplaceSelection={onReplaceSelection}
+              onExecuteCommand={onExecuteCommand}
+            />
+          )}
 
           {activeTab === 'table_design' && isTableActive && (
             <TableDesignTab

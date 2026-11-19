@@ -12,19 +12,27 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  EyeOff,
   History,
   Check,
   X,
   GitCompare,
   Lock,
+  Unlock,
   ShieldCheck,
+  ShieldAlert,
   AlertCircle,
   Sparkles,
   ChevronDown,
   MousePointerClick,
+  CheckCheck,
+  Pause,
+  Play,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 import { translateWithGoogleTranslate } from '../../../services/aiService';
+import { TauriDocxService } from '../../../services/tauriDocxService';
+import { reviewService } from '../../../services/reviewService';
 
 export interface ReviewTabProps {
   onOpenCommentModal?: () => void;
@@ -44,74 +52,70 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
     content,
     setCopilotOpen,
     setTranslatorPaneOpen,
+    isSpellCheckEnabled,
+    toggleSpellCheck,
+    isTrackChangesActive,
+    toggleTrackChanges,
+    isTrackChangesPaused,
+    togglePauseTrackChanges,
+    trackedRevisions,
+    activeRevisionId,
+    setActiveRevisionId,
+    acceptRevision,
+    rejectRevision,
+    acceptAllRevisions,
+    rejectAllRevisions,
+    isReviewingPaneOpen,
+    toggleReviewingPane,
+    setReviewingPaneOpen,
+    isDocumentProtected,
+    setRestrictEditingDialogOpen,
+    setCompareDialogOpen,
+    setAccessibilityDialogOpen,
+    setThesaurusDialogOpen,
+    isCommentsVisible,
+    toggleCommentsVisible,
+    activeCommentId,
+    setActiveCommentId,
+    activeTabId,
+    showMessageBox,
+    setCommentModalOpen,
   } = useDocumentStore();
 
   // Speech (Read Aloud) State
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
 
-  // Thesaurus Dialog State
-  const [isThesaurusOpen, setIsThesaurusOpen] = useState(false);
-  const [thesaurusWord, setThesaurusWord] = useState('');
-  const [thesaurusResults, setThesaurusResults] = useState<{ word: string; synonyms: string[] }[]>([]);
-
-  // Tracking & Accessibility State
-  const [isTrackChangesActive, setIsTrackChangesActive] = useState(false);
-  const [isReviewingPaneOpen, setIsReviewingPaneOpen] = useState(false);
+  // Dropdown States
   const [isProofingLangMenuOpen, setIsProofingLangMenuOpen] = useState(false);
   const [isTranslateMenuOpen, setIsTranslateMenuOpen] = useState(false);
+  const [isDeleteCommentMenuOpen, setIsDeleteCommentMenuOpen] = useState(false);
+  const [isAcceptMenuOpen, setIsAcceptMenuOpen] = useState(false);
+  const [isRejectMenuOpen, setIsRejectMenuOpen] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState('English (United States)');
-  const [accessibilityNotice, setAccessibilityNotice] = useState<string | null>(null);
+  const [currentCommentId, setCurrentCommentId] = useState<string | null>(null);
 
   // Close menus on outside click
   useEffect(() => {
     const handleOutsideClick = () => {
       setIsProofingLangMenuOpen(false);
       setIsTranslateMenuOpen(false);
+      setIsDeleteCommentMenuOpen(false);
+      setIsAcceptMenuOpen(false);
+      setIsRejectMenuOpen(false);
     };
-    if (isProofingLangMenuOpen || isTranslateMenuOpen) {
-      window.addEventListener('click', handleOutsideClick);
-      return () => window.removeEventListener('click', handleOutsideClick);
-    }
-  }, [isProofingLangMenuOpen, isTranslateMenuOpen]);
-
-  // Common synonyms dictionary for instant client-side lookup
-  const COMMON_SYNONYMS: Record<string, string[]> = {
-    good: ['excellent', 'superior', 'commendable', 'virtuous', 'skillful', 'proficient'],
-    bad: ['poor', 'inferior', 'substandard', 'defective', 'unfavorable'],
-    great: ['magnificent', 'outstanding', 'distinguished', 'exceptional', 'grand'],
-    big: ['large', 'substantial', 'massive', 'colossal', 'extensive', 'enormous'],
-    small: ['compact', 'minor', 'modest', 'diminutive', 'petite'],
-    fast: ['rapid', 'swift', 'speedy', 'brisk', 'expeditious'],
-    important: ['crucial', 'vital', 'essential', 'paramount', 'significant', 'imperative'],
-    create: ['generate', 'develop', 'produce', 'compose', 'originate'],
-    change: ['alter', 'modify', 'transform', 'adjust', 'revise'],
-    help: ['assist', 'support', 'aid', 'facilitate', 'serve'],
-    show: ['demonstrate', 'display', 'illustrate', 'exhibit', 'reveal'],
-    use: ['utilize', 'employ', 'apply', 'adopt', 'operate'],
-  };
-
-  const handleThesaurusLookup = (searchWord?: string) => {
-    const word = (searchWord || selectedText || '').trim().toLowerCase();
-    setThesaurusWord(word || 'important');
-    const matched = COMMON_SYNONYMS[word] || [
-      `synonym of ${word}`,
-      `equivalent of ${word}`,
-      `alternative expression`,
-    ];
-    setThesaurusResults([
-      {
-        word: word || 'important',
-        synonyms: matched,
-      },
-    ]);
-    setIsThesaurusOpen(true);
-  };
+    window.addEventListener('click', handleOutsideClick);
+    return () => window.removeEventListener('click', handleOutsideClick);
+  }, []);
 
   // Read Aloud Handler
   const handleToggleReadAloud = () => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      useDocumentStore.getState().showMessageBox({ title: 'Read Aloud', message: 'Speech synthesis is not supported on this device/environment.', type: 'warning' });
+      showMessageBox({
+        title: 'Read Aloud',
+        message: 'Speech synthesis is not supported on this device/environment.',
+        type: 'warning',
+      });
       return;
     }
 
@@ -126,10 +130,9 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
       return;
     }
 
-    // Start speaking text
-    const textToSpeak = (selectedText && selectedText.trim().length > 0)
+    const textToSpeak = selectedText && selectedText.trim().length > 0
       ? selectedText
-      : (content || 'Your document is ready for review.');
+      : (content?.replace(/<[^>]+>/g, ' ').trim() || 'Your document is ready for review.');
 
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(textToSpeak);
@@ -168,27 +171,217 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
     };
   }, []);
 
-  // Accessibility Check
-  const handleCheckAccessibility = () => {
-    setAccessibilityNotice('Accessibility Check: All images have descriptive structure. High-contrast typography verified.');
-    setTimeout(() => {
-      setAccessibilityNotice(null);
-    }, 4500);
+  // Comments Navigation & Deletion Handlers
+  const handlePrevComment = () => {
+    const all = TauriDocxService.getAllComments(activeTabId);
+    if (all.length === 0) {
+      showMessageBox({
+        title: 'Comments',
+        message: 'No comments found in this document.',
+        type: 'info',
+      });
+      return;
+    }
+    const curId = activeCommentId || currentCommentId;
+    const curIdx = all.findIndex((c) => c.id === curId);
+    const nextIdx = curIdx <= 0 ? all.length - 1 : curIdx - 1;
+    const target = all[nextIdx];
+    setCurrentCommentId(target.id);
+    setActiveCommentId(target.id);
+    if (!isCommentsVisible) {
+      toggleCommentsVisible();
+    }
+    window.dispatchEvent(new CustomEvent('focus-comment', { detail: { id: target.id, commentId: target.id } }));
+  };
+
+  const handleNextComment = () => {
+    const all = TauriDocxService.getAllComments(activeTabId);
+    if (all.length === 0) {
+      showMessageBox({
+        title: 'Comments',
+        message: 'No comments found in this document.',
+        type: 'info',
+      });
+      return;
+    }
+    const curId = activeCommentId || currentCommentId;
+    const curIdx = all.findIndex((c) => c.id === curId);
+    const nextIdx = curIdx === -1 || curIdx >= all.length - 1 ? 0 : curIdx + 1;
+    const target = all[nextIdx];
+    setCurrentCommentId(target.id);
+    setActiveCommentId(target.id);
+    if (!isCommentsVisible) {
+      toggleCommentsVisible();
+    }
+    window.dispatchEvent(new CustomEvent('focus-comment', { detail: { id: target.id, commentId: target.id } }));
+  };
+
+  const handleDeleteCurrentComment = () => {
+    const all = TauriDocxService.getAllComments(activeTabId);
+    if (all.length === 0) {
+      showMessageBox({
+        title: 'Delete Comment',
+        message: 'No comments exist in this document to delete.',
+        type: 'info',
+      });
+      return;
+    }
+    const targetId = activeCommentId || currentCommentId || all[0]?.id;
+    if (targetId) {
+      TauriDocxService.deleteComment(targetId, activeTabId);
+      setCurrentCommentId(null);
+      setActiveCommentId(null);
+      window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+      window.dispatchEvent(new CustomEvent('review-comments-updated'));
+    }
+  };
+
+  const handleDeleteAllComments = () => {
+    const all = TauriDocxService.getAllComments(activeTabId);
+    if (all.length === 0) return;
+    TauriDocxService.deleteAllComments(activeTabId);
+    setCurrentCommentId(null);
+    setActiveCommentId(null);
+    window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+    window.dispatchEvent(new CustomEvent('review-comments-updated'));
+  };
+
+  // Revisions Navigation & Accept / Reject Handlers
+  const handlePrevRevision = () => {
+    if (trackedRevisions.length === 0) {
+      showMessageBox({
+        title: 'Revisions',
+        message: 'There are no pending tracked changes in this document.',
+        type: 'info',
+      });
+      return;
+    }
+    const curIdx = trackedRevisions.findIndex((r) => r.id === activeRevisionId);
+    const nextIdx = curIdx <= 0 ? trackedRevisions.length - 1 : curIdx - 1;
+    const target = trackedRevisions[nextIdx];
+    setActiveRevisionId(target.id);
+    if (!isReviewingPaneOpen) {
+      setReviewingPaneOpen(true);
+    }
+    window.dispatchEvent(
+      new CustomEvent('focus-revision', { detail: { id: target.id, text: target.text, revision: target } })
+    );
+  };
+
+  const handleNextRevision = () => {
+    if (trackedRevisions.length === 0) {
+      showMessageBox({
+        title: 'Revisions',
+        message: 'There are no pending tracked changes in this document.',
+        type: 'info',
+      });
+      return;
+    }
+    const curIdx = trackedRevisions.findIndex((r) => r.id === activeRevisionId);
+    const nextIdx = curIdx === -1 || curIdx >= trackedRevisions.length - 1 ? 0 : curIdx + 1;
+    const target = trackedRevisions[nextIdx];
+    setActiveRevisionId(target.id);
+    if (!isReviewingPaneOpen) {
+      setReviewingPaneOpen(true);
+    }
+    window.dispatchEvent(
+      new CustomEvent('focus-revision', { detail: { id: target.id, text: target.text, revision: target } })
+    );
+  };
+
+  const handleAcceptCurrent = () => {
+    if (trackedRevisions.length === 0) {
+      showMessageBox({
+        title: 'Revisions',
+        message: 'There are no pending tracked changes in this document.',
+        type: 'info',
+      });
+      return;
+    }
+    const targetId = activeRevisionId || trackedRevisions[0]?.id;
+    if (targetId) {
+      acceptRevision(targetId);
+    }
+  };
+
+  const handleRejectCurrent = () => {
+    if (trackedRevisions.length === 0) {
+      showMessageBox({
+        title: 'Revisions',
+        message: 'There are no pending tracked changes in this document.',
+        type: 'info',
+      });
+      return;
+    }
+    const targetId = activeRevisionId || trackedRevisions[0]?.id;
+    if (targetId) {
+      rejectRevision(targetId);
+    }
+  };
+
+  const handleAcceptNext = () => {
+    if (trackedRevisions.length === 0) {
+      showMessageBox({
+        title: 'Revisions',
+        message: 'There are no pending tracked changes in this document.',
+        type: 'info',
+      });
+      return;
+    }
+    const curIdx = trackedRevisions.findIndex((r) => r.id === activeRevisionId);
+    const target = curIdx !== -1 ? trackedRevisions[curIdx] : trackedRevisions[0];
+    acceptRevision(target.id);
+    const remaining = trackedRevisions.filter((r) => r.id !== target.id);
+    if (remaining.length > 0) {
+      const nextIdx = curIdx >= 0 && curIdx < remaining.length ? curIdx : 0;
+      const nextTarget = remaining[nextIdx];
+      setActiveRevisionId(nextTarget.id);
+      window.dispatchEvent(
+        new CustomEvent('focus-revision', { detail: { id: nextTarget.id, text: nextTarget.text, revision: nextTarget } })
+      );
+    } else {
+      useDocumentStore.getState().clearActiveRevision();
+    }
+  };
+
+  const handleRejectNext = () => {
+    if (trackedRevisions.length === 0) {
+      showMessageBox({
+        title: 'Revisions',
+        message: 'There are no pending tracked changes in this document.',
+        type: 'info',
+      });
+      return;
+    }
+    const curIdx = trackedRevisions.findIndex((r) => r.id === activeRevisionId);
+    const target = curIdx !== -1 ? trackedRevisions[curIdx] : trackedRevisions[0];
+    rejectRevision(target.id);
+    const remaining = trackedRevisions.filter((r) => r.id !== target.id);
+    if (remaining.length > 0) {
+      const nextIdx = curIdx >= 0 && curIdx < remaining.length ? curIdx : 0;
+      const nextTarget = remaining[nextIdx];
+      setActiveRevisionId(nextTarget.id);
+      window.dispatchEvent(
+        new CustomEvent('focus-revision', { detail: { id: nextTarget.id, text: nextTarget.text, revision: nextTarget } })
+      );
+    } else {
+      useDocumentStore.getState().clearActiveRevision();
+    }
   };
 
   return (
-    <div className="flex items-center gap-1.5 h-full relative">
-      {/* 1. PROOFING GROUP */}
+    <div className="flex items-center gap-1.5 h-full relative select-none text-xs">
+      {/* ==================== 1. PROOFING GROUP ==================== */}
       <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2 shrink-0">
         <div className="flex items-center gap-1 h-[68px]">
           {/* Spelling & Grammar Editor */}
           <button
             onClick={() => setSpellingDialogOpen(true)}
             className="flex flex-col items-center justify-center p-1.5 hover:bg-slate-200 rounded transition relative group min-w-[50px] cursor-pointer"
-            title="Spelling & Grammar (F7)"
+            title="Spelling & Grammar (F7): Check entire document for spelling mistakes"
           >
             <div className="relative">
-              <CheckCircle2 className={`w-6 h-6 ${spellErrorCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`} />
+              <CheckCircle2 className={`w-5 h-5 ${spellErrorCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`} />
               {spellErrorCount > 0 && (
                 <span className="absolute -top-1 -right-2 bg-rose-600 text-white text-[9px] font-bold rounded-full w-4 h-4 flex items-center justify-center border border-white animate-pulse">
                   {spellErrorCount}
@@ -198,11 +391,41 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
             <span className="text-[10px] mt-1 font-medium text-slate-700">Editor</span>
           </button>
 
+          {/* TURN ON / OFF PROOFING BUTTON */}
+          <button
+            onClick={toggleSpellCheck}
+            className={`flex flex-col items-center justify-center p-1.5 rounded transition min-w-[54px] cursor-pointer border ${
+              isSpellCheckEnabled
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 font-semibold shadow-2xs'
+                : 'hover:bg-slate-200 text-slate-600 border-transparent'
+            }`}
+            title={
+              isSpellCheckEnabled
+                ? 'Proofing is ON: Red wavy lines highlight spelling errors as you type. Click to turn OFF.'
+                : 'Proofing is OFF: Spelling errors are not highlighted. Click to turn ON.'
+            }
+          >
+            <div className="relative">
+              <CheckCheck className={`w-5 h-5 ${isSpellCheckEnabled ? 'text-emerald-600' : 'text-slate-400'}`} />
+              <span
+                className={`absolute -top-1 -right-2 text-[8px] font-black uppercase px-1 py-0 rounded-full ${
+                  isSpellCheckEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-400 text-white'
+                }`}
+              >
+                {isSpellCheckEnabled ? 'ON' : 'OFF'}
+              </span>
+            </div>
+            <span className="text-[10px] mt-1 text-center leading-tight">
+              Proofing<br />
+              <strong className="text-[9px]">{isSpellCheckEnabled ? 'Active' : 'Muted'}</strong>
+            </span>
+          </button>
+
           {/* Thesaurus */}
           <button
-            onClick={() => handleThesaurusLookup()}
+            onClick={() => setThesaurusDialogOpen(true, selectedText)}
             className="flex flex-col items-center justify-center p-1.5 hover:bg-slate-200 rounded transition min-w-[50px] cursor-pointer"
-            title="Thesaurus: Look up synonyms (Shift+F7)"
+            title="Thesaurus: Look up synonyms and antonyms (Shift+F7)"
           >
             <BookOpen className="w-5 h-5 text-[#185ABD]" />
             <span className="text-[10px] mt-1 font-medium text-slate-700">Thesaurus</span>
@@ -212,7 +435,7 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
           <button
             onClick={() => setStatsOpen(true)}
             className="flex flex-col items-center justify-center p-1.5 hover:bg-slate-200 rounded transition min-w-[50px] cursor-pointer"
-            title="Document Word Count & Statistics"
+            title="Word Count: Document statistics, paragraph count, and reading metrics"
           >
             <FileText className="w-5 h-5 text-[#185ABD]" />
             <span className="text-[10px] mt-1 font-medium text-slate-700">Word Count</span>
@@ -221,7 +444,7 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
         <span className="text-[10px] text-slate-400 font-medium mt-auto">Proofing</span>
       </div>
 
-      {/* 2. SPEECH GROUP */}
+      {/* ==================== 2. SPEECH GROUP ==================== */}
       <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2 shrink-0">
         <div className="flex items-center gap-1 h-[68px]">
           <button
@@ -255,13 +478,13 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
         <span className="text-[10px] text-slate-400 font-medium mt-auto">Speech</span>
       </div>
 
-      {/* 3. ACCESSIBILITY */}
+      {/* ==================== 3. ACCESSIBILITY GROUP ==================== */}
       <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2 shrink-0">
         <div className="flex items-center gap-1 h-[68px]">
           <button
-            onClick={handleCheckAccessibility}
+            onClick={() => setAccessibilityDialogOpen(true)}
             className="flex flex-col items-center justify-center p-1.5 hover:bg-slate-200 rounded transition min-w-[52px] cursor-pointer text-slate-700"
-            title="Check Accessibility: Ensure your document is readable by everyone"
+            title="Check Accessibility: Full WCAG 2.1 AA audit of images, tables, headings, and readability"
           >
             <ShieldCheck className="w-5 h-5 text-[#107C41]" />
             <span className="text-[10px] mt-1 text-center leading-tight">Check<br />Accessibility</span>
@@ -270,11 +493,11 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
         <span className="text-[10px] text-slate-400 font-medium mt-auto">Accessibility</span>
       </div>
 
-      {/* 4. LANGUAGE */}
+      {/* ==================== 4. LANGUAGE GROUP ==================== */}
       <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2 shrink-0 relative">
         <div className="flex items-center gap-1 h-[68px]">
           {/* Translate Dropdown */}
-          <div className="relative">
+          <div className="relative" onClick={(e) => e.stopPropagation()}>
             <button
               onClick={() => {
                 setIsTranslateMenuOpen(!isTranslateMenuOpen);
@@ -294,7 +517,6 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
 
             {isTranslateMenuOpen && (
               <div
-                onClick={(e) => e.stopPropagation()}
                 className="absolute top-16 left-0 bg-white border border-slate-300 rounded-lg shadow-2xl py-1 z-50 w-64 text-xs text-slate-800 animate-in fade-in duration-100"
               >
                 <div className="px-3 py-1.5 border-b border-slate-100">
@@ -367,7 +589,7 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
                         if (onExecuteCommand) {
                           onExecuteCommand('insertText', res);
                         }
-                      } catch (err) {
+                      } catch {
                         setTranslatorPaneOpen(true, 'selection');
                       }
                     }}
@@ -395,11 +617,14 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
           </div>
 
           {/* Language selector */}
-          <div className="relative">
+          <div className="relative" onClick={(e) => e.stopPropagation()}>
             <button
-              onClick={() => setIsProofingLangMenuOpen(!isProofingLangMenuOpen)}
+              onClick={() => {
+                setIsProofingLangMenuOpen(!isProofingLangMenuOpen);
+                setIsTranslateMenuOpen(false);
+              }}
               className="flex flex-col items-center justify-center p-1.5 hover:bg-slate-200 rounded transition min-w-[48px] cursor-pointer text-slate-700"
-              title="Proofing Language"
+              title="Proofing Language: Set dictionary and language options"
             >
               <Languages className="w-5 h-5 text-slate-600" />
               <div className="flex items-center gap-0.5 text-[10px] mt-1">
@@ -409,11 +634,10 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
             </button>
 
             {isProofingLangMenuOpen && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="absolute top-16 left-0 bg-white border border-slate-300 rounded shadow-xl p-1.5 z-50 w-52 text-xs text-slate-800"
-              >
-                <span className="text-[10px] font-semibold text-slate-400 px-2 py-1 block">Set Proofing Language:</span>
+              <div className="absolute top-16 left-0 bg-white border border-slate-300 rounded-lg shadow-xl p-1.5 z-50 w-56 text-xs text-slate-800">
+                <span className="text-[10px] font-semibold text-slate-400 px-2 py-1 block uppercase tracking-wider">
+                  Set Proofing Language:
+                </span>
                 {[
                   'English (United States)',
                   'English (United Kingdom)',
@@ -437,6 +661,17 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
                     {selectedLanguage === lang && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
                   </button>
                 ))}
+
+                <div className="my-1 border-t border-slate-200" />
+                <label className="flex items-center gap-2 px-2 py-1.5 hover:bg-slate-100 rounded cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isSpellCheckEnabled}
+                    onChange={toggleSpellCheck}
+                    className="w-3.5 h-3.5 text-[#185ABD] rounded accent-[#185ABD]"
+                  />
+                  <span className="text-[11px] font-medium text-slate-700">Check spelling as you type</span>
+                </label>
               </div>
             )}
           </div>
@@ -444,7 +679,7 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
         <span className="text-[10px] text-slate-400 font-medium mt-auto">Language</span>
       </div>
 
-      {/* 5. COMMENTS GROUP */}
+      {/* ==================== 5. COMMENTS GROUP ==================== */}
       <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2 shrink-0">
         <div className="flex items-center gap-1 h-[68px]">
           {/* New Comment */}
@@ -457,66 +692,168 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
             <span className="text-[10px] mt-1 font-medium">New Comment</span>
           </button>
 
-          {/* Delete Comment */}
-          <div className="flex flex-col justify-center gap-0.5">
-            <button
-              onClick={() => {
-                // Delete active comment highlight if any
-                onExecuteCommand?.('delete');
-              }}
-              className="flex items-center gap-1 px-1.5 py-0.5 hover:bg-slate-200 rounded text-[11px] text-slate-700 cursor-pointer"
-              title="Delete Comment"
-            >
-              <Trash2 className="w-3.5 h-3.5 text-slate-500" />
-              <span>Delete</span>
-            </button>
-            <div className="flex items-center gap-1">
+          {/* Delete Comment Split Button */}
+          <div className="relative flex flex-col justify-center" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center">
               <button
-                className="flex items-center gap-0.5 px-1 py-0.5 hover:bg-slate-200 rounded text-[10px] text-slate-600 cursor-pointer"
-                title="Previous Comment"
+                onClick={handleDeleteCurrentComment}
+                className="flex items-center gap-1 px-1.5 py-0.5 hover:bg-slate-200 rounded-l text-[11px] text-slate-700 cursor-pointer"
+                title="Delete Selected Comment"
               >
-                <ChevronLeft className="w-3 h-3" />
-                <span>Previous</span>
+                <Trash2 className="w-3.5 h-3.5 text-slate-500" />
+                <span>Delete</span>
               </button>
               <button
+                onClick={() => setIsDeleteCommentMenuOpen(!isDeleteCommentMenuOpen)}
+                className="px-0.5 py-0.5 hover:bg-slate-200 rounded-r text-slate-500 cursor-pointer"
+                title="Delete Comment Options"
+              >
+                <ChevronDown className="w-2.5 h-2.5" />
+              </button>
+            </div>
+
+            {isDeleteCommentMenuOpen && (
+              <div className="absolute top-full left-0 mt-1 bg-white border border-slate-300 rounded-md shadow-xl py-1 z-50 w-48 text-xs text-slate-800">
+                <button
+                  onClick={() => {
+                    handleDeleteCurrentComment();
+                    setIsDeleteCommentMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Delete Selected Comment</span>
+                </button>
+                <button
+                  onClick={() => {
+                    handleDeleteAllComments();
+                    setIsDeleteCommentMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-rose-50 text-rose-600 flex items-center gap-2 cursor-pointer font-medium"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete All Comments</span>
+                </button>
+              </div>
+            )}
+
+            {/* Previous & Next Comment Navigation */}
+            <div className="flex items-center gap-1 mt-0.5">
+              <button
+                onClick={handlePrevComment}
                 className="flex items-center gap-0.5 px-1 py-0.5 hover:bg-slate-200 rounded text-[10px] text-slate-600 cursor-pointer"
-                title="Next Comment"
+                title="Previous Comment: Jump to preceding comment"
+              >
+                <ChevronLeft className="w-3 h-3" />
+                <span>Prev</span>
+              </button>
+              <button
+                onClick={handleNextComment}
+                className="flex items-center gap-0.5 px-1 py-0.5 hover:bg-slate-200 rounded text-[10px] text-slate-600 cursor-pointer"
+                title="Next Comment: Jump to succeeding comment"
               >
                 <span>Next</span>
                 <ChevronRight className="w-3 h-3" />
               </button>
             </div>
           </div>
+
+          {/* Toggle Show Comments */}
+          <button
+            onClick={toggleCommentsVisible}
+            className={`flex flex-col items-center justify-center p-1 rounded transition min-w-[42px] cursor-pointer ${
+              isCommentsVisible ? 'hover:bg-slate-200 text-slate-700' : 'bg-slate-200 text-slate-500'
+            }`}
+            title={isCommentsVisible ? 'Hide Comments Balloons on Document Canvas' : 'Show Comments Balloons'}
+          >
+            {isCommentsVisible ? <Eye className="w-4 h-4 text-[#185ABD]" /> : <EyeOff className="w-4 h-4 text-slate-400" />}
+            <span className="text-[9px] mt-0.5">{isCommentsVisible ? 'Show' : 'Hidden'}</span>
+          </button>
         </div>
         <span className="text-[10px] text-slate-400 font-medium mt-auto">Comments</span>
       </div>
 
-      {/* 6. TRACKING GROUP */}
+      {/* ==================== 6. TRACKING GROUP ==================== */}
       <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2 shrink-0">
         <div className="flex items-center gap-1 h-[68px]">
           {/* Track Changes Toggle */}
           <button
-            onClick={() => setIsTrackChangesActive(!isTrackChangesActive)}
+            onClick={toggleTrackChanges}
             className={`flex flex-col items-center justify-center p-1.5 rounded transition min-w-[52px] cursor-pointer ${
               isTrackChangesActive
-                ? 'bg-amber-100 text-amber-800 border border-amber-300 font-semibold shadow-2xs'
+                ? isTrackChangesPaused
+                  ? 'bg-amber-50 text-amber-900 border border-amber-300 font-semibold shadow-2xs'
+                  : 'bg-emerald-50 text-emerald-800 border border-emerald-400 font-semibold shadow-2xs'
                 : 'hover:bg-slate-200 text-slate-700'
             }`}
-            title="Track Changes: Keep track of changes made to this document"
+            title="Track Changes: Log and highlight all insertions and deletions made to this document"
           >
-            <History className={`w-5 h-5 ${isTrackChangesActive ? 'text-amber-700' : 'text-slate-600'}`} />
-            <span className="text-[10px] mt-1 text-center leading-tight">Track<br />Changes</span>
+            <div className="relative">
+              <History className={`w-5 h-5 ${isTrackChangesActive ? (isTrackChangesPaused ? 'text-amber-700' : 'text-emerald-700') : 'text-slate-600'}`} />
+              {isTrackChangesActive && (
+                <span className={`absolute -top-1 -right-1 w-2 h-2 rounded-full ${isTrackChangesPaused ? 'bg-amber-500' : 'bg-emerald-500 animate-ping'}`} />
+              )}
+            </div>
+            <span className="text-[10px] mt-1 text-center leading-tight">
+              Track<br />Changes
+            </span>
           </button>
 
-          {/* Reviewing Pane */}
+          {/* Pause / Resume Tracking Button */}
           <button
-            onClick={() => setIsReviewingPaneOpen(!isReviewingPaneOpen)}
+            onClick={() => {
+              if (!isTrackChangesActive) {
+                showMessageBox({
+                  title: 'Track Changes',
+                  message: 'Please turn on Track Changes first before pausing or resuming tracking.',
+                  type: 'info',
+                });
+                return;
+              }
+              togglePauseTrackChanges();
+            }}
+            disabled={!isTrackChangesActive}
+            className={`flex flex-col items-center justify-center p-1.5 rounded transition min-w-[52px] cursor-pointer ${
+              !isTrackChangesActive
+                ? 'opacity-40 cursor-not-allowed text-slate-400'
+                : isTrackChangesPaused
+                ? 'bg-amber-100 text-amber-900 border border-amber-400 font-bold shadow-2xs'
+                : 'hover:bg-slate-200 text-slate-700'
+            }`}
+            title={
+              !isTrackChangesActive
+                ? 'Turn on Track Changes first to enable pause/resume'
+                : isTrackChangesPaused
+                ? 'Track Changes is PAUSED: Edits are not being tracked. Click to Resume Tracking.'
+                : 'Track Changes is ACTIVE: Click to Pause Tracking (make temporary untracked edits).'
+            }
+          >
+            <div className="relative">
+              {isTrackChangesPaused ? (
+                <Play className="w-5 h-5 text-amber-700 fill-amber-700" />
+              ) : (
+                <Pause className="w-5 h-5 text-slate-700" />
+              )}
+              {isTrackChangesActive && isTrackChangesPaused && (
+                <span className="absolute -top-1 -right-2 bg-amber-600 text-white text-[8px] font-black uppercase px-1 py-0 rounded-full">
+                  PAUSE
+                </span>
+              )}
+            </div>
+            <span className="text-[10px] mt-1 text-center leading-tight">
+              {isTrackChangesPaused ? 'Resume' : 'Pause'}<br />Tracking
+            </span>
+          </button>
+
+          {/* Reviewing Pane Toggle */}
+          <button
+            onClick={toggleReviewingPane}
             className={`flex flex-col items-center justify-center p-1.5 rounded transition min-w-[50px] cursor-pointer ${
               isReviewingPaneOpen
                 ? 'bg-blue-100 text-[#185ABD] border border-blue-300 font-semibold'
                 : 'hover:bg-slate-200 text-slate-700'
             }`}
-            title="Reviewing Pane: Show all revisions in a list"
+            title="Reviewing Pane: Open side panel summarizing all revisions, comments, and edits"
           >
             <Eye className="w-5 h-5 text-slate-600" />
             <span className="text-[10px] mt-1 text-center leading-tight">Reviewing<br />Pane</span>
@@ -525,139 +862,248 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
         <span className="text-[10px] text-slate-400 font-medium mt-auto">Tracking</span>
       </div>
 
-      {/* 7. CHANGES (Accept / Reject) */}
+      {/* ==================== 7. CHANGES (Accept / Reject) ==================== */}
       <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2 shrink-0">
         <div className="flex items-center gap-1 h-[68px]">
-          <button
-            onClick={() => {}}
-            className="flex flex-col items-center justify-center p-1.5 hover:bg-emerald-50 rounded transition min-w-[42px] cursor-pointer text-slate-700"
-            title="Accept Change and Move to Next"
-          >
-            <Check className="w-5 h-5 text-emerald-600" />
-            <span className="text-[10px] mt-1">Accept</span>
-          </button>
-          <button
-            onClick={() => {}}
-            className="flex flex-col items-center justify-center p-1.5 hover:bg-rose-50 rounded transition min-w-[42px] cursor-pointer text-slate-700"
-            title="Reject Change and Move to Next"
-          >
-            <X className="w-5 h-5 text-rose-600" />
-            <span className="text-[10px] mt-1">Reject</span>
-          </button>
+          {/* Previous & Next Revision Navigation */}
+          <div className="flex flex-col gap-1 items-center justify-center mr-0.5">
+            <button
+              onClick={handlePrevRevision}
+              className="flex items-center gap-0.5 px-1.5 py-0.5 hover:bg-slate-200 rounded text-[10px] text-slate-700 cursor-pointer"
+              title="Previous Change: Navigate to preceding tracked change"
+            >
+              <ChevronLeft className="w-3 h-3" />
+              <span>Prev</span>
+            </button>
+            <button
+              onClick={handleNextRevision}
+              className="flex items-center gap-0.5 px-1.5 py-0.5 hover:bg-slate-200 rounded text-[10px] text-slate-700 cursor-pointer"
+              title="Next Change: Navigate to next tracked change"
+            >
+              <span>Next</span>
+              <ChevronRight className="w-3 h-3" />
+            </button>
+          </div>
+
+          {/* Accept Split Button */}
+          <div className="relative flex flex-col items-center" onClick={(e) => e.stopPropagation()}>
+            <button
+              onClick={handleAcceptNext}
+              className="flex flex-col items-center justify-center p-1 hover:bg-emerald-50 rounded transition min-w-[42px] cursor-pointer text-slate-700"
+              title="Accept Change and Move to Next"
+            >
+              <Check className="w-5 h-5 text-emerald-600" />
+              <div className="flex items-center gap-0.5 text-[10px] mt-0.5">
+                <span>Accept</span>
+                <ChevronDown
+                  className="w-2.5 h-2.5 text-slate-400 cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsAcceptMenuOpen(!isAcceptMenuOpen);
+                    setIsRejectMenuOpen(false);
+                  }}
+                />
+              </div>
+            </button>
+
+            {isAcceptMenuOpen && (
+              <div className="absolute top-full left-0 mt-1 bg-white border border-slate-300 rounded-md shadow-xl py-1 z-50 w-52 text-xs text-slate-800">
+                <button
+                  onClick={() => {
+                    handleAcceptCurrent();
+                    setIsAcceptMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Accept This Change</span>
+                </button>
+                <button
+                  onClick={() => {
+                    handleAcceptNext();
+                    setIsAcceptMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Accept and Move to Next</span>
+                </button>
+                <div className="my-1 border-t border-slate-200" />
+                <button
+                  onClick={() => {
+                    acceptAllRevisions();
+                    setIsAcceptMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-emerald-50 text-emerald-700 flex items-center gap-2 cursor-pointer font-medium"
+                >
+                  <CheckCheck className="w-3.5 h-3.5" />
+                  <span>Accept All Changes</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Reject Split Button */}
+          <div className="relative flex flex-col items-center" onClick={(e) => e.stopPropagation()}>
+            <button
+              onClick={handleRejectNext}
+              className="flex flex-col items-center justify-center p-1 hover:bg-rose-50 rounded transition min-w-[42px] cursor-pointer text-slate-700"
+              title="Reject Change and Move to Next"
+            >
+              <X className="w-5 h-5 text-rose-600" />
+              <div className="flex items-center gap-0.5 text-[10px] mt-0.5">
+                <span>Reject</span>
+                <ChevronDown
+                  className="w-2.5 h-2.5 text-slate-400 cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsRejectMenuOpen(!isRejectMenuOpen);
+                    setIsAcceptMenuOpen(false);
+                  }}
+                />
+              </div>
+            </button>
+
+            {isRejectMenuOpen && (
+              <div className="absolute top-full left-0 mt-1 bg-white border border-slate-300 rounded-md shadow-xl py-1 z-50 w-52 text-xs text-slate-800">
+                <button
+                  onClick={() => {
+                    handleRejectCurrent();
+                    setIsRejectMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5 text-rose-600" />
+                  <span>Reject This Change</span>
+                </button>
+                <button
+                  onClick={() => {
+                    handleRejectNext();
+                    setIsRejectMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5 text-rose-600" />
+                  <span>Reject and Move to Next</span>
+                </button>
+                <div className="my-1 border-t border-slate-200" />
+                <button
+                  onClick={() => {
+                    rejectAllRevisions();
+                    setIsRejectMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-rose-50 text-rose-700 flex items-center gap-2 cursor-pointer font-medium"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Reject All Changes</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Active Change Word Inspector Pill */}
+          {trackedRevisions.length > 0 && (() => {
+            const curIdx = trackedRevisions.findIndex((r) => r.id === activeRevisionId);
+            const activeRev = curIdx !== -1 ? trackedRevisions[curIdx] : trackedRevisions[0];
+            const summary = reviewService.formatRevisionSummary(activeRev);
+            const pageNum = (activeRev.rect?.pageIndex ?? activeRev.pageIndex ?? 0) + 1;
+            const displayWord = activeRev.fullWord || activeRev.originalText || activeRev.text;
+
+            return (
+              <div
+                onClick={() => {
+                  setActiveRevisionId(activeRev.id);
+                  window.dispatchEvent(
+                    new CustomEvent('focus-revision', {
+                      detail: { id: activeRev.id, text: activeRev.text, revision: activeRev },
+                    })
+                  );
+                }}
+                className={`ml-1 px-2 py-1 rounded border flex flex-col justify-center min-w-[130px] max-w-[210px] cursor-pointer transition select-none shadow-2xs ${
+                  activeRev.type === 'delete'
+                    ? 'border-rose-200 bg-rose-50/70 hover:bg-rose-100/70 text-rose-900'
+                    : activeRev.type === 'format'
+                    ? 'border-blue-200 bg-blue-50/70 hover:bg-blue-100/70 text-blue-900'
+                    : 'border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 text-emerald-900'
+                }`}
+                title={`Click to jump to change: ${summary.title} (${summary.description})`}
+              >
+                <div className="flex items-center justify-between gap-1 text-[10px] font-semibold">
+                  <span className="flex items-center gap-1 truncate">
+                    {activeRev.type === 'delete' ? (
+                      <span className="text-rose-600 font-bold shrink-0">✗ Deleted:</span>
+                    ) : activeRev.type === 'format' ? (
+                      <span className="text-blue-600 font-bold shrink-0">✎ Formatted:</span>
+                    ) : (
+                      <span className="text-emerald-600 font-bold shrink-0">✓ Inserted:</span>
+                    )}
+                    <span className="font-bold truncate max-w-[95px] font-mono whitespace-pre" title={displayWord}>
+                      "{displayWord}"
+                    </span>
+                  </span>
+                  <span className="text-[9px] opacity-70 shrink-0 font-mono">
+                    {curIdx !== -1 ? curIdx + 1 : 1}/{trackedRevisions.length}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[9px] opacity-75 mt-0.5">
+                  <span
+                    className="truncate max-w-[130px] font-mono font-medium whitespace-pre"
+                    title={
+                      activeRev.type === 'format'
+                        ? `Word Changed: "${displayWord}" (${activeRev.formatDetails?.summary || activeRev.text})`
+                        : `Word Changed: "${displayWord}"`
+                    }
+                  >
+                    {activeRev.type === 'format'
+                      ? `Word Changed: "${displayWord}" (${activeRev.formatDetails?.summary || activeRev.text})`
+                      : `Word Changed: "${displayWord}"`}
+                  </span>
+                  <span className="shrink-0 font-medium ml-1">P.{pageNum}</span>
+                </div>
+              </div>
+            );
+          })()}
         </div>
         <span className="text-[10px] text-slate-400 font-medium mt-auto">Changes</span>
       </div>
 
-      {/* 8. COMPARE & PROTECT */}
+      {/* ==================== 8. COMPARE & PROTECT ==================== */}
       <div className="flex flex-col items-center justify-between h-full pr-1 shrink-0">
         <div className="flex items-center gap-1.5 h-[68px]">
+          {/* Compare */}
           <button
-            onClick={() => {}}
+            onClick={() => setCompareDialogOpen(true)}
             className="flex flex-col items-center justify-center p-1.5 hover:bg-slate-200 rounded transition min-w-[46px] cursor-pointer text-slate-700"
-            title="Compare two versions of a document (legal blackline)"
+            title="Compare two versions of a document (legal blackline difference)"
           >
             <GitCompare className="w-5 h-5 text-[#185ABD]" />
             <span className="text-[10px] mt-1">Compare</span>
           </button>
+
+          {/* Restrict Editing */}
           <button
-            onClick={() => {}}
-            className="flex flex-col items-center justify-center p-1.5 hover:bg-slate-200 rounded transition min-w-[46px] cursor-pointer text-slate-700"
-            title="Restrict Editing: Control the types of changes that can be made"
+            onClick={() => setRestrictEditingDialogOpen(true)}
+            className={`flex flex-col items-center justify-center p-1.5 rounded transition min-w-[46px] cursor-pointer ${
+              isDocumentProtected
+                ? 'bg-amber-100 text-amber-800 border border-amber-300 font-semibold shadow-2xs'
+                : 'hover:bg-slate-200 text-slate-700'
+            }`}
+            title="Restrict Editing: Enforce Read-Only mode or password protection on this document"
           >
-            <Lock className="w-5 h-5 text-amber-600" />
-            <span className="text-[10px] mt-1 text-center leading-tight">Restrict<br />Editing</span>
+            {isDocumentProtected ? (
+              <Lock className="w-5 h-5 text-amber-600 animate-pulse" />
+            ) : (
+              <Unlock className="w-5 h-5 text-slate-600" />
+            )}
+            <span className="text-[10px] mt-1 text-center leading-tight">
+              {isDocumentProtected ? 'Locked' : 'Restrict'}<br />Editing
+            </span>
           </button>
         </div>
         <span className="text-[10px] text-slate-400 font-medium mt-auto">Protect</span>
       </div>
-
-      {/* Accessibility Notification Pill */}
-      {accessibilityNotice && (
-        <div className="absolute top-16 left-1/3 bg-emerald-700 text-white px-3.5 py-1.5 rounded-full shadow-lg text-xs flex items-center gap-2 z-50 animate-in fade-in slide-in-from-top-2">
-          <ShieldCheck className="w-4 h-4 text-emerald-200" />
-          <span>{accessibilityNotice}</span>
-        </div>
-      )}
-
-      {/* Quick Thesaurus Popup Modal */}
-      {isThesaurusOpen && (
-        <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-2xs flex items-center justify-center z-50 animate-in fade-in duration-100"
-          onClick={() => setIsThesaurusOpen(false)}
-        >
-          <div
-            className="bg-white rounded-lg shadow-2xl border border-slate-300 w-full max-w-sm p-4 text-slate-800 animate-in zoom-in-95 duration-150"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-[#185ABD]" />
-                <span className="font-semibold text-xs text-slate-900">Word Thesaurus</span>
-              </div>
-              <button
-                onClick={() => setIsThesaurusOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded transition"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="mt-3">
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={thesaurusWord}
-                  onChange={(e) => setThesaurusWord(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleThesaurusLookup(thesaurusWord)}
-                  placeholder="Lookup synonyms..."
-                  className="flex-1 border border-slate-300 rounded px-2.5 py-1 text-xs focus:border-[#185ABD] outline-none"
-                />
-                <button
-                  onClick={() => handleThesaurusLookup(thesaurusWord)}
-                  className="px-3 py-1 bg-[#185ABD] hover:bg-[#114A9B] text-white rounded text-xs font-medium transition cursor-pointer"
-                >
-                  Search
-                </button>
-              </div>
-
-              <div className="mt-3.5 max-h-56 overflow-y-auto space-y-2">
-                {thesaurusResults.map((item, idx) => (
-                  <div key={idx} className="bg-slate-50 p-2.5 rounded border border-slate-200">
-                    <span className="text-[11px] font-bold text-slate-700 capitalize block mb-1">
-                      Synonyms for "{item.word}":
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {item.synonyms.map((syn, sIdx) => (
-                        <button
-                          key={sIdx}
-                          onClick={() => {
-                            onExecuteCommand?.('insertText', syn);
-                            setIsThesaurusOpen(false);
-                          }}
-                          className="px-2 py-0.5 bg-white hover:bg-blue-50 text-[#185ABD] hover:border-blue-300 border border-slate-200 rounded text-[11px] transition shadow-2xs cursor-pointer"
-                          title={`Click to insert "${syn}" into document`}
-                        >
-                          {syn}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-3 pt-2 border-t border-slate-100 flex justify-end">
-              <button
-                onClick={() => setIsThesaurusOpen(false)}
-                className="px-3 py-1 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 rounded transition cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 });
+
 ReviewTab.displayName = 'ReviewTab';

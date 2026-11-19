@@ -168,7 +168,7 @@ async function startServer() {
   }
 
   const server = app.listen(PORT, "0.0.0.0", () => {
-    console.log(`DocuWord Pro server running on http://127.0.0.1:${PORT}`);
+    console.log(`Lord's Word server running on http://127.0.0.1:${PORT}`);
   });
 
   server.on("error", (err: any) => {

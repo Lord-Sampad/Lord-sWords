@@ -1,5 +1,13 @@
 import { CopilotSettings, CopilotMessage } from '../store/copilotStore';
 
+/**
+ * Clean HTML or plain text tags
+ */
+export function stripHtml(html: string): string {
+  if (!html) return '';
+  return html.replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
+}
+
 export interface GenerateContentParams {
   settings: CopilotSettings;
   action: string;
@@ -7,6 +15,7 @@ export interface GenerateContentParams {
   selectedText?: string;
   fullDocumentText?: string;
   tone?: string;
+  persona?: string;
   history?: CopilotMessage[];
 }
 
@@ -115,11 +124,26 @@ function formatInline(text: string): string {
  * Build the system and user prompt for Copilot generation based on requested action
  */
 function buildPromptPayload(params: GenerateContentParams) {
-  const { action, prompt, selectedText, fullDocumentText, tone = 'Professional' } = params;
+  const { action, prompt, selectedText, fullDocumentText, tone = 'Professional', persona = 'general' } = params;
 
   let system =
     params.settings.systemInstruction ||
     'You are an expert native Microsoft Word Copilot assistant. Provide direct, beautifully structured, professionally formatted HTML snippets (using <p>, <h1>, <h2>, <h3>, <ul>, <ol>, <li>, <strong>, <em>, <table>, <tr>, <th>, <td>, <blockquote>) designed to be inserted directly into a rich text document. Return only clean HTML without wrapping in markdown code blocks like ```html.';
+
+  const personaInstructions: Record<string, string> = {
+    general: 'Maintain a balanced, highly capable, professional Microsoft Copilot tone.',
+    executive: 'Adopt an executive leadership persona: concise, strategic, high-level, focused on ROI, milestones, and strategic value.',
+    academic: 'Adopt an academic scholar persona: rigorous, analytical, formal, referencing methodologies and substantiated claims.',
+    creative: 'Adopt a creative copywriter persona: engaging, dynamic rhythm, vivid phrasing, compelling storytelling.',
+    legal: 'Adopt a legal and compliance specialist persona: precise, unambiguous, cautious, structured clauses and terms.',
+    technical: 'Adopt a technical solutions architect persona: detailed, system-oriented, emphasizing architectural clarity, specs, and mechanics.',
+  };
+
+  const personaPrompt = persona && personaInstructions[persona]
+    ? `\nPersona Directive: ${personaInstructions[persona]}`
+    : '';
+
+  system = system + personaPrompt;
 
   let userPrompt = '';
 
@@ -158,6 +182,30 @@ function buildPromptPayload(params: GenerateContentParams) {
 
     case 'translate':
       userPrompt = `Translate the following text into ${prompt || 'Spanish'}, ensuring natural phrasing and professional fidelity.\n\nText:\n"${selectedText || fullDocumentText || prompt}"`;
+      break;
+
+    case 'explain':
+      userPrompt = `Explain the following text simply and clearly in plain English, avoiding jargon and breaking down key concepts.\nTone: ${tone}.\n\nTarget Text:\n"${selectedText || prompt}"`;
+      break;
+
+    case 'bulletize':
+      userPrompt = `Convert the following text into an organized, beautifully structured bulleted list (<ul><li>...) highlighting key points.\n\nTarget Text:\n"${selectedText || prompt}"`;
+      break;
+
+    case 'numbered_steps':
+      userPrompt = `Convert the following text into clear, sequential numbered step-by-step instructions (<ol><li>...).\n\nTarget Text:\n"${selectedText || prompt}"`;
+      break;
+
+    case 'callout':
+      userPrompt = `Extract the single most important takeaway from the following text and format it into a prominent callout blockquote with a bold takeaway header.\n\nTarget Text:\n"${selectedText || prompt}"`;
+      break;
+
+    case 'faq':
+      userPrompt = `Convert the core points of the following text into an engaging 3-question FAQ section (with <h4> for questions and <p> for answers).\n\nTarget Text:\n"${selectedText || prompt}"`;
+      break;
+
+    case 'tone_shift':
+      userPrompt = `Rewrite the following text strictly shifting its style and delivery to a ${tone} tone while preserving all facts.\n\nTarget Text:\n"${selectedText || prompt}"`;
       break;
 
     default:
@@ -293,14 +341,10 @@ export async function translateWithGoogleTranslate(
 }
 
 /**
- * Main dispatcher to execute Copilot generation via the configured BYOK API.
- * Requires active internet connectivity and a configured API key/endpoint.
+ * Main dispatcher to execute Copilot generation via the configured BYOK API (Gemini, OpenAI) or Local Ollama.
  */
 export async function generateCopilotContent(params: GenerateContentParams): Promise<GenerateResult> {
-  // Strict online check: AI cannot run offline
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    throw new Error('Copilot AI requires an active internet connection to access the configured AI API.');
-  }
+  const { settings } = params;
 
   // Google Translate routing for language translation
   if (params.action === 'translate') {
@@ -314,7 +358,11 @@ export async function generateCopilotContent(params: GenerateContentParams): Pro
     };
   }
 
-  const { settings } = params;
+  const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+  if (settings.provider !== 'custom' && !isOnline) {
+    throw new Error('Internet connection required for Cloud AI. To run AI offline, connect to Local Ollama in AI Settings.');
+  }
+
   const { system, userPrompt } = buildPromptPayload(params);
 
   // 1. Google Gemini Provider
@@ -323,7 +371,7 @@ export async function generateCopilotContent(params: GenerateContentParams): Pro
 
     if (!settings.apiKey || !settings.apiKey.trim()) {
       throw new Error(
-        'Google Gemini API Key is required. Please click "AI Settings" in the Copilot pane or ribbon to add your API key.'
+        'Google Gemini API Key is required. Please click "AI Settings" in the Copilot tab to add your API key.'
       );
     }
 
@@ -352,7 +400,7 @@ export async function generateCopilotContent(params: GenerateContentParams): Pro
         });
       } catch (fetchErr: any) {
         if (fetchErr.name === 'AbortError') {
-          throw new Error('Gemini API request timed out after 40 seconds. Please try again or choose a faster model.');
+          throw new Error('Gemini API request timed out after 40 seconds.');
         }
         // Direct browser fetch failed (e.g., firewall or CORS restriction) - fallback to local proxy with client key
         try {
@@ -405,7 +453,7 @@ export async function generateCopilotContent(params: GenerateContentParams): Pro
   if (settings.provider === 'openai') {
     const model = settings.model || 'gpt-4o-mini';
     if (!settings.apiKey || !settings.apiKey.trim()) {
-      throw new Error('OpenAI API Key is required. Please click "AI Settings" to configure your API key.');
+      throw new Error('OpenAI API Key is required. Please click "AI Settings" in the Copilot tab to configure your API key.');
     }
 
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -432,7 +480,7 @@ export async function generateCopilotContent(params: GenerateContentParams): Pro
     const data = await res.json();
     const rawText = data?.choices?.[0]?.message?.content || '';
     if (!rawText) {
-      throw new Error('The OpenAI API returned an empty response. Please check model status.');
+      throw new Error('The OpenAI API returned an empty response.');
     }
 
     return {
@@ -442,7 +490,7 @@ export async function generateCopilotContent(params: GenerateContentParams): Pro
     };
   }
 
-  // 3. Custom / Local Ollama / LM Studio Provider
+  // 3. Local Ollama / Custom OpenAI-compatible Provider
   if (settings.provider === 'custom') {
     const endpoint = (settings.customEndpoint || 'http://localhost:11434/v1').replace(/\/$/, '');
     const model = settings.model || 'llama3.2';
@@ -451,36 +499,43 @@ export async function generateCopilotContent(params: GenerateContentParams): Pro
       headers.Authorization = `Bearer ${settings.apiKey.trim()}`;
     }
 
-    const res = await fetch(`${endpoint}/chat/completions`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: userPrompt },
-        ],
-        temperature: settings.temperature ?? 0.7,
-      }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${endpoint}/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: 'system', content: system },
+            { role: 'user', content: userPrompt },
+          ],
+          temperature: settings.temperature ?? 0.7,
+        }),
+      });
+    } catch (err: any) {
+      throw new Error(
+        `Failed to reach Local Ollama / Custom API at ${endpoint}. Please ensure Ollama is running ('ollama serve' or 'ollama run ${model}').`
+      );
+    }
 
     if (!res.ok) {
       const errorData = await res.json().catch(() => ({}));
       throw new Error(
-        errorData?.error?.message || `Endpoint (${endpoint}) returned HTTP ${res.status}`
+        errorData?.error?.message || `Local Ollama / Endpoint (${endpoint}) returned HTTP ${res.status}`
       );
     }
 
     const data = await res.json();
     const rawText = data?.choices?.[0]?.message?.content || '';
     if (!rawText) {
-      throw new Error(`The custom endpoint (${endpoint}) returned an empty response.`);
+      throw new Error(`The Local Ollama / custom endpoint (${endpoint}) returned an empty response.`);
     }
 
     return {
       rawText,
       html: cleanAiHtml(rawText),
-      modelUsed: model,
+      modelUsed: `Local Ollama (${model})`,
     };
   }
 
@@ -495,7 +550,7 @@ export async function testAiConnection(settings: CopilotSettings): Promise<{
   message: string;
   modelName: string;
 }> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (settings.provider !== 'custom' && typeof navigator !== 'undefined' && !navigator.onLine) {
     return {
       success: false,
       message: 'Internet connection offline. Please connect to the internet to test API connection.',
@@ -611,22 +666,31 @@ export async function testAiConnection(settings: CopilotSettings): Promise<{
       const timeoutId = setTimeout(() => controller.abort(), 7000);
 
       try {
-        const res = await fetch(`${endpoint}/chat/completions`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            model,
-            messages: [{ role: 'user', content: 'Say OK' }],
-            max_tokens: 5,
-          }),
-          signal: controller.signal,
-        });
+        let res: Response;
+        try {
+          res = await fetch(`${endpoint}/chat/completions`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              model,
+              messages: [{ role: 'user', content: 'Say OK' }],
+              max_tokens: 5,
+            }),
+            signal: controller.signal,
+          });
+        } catch (fetchErr: any) {
+          return {
+            success: false,
+            message: `Could not connect to Local Ollama / Custom API at ${endpoint}. Please ensure Ollama is running ('ollama serve' or 'ollama run ${model}').`,
+            modelName: model,
+          };
+        }
 
         if (!res.ok) {
           const errorData = await res.json().catch(() => ({}));
           return {
             success: false,
-            message: errorData?.error?.message || `Custom endpoint returned HTTP ${res.status}`,
+            message: errorData?.error?.message || `Local Ollama returned HTTP ${res.status}`,
             modelName: model,
           };
         }
@@ -634,7 +698,7 @@ export async function testAiConnection(settings: CopilotSettings): Promise<{
         const elapsed = Math.round(performance.now() - t0);
         return {
           success: true,
-          message: `Connected successfully to Custom Endpoint (${model}) in ${elapsed}ms!`,
+          message: `Connected successfully to Local Ollama (${model}) at ${endpoint} in ${elapsed}ms!`,
           modelName: model,
         };
       } finally {

@@ -1,4 +1,5 @@
 import { TauriDocxService, HistoryEntry } from '../services/tauriDocxService';
+import { reviewService } from '../services/reviewService';
 import { create } from 'zustand';
 import {
   DocumentMetadata,
@@ -21,6 +22,7 @@ import {
   MailMergeType,
   AddressBlockConfig,
   GreetingLineConfig,
+  TrackedRevision,
 } from '../types/document';
 import { DOCUMENT_TEMPLATES } from '../lib/templates';
 
@@ -89,6 +91,10 @@ export interface DocumentTab {
   hasUnsavedChanges: boolean;
   history?: string[];
   historyIndex?: number;
+  undoStack?: any[];
+  redoStack?: any[];
+  lastSavedContent?: string;
+  lastSavedAt?: string;
 }
 
 interface DocumentState {
@@ -96,11 +102,14 @@ interface DocumentState {
   metadata: DocumentMetadata;
   content: string;
   hasUnsavedChanges: boolean;
+  setHasUnsavedChanges: (hasChanges: boolean) => void;
 
   // Document Tabs (Browser-style tabbed documents)
   documentTabs: DocumentTab[];
   activeTabId: string;
-  openNewDocumentTab: (options?: { title?: string; content?: string; copyCurrent?: boolean }) => string;
+  secondaryTabId: string | null;
+  setSecondaryTabId: (tabId: string | null) => void;
+  openNewDocumentTab: (options?: { title?: string; content?: string; copyCurrent?: boolean; selectAsSecondary?: boolean }) => string;
   switchDocumentTab: (tabId: string) => void;
   closeDocumentTab: (tabId: string) => void;
   requestCloseTab: (tabId: string) => void;
@@ -128,6 +137,8 @@ interface DocumentState {
   // UI state
   activeTab: RibbonTab;
   isBackstageOpen: boolean;
+  isOpeningStartupFile: boolean;
+  setIsOpeningStartupFile: (isOpening: boolean) => void;
   backstageActiveSection: BackstageSection;
   isCopilotOpen: boolean;
   isFindReplaceOpen: boolean;
@@ -245,6 +256,11 @@ interface DocumentState {
   // Native Dialog States
   isCommentModalOpen: boolean;
   setCommentModalOpen: (open: boolean) => void;
+  isCaptionDialogOpen: boolean;
+  setCaptionDialogOpen: (open: boolean) => void;
+  isSmartLookupOpen: boolean;
+  smartLookupQuery: string;
+  setSmartLookupOpen: (open: boolean, query?: string) => void;
   isInsertTableDialogOpen: boolean;
   setInsertTableDialogOpen: (open: boolean) => void;
   isInsertPictureUrlDialogOpen: boolean;
@@ -300,6 +316,55 @@ interface DocumentState {
   setSpellingDialogOpen: (open: boolean) => void;
   replaceDocumentWord: (oldWord: string, newWord: string, replaceAll?: boolean) => void;
 
+  // Review Tab: Track Changes, Reviewing Pane, Protection, Compare, Accessibility, Comments
+  isTrackChangesActive: boolean;
+  setTrackChangesActive: (active: boolean) => void;
+  toggleTrackChanges: () => void;
+  isTrackChangesPaused: boolean;
+  setIsTrackChangesPaused: (paused: boolean) => void;
+  togglePauseTrackChanges: () => void;
+  trackedRevisions: TrackedRevision[];
+  activeRevisionId: string | null;
+  setActiveRevisionId: (id: string | null) => void;
+  trackTypingInsertion: (text: string, caretInfo?: { x: number; y: number; height: number; pageIndex: number; blockIdx?: number; runIdx?: number; charOffset?: number }) => void;
+  trackDeletion: (text: string, caretInfo?: { x: number; y: number; height: number; pageIndex: number }) => void;
+  trackFormatChange: (
+    command: string,
+    value: any,
+    targetWord: string,
+    beforeFormatting?: any,
+    afterFormatting?: any,
+    caretInfo?: any
+  ) => void;
+  trackBackspaceChar: () => void;
+  clearActiveRevision: () => void;
+  addTrackedRevision: (rev: Omit<TrackedRevision, 'id' | 'date' | 'status'>) => void;
+  acceptRevision: (id: string) => void;
+  rejectRevision: (id: string) => void;
+  acceptAllRevisions: () => void;
+  rejectAllRevisions: () => void;
+  lastSavedContent: string;
+  getLastSavedContent: (tabId?: string) => string;
+  isReviewingPaneOpen: boolean;
+  setReviewingPaneOpen: (open: boolean) => void;
+  toggleReviewingPane: () => void;
+  isDocumentProtected: boolean;
+  documentProtectionPassword?: string;
+  setDocumentProtected: (isProtected: boolean, password?: string) => void;
+  isRestrictEditingDialogOpen: boolean;
+  setRestrictEditingDialogOpen: (open: boolean) => void;
+  isCompareDialogOpen: boolean;
+  setCompareDialogOpen: (open: boolean) => void;
+  isAccessibilityDialogOpen: boolean;
+  setAccessibilityDialogOpen: (open: boolean) => void;
+  isThesaurusDialogOpen: boolean;
+  thesaurusInitialWord: string;
+  setThesaurusDialogOpen: (open: boolean, word?: string) => void;
+  isCommentsVisible: boolean;
+  toggleCommentsVisible: () => void;
+  activeCommentId: string | null;
+  setActiveCommentId: (id: string | null) => void;
+
   // Mailings & Mail Merge State
   mailMergeType: MailMergeType;
   setMailMergeType: (type: MailMergeType) => void;
@@ -345,10 +410,10 @@ interface DocumentState {
 
   // Actions
   setContent: (content: string, addToHistory?: boolean) => void;
-  undo: () => Promise<void>;
-  redo: () => Promise<void>;
-  undoMultiple: (count: number) => Promise<void>;
-  redoMultiple: (count: number) => Promise<void>;
+  undo: () => Promise<any>;
+  redo: () => Promise<any>;
+  undoMultiple: (count: number) => Promise<any>;
+  redoMultiple: (count: number) => Promise<any>;
   refreshHistory: () => Promise<void>;
 
   setTitle: (title: string) => void;
@@ -500,15 +565,19 @@ interface DocumentState {
   isAutoSaveEnabled: boolean;
   lastAutoSavedAt: string | null;
   isAutoSaving: boolean;
+  isSaving: boolean;
   autoSaveCountdownSeconds: number;
   setAutoSaveEnabled: (enabled: boolean) => void;
   toggleAutoSave: () => void;
   setIsAutoSaving: (isSaving: boolean) => void;
+  setIsSaving: (isSaving: boolean) => void;
   setAutoSaveCountdown: (seconds: number) => void;
 
   loadTemplate: (templateId: string) => void;
   loadDocument: (title: string, htmlContent: string, metadataUpdates?: Partial<DocumentMetadata>) => void;
-  saveDocumentLocally: (isAutoSave?: boolean) => void;
+  saveDocument: (options?: { saveAs?: boolean }) => Promise<boolean>;
+  saveDocumentLocally: (isAutoSave?: boolean, markClean?: boolean) => void;
+  saveCrashRecoveryBackup: () => void;
   deleteRecentDocument: (id: string) => void;
 }
 
@@ -685,6 +754,8 @@ const initialTabs: DocumentTab[] = [
     hasUnsavedChanges: false,
     history: [initialContent],
     historyIndex: 0,
+    lastSavedContent: initialContent,
+    lastSavedAt: savedDoc?.savedAt || undefined,
   },
 ];
 
@@ -694,8 +765,20 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   hasUnsavedChanges: false,
   documentTabs: initialTabs,
   activeTabId: initialTabId,
+  secondaryTabId: null,
+  setSecondaryTabId: (tabId: string | null) => set({ secondaryTabId: tabId }),
+  setHasUnsavedChanges: (hasUnsavedChanges: boolean) => {
+    const current = get();
+    const updatedTabs = (current.documentTabs || []).map((t) =>
+      t.id === current.activeTabId ? { ...t, hasUnsavedChanges } : t
+    );
+    set({
+      hasUnsavedChanges,
+      documentTabs: updatedTabs,
+    });
+  },
 
-  openNewDocumentTab: (options?: { title?: string; content?: string; copyCurrent?: boolean }) => {
+  openNewDocumentTab: (options?: { title?: string; content?: string; copyCurrent?: boolean; selectAsSecondary?: boolean }) => {
     const state = get();
 
     // 1. Snapshot current active tab
@@ -761,6 +844,17 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       historyIndex: 0,
     };
 
+    if (options?.selectAsSecondary) {
+      set({
+        documentTabs: [...updatedTabs, newTab],
+        secondaryTabId: newDocId,
+      });
+      try {
+        TauriDocxService.loadHtml(newContent, nextTitle, newDocId);
+      } catch {}
+      return newDocId;
+    }
+
     set({
       documentTabs: [...updatedTabs, newTab],
       activeTabId: newDocId,
@@ -776,7 +870,17 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     });
 
     try {
-      TauriDocxService.loadHtml(newContent, nextTitle).then(() => {
+      TauriDocxService.loadHtml(newContent, nextTitle).then(async () => {
+        TauriDocxService.getEngine().clearHistory();
+        const undoHist = await TauriDocxService.getUndoHistory();
+        const redoHist = await TauriDocxService.getRedoHistory();
+        set({
+          undoHistory: undoHist,
+          redoHistory: redoHist,
+          canUndo: false,
+          canRedo: false,
+          hasUnsavedChanges: false,
+        });
         window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
       }).catch((err) => {
         console.warn('Native engine loadHtml note on open tab:', err);
@@ -799,6 +903,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       }
     } catch {}
 
+    const eng = TauriDocxService.getEngine();
+    const leavingUndo = eng.getUndoStack ? eng.getUndoStack() : [];
+    const leavingRedo = eng.getRedoStack ? eng.getRedoStack() : [];
+
     const updatedTabs = (state.documentTabs || []).map((tab) => {
       if (tab.id === state.activeTabId) {
         return {
@@ -808,6 +916,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
           hasUnsavedChanges: state.hasUnsavedChanges,
           history: state.history,
           historyIndex: state.historyIndex,
+          undoStack: leavingUndo,
+          redoStack: leavingRedo,
         };
       }
       return tab;
@@ -816,21 +926,46 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     const targetTab = updatedTabs.find((t) => t.id === tabId);
     if (!targetTab) return;
 
+    const prevActiveId = state.activeTabId;
+    let nextSecondaryId = state.secondaryTabId;
+    if (tabId === state.secondaryTabId) {
+      // Swapping tabs between split panes
+      nextSecondaryId = prevActiveId;
+    }
+
     set({
       documentTabs: updatedTabs,
       activeTabId: targetTab.id,
+      secondaryTabId: nextSecondaryId,
       content: targetTab.content,
       metadata: { ...targetTab.metadata, id: targetTab.id },
       hasUnsavedChanges: targetTab.hasUnsavedChanges,
       history: targetTab.history || [targetTab.content],
       historyIndex: targetTab.historyIndex ?? 0,
-      canUndo: (targetTab.historyIndex ?? 0) > 0,
-      canRedo: (targetTab.history ? targetTab.history.length - 1 > (targetTab.historyIndex ?? 0) : false),
+      canUndo: (targetTab.undoStack?.length ?? 0) > 0,
+      canRedo: (targetTab.redoStack?.length ?? 0) > 0,
       currentPage: 1,
     });
 
     try {
-      TauriDocxService.loadHtml(targetTab.content || '<p></p>', targetTab.title).then(() => {
+      TauriDocxService.loadHtml(targetTab.content || '<p></p>', targetTab.title).then(async () => {
+        const currentEng = TauriDocxService.getEngine();
+        if (targetTab.undoStack && currentEng.setUndoStack) {
+          currentEng.setUndoStack(targetTab.undoStack);
+        } else if (currentEng.clearHistory) {
+          currentEng.clearHistory();
+        }
+        if (targetTab.redoStack && currentEng.setRedoStack) {
+          currentEng.setRedoStack(targetTab.redoStack);
+        }
+        const undoHist = await TauriDocxService.getUndoHistory();
+        const redoHist = await TauriDocxService.getRedoHistory();
+        set({
+          undoHistory: undoHist,
+          redoHistory: redoHist,
+          canUndo: undoHist.length > 0,
+          canRedo: redoHist.length > 0,
+        });
         window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
       }).catch((err) => {
         console.warn('Native engine loadHtml note on switch tab:', err);
@@ -843,6 +978,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     const tabIndex = (state.documentTabs || []).findIndex((t) => t.id === tabId);
     if (tabIndex === -1) return;
 
+    TauriDocxService.removeTabEngine(tabId);
     const remainingTabs = (state.documentTabs || []).filter((t) => t.id !== tabId);
 
     if (remainingTabs.length === 0) {
@@ -867,6 +1003,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       set({
         documentTabs: [freshTab],
         activeTabId: freshId,
+        secondaryTabId: null,
         content: freshContent,
         metadata: freshMetadata,
         hasUnsavedChanges: false,
@@ -886,9 +1023,15 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     if (state.activeTabId === tabId) {
       const nextIndex = tabIndex > 0 ? tabIndex - 1 : 0;
       const nextTab = remainingTabs[nextIndex];
+      let nextSecondary = state.secondaryTabId;
+      if (tabId === state.secondaryTabId) {
+        const remainingOthers = remainingTabs.filter((t) => t.id !== nextTab.id);
+        nextSecondary = remainingOthers.length > 0 ? remainingOthers[0].id : null;
+      }
       set({
         documentTabs: remainingTabs,
         activeTabId: nextTab.id,
+        secondaryTabId: nextSecondary,
         content: nextTab.content,
         metadata: { ...nextTab.metadata, id: nextTab.id },
         hasUnsavedChanges: nextTab.hasUnsavedChanges,
@@ -904,7 +1047,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         });
       } catch {}
     } else {
-      set({ documentTabs: remainingTabs });
+      let nextSecondary = state.secondaryTabId;
+      if (tabId === state.secondaryTabId) {
+        const remainingOthers = remainingTabs.filter((t) => t.id !== state.activeTabId);
+        nextSecondary = remainingOthers.length > 0 ? remainingOthers[0].id : null;
+      }
+      set({ documentTabs: remainingTabs, secondaryTabId: nextSecondary });
     }
   },
 
@@ -975,10 +1123,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isAutoSaveEnabled: false,
   lastAutoSavedAt: savedDoc?.savedAt || null,
   isAutoSaving: false,
+  isSaving: false,
   autoSaveCountdownSeconds: 30,
   setAutoSaveEnabled: (enabled: boolean) => set({ isAutoSaveEnabled: enabled }),
   toggleAutoSave: () => set((state) => ({ isAutoSaveEnabled: !state.isAutoSaveEnabled })),
   setIsAutoSaving: (isSaving: boolean) => set({ isAutoSaving: isSaving }),
+  setIsSaving: (isSaving: boolean) => set({ isSaving }),
   setAutoSaveCountdown: (seconds: number) => set({ autoSaveCountdownSeconds: seconds }),
 
   activeTab: 'home',
@@ -991,6 +1141,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isParagraphDialogOpen: false,
   isStylesPaneOpen: false,
   isBackstageOpen: true,
+  isOpeningStartupFile: false,
+  setIsOpeningStartupFile: (isOpeningStartupFile: boolean) => set({ isOpeningStartupFile }),
   backstageActiveSection: 'home',
   isCopilotOpen: false,
   isFindReplaceOpen: false,
@@ -1050,6 +1202,23 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   spellErrorCount: 0,
   isSpellingDialogOpen: false,
   isCropDialogOpen: false,
+
+  // Review Tab Initial State
+  isTrackChangesActive: false,
+  isTrackChangesPaused: false,
+  trackedRevisions: [],
+  activeRevisionId: null,
+  lastSavedContent: initialContent,
+  isReviewingPaneOpen: false,
+  isDocumentProtected: false,
+  documentProtectionPassword: '',
+  isRestrictEditingDialogOpen: false,
+  isCompareDialogOpen: false,
+  isAccessibilityDialogOpen: false,
+  isThesaurusDialogOpen: false,
+  thesaurusInitialWord: '',
+  isCommentsVisible: true,
+  activeCommentId: null,
   findQuery: '',
   replaceQuery: '',
   searchMatchIndex: -1,
@@ -1173,59 +1342,131 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   },
 
   undo: async () => {
-    await TauriDocxService.undo();
+    const res = await TauriDocxService.undo();
+    const current = get();
+    const engineHtml = TauriDocxService.getEngine().toHtml() || current.content;
+    const stats = computeStats(engineHtml);
+    const updatedMetadata = {
+      ...current.metadata,
+      wordCount: stats.wordCount,
+      charCount: stats.charCount,
+      readingTimeMinutes: stats.readingTimeMinutes,
+    };
     const undoHist = await TauriDocxService.getUndoHistory();
     const redoHist = await TauriDocxService.getRedoHistory();
+    const updatedTabs = (current.documentTabs || []).map((t) =>
+      t.id === current.activeTabId
+        ? { ...t, content: engineHtml, metadata: updatedMetadata, hasUnsavedChanges: true }
+        : t
+    );
     set({
+      content: engineHtml,
+      metadata: updatedMetadata,
+      documentTabs: updatedTabs,
       hasUnsavedChanges: true,
       undoHistory: undoHist,
       redoHistory: redoHist,
-      canUndo: undoHist.length > 0,
-      canRedo: redoHist.length > 0,
+      canUndo: TauriDocxService.canUndo(),
+      canRedo: TauriDocxService.canRedo(),
     });
     window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+    return res;
   },
 
   redo: async () => {
-    await TauriDocxService.redo();
+    const res = await TauriDocxService.redo();
+    const current = get();
+    const engineHtml = TauriDocxService.getEngine().toHtml() || current.content;
+    const stats = computeStats(engineHtml);
+    const updatedMetadata = {
+      ...current.metadata,
+      wordCount: stats.wordCount,
+      charCount: stats.charCount,
+      readingTimeMinutes: stats.readingTimeMinutes,
+    };
     const undoHist = await TauriDocxService.getUndoHistory();
     const redoHist = await TauriDocxService.getRedoHistory();
+    const updatedTabs = (current.documentTabs || []).map((t) =>
+      t.id === current.activeTabId
+        ? { ...t, content: engineHtml, metadata: updatedMetadata, hasUnsavedChanges: true }
+        : t
+    );
     set({
+      content: engineHtml,
+      metadata: updatedMetadata,
+      documentTabs: updatedTabs,
       hasUnsavedChanges: true,
       undoHistory: undoHist,
       redoHistory: redoHist,
-      canUndo: undoHist.length > 0,
-      canRedo: redoHist.length > 0,
+      canUndo: TauriDocxService.canUndo(),
+      canRedo: TauriDocxService.canRedo(),
     });
     window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+    return res;
   },
 
   undoMultiple: async (count: number) => {
-    await TauriDocxService.undoMultiple(count);
+    const res = await TauriDocxService.undoMultiple(count);
+    const current = get();
+    const engineHtml = TauriDocxService.getEngine().toHtml() || current.content;
+    const stats = computeStats(engineHtml);
+    const updatedMetadata = {
+      ...current.metadata,
+      wordCount: stats.wordCount,
+      charCount: stats.charCount,
+      readingTimeMinutes: stats.readingTimeMinutes,
+    };
     const undoHist = await TauriDocxService.getUndoHistory();
     const redoHist = await TauriDocxService.getRedoHistory();
+    const updatedTabs = (current.documentTabs || []).map((t) =>
+      t.id === current.activeTabId
+        ? { ...t, content: engineHtml, metadata: updatedMetadata, hasUnsavedChanges: true }
+        : t
+    );
     set({
+      content: engineHtml,
+      metadata: updatedMetadata,
+      documentTabs: updatedTabs,
       hasUnsavedChanges: true,
       undoHistory: undoHist,
       redoHistory: redoHist,
-      canUndo: undoHist.length > 0,
-      canRedo: redoHist.length > 0,
+      canUndo: TauriDocxService.canUndo(),
+      canRedo: TauriDocxService.canRedo(),
     });
     window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+    return res;
   },
 
   redoMultiple: async (count: number) => {
-    await TauriDocxService.redoMultiple(count);
+    const res = await TauriDocxService.redoMultiple(count);
+    const current = get();
+    const engineHtml = TauriDocxService.getEngine().toHtml() || current.content;
+    const stats = computeStats(engineHtml);
+    const updatedMetadata = {
+      ...current.metadata,
+      wordCount: stats.wordCount,
+      charCount: stats.charCount,
+      readingTimeMinutes: stats.readingTimeMinutes,
+    };
     const undoHist = await TauriDocxService.getUndoHistory();
     const redoHist = await TauriDocxService.getRedoHistory();
+    const updatedTabs = (current.documentTabs || []).map((t) =>
+      t.id === current.activeTabId
+        ? { ...t, content: engineHtml, metadata: updatedMetadata, hasUnsavedChanges: true }
+        : t
+    );
     set({
+      content: engineHtml,
+      metadata: updatedMetadata,
+      documentTabs: updatedTabs,
       hasUnsavedChanges: true,
       undoHistory: undoHist,
       redoHistory: redoHist,
-      canUndo: undoHist.length > 0,
-      canRedo: redoHist.length > 0,
+      canUndo: TauriDocxService.canUndo(),
+      canRedo: TauriDocxService.canRedo(),
     });
     window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+    return res;
   },
 
   refreshHistory: async () => {
@@ -1234,8 +1475,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     set({
       undoHistory: undoHist,
       redoHistory: redoHist,
-      canUndo: undoHist.length > 0,
-      canRedo: redoHist.length > 0,
+      canUndo: TauriDocxService.canUndo(),
+      canRedo: TauriDocxService.canRedo(),
     });
   },
 
@@ -1276,6 +1517,11 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   // Native Dialog States
   isCommentModalOpen: false,
   setCommentModalOpen: (open) => set({ isCommentModalOpen: open }),
+  isCaptionDialogOpen: false,
+  setCaptionDialogOpen: (open) => set({ isCaptionDialogOpen: open }),
+  isSmartLookupOpen: false,
+  smartLookupQuery: '',
+  setSmartLookupOpen: (open, query = '') => set({ isSmartLookupOpen: open, smartLookupQuery: query }),
   isInsertTableDialogOpen: false,
   setInsertTableDialogOpen: (open) => set({ isInsertTableDialogOpen: open }),
   isInsertPictureUrlDialogOpen: false,
@@ -1734,13 +1980,325 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setSpellingDialogOpen: (isSpellingDialogOpen: boolean) => set({ isSpellingDialogOpen }),
   setCropDialogOpen: (isCropDialogOpen: boolean) => set({ isCropDialogOpen }),
 
+  // Review Tab Actions
+  setTrackChangesActive: (active: boolean) => {
+    const tabId = get().activeTabId;
+    TauriDocxService.setTrackingChanges(active, 'Author', tabId);
+    set({ isTrackChangesActive: active, isTrackChangesPaused: false });
+  },
+  toggleTrackChanges: () => {
+    const current = get().isTrackChangesActive;
+    const tabId = get().activeTabId;
+    const next = !current;
+    TauriDocxService.setTrackingChanges(next, 'Author', tabId);
+    set({
+      isTrackChangesActive: next,
+      isTrackChangesPaused: false,
+    });
+  },
+  setIsTrackChangesPaused: (paused: boolean) => {
+    const active = get().isTrackChangesActive;
+    const tabId = get().activeTabId;
+    TauriDocxService.setTrackingChanges(active && !paused, 'Author', tabId);
+    set({ isTrackChangesPaused: paused });
+  },
+  togglePauseTrackChanges: () => {
+    const active = get().isTrackChangesActive;
+    const currentPaused = get().isTrackChangesPaused;
+    const nextPaused = !currentPaused;
+    const tabId = get().activeTabId;
+    TauriDocxService.setTrackingChanges(active && !nextPaused, 'Author', tabId);
+    set({ isTrackChangesPaused: nextPaused });
+  },
+  setActiveRevisionId: (id: string | null) => set({ activeRevisionId: id }),
+  getLastSavedContent: (tabId?: string) => {
+    const state = get();
+    const targetId = tabId || state.activeTabId;
+    const tab = (state.documentTabs || []).find((t) => t.id === targetId);
+    if (tab?.lastSavedContent && tab.lastSavedContent !== tab.content) return tab.lastSavedContent;
+    if (tab?.lastSavedContent) return tab.lastSavedContent;
+    if (state.lastSavedContent && state.lastSavedContent !== state.content) return state.lastSavedContent;
+    try {
+      const savedStr = localStorage.getItem('docuword_current_doc_v1');
+      if (savedStr) {
+        const parsed = JSON.parse(savedStr);
+        if (parsed?.content) return parsed.content;
+      }
+    } catch {}
+    if (state.lastSavedContent) return state.lastSavedContent;
+    if (state.history && state.history.length > 0 && state.history[0]) {
+      return state.history[0];
+    }
+    return state.content;
+  },
+  addTrackedRevision: (rev) => {
+    const newRev: TrackedRevision = {
+      ...rev,
+      id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      date: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      status: 'pending',
+      _lastUpdated: Date.now(),
+    };
+    set((s) => ({
+      trackedRevisions: [newRev, ...s.trackedRevisions],
+      activeRevisionId: newRev.id,
+    }));
+    window.dispatchEvent(new CustomEvent('tracked-revisions-updated'));
+  },
+  trackTypingInsertion: (text: string, caretInfo) => {
+    const state = get();
+    if (!state.isTrackChangesActive || state.isTrackChangesPaused) return;
+    if (!text) return;
+    reviewService.trackTypingInsertion(text, caretInfo);
+    set({
+      trackedRevisions: reviewService.getRevisions(),
+      activeRevisionId: reviewService.getActiveRevisionId(),
+    });
+  },
+
+  trackDeletion: (text: string, caretInfo) => {
+    const state = get();
+    if (!state.isTrackChangesActive || state.isTrackChangesPaused) return;
+    if (!text) return;
+    reviewService.trackDeleteSelection(text, undefined, caretInfo);
+    set({
+      trackedRevisions: reviewService.getRevisions(),
+      activeRevisionId: reviewService.getActiveRevisionId(),
+    });
+  },
+
+  trackBackspaceChar: () => {
+    const state = get();
+    if (!state.isTrackChangesActive || state.isTrackChangesPaused) return;
+    reviewService.trackDeletionChar('⌫');
+    set({
+      trackedRevisions: reviewService.getRevisions(),
+      activeRevisionId: reviewService.getActiveRevisionId(),
+    });
+  },
+
+  trackFormatChange: (command, value, targetWord, beforeFormatting, afterFormatting, caretInfo) => {
+    const state = get();
+    if (!state.isTrackChangesActive || state.isTrackChangesPaused) return;
+    reviewService.trackFormatChange(command, value, targetWord, beforeFormatting, afterFormatting, caretInfo);
+    set({
+      trackedRevisions: reviewService.getRevisions(),
+      activeRevisionId: reviewService.getActiveRevisionId(),
+      hasUnsavedChanges: true,
+    });
+  },
+
+  clearActiveRevision: () => {
+    reviewService.clearActiveHighlight();
+    set({ activeRevisionId: null });
+  },
+
+  acceptRevision: (id: string) => {
+    const state = get();
+    const tabId = state.activeTabId;
+    reviewService.acceptRevision(id, tabId);
+    const engine = TauriDocxService.getEngine(tabId);
+    let currentHtml = state.content;
+    try {
+      const engHtml = engine.toHtml();
+      if (engHtml && engHtml.trim()) currentHtml = engHtml;
+    } catch {}
+
+    const updatedTabs = (get().documentTabs || []).map((t) =>
+      t.id === tabId
+        ? {
+            ...t,
+            content: currentHtml,
+            hasUnsavedChanges: true,
+          }
+        : t
+    );
+
+    const remainingRevs = reviewService.getRevisions();
+    try {
+      const docRevs = TauriDocxService.getTrackedRevisionsFromDoc(tabId);
+      if (docRevs && docRevs.length > 0) {
+        const rectMap = new Map(docRevs.map((r) => [r.id, r.rect]));
+        remainingRevs.forEach((r) => {
+          if (rectMap.has(r.id) && rectMap.get(r.id)) {
+            r.rect = rectMap.get(r.id);
+          }
+        });
+        reviewService.setRevisions(remainingRevs);
+      }
+    } catch {}
+
+    set({
+      content: currentHtml,
+      hasUnsavedChanges: true,
+      documentTabs: updatedTabs,
+      trackedRevisions: remainingRevs,
+      activeRevisionId: reviewService.getActiveRevisionId(),
+    });
+    state.saveDocumentLocally(false, false);
+    window.dispatchEvent(new CustomEvent('native-docx-undo-redo', { detail: { pages: [...engine.pages] } }));
+  },
+
+  rejectRevision: (id: string) => {
+    const state = get();
+    const tabId = state.activeTabId;
+    const engine = TauriDocxService.getEngine(tabId);
+    reviewService.rejectRevision(id, tabId);
+
+    const updatedPages = [...engine.pages];
+    let currentHtml = state.content;
+    try {
+      const engHtml = engine.toHtml();
+      if (engHtml && engHtml.trim()) currentHtml = engHtml;
+    } catch {}
+
+    const updatedTabs = (get().documentTabs || []).map((t) =>
+      t.id === tabId
+        ? {
+            ...t,
+            content: currentHtml,
+            hasUnsavedChanges: true,
+          }
+        : t
+    );
+
+    const remainingRevs = reviewService.getRevisions();
+    try {
+      const docRevs = TauriDocxService.getTrackedRevisionsFromDoc(tabId);
+      if (docRevs && docRevs.length > 0) {
+        const rectMap = new Map(docRevs.map((r) => [r.id, r.rect]));
+        remainingRevs.forEach((r) => {
+          if (rectMap.has(r.id) && rectMap.get(r.id)) {
+            r.rect = rectMap.get(r.id);
+          }
+        });
+        reviewService.setRevisions(remainingRevs);
+      }
+    } catch {}
+
+    set({
+      content: currentHtml,
+      hasUnsavedChanges: true,
+      documentTabs: updatedTabs,
+      trackedRevisions: remainingRevs,
+      activeRevisionId: reviewService.getActiveRevisionId(),
+    });
+
+    // Save state properly locally preserving unsaved dirty flag
+    state.saveDocumentLocally(false, false);
+
+    // Notify canvas to redraw with new pages immediately
+    window.dispatchEvent(new CustomEvent('native-docx-undo-redo', { detail: { pages: updatedPages } }));
+  },
+
+  acceptAllRevisions: () => {
+    const state = get();
+    const tabId = state.activeTabId;
+    reviewService.acceptAll(tabId);
+    const engine = TauriDocxService.getEngine(tabId);
+    let currentHtml = state.content;
+    try {
+      const engHtml = engine.toHtml();
+      if (engHtml && engHtml.trim()) currentHtml = engHtml;
+    } catch {}
+
+    const updatedTabs = (get().documentTabs || []).map((t) =>
+      t.id === tabId
+        ? {
+            ...t,
+            content: currentHtml,
+            hasUnsavedChanges: true,
+          }
+        : t
+    );
+
+    set({
+      content: currentHtml,
+      hasUnsavedChanges: true,
+      documentTabs: updatedTabs,
+      trackedRevisions: [],
+      activeRevisionId: null,
+    });
+    state.saveDocumentLocally(false, false);
+    window.dispatchEvent(new CustomEvent('native-docx-undo-redo', { detail: { pages: [...engine.pages] } }));
+  },
+
+  rejectAllRevisions: () => {
+    const state = get();
+    const tabId = state.activeTabId;
+    const engine = TauriDocxService.getEngine(tabId);
+    reviewService.rejectAll(tabId);
+
+    const updatedPages = [...engine.pages];
+    let currentHtml = state.content;
+    try {
+      const engHtml = engine.toHtml();
+      if (engHtml && engHtml.trim()) currentHtml = engHtml;
+    } catch {}
+
+    const updatedTabs = (get().documentTabs || []).map((t) =>
+      t.id === tabId
+        ? {
+            ...t,
+            content: currentHtml,
+            hasUnsavedChanges: true,
+          }
+        : t
+    );
+
+    set({
+      content: currentHtml,
+      hasUnsavedChanges: true,
+      documentTabs: updatedTabs,
+      trackedRevisions: [],
+      activeRevisionId: null,
+    });
+
+    state.saveDocumentLocally(false, false);
+
+    window.dispatchEvent(new CustomEvent('native-docx-undo-redo', { detail: { pages: updatedPages } }));
+  },
+  setReviewingPaneOpen: (open: boolean) => {
+    set({ isReviewingPaneOpen: open, ...(open ? {} : { activeRevisionId: null }) });
+    if (!open) {
+      window.dispatchEvent(new CustomEvent('clear-revision-highlight'));
+      try {
+        TauriDocxService.clearSearchHighlights();
+      } catch {}
+    }
+  },
+  toggleReviewingPane: () => {
+    const next = !get().isReviewingPaneOpen;
+    set({ isReviewingPaneOpen: next, ...(next ? {} : { activeRevisionId: null }) });
+    if (!next) {
+      window.dispatchEvent(new CustomEvent('clear-revision-highlight'));
+      try {
+        TauriDocxService.clearSearchHighlights();
+      } catch {}
+    }
+  },
+  setDocumentProtected: (isProtected: boolean, password?: string) =>
+    set({ isDocumentProtected: isProtected, documentProtectionPassword: password || '' }),
+  setRestrictEditingDialogOpen: (open: boolean) => set({ isRestrictEditingDialogOpen: open }),
+  setCompareDialogOpen: (open: boolean) => set({ isCompareDialogOpen: open }),
+  setAccessibilityDialogOpen: (open: boolean) => set({ isAccessibilityDialogOpen: open }),
+  setThesaurusDialogOpen: (open: boolean, word = '') =>
+    set({ isThesaurusDialogOpen: open, thesaurusInitialWord: word }),
+  toggleCommentsVisible: () => set((s) => ({ isCommentsVisible: !s.isCommentsVisible })),
+  setActiveCommentId: (id: string | null) => set({ activeCommentId: id }),
+
   replaceDocumentWord: (oldWord: string, newWord: string, replaceAll = false) => {
     const state = get();
+    if (!oldWord) return;
     const flags = replaceAll ? 'gi' : 'i';
     const escaped = oldWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`\\b${escaped}\\b`, flags);
+    const regex = new RegExp(escaped, flags);
     const newContent = state.content.replace(regex, newWord);
     state.setContent(newContent, true);
+    try {
+      TauriDocxService.loadHtml(newContent, state.metadata.title, state.activeTabId);
+      window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+    } catch {}
   },
 
   setFindQuery: (findQuery: string) => set({ findQuery }),
@@ -1976,6 +2534,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
               hasUnsavedChanges: false,
               history: [htmlContent],
               historyIndex: 0,
+              lastSavedContent: htmlContent,
+              lastSavedAt: new Date().toISOString(),
             }
           : t
       );
@@ -1988,12 +2548,15 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         hasUnsavedChanges: false,
         history: [htmlContent],
         historyIndex: 0,
+        lastSavedContent: htmlContent,
+        lastSavedAt: new Date().toISOString(),
       };
       updatedTabs = [...(state.documentTabs || []), newTab];
     }
 
     set({
       content: htmlContent,
+      lastSavedContent: htmlContent,
       history: [htmlContent],
       historyIndex: 0,
       hasUnsavedChanges: false,
@@ -2020,7 +2583,17 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
     // Instantly sync Tauri DOCX Native Engine and notify canvas to render
     try {
-      TauriDocxService.loadHtml(htmlContent, title).then(() => {
+      TauriDocxService.loadHtml(htmlContent, title).then(async () => {
+        TauriDocxService.getEngine().clearHistory();
+        const undoHist = await TauriDocxService.getUndoHistory();
+        const redoHist = await TauriDocxService.getRedoHistory();
+        set({
+          undoHistory: undoHist,
+          redoHistory: redoHist,
+          canUndo: false,
+          canRedo: false,
+          hasUnsavedChanges: false,
+        });
         window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
       }).catch((err) => {
         console.warn('Native engine loadHtml note:', err);
@@ -2028,9 +2601,106 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     } catch (err) {}
   },
 
-  saveDocumentLocally: (isAutoSave = false) => {
-    const { metadata, content, recentDocuments } = get();
+  saveCrashRecoveryBackup: () => {
+    const { metadata, content } = get();
     const stats = computeStats(content);
+    const nowIso = new Date().toISOString();
+    try {
+      localStorage.setItem(
+        STORAGE_KEY_AUTOSAVE_BACKUP,
+        JSON.stringify({
+          metadata: { ...metadata, updatedAt: nowIso, wordCount: stats.wordCount },
+          content,
+          savedAt: nowIso,
+        })
+      );
+    } catch (e) {}
+  },
+
+  saveDocument: async (options?: { saveAs?: boolean }) => {
+    const state = get();
+    set({ isSaving: true });
+    try {
+      let currentHtml = state.content;
+      try {
+        const engHtml = TauriDocxService.getEngine().toHtml();
+        if (engHtml && engHtml.trim()) currentHtml = engHtml;
+      } catch {}
+
+      const stats = computeStats(currentHtml);
+      const nowIso = new Date().toISOString();
+      const updatedMetadata: DocumentMetadata = {
+        ...state.metadata,
+        updatedAt: nowIso,
+        wordCount: stats.wordCount,
+        charCount: stats.charCount,
+        readingTimeMinutes: stats.readingTimeMinutes,
+      };
+
+      const isTauri =
+        typeof window !== 'undefined' &&
+        ('__TAURI_INTERNALS__' in window || '__TAURI__' in window);
+
+      if (isTauri && updatedMetadata.filePath && !options?.saveAs) {
+        try {
+          await TauriDocxService.exportFile(updatedMetadata.filePath);
+        } catch (err) {
+          try {
+            const { invoke } = await import('@tauri-apps/api/core');
+            await invoke('save_local_file', { path: updatedMetadata.filePath, contents: currentHtml });
+          } catch (e2) {
+            console.warn('Native disk save fallback error:', e2);
+          }
+        }
+      }
+
+      state.saveDocumentLocally(false, true);
+
+      const updatedTabs = (get().documentTabs || []).map((t) =>
+        t.id === get().activeTabId
+          ? {
+              ...t,
+              metadata: updatedMetadata,
+              content: currentHtml,
+              hasUnsavedChanges: false,
+              lastSavedContent: currentHtml,
+              lastSavedAt: nowIso,
+            }
+          : t
+      );
+
+      set({
+        metadata: updatedMetadata,
+        content: currentHtml,
+        lastSavedContent: currentHtml,
+        hasUnsavedChanges: false,
+        documentTabs: updatedTabs,
+        lastAutoSavedAt: nowIso,
+        isSaving: false,
+      });
+
+      return true;
+    } catch (e) {
+      console.error('saveDocument error:', e);
+      set({ isSaving: false });
+      return false;
+    }
+  },
+
+  saveDocumentLocally: (isAutoSave = false, markClean = false) => {
+    if (isAutoSave && !get().isAutoSaveEnabled) {
+      return;
+    }
+    const state = get();
+    const { metadata, recentDocuments } = state;
+    const tabId = state.activeTabId;
+    let currentHtml = state.content;
+    try {
+      const engHtml = TauriDocxService.getEngine(tabId).toHtml();
+      if (engHtml && engHtml.trim()) currentHtml = engHtml;
+    } catch {}
+
+    const stats = computeStats(currentHtml);
     const nowIso = new Date().toISOString();
 
     const updatedMetadata: DocumentMetadata = {
@@ -2046,8 +2716,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       title: metadata.title,
       updatedAt: new Date().toLocaleDateString(),
       wordCount: stats.wordCount,
-      previewSnippet: content.replace(/<[^>]*>?/gm, ' ').slice(0, 100),
-      content,
+      previewSnippet: currentHtml.replace(/<[^>]*>?/gm, ' ').slice(0, 100),
+      content: currentHtml,
     };
 
     const newRecents = [updatedItem, ...recentDocuments.filter((d) => d.id !== metadata.id)].slice(0, 10);
@@ -2057,7 +2727,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         STORAGE_KEY_CURRENT,
         JSON.stringify({
           metadata: updatedMetadata,
-          content,
+          content: currentHtml,
           savedAt: nowIso,
           isAutoSave,
         })
@@ -2067,7 +2737,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         STORAGE_KEY_AUTOSAVE_BACKUP,
         JSON.stringify({
           metadata: updatedMetadata,
-          content,
+          content: currentHtml,
           savedAt: nowIso,
         })
       );
@@ -2075,18 +2745,30 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       console.error('Failed to serialize document to localStorage:', e);
     }
 
+    const shouldMarkClean = markClean || (isAutoSave && state.isAutoSaveEnabled);
+    const finalHasUnsavedChanges = shouldMarkClean ? false : state.hasUnsavedChanges;
+
     const updatedTabs = (get().documentTabs || []).map((t) =>
-      t.id === get().activeTabId
-        ? { ...t, metadata: updatedMetadata, content, hasUnsavedChanges: false }
+      t.id === tabId
+        ? {
+            ...t,
+            metadata: updatedMetadata,
+            content: currentHtml,
+            hasUnsavedChanges: finalHasUnsavedChanges,
+            ...(shouldMarkClean ? { lastSavedContent: currentHtml, lastSavedAt: nowIso } : {}),
+          }
         : t
     );
 
     set({
+      content: currentHtml,
+      ...(shouldMarkClean ? { lastSavedContent: currentHtml } : {}),
       metadata: updatedMetadata,
-      hasUnsavedChanges: false,
+      hasUnsavedChanges: finalHasUnsavedChanges,
       documentTabs: updatedTabs,
       lastAutoSavedAt: nowIso,
       isAutoSaving: false,
+      isSaving: false,
       autoSaveCountdownSeconds: 30,
       recentDocuments: newRecents,
     });

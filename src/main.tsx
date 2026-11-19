@@ -66,7 +66,7 @@ class RootErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState
             }}
           >
             <h2 style={{ fontSize: '18px', fontWeight: 600, color: '#185ABD', marginBottom: '12px' }}>
-              DocuWord Pro
+              Lord's Word
             </h2>
             <p style={{ fontSize: '14px', color: '#475569', marginBottom: '16px' }}>
               The application encountered an unexpected error while initializing.

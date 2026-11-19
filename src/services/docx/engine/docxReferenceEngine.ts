@@ -333,6 +333,57 @@ export class DocxReferenceEngine extends DocxDesignEngine {
     return this.pages;
   }
 
+  public deleteAllComments(): PageDisplayList[] {
+    this.pushUndoSnapshot('Delete All Comments');
+    this.document.comments = {};
+    for (const block of this.document.body) {
+      if (block.type === 'paragraph') {
+        for (const run of block.data.runs) {
+          if (run.comment_id) {
+            run.comment_id = undefined;
+            if (run.highlight === '#FEF08A') {
+              run.highlight = null;
+            }
+          }
+        }
+      }
+    }
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public getAllComments(): any[] {
+    const seen = new Set<string>();
+    const list: any[] = [];
+    for (const page of this.pages) {
+      if (page.comments && page.comments.length > 0) {
+        for (const c of page.comments) {
+          if (!seen.has(c.id)) {
+            seen.add(c.id);
+            list.push(c);
+          }
+        }
+      }
+    }
+    if (this.document.comments) {
+      for (const [id, c] of Object.entries(this.document.comments)) {
+        if (!seen.has(id)) {
+          seen.add(id);
+          list.push({
+            id,
+            author: c.author || 'Reviewer',
+            date: c.date || 'Just now',
+            text: c.text || 'Comment',
+            selectedText: c.selectedText || '',
+            x: 0,
+            y: 0,
+          });
+        }
+      }
+    }
+    return list;
+  }
+
   public insertTableOfContents(options?: {
     source?: 'headings' | 'bookmarks';
     stylePreset?: 'classic' | 'modern' | 'formal' | 'simple';

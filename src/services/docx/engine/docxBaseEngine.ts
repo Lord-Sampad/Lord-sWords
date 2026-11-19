@@ -11,6 +11,7 @@ import {
 import { createCleanDocument, createDefaultParagraph } from '../docxFactory';
 import { layoutDocxDocument } from '../docxLayout';
 import { hitTestLayout, getCaretRectFromPos } from '../docxHitTest';
+import { parallelServicePipeline } from '../../microservices';
 
 export class DocxBaseEngine {
   public document: DocxDocument;
@@ -22,6 +23,12 @@ export class DocxBaseEngine {
   protected undoStack: HistorySnapshot[] = [];
   protected redoStack: HistorySnapshot[] = [];
   protected lastTypingTime: number = 0;
+  protected activeTypingBatch: {
+    startDoc: DocxDocument;
+    startCaret: DocPosition;
+    lastTime: number;
+    charCount: number;
+  } | null = null;
 
   constructor() {
     this.document = createCleanDocument();
@@ -29,86 +36,183 @@ export class DocxBaseEngine {
     this.refreshLayout();
   }
 
-  public pushUndoSnapshot(label: string = 'Edit', isTyping: boolean = false) {
+  public getUndoStack(): HistorySnapshot[] {
+    return [...this.undoStack];
+  }
+
+  public getRedoStack(): HistorySnapshot[] {
+    return [...this.redoStack];
+  }
+
+  public setUndoStack(stack: HistorySnapshot[]) {
+    this.undoStack = [...stack];
+    this.activeTypingBatch = null;
+  }
+
+  public setRedoStack(stack: HistorySnapshot[]) {
+    this.redoStack = [...stack];
+  }
+
+  public clearHistory() {
+    this.undoStack = [];
+    this.redoStack = [];
+    this.activeTypingBatch = null;
+  }
+
+  public pushUndoSnapshot(label: string = 'Edit', isTyping: boolean = false, isWordBoundary: boolean = false) {
     const now = Date.now();
-    if (isTyping && this.undoStack.length > 0) {
-      const last = this.undoStack[this.undoStack.length - 1];
-      if (last.label === 'Typing' && now - this.lastTypingTime < 1200) {
-        this.lastTypingTime = now;
-        return;
+
+    if (!isTyping) {
+      // Finalize and commit any open typing batch before recording a non-typing operation
+      if (this.activeTypingBatch) {
+        this.undoStack.push({
+          id: Math.random().toString(36).substring(2, 9),
+          label: 'Typing',
+          timestamp: this.activeTypingBatch.lastTime,
+          doc: this.activeTypingBatch.startDoc,
+          caret: this.activeTypingBatch.startCaret,
+        });
+        this.activeTypingBatch = null;
       }
-    }
-    if (isTyping) {
-      this.lastTypingTime = now;
+
+      const clonedDoc = parallelServicePipeline.fastClone(this.document);
+      const clonedCaret = parallelServicePipeline.fastClone(this.caret);
+
+      this.undoStack.push({
+        id: Math.random().toString(36).substring(2, 9),
+        label,
+        timestamp: now,
+        doc: clonedDoc,
+        caret: clonedCaret,
+      });
+      if (this.undoStack.length > 150) this.undoStack.shift();
+      this.redoStack = [];
+      parallelServicePipeline.recordSnapshotMetrics(label, this.undoStack.length);
+      return;
     }
 
-    this.undoStack.push({
-      id: Math.random().toString(36).substring(2, 9),
-      label,
-      timestamp: now,
-      doc: JSON.parse(JSON.stringify(this.document)),
-      caret: JSON.parse(JSON.stringify(this.caret)),
-    });
-    if (this.undoStack.length > 100) this.undoStack.shift();
-    this.redoStack = [];
+    // Word-aware & pause-aware typing snapshot architecture (MS Word style)
+    if (!this.activeTypingBatch) {
+      // Start a new typing batch: snapshot document BEFORE the first character is inserted
+      this.activeTypingBatch = {
+        startDoc: parallelServicePipeline.fastClone(this.document),
+        startCaret: parallelServicePipeline.fastClone(this.caret),
+        lastTime: now,
+        charCount: 1,
+      };
+      this.redoStack = [];
+      return;
+    }
+
+    const elapsed = now - this.activeTypingBatch.lastTime;
+    this.activeTypingBatch.lastTime = now;
+    this.activeTypingBatch.charCount++;
+
+    // Commit batch on word boundaries (space, punctuation, newline), pause > 650ms, or 20 characters
+    if (isWordBoundary || elapsed > 650 || this.activeTypingBatch.charCount >= 20) {
+      this.undoStack.push({
+        id: Math.random().toString(36).substring(2, 9),
+        label: 'Typing',
+        timestamp: now,
+        doc: this.activeTypingBatch.startDoc,
+        caret: this.activeTypingBatch.startCaret,
+      });
+      if (this.undoStack.length > 150) this.undoStack.shift();
+      this.redoStack = [];
+
+      // Next typing batch starts from current clean document state
+      this.activeTypingBatch = {
+        startDoc: parallelServicePipeline.fastClone(this.document),
+        startCaret: parallelServicePipeline.fastClone(this.caret),
+        lastTime: now,
+        charCount: 0,
+      };
+      parallelServicePipeline.recordSnapshotMetrics('Typing', this.undoStack.length);
+    }
   }
 
   public undo(): { caret: CaretRect; pages: PageDisplayList[] } {
+    // 1. If currently inside an uncommitted typing batch, revert to its start
+    if (this.activeTypingBatch) {
+      const snapDoc = this.activeTypingBatch.startDoc;
+      const snapCaret = this.activeTypingBatch.startCaret;
+      this.activeTypingBatch = null;
+
+      const clonedCurrentDoc = parallelServicePipeline.fastClone(this.document);
+      const clonedCurrentCaret = parallelServicePipeline.fastClone(this.caret);
+      this.redoStack.push({
+        id: Math.random().toString(36).substring(2, 9),
+        label: 'Typing',
+        timestamp: Date.now(),
+        doc: clonedCurrentDoc,
+        caret: clonedCurrentCaret,
+      });
+
+      this.document = parallelServicePipeline.fastClone(snapDoc);
+      this.caret = parallelServicePipeline.fastClone(snapCaret);
+      this.selection = null;
+      this.refreshLayout();
+      parallelServicePipeline.recordSnapshotMetrics('Undo: Typing', this.undoStack.length);
+      return { caret: this.getCaretRect(), pages: this.pages };
+    }
+
+    // 2. Otherwise pop from the undo stack
     if (this.undoStack.length > 0) {
       const snap = this.undoStack.pop()!;
+      const clonedDoc = parallelServicePipeline.fastClone(this.document);
+      const clonedCaret = parallelServicePipeline.fastClone(this.caret);
       this.redoStack.push({
         id: Math.random().toString(36).substring(2, 9),
         label: snap.label,
         timestamp: Date.now(),
-        doc: JSON.parse(JSON.stringify(this.document)),
-        caret: JSON.parse(JSON.stringify(this.caret)),
+        doc: clonedDoc,
+        caret: clonedCaret,
       });
-      this.document = snap.doc;
-      this.caret = snap.caret;
+      this.document = parallelServicePipeline.fastClone(snap.doc);
+      this.caret = parallelServicePipeline.fastClone(snap.caret);
       this.selection = null;
       this.refreshLayout();
+      parallelServicePipeline.recordSnapshotMetrics(`Undo: ${snap.label}`, this.undoStack.length);
     }
     return { caret: this.getCaretRect(), pages: this.pages };
   }
 
   public redo(): { caret: CaretRect; pages: PageDisplayList[] } {
+    this.activeTypingBatch = null;
+
     if (this.redoStack.length > 0) {
       const snap = this.redoStack.pop()!;
+      const clonedDoc = parallelServicePipeline.fastClone(this.document);
+      const clonedCaret = parallelServicePipeline.fastClone(this.caret);
       this.undoStack.push({
         id: Math.random().toString(36).substring(2, 9),
         label: snap.label,
         timestamp: Date.now(),
-        doc: JSON.parse(JSON.stringify(this.document)),
-        caret: JSON.parse(JSON.stringify(this.caret)),
+        doc: clonedDoc,
+        caret: clonedCaret,
       });
-      this.document = snap.doc;
-      this.caret = snap.caret;
+      this.document = parallelServicePipeline.fastClone(snap.doc);
+      this.caret = parallelServicePipeline.fastClone(snap.caret);
       this.selection = null;
       this.refreshLayout();
+      parallelServicePipeline.recordSnapshotMetrics(`Redo: ${snap.label}`, this.undoStack.length);
     }
     return { caret: this.getCaretRect(), pages: this.pages };
   }
 
   public undoMultiple(count: number): { caret: CaretRect; pages: PageDisplayList[] } {
-    if (count <= 0 || this.undoStack.length === 0) {
+    if (count <= 0) {
       return { caret: this.getCaretRect(), pages: this.pages };
     }
-    const steps = Math.min(count, this.undoStack.length);
-    for (let i = 0; i < steps; i++) {
-      if (this.undoStack.length === 0) break;
-      const snap = this.undoStack.pop()!;
-      this.redoStack.push({
-        id: Math.random().toString(36).substring(2, 9),
-        label: snap.label,
-        timestamp: Date.now(),
-        doc: JSON.parse(JSON.stringify(this.document)),
-        caret: JSON.parse(JSON.stringify(this.caret)),
-      });
-      this.document = snap.doc;
-      this.caret = snap.caret;
+    let remaining = count;
+    if (this.activeTypingBatch) {
+      this.undo();
+      remaining--;
     }
-    this.selection = null;
-    this.refreshLayout();
+    for (let i = 0; i < remaining; i++) {
+      if (this.undoStack.length === 0) break;
+      this.undo();
+    }
     return { caret: this.getCaretRect(), pages: this.pages };
   }
 
@@ -118,29 +222,26 @@ export class DocxBaseEngine {
     }
     const steps = Math.min(count, this.redoStack.length);
     for (let i = 0; i < steps; i++) {
-      if (this.redoStack.length === 0) break;
-      const snap = this.redoStack.pop()!;
-      this.undoStack.push({
-        id: Math.random().toString(36).substring(2, 9),
-        label: snap.label,
-        timestamp: Date.now(),
-        doc: JSON.parse(JSON.stringify(this.document)),
-        caret: JSON.parse(JSON.stringify(this.caret)),
-      });
-      this.document = snap.doc;
-      this.caret = snap.caret;
+      this.redo();
     }
-    this.selection = null;
-    this.refreshLayout();
     return { caret: this.getCaretRect(), pages: this.pages };
   }
 
   public getUndoHistory(): HistoryEntry[] {
-    return [...this.undoStack].reverse().map((s) => ({
+    const history: HistoryEntry[] = [];
+    if (this.activeTypingBatch) {
+      history.push({
+        id: 'active-typing',
+        label: 'Typing',
+        timestamp: this.activeTypingBatch.lastTime,
+      });
+    }
+    const fromStack = [...this.undoStack].reverse().map((s) => ({
       id: s.id,
       label: s.label,
       timestamp: s.timestamp,
     }));
+    return [...history, ...fromStack];
   }
 
   public getRedoHistory(): HistoryEntry[] {
@@ -152,7 +253,7 @@ export class DocxBaseEngine {
   }
 
   public canUndo(): boolean {
-    return this.undoStack.length > 0;
+    return this.activeTypingBatch !== null || this.undoStack.length > 0;
   }
 
   public canRedo(): boolean {

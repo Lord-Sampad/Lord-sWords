@@ -1,5 +1,5 @@
 {
-  "name": "DocuWord Pro - Microsoft Word 365 Native Suite",
+  "name": "Lord's Word",
   "description": "Desktop-grade Microsoft Word 365 alternative with offline document processing, .docx, .pdf, .odt, .txt support, native Windows Tauri setup, and Copilot AI.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

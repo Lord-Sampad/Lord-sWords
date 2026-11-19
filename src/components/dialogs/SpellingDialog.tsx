@@ -324,7 +324,7 @@ export const SpellingDialog: React.FC = () => {
         {/* Footer */}
         <div className="bg-dialog-footer-bg border-t border-dialog-footer-border px-4 py-2.5 flex items-center justify-between">
           <span className="text-[11px] text-dialog-text-muted">
-            DocuWord Pro Real-time Lexicon Engine
+            Lord's Word Real-time Lexicon Engine
           </span>
           <button
             onClick={() => setSpellingDialogOpen(false)}

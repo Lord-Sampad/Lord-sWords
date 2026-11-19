@@ -30,13 +30,21 @@ import { FinishMergeDialog } from './FinishMergeDialog';
 import { ZoomDialog } from './ZoomDialog';
 import { MacrosDialog } from './MacrosDialog';
 import { CopilotSettingsDialog } from '../copilot/CopilotSettingsDialog';
+import { CopilotPromptDialog } from '../copilot/CopilotPromptDialog';
+import { CustomPromptsModal } from '../copilot/CustomPromptsModal';
 import { OfficeMessageDialog } from './OfficeMessageDialog';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 import { CloseTabConfirmDialog } from './CloseTabConfirmDialog';
 import { InsertTableDialog } from './InsertTableDialog';
 import { InsertPictureUrlDialog } from './InsertPictureUrlDialog';
 import { CommentModal } from './CommentModal';
+import { CaptionDialog } from './CaptionDialog';
+import { SmartLookupModal } from './SmartLookupModal';
 import { DataImportModal } from './DataImportModal';
+import { AccessibilityDialog } from '../review/AccessibilityDialog';
+import { CompareDialog } from '../review/CompareDialog';
+import { RestrictEditingDialog } from '../review/RestrictEditingDialog';
+import { ThesaurusDialog } from '../review/ThesaurusDialog';
 import { useDocumentStore } from '../../store/documentStore';
 import { TauriDocxService } from '../../services/tauriDocxService';
 
@@ -65,6 +73,9 @@ export interface AppDialogContainerProps {
   onInsertPicture?: (url: string) => void;
   onInsertComment?: (commentText: string, author: string) => void;
   onInsertHtml?: (html: string) => void;
+  onInsertWord?: (word: string) => void;
+  selectedText?: string;
+  onReplaceSelection?: (html: string) => void;
 }
 
 export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
@@ -92,9 +103,17 @@ export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
   onInsertPicture,
   onInsertComment,
   onInsertHtml,
+  onInsertWord,
+  selectedText,
+  onReplaceSelection,
 }) => {
   const isCommentModalOpen = useDocumentStore((s) => s.isCommentModalOpen);
   const setCommentModalOpen = useDocumentStore((s) => s.setCommentModalOpen);
+  const isCaptionDialogOpen = useDocumentStore((s) => s.isCaptionDialogOpen);
+  const setCaptionDialogOpen = useDocumentStore((s) => s.setCaptionDialogOpen);
+  const isSmartLookupOpen = useDocumentStore((s) => s.isSmartLookupOpen);
+  const smartLookupQuery = useDocumentStore((s) => s.smartLookupQuery);
+  const setSmartLookupOpen = useDocumentStore((s) => s.setSmartLookupOpen);
 
   return (
     <div className="no-print" style={{ display: 'contents' }}>
@@ -136,6 +155,15 @@ export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
       <IconLibraryModal onInsertIcon={onInsertIcon} />
       <ChartDataModal onApplyChartData={onApplyChartData} />
       <PictureCropDialog onApplyCrop={onApplyPictureCrop} />
+      <CaptionDialog
+        isOpen={isCaptionDialogOpen}
+        onClose={() => setCaptionDialogOpen(false)}
+      />
+      <SmartLookupModal
+        isOpen={isSmartLookupOpen}
+        onClose={() => setSmartLookupOpen(false)}
+        initialQuery={smartLookupQuery}
+      />
       <WatermarkDialog />
       <PageBorderDialog />
       <SmartArtTextPane onItemsChange={onUpdateSmartArtItems} />
@@ -157,6 +185,20 @@ export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
 
       {/* Universal Spreadsheet Data Import Modal */}
       <DataImportModal onInsertHtml={onInsertHtml} onApplyChartData={onApplyChartData} />
+
+      {/* Review Tab Dialogs */}
+      <AccessibilityDialog />
+      <CompareDialog />
+      <RestrictEditingDialog />
+      <ThesaurusDialog onInsertWord={onInsertWord} />
+
+      {/* Copilot Tab Dialogs */}
+      <CopilotPromptDialog
+        onInsertHtml={onInsertHtml}
+        onReplaceSelection={onReplaceSelection}
+        selectedText={selectedText}
+      />
+      <CustomPromptsModal selectedText={selectedText} />
     </div>
   );
 };

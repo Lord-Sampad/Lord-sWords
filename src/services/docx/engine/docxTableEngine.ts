@@ -10,7 +10,7 @@ export class DocxTableEngine extends DocxFormattingEngine {
     preset: string = 'plain_grid',
     themeColor: string = '#185ABD'
   ): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Insert Table');
     const tableRows: TableRow[] = [];
     for (let r = 0; r < rows; r++) {
       const cells: TableCell[] = [];
@@ -189,7 +189,7 @@ export class DocxTableEngine extends DocxFormattingEngine {
     const tableInfo = this.getActiveTableBlock();
     if (tableInfo && tableInfo.block.data.rows.length > 0) {
       const block = tableInfo.block;
-      this.pushUndoSnapshot();
+      this.pushUndoSnapshot(position === 'above' ? 'Insert Row Above' : 'Insert Row Below');
       const colCount = block.data.rows[0].cells.length;
       const currentRIdx = this.caret.table_cell?.row_idx ?? (position === 'above' ? 0 : block.data.rows.length - 1);
       const newCells: TableCell[] = Array.from({ length: colCount }, (_, i) => ({
@@ -222,7 +222,7 @@ export class DocxTableEngine extends DocxFormattingEngine {
     const tableInfo = this.getActiveTableBlock();
     if (tableInfo && tableInfo.block.data.rows.length > 0) {
       const block = tableInfo.block;
-      this.pushUndoSnapshot();
+      this.pushUndoSnapshot(position === 'left' ? 'Insert Column Left' : 'Insert Column Right');
       const currentCIdx = this.caret.table_cell?.col_idx ?? (position === 'left' ? 0 : block.data.rows[0].cells.length - 1);
       const targetCIdx = position === 'left' ? currentCIdx : currentCIdx + 1;
 
@@ -253,7 +253,7 @@ export class DocxTableEngine extends DocxFormattingEngine {
     if (tableInfo) {
       const block = tableInfo.block;
       if (block.data.rows.length > 1) {
-        this.pushUndoSnapshot();
+        this.pushUndoSnapshot('Delete Table Row');
         const currentRIdx = this.caret.table_cell?.row_idx ?? (block.data.rows.length - 1);
         block.data.rows.splice(currentRIdx, 1);
         const newRIdx = Math.min(currentRIdx, block.data.rows.length - 1);
@@ -276,7 +276,7 @@ export class DocxTableEngine extends DocxFormattingEngine {
     if (tableInfo && tableInfo.block.data.rows.length > 0) {
       const block = tableInfo.block;
       if (block.data.rows[0].cells.length > 1) {
-        this.pushUndoSnapshot();
+        this.pushUndoSnapshot('Delete Table Column');
         const currentCIdx = this.caret.table_cell?.col_idx ?? (block.data.rows[0].cells.length - 1);
         for (const row of block.data.rows) {
           row.cells.splice(currentCIdx, 1);
@@ -299,7 +299,7 @@ export class DocxTableEngine extends DocxFormattingEngine {
   public deleteTable(): PageDisplayList[] {
     const tableInfo = this.getActiveTableBlock();
     if (tableInfo) {
-      this.pushUndoSnapshot();
+      this.pushUndoSnapshot('Delete Table');
       this.document.body.splice(tableInfo.blockIdx, 1);
       this.caret.table_cell = undefined;
       this.caret.block_idx = Math.max(0, tableInfo.blockIdx - 1);
@@ -320,7 +320,7 @@ export class DocxTableEngine extends DocxFormattingEngine {
     const tableInfo = this.getActiveTableBlock();
     if (tableInfo) {
       const block = tableInfo.block;
-      this.pushUndoSnapshot();
+      this.pushUndoSnapshot('Cell Shading');
       const cellRange = this.getSelectedTableCellRange();
       if (cellRange && cellRange.isMultiCell && cellRange.blockIdx === tableInfo.blockIdx) {
         for (let r = cellRange.minRow; r <= cellRange.maxRow; r++) {
@@ -351,7 +351,7 @@ export class DocxTableEngine extends DocxFormattingEngine {
     const tableInfo = this.getActiveTableBlock();
     if (tableInfo) {
       const block = tableInfo.block;
-      this.pushUndoSnapshot();
+      this.pushUndoSnapshot(`Cell Alignment: ${align}`);
       const cellRange = this.getSelectedTableCellRange();
       if (cellRange && cellRange.isMultiCell && cellRange.blockIdx === tableInfo.blockIdx) {
         for (let r = cellRange.minRow; r <= cellRange.maxRow; r++) {
@@ -386,7 +386,7 @@ export class DocxTableEngine extends DocxFormattingEngine {
     const tableInfo = this.getActiveTableBlock();
     if (tableInfo) {
       const block = tableInfo.block;
-      this.pushUndoSnapshot();
+      this.pushUndoSnapshot(`Table Borders: ${borderType}`);
       block.data.border_type = borderType;
 
       const cellRange = this.getSelectedTableCellRange();
@@ -479,7 +479,7 @@ export class DocxTableEngine extends DocxFormattingEngine {
     const tableInfo = this.getActiveTableBlock();
     if (tableInfo) {
       const block = tableInfo.block;
-      this.pushUndoSnapshot();
+      this.pushUndoSnapshot('Format Table');
       block.data.style_preset = preset;
       if (themeColor) block.data.theme_color = themeColor;
       if (block.data.rows && block.data.rows.length > 0) {
@@ -496,7 +496,7 @@ export class DocxTableEngine extends DocxFormattingEngine {
     const tableInfo = this.getActiveTableBlock();
     if (tableInfo) {
       const block = tableInfo.block;
-      this.pushUndoSnapshot();
+      this.pushUndoSnapshot('Table Style Options');
       block.data.style_options = {
         ...(block.data.style_options || {}),
         ...options,
@@ -511,7 +511,7 @@ export class DocxTableEngine extends DocxFormattingEngine {
     const tableInfo = this.getActiveTableBlock();
     if (tableInfo) {
       const block = tableInfo.block;
-      this.pushUndoSnapshot();
+      this.pushUndoSnapshot('Table Theme Color');
       block.data.theme_color = color;
       if (block.data.rows && block.data.rows.length > 0) {
         for (const cell of block.data.rows[0].cells) {

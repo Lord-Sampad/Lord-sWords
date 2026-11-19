@@ -145,7 +145,7 @@ export const CopilotSettingsDialog: React.FC = () => {
             <label className="block font-semibold text-dialog-text mb-2 text-xs">
               AI Provider
             </label>
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <button
                 type="button"
                 onClick={() => handleProviderSelect('gemini')}
@@ -155,9 +155,9 @@ export const CopilotSettingsDialog: React.FC = () => {
                     : 'border-dialog-border bg-input-bg hover:bg-dialog-hover text-dialog-text'
                 }`}
               >
-                <Zap className="w-4 h-4 mb-1 text-amber-500" />
-                <span className="text-xs">Google Gemini</span>
-                <span className="text-[10px] text-dialog-text-muted font-normal mt-0.5">Free tier • Fast</span>
+                <Zap className="w-5 h-5 mb-1 text-amber-500" />
+                <span className="text-xs font-medium">Google Gemini</span>
+                <span className="text-[10px] text-dialog-text-muted font-normal mt-0.5">Cloud API • Free tier</span>
               </button>
 
               <button
@@ -169,9 +169,9 @@ export const CopilotSettingsDialog: React.FC = () => {
                     : 'border-dialog-border bg-input-bg hover:bg-dialog-hover text-dialog-text'
                 }`}
               >
-                <Cpu className="w-4 h-4 mb-1 text-emerald-500" />
-                <span className="text-xs">OpenAI</span>
-                <span className="text-[10px] text-dialog-text-muted font-normal mt-0.5">GPT-4o / Mini</span>
+                <Cpu className="w-5 h-5 mb-1 text-emerald-500" />
+                <span className="text-xs font-medium">OpenAI</span>
+                <span className="text-[10px] text-dialog-text-muted font-normal mt-0.5">Cloud API • GPT-4o</span>
               </button>
 
               <button
@@ -183,9 +183,9 @@ export const CopilotSettingsDialog: React.FC = () => {
                     : 'border-dialog-border bg-input-bg hover:bg-dialog-hover text-dialog-text'
                 }`}
               >
-                <Server className="w-4 h-4 mb-1 text-indigo-500" />
-                <span className="text-xs">Custom / Local</span>
-                <span className="text-[10px] text-dialog-text-muted font-normal mt-0.5">Ollama / Groq</span>
+                <Server className="w-5 h-5 mb-1 text-indigo-500" />
+                <span className="text-xs font-medium">Local Ollama</span>
+                <span className="text-[10px] text-dialog-text-muted font-normal mt-0.5">Localhost / Custom API</span>
               </button>
             </div>
           </div>
@@ -230,7 +230,7 @@ export const CopilotSettingsDialog: React.FC = () => {
                     ? 'AIzaSy...'
                     : localSettings.provider === 'openai'
                     ? 'sk-...'
-                    : 'Bearer token or empty for Ollama'
+                    : 'Not required for default Ollama'
                 }
                 className="w-full text-xs px-3 py-2 pr-10 bg-input-bg border border-input-border rounded-lg outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary transition text-dialog-text font-mono"
               />
@@ -244,7 +244,9 @@ export const CopilotSettingsDialog: React.FC = () => {
               </button>
             </div>
             <p className="text-[11px] text-dialog-text-muted mt-1 leading-normal">
-              Stored securely in your local browser/device storage. Never shared or uploaded to third parties.
+              {localSettings.provider === 'custom'
+                ? 'Stored locally on your device. Local Ollama servers running on localhost usually do not require an API key.'
+                : 'Stored securely in your local browser/device storage. Never shared or uploaded to third parties.'}
             </p>
           </div>
 
@@ -284,16 +286,21 @@ export const CopilotSettingsDialog: React.FC = () => {
                 ))}
               </select>
             ) : (
-              <input
-                type="text"
-                value={localSettings.model}
-                onChange={(e) => {
-                  setLocalSettings({ ...localSettings, model: e.target.value });
-                  setTestResult(null);
-                }}
-                placeholder="llama3.2, mistral, deepseek-chat, etc."
-                className="w-full text-xs px-3 py-2 bg-input-bg border border-input-border rounded-lg outline-none focus:border-brand-primary text-dialog-text font-mono"
-              />
+              <div>
+                <input
+                  type="text"
+                  value={localSettings.model}
+                  onChange={(e) => {
+                    setLocalSettings({ ...localSettings, model: e.target.value });
+                    setTestResult(null);
+                  }}
+                  placeholder="llama3.2, mistral, qwen2.5, deepseek-r1, etc."
+                  className="w-full text-xs px-3 py-2 bg-input-bg border border-input-border rounded-lg outline-none focus:border-brand-primary text-dialog-text font-mono"
+                />
+                <p className="text-[10.5px] text-dialog-text-muted mt-1">
+                  Specify any model pulled in your Ollama library (e.g. <code className="text-brand-primary">llama3.2</code>, <code className="text-brand-primary">mistral</code>, <code className="text-brand-primary">phi3</code>).
+                </p>
+              </div>
             )}
           </div>
 
@@ -301,7 +308,7 @@ export const CopilotSettingsDialog: React.FC = () => {
           {localSettings.provider === 'custom' && (
             <div>
               <label className="block font-semibold text-dialog-text mb-1.5">
-                API Base Endpoint
+                Local Ollama / API Endpoint
               </label>
               <input
                 type="text"
@@ -314,7 +321,7 @@ export const CopilotSettingsDialog: React.FC = () => {
                 className="w-full text-xs px-3 py-2 bg-input-bg border border-input-border rounded-lg outline-none focus:border-brand-primary text-dialog-text font-mono"
               />
               <p className="text-[11px] text-dialog-text-muted mt-1">
-                Works with Ollama, LM Studio, Groq, or any OpenAI-compatible `/v1` endpoint.
+                Default for local Ollama is <code className="text-brand-primary font-mono">http://localhost:11434/v1</code>. Ensure Ollama is running (<code className="font-mono">ollama serve</code>). Also supports LM Studio or OpenAI-compatible gateways.
               </p>
             </div>
           )}

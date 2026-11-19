@@ -10,7 +10,8 @@ export class DocxEditingEngine extends DocxSelectionEngine {
     if (this.selection) {
       this.deleteSelection();
     }
-    this.pushUndoSnapshot('Typing', true);
+    const isBoundary = /[\s\.,!?;:\n\r\t]/.test(text) || text.length > 1;
+    this.pushUndoSnapshot('Typing', true, isBoundary);
 
     const block = this.document.body[this.caret.block_idx];
     if (block && block.type === 'table') {
@@ -1051,7 +1052,6 @@ export class DocxEditingEngine extends DocxSelectionEngine {
   }
 
   public loadHtml(html: string, title: string = 'Document 1'): PageDisplayList[] {
-    this.pushUndoSnapshot();
     this.document = htmlToDocx(html, title);
     this.caret = { block_idx: 0, run_idx: 0, char_offset: 0 };
     this.selection = null;

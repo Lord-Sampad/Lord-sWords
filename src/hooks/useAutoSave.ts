@@ -29,20 +29,24 @@ export function useAutoSave() {
     return () => clearInterval(timer);
   }, [isAutoSaveEnabled]);
 
-  // Zero-loss protection: auto-save on tab close, reload, or tab blur
+  // Zero-loss protection: only auto-save if auto-save is enabled; otherwise preserve unsaved status!
   useEffect(() => {
     const handleBeforeUnload = () => {
       const state = useDocumentStore.getState();
-      if (state.hasUnsavedChanges) {
+      if (state.isAutoSaveEnabled && state.hasUnsavedChanges) {
         state.saveDocumentLocally(true);
+      } else if (state.hasUnsavedChanges) {
+        state.saveCrashRecoveryBackup();
       }
     };
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         const state = useDocumentStore.getState();
-        if (state.hasUnsavedChanges) {
+        if (state.isAutoSaveEnabled && state.hasUnsavedChanges) {
           state.saveDocumentLocally(true);
+        } else if (state.hasUnsavedChanges) {
+          state.saveCrashRecoveryBackup();
         }
       }
     };

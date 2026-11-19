@@ -19,6 +19,9 @@ export const DocumentTabsSidebar: React.FC = () => {
   const activeTabId = useDocumentStore((state) => state.activeTabId);
   const switchDocumentTab = useDocumentStore((state) => state.switchDocumentTab);
   const requestCloseTab = useDocumentStore((state) => state.requestCloseTab);
+  const closeDocumentTab = useDocumentStore((state) => state.closeDocumentTab);
+  const tabToCloseConfirm = useDocumentStore((state) => state.tabToCloseConfirm);
+  const setTabToCloseConfirm = useDocumentStore((state) => state.setTabToCloseConfirm);
   const openNewDocumentTab = useDocumentStore((state) => state.openNewDocumentTab);
   const renameDocumentTab = useDocumentStore((state) => state.renameDocumentTab);
   const isSplitWindowActive = useDocumentStore((state) => state.isSplitWindowActive);
@@ -86,60 +89,111 @@ export const DocumentTabsSidebar: React.FC = () => {
     }
   };
 
+  const renderCloseConfirmModal = () => {
+    if (!tabToCloseConfirm) return null;
+    return (
+      <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="bg-white dark:bg-[#252526] border border-slate-300 dark:border-[#3E3E42] shadow-2xl rounded-lg max-w-sm w-full p-4 animate-in fade-in zoom-in-95 text-slate-800 dark:text-slate-100">
+          <h3 className="font-semibold text-sm mb-2 flex items-center gap-2">
+            <FileText className="w-4 h-4 text-[#185ABD]" />
+            <span>Microsoft Word</span>
+          </h3>
+          <p className="text-xs text-slate-600 dark:text-slate-300 mb-4">
+            Want to save your changes to "{tabToCloseConfirm.title || 'Untitled Document'}"?
+          </p>
+          <div className="flex items-center justify-end gap-2 text-xs">
+            <button
+              onClick={async () => {
+                if (tabToCloseConfirm.id === activeTabId) {
+                  await useDocumentStore.getState().saveDocument();
+                } else {
+                  useDocumentStore.getState().saveDocumentLocally(false);
+                }
+                closeDocumentTab(tabToCloseConfirm.id);
+                setTabToCloseConfirm(null);
+              }}
+              className="px-3 py-1.5 rounded bg-[#185ABD] hover:bg-[#154c9e] text-white font-medium transition cursor-pointer"
+            >
+              Save
+            </button>
+            <button
+              onClick={() => {
+                closeDocumentTab(tabToCloseConfirm.id);
+                setTabToCloseConfirm(null);
+              }}
+              className="px-3 py-1.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 font-medium transition cursor-pointer"
+            >
+              Don't Save
+            </button>
+            <button
+              onClick={() => setTabToCloseConfirm(null)}
+              className="px-3 py-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 font-medium transition cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   // Collapsed Narrow Dock Strip
   if (!isRightSidebarOpen) {
     return (
-      <aside
-        className="w-9 bg-[#f9fafb] dark:bg-[#18181b] border-l border-slate-200 dark:border-slate-800 flex flex-col items-center py-2 select-none z-20 shrink-0 transition-all duration-200"
-        title="Open Documents Sidebar"
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          className="hidden"
-          accept=".docx,.dotx,.docm,.dotm,.odt,.rtf,.txt,.html,.htm,.md"
-          onChange={handleFileOpen}
-        />
-
-        <button
-          onClick={toggleRightSidebar}
-          className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 transition cursor-pointer mb-2"
-          title="Expand Documents Sidebar"
+      <>
+        <aside
+          className="w-9 bg-[#f9fafb] dark:bg-[#18181b] border-l border-slate-200 dark:border-slate-800 flex flex-col items-center py-2 select-none z-20 shrink-0 transition-all duration-200"
+          title="Open Documents Sidebar"
         >
-          <PanelRightOpen className="w-4 h-4 text-[#185ABD] dark:text-blue-400" />
-        </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            className="hidden"
+            accept=".docx,.dotx,.docm,.dotm,.odt,.rtf,.txt,.html,.htm,.md"
+            onChange={handleFileOpen}
+          />
 
-        <button
-          onClick={toggleRightSidebar}
-          className="relative p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition cursor-pointer my-1"
-          title={`Open Documents (${documentTabs.length})`}
-        >
-          <FileText className="w-4 h-4" />
-          {documentTabs.length > 0 && (
-            <span className="absolute -top-1 -right-1 px-1 min-w-3.5 h-3.5 rounded-full bg-[#185ABD] text-white text-[9px] font-bold flex items-center justify-center shadow-xs">
-              {documentTabs.length}
-            </span>
-          )}
-        </button>
+          <button
+            onClick={toggleRightSidebar}
+            className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 transition cursor-pointer mb-2"
+            title="Expand Documents Sidebar"
+          >
+            <PanelRightOpen className="w-4 h-4 text-[#185ABD] dark:text-blue-400" />
+          </button>
 
-        <div className="w-4 h-[1px] bg-slate-200 dark:bg-slate-800 my-2" />
+          <button
+            onClick={toggleRightSidebar}
+            className="relative p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition cursor-pointer my-1"
+            title={`Open Documents (${documentTabs.length})`}
+          >
+            <FileText className="w-4 h-4" />
+            {documentTabs.length > 0 && (
+              <span className="absolute -top-1 -right-1 px-1 min-w-3.5 h-3.5 rounded-full bg-[#185ABD] text-white text-[9px] font-bold flex items-center justify-center shadow-xs">
+                {documentTabs.length}
+              </span>
+            )}
+          </button>
 
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition cursor-pointer mb-1"
-          title="Open Document File (.docx, .odt, .rtf, .txt, .html, .md)"
-        >
-          <FolderOpen className="w-4 h-4" />
-        </button>
+          <div className="w-4 h-[1px] bg-slate-200 dark:bg-slate-800 my-2" />
 
-        <button
-          onClick={() => openNewDocumentTab()}
-          className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition cursor-pointer"
-          title="New Document Tab (Ctrl+T)"
-        >
-          <Plus className="w-4 h-4" />
-        </button>
-      </aside>
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition cursor-pointer mb-1"
+            title="Open Document File (.docx, .odt, .rtf, .txt, .html, .md)"
+          >
+            <FolderOpen className="w-4 h-4" />
+          </button>
+
+          <button
+            onClick={() => openNewDocumentTab()}
+            className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition cursor-pointer"
+            title="New Document Tab (Ctrl+T)"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+        </aside>
+        {renderCloseConfirmModal()}
+      </>
     );
   }
 
@@ -337,6 +391,8 @@ export const DocumentTabsSidebar: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {renderCloseConfirmModal()}
     </aside>
   );
 };

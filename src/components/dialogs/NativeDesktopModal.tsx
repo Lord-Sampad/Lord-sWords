@@ -39,7 +39,7 @@ export const NativeDesktopModal: React.FC = () => {
         {/* Modal Body */}
         <div className="p-6 space-y-4 text-xs">
           <p className="text-dialog-text leading-relaxed">
-            DocuWord Pro is fully architected as a native Windows desktop application with <strong>Rust Tauri v2</strong>.
+            Lord's Word is fully architected as a native Windows desktop application with <strong>Rust Tauri v2</strong>.
             The complete source configuration is ready in <code className="bg-dialog-panel-bg border border-dialog-panel-border text-brand-primary font-mono px-1 py-0.5 rounded">src-tauri/</code>.
           </p>
 
@@ -83,7 +83,7 @@ export const NativeDesktopModal: React.FC = () => {
           {/* Output path info */}
           <div className="bg-brand-primary/10 border border-brand-primary/20 rounded-lg p-3 text-[11px] text-brand-primary">
             <span className="font-semibold block mb-0.5">Compiled Windows .exe output path:</span>
-            <span className="font-mono text-dialog-text">src-tauri/target/release/bundle/nsis/DocuWord_Pro_1.0.0_x64-setup.exe</span>
+            <span className="font-mono text-dialog-text">src-tauri/target/release/bundle/nsis/Lords_Word_1.0.0_x64-setup.exe</span>
           </div>
         </div>
 

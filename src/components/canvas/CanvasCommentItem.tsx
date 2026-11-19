@@ -23,6 +23,7 @@ export const CanvasCommentItem: React.FC<CanvasCommentItemProps> = ({
 
   return (
     <div
+      id={`comment-anchor-${comment.id}`}
       className="absolute pointer-events-auto z-30"
       style={{ left: `${comment.x}px`, top: `${comment.y}px` }}
     >

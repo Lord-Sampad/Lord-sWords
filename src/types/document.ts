@@ -129,6 +129,7 @@ export interface DocumentMetadata {
   zoom: number; // percentage, e.g. 100
   pageNumberFormat: PageNumberFormat;
   pageNumberPosition: PageNumberPosition;
+  filePath?: string; // Native file system path if opened or saved to disk
   headerText?: string;
   footerText?: string;
   showHeader?: boolean;
@@ -276,4 +277,41 @@ export interface GreetingLineConfig {
   punctuation: ',' | ':' | ';';
   fallbackGreeting: string;
 }
+
+export interface FormatChangeDetails {
+  property: string;
+  oldValue: any;
+  newValue: any;
+  summary: string;
+}
+
+// Tracked Revisions (Review Tab)
+export interface TrackedRevision {
+  id: string;
+  type: 'insert' | 'delete' | 'format';
+  author: string;
+  date: string;
+  text: string;
+  originalText?: string;
+  fullWord?: string;
+  affectedWord?: string;
+  beforeWord?: string;
+  afterWord?: string;
+  length?: number;
+  formatDetails?: FormatChangeDetails;
+  pageIndex?: number;
+  status: 'pending' | 'accepted' | 'rejected';
+  rect?: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    pageIndex: number;
+  };
+  blockIdx?: number;
+  runIdx?: number;
+  charOffset?: number;
+  _lastUpdated?: number;
+}
+
 

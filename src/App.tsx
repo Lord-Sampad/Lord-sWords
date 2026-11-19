@@ -8,18 +8,18 @@ import { WindowsTitlebar } from './components/desktop/WindowsTitlebar';
 import { OfficeRibbon } from './components/ribbon/OfficeRibbon';
 import { HorizontalRuler } from './components/canvas/HorizontalRuler';
 import { DocumentCanvas, DocumentCanvasHandle } from './components/canvas/DocumentCanvas';
+import { SecondarySplitPane } from './components/canvas/SecondarySplitPane';
 import { DocumentTabsSidebar } from './components/tabs/DocumentTabsSidebar';
 import { StatusBar } from './components/statusbar/StatusBar';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, Lock } from 'lucide-react';
 import { useDocumentStore } from './store/documentStore';
 import { useAutoSave } from './hooks/useAutoSave';
 import { useDocxOpener } from './hooks/useDocxOpener';
 import { TauriDocxService } from './services/tauriDocxService';
 
+import { BackstageView } from './components/backstage/BackstageView';
+
 // Lazy-loaded heavy components (loaded only on demand or background idle to accelerate initial load time)
-const BackstageView = React.lazy(() =>
-  import('./components/backstage/BackstageView').then((m) => ({ default: m.BackstageView }))
-);
 const CopilotDrawer = React.lazy(() =>
   import('./components/copilot/CopilotDrawer').then((m) => ({ default: m.CopilotDrawer }))
 );
@@ -28,6 +28,9 @@ const SelectionPane = React.lazy(() =>
 );
 const TranslatorPane = React.lazy(() =>
   import('./components/dialogs/TranslatorPane').then((m) => ({ default: m.TranslatorPane }))
+);
+const ReviewingPane = React.lazy(() =>
+  import('./components/review/ReviewingPane').then((m) => ({ default: m.ReviewingPane }))
 );
 const AppDialogContainer = React.lazy(() =>
   import('./components/dialogs/AppDialogContainer').then((m) => ({ default: m.AppDialogContainer }))
@@ -39,6 +42,89 @@ const NavigationPane = React.lazy(() =>
 export default function App() {
   useAutoSave();
   useDocxOpener();
+
+  const isOpeningStartupFile = useDocumentStore((state) => state.isOpeningStartupFile);
+  const isOpeningStartupFileRef = useRef(isOpeningStartupFile);
+  isOpeningStartupFileRef.current = isOpeningStartupFile;
+
+  // Native Tauri splash screen dismissal (Word-like smooth swap to main window once ready)
+  useEffect(() => {
+    let hasDismissed = false;
+
+    const dismissSplash = async () => {
+      if (hasDismissed) return;
+      if (isOpeningStartupFileRef.current) return;
+      hasDismissed = true;
+
+      try {
+        if ((window as any).__TAURI_INTERNALS__?.invoke) {
+          await (window as any).__TAURI_INTERNALS__.invoke('close_splashscreen');
+        } else if ((window as any).__TAURI__?.core?.invoke) {
+          await (window as any).__TAURI__.core.invoke('close_splashscreen');
+        }
+      } catch (_) {}
+
+      const splash = document.getElementById('splash-screen');
+      if (splash) {
+        splash.classList.add('splash-fade-out');
+        setTimeout(() => splash.remove(), 400);
+      }
+    };
+
+    // Minimum display duration (1200ms) for smooth Word-like visual branding
+    const minTimer = setTimeout(() => {
+      if (!isOpeningStartupFileRef.current) {
+        dismissSplash();
+      }
+    }, 1200);
+
+    // Hard fallback timeout (7s) in case of any stalled native file I/O
+    const maxTimer = setTimeout(() => {
+      isOpeningStartupFileRef.current = false;
+      dismissSplash();
+    }, 7000);
+
+    const handleSkip = () => {
+      if (!isOpeningStartupFileRef.current) {
+        dismissSplash();
+      }
+    };
+
+    window.addEventListener('keydown', handleSkip);
+
+    return () => {
+      clearTimeout(minTimer);
+      clearTimeout(maxTimer);
+      window.removeEventListener('keydown', handleSkip);
+    };
+  }, []);
+
+  // When cold-start file loading transitions from true -> false, dismiss splash screen smoothly
+  const prevOpeningStartupFileRef = useRef(isOpeningStartupFile);
+  useEffect(() => {
+    if (prevOpeningStartupFileRef.current && !isOpeningStartupFile) {
+      // Double RAF guarantees the canvas has painted the pages of the opened docx
+      requestAnimationFrame(() => {
+        requestAnimationFrame(async () => {
+          try {
+            if ((window as any).__TAURI_INTERNALS__?.invoke) {
+              await (window as any).__TAURI_INTERNALS__.invoke('close_splashscreen');
+            } else if ((window as any).__TAURI__?.core?.invoke) {
+              await (window as any).__TAURI__.core.invoke('close_splashscreen');
+            }
+          } catch (_) {}
+
+          const splash = document.getElementById('splash-screen');
+          if (splash && !splash.classList.contains('splash-fade-out')) {
+            splash.classList.add('splash-fade-out');
+            setTimeout(() => splash.remove(), 400);
+          }
+        });
+      });
+    }
+    prevOpeningStartupFileRef.current = isOpeningStartupFile;
+  }, [isOpeningStartupFile]);
+
   const canvasRef = useRef<DocumentCanvasHandle>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [selectedText, setSelectedText] = useState('');
@@ -60,6 +146,47 @@ export default function App() {
   const isSelectionPaneOpen = useDocumentStore((state) => state.isSelectionPaneOpen);
   const isTranslatorPaneOpen = useDocumentStore((state) => state.isTranslatorPaneOpen);
   const isNavigationPaneVisible = useDocumentStore((state) => state.isNavigationPaneVisible);
+  const isReviewingPaneOpen = useDocumentStore((state) => state.isReviewingPaneOpen);
+  const isDocumentProtected = useDocumentStore((state) => state.isDocumentProtected);
+  const setRestrictEditingDialogOpen = useDocumentStore((state) => state.setRestrictEditingDialogOpen);
+
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+  const [isDraggingSplitter, setIsDraggingSplitter] = useState(false);
+
+  const handleStartDrag = (e: React.MouseEvent, orientation: 'vertical' | 'horizontal') => {
+    e.preventDefault();
+    setIsDraggingSplitter(true);
+    document.body.style.cursor = orientation === 'vertical' ? 'col-resize' : 'row-resize';
+    document.body.style.userSelect = 'none';
+
+    const container = splitContainerRef.current;
+    if (!container) return;
+
+    const rect = container.getBoundingClientRect();
+
+    const onMouseMove = (ev: MouseEvent) => {
+      if (orientation === 'vertical') {
+        const currentX = ev.clientX - rect.left;
+        const ratio = (currentX / rect.width) * 100;
+        setSplitRatio(Math.max(15, Math.min(85, Math.round(ratio))));
+      } else {
+        const currentY = ev.clientY - rect.top;
+        const ratio = (currentY / rect.height) * 100;
+        setSplitRatio(Math.max(15, Math.min(85, Math.round(ratio))));
+      }
+    };
+
+    const onMouseUp = () => {
+      setIsDraggingSplitter(false);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  };
 
   // Listen for Tab shortcuts (Ctrl+T, Ctrl+W, Ctrl+Tab), Ctrl+K (Link Dialog), Ctrl+S (Save DOCX), and Ctrl+P (Print Backstage)
   useEffect(() => {
@@ -87,15 +214,33 @@ export default function App() {
         setLinkModalOpen(true);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        const state = useDocumentStore.getState();
-        state.saveDocumentLocally(false);
-        const currentHtml = TauriDocxService.getEngine().toHtml() || state.content;
-        import('./lib/exportEngine').then(({ exportToDocx }) => {
-          exportToDocx(state.metadata.title, currentHtml, {
-            margins: state.metadata.margins,
-            orientation: state.metadata.orientation as any,
-          }).catch((err) => console.warn('Save document error:', err));
-        });
+        useDocumentStore.getState().saveDocument();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        if (e.defaultPrevented) return;
+        const target = e.target as HTMLElement | null;
+        const isExternalInput =
+          target &&
+          (target.tagName === 'INPUT' ||
+            (target.tagName === 'TEXTAREA' && !target.classList.contains('native-docx-caret-input')));
+        if (!isExternalInput) {
+          e.preventDefault();
+          if (e.shiftKey) {
+            useDocumentStore.getState().redo();
+          } else {
+            useDocumentStore.getState().undo();
+          }
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        if (e.defaultPrevented) return;
+        const target = e.target as HTMLElement | null;
+        const isExternalInput =
+          target &&
+          (target.tagName === 'INPUT' ||
+            (target.tagName === 'TEXTAREA' && !target.classList.contains('native-docx-caret-input')));
+        if (!isExternalInput) {
+          e.preventDefault();
+          useDocumentStore.getState().redo();
+        }
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
         e.preventDefault();
         useDocumentStore.getState().setBackstageOpen(true, 'print');
@@ -167,16 +312,30 @@ export default function App() {
     let handleScroll2: (() => void) | null = null;
 
     const timer = setTimeout(() => {
-      pane1El = document.getElementById('split-pane-1')?.querySelector('#docx-canvas-scroll-container') as HTMLElement | null;
-      pane2El = document.getElementById('split-pane-2')?.querySelector('#docx-canvas-scroll-container') as HTMLElement | null;
+      pane1El = document.getElementById('docx-canvas-scroll-container') as HTMLElement | null;
+      pane2El = document.getElementById('docx-canvas-scroll-container-secondary') as HTMLElement | null;
 
       if (!pane1El || !pane2El) return;
 
       handleScroll1 = () => {
         if (isSyncing || !pane2El || !pane1El) return;
         isSyncing = true;
-        pane2El.scrollTop = pane1El.scrollTop;
-        pane2El.scrollLeft = pane1El.scrollLeft;
+        const max1 = pane1El.scrollHeight - pane1El.clientHeight;
+        const max2 = pane2El.scrollHeight - pane2El.clientHeight;
+        if (max1 > 0 && max2 > 0) {
+          const ratio = pane1El.scrollTop / max1;
+          pane2El.scrollTop = Math.round(ratio * max2);
+        } else {
+          pane2El.scrollTop = pane1El.scrollTop;
+        }
+        const maxX1 = pane1El.scrollWidth - pane1El.clientWidth;
+        const maxX2 = pane2El.scrollWidth - pane2El.clientWidth;
+        if (maxX1 > 0 && maxX2 > 0) {
+          const ratioX = pane1El.scrollLeft / maxX1;
+          pane2El.scrollLeft = Math.round(ratioX * maxX2);
+        } else {
+          pane2El.scrollLeft = pane1El.scrollLeft;
+        }
         requestAnimationFrame(() => {
           isSyncing = false;
         });
@@ -185,8 +344,22 @@ export default function App() {
       handleScroll2 = () => {
         if (isSyncing || !pane1El || !pane2El) return;
         isSyncing = true;
-        pane1El.scrollTop = pane2El.scrollTop;
-        pane1El.scrollLeft = pane2El.scrollLeft;
+        const max1 = pane1El.scrollHeight - pane1El.clientHeight;
+        const max2 = pane2El.scrollHeight - pane2El.clientHeight;
+        if (max1 > 0 && max2 > 0) {
+          const ratio = pane2El.scrollTop / max2;
+          pane1El.scrollTop = Math.round(ratio * max1);
+        } else {
+          pane1El.scrollTop = pane2El.scrollTop;
+        }
+        const maxX1 = pane1El.scrollWidth - pane1El.clientWidth;
+        const maxX2 = pane2El.scrollWidth - pane2El.clientWidth;
+        if (maxX1 > 0 && maxX2 > 0) {
+          const ratioX = pane2El.scrollLeft / maxX2;
+          pane1El.scrollLeft = Math.round(ratioX * maxX1);
+        } else {
+          pane1El.scrollLeft = pane2El.scrollLeft;
+        }
         requestAnimationFrame(() => {
           isSyncing = false;
         });
@@ -205,7 +378,7 @@ export default function App() {
         pane2El.removeEventListener('scroll', handleScroll2);
       }
     };
-  }, [isSplitWindowActive, isSynchronousScrolling, splitOrientation]);
+  }, [isSplitWindowActive, isSynchronousScrolling, splitOrientation, splitRatio]);
 
   // Ribbon Command Handlers
   const handleExecuteCommand = (command: string, value?: string) => {
@@ -636,6 +809,26 @@ export default function App() {
       {/* 1. Office 365 Windows Titlebar */}
       <WindowsTitlebar />
 
+      {/* Document Protection (Read-Only) Notification Banner */}
+      {isDocumentProtected && (
+        <div className="bg-amber-600 text-white px-4 py-1.5 flex items-center justify-between text-xs shadow-md select-none shrink-0 border-b border-amber-700 animate-in fade-in duration-150 no-print">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-amber-200" />
+            <span className="font-bold tracking-wide">PROTECTED VIEW</span>
+            <span className="hidden sm:inline text-amber-100 text-[11px]">
+              This document is protected to prevent accidental editing (Read-Only).
+            </span>
+          </div>
+          <button
+            onClick={() => setRestrictEditingDialogOpen(true)}
+            className="px-2.5 py-0.5 bg-white hover:bg-amber-50 text-amber-900 font-semibold text-xs rounded transition shadow-xs cursor-pointer flex items-center gap-1.5 border border-amber-300"
+            title="Unprotect document to allow editing"
+          >
+            <span>Unprotect</span>
+          </button>
+        </div>
+      )}
+
       {/* 2. Microsoft Word 365 Command Ribbon (Hidden in Read Mode) */}
       {!isReadMode ? (
         <OfficeRibbon
@@ -728,6 +921,13 @@ export default function App() {
           onDeleteDrawing={() => canvasRef.current?.deleteActiveIllustration?.()}
           onInsertMergeField={handleInsertMergeField}
           selectedText={selectedText}
+          onReplaceSelection={(html) => {
+            if (canvasRef.current?.replaceSelection) {
+              canvasRef.current.replaceSelection(html);
+            } else {
+              canvasRef.current?.insertHtml(html);
+            }
+          }}
         />
       ) : (
         /* Top Read Mode Focused Bar */
@@ -764,72 +964,54 @@ export default function App() {
 
         {isSplitWindowActive ? (
           splitOrientation === 'vertical' ? (
-            <div className="flex-1 flex flex-row overflow-hidden relative">
+            <div ref={splitContainerRef} className="flex-1 flex flex-row overflow-hidden relative">
               <div id="split-pane-1" className="overflow-hidden h-full flex flex-col" style={{ width: `${splitRatio}%` }}>
                 <DocumentCanvas ref={canvasRef} onSelectionChange={setSelectedText} />
               </div>
               {/* Vertical Splitter Bar */}
               <div
-                className="w-2 bg-app-border hover:bg-brand-primary cursor-col-resize transition-colors flex items-center justify-center select-none shrink-0"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  const startX = e.clientX;
-                  const startRatio = splitRatio;
-                  const onMouseMove = (ev: MouseEvent) => {
-                    const containerW = window.innerWidth - 300;
-                    const deltaPct = ((ev.clientX - startX) / containerW) * 100;
-                    setSplitRatio(Math.max(20, Math.min(80, Math.round(startRatio + deltaPct))));
-                  };
-                  const onMouseUp = () => {
-                    window.removeEventListener('mousemove', onMouseMove);
-                    window.removeEventListener('mouseup', onMouseUp);
-                  };
-                  window.addEventListener('mousemove', onMouseMove);
-                  window.addEventListener('mouseup', onMouseUp);
-                }}
-                title="Splitter Bar: Drag to adjust split panes"
+                className={`w-2.5 bg-surface-border hover:bg-brand-primary active:bg-brand-primary cursor-col-resize transition-colors flex items-center justify-center select-none shrink-0 group ${
+                  isDraggingSplitter ? 'bg-brand-primary' : ''
+                }`}
+                onMouseDown={(e) => handleStartDrag(e, 'vertical')}
+                title="Splitter Bar: Drag to adjust tab widths"
               >
-                <div className="h-10 w-1 bg-app-text-muted/60 rounded-full" />
+                <div className="h-10 w-1 bg-surface-text-muted/60 group-hover:bg-white rounded-full transition-colors" />
               </div>
-              <div id="split-pane-2" className="flex-1 overflow-hidden h-full flex flex-col">
-                <DocumentCanvas onSelectionChange={setSelectedText} isSecondarySplit />
+              <div id="split-pane-2" className="flex-1 overflow-hidden h-full flex flex-col min-w-0">
+                <SecondarySplitPane onSelectionChange={setSelectedText} />
               </div>
             </div>
           ) : (
-            <div className="flex-1 flex flex-col overflow-hidden relative">
+            <div ref={splitContainerRef} className="flex-1 flex flex-col overflow-hidden relative">
               <div id="split-pane-1" className="overflow-hidden w-full flex flex-col" style={{ height: `${splitRatio}%` }}>
                 <DocumentCanvas ref={canvasRef} onSelectionChange={setSelectedText} />
               </div>
               {/* Horizontal Draggable Splitter Bar */}
               <div
-                className="h-2 bg-app-border hover:bg-brand-primary cursor-row-resize transition-colors flex items-center justify-center select-none shrink-0"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  const startY = e.clientY;
-                  const startRatio = splitRatio;
-                  const onMouseMove = (ev: MouseEvent) => {
-                    const containerH = window.innerHeight - 200;
-                    const deltaPct = ((ev.clientY - startY) / containerH) * 100;
-                    setSplitRatio(Math.max(20, Math.min(80, Math.round(startRatio + deltaPct))));
-                  };
-                  const onMouseUp = () => {
-                    window.removeEventListener('mousemove', onMouseMove);
-                    window.removeEventListener('mouseup', onMouseUp);
-                  };
-                  window.addEventListener('mousemove', onMouseMove);
-                  window.addEventListener('mouseup', onMouseUp);
-                }}
-                title="Splitter Bar: Drag to adjust split panes"
+                className={`h-2.5 bg-surface-border hover:bg-brand-primary active:bg-brand-primary cursor-row-resize transition-colors flex items-center justify-center select-none shrink-0 group ${
+                  isDraggingSplitter ? 'bg-brand-primary' : ''
+                }`}
+                onMouseDown={(e) => handleStartDrag(e, 'horizontal')}
+                title="Splitter Bar: Drag to adjust tab heights"
               >
-                <div className="w-10 h-1 bg-app-text-muted/60 rounded-full" />
+                <div className="w-10 h-1 bg-surface-text-muted/60 group-hover:bg-white rounded-full transition-colors" />
               </div>
-              <div id="split-pane-2" className="flex-1 overflow-hidden w-full flex flex-col">
-                <DocumentCanvas onSelectionChange={setSelectedText} isSecondarySplit />
+              <div id="split-pane-2" className="flex-1 overflow-hidden w-full flex flex-col min-h-0">
+                <SecondarySplitPane onSelectionChange={setSelectedText} />
               </div>
             </div>
           )
         ) : (
           <DocumentCanvas ref={canvasRef} onSelectionChange={setSelectedText} />
+        )}
+
+        {isDraggingSplitter && (
+          <div
+            className={`fixed inset-0 z-[9999] select-none ${
+              splitOrientation === 'vertical' ? 'cursor-col-resize' : 'cursor-row-resize'
+            }`}
+          />
         )}
 
         <Suspense fallback={null}>
@@ -860,6 +1042,7 @@ export default function App() {
               selectedText={selectedText}
             />
           )}
+          {isReviewingPaneOpen && <ReviewingPane />}
         </Suspense>
 
         {/* Right Collapsible Documents & Outline Sidebar */}
@@ -869,10 +1052,8 @@ export default function App() {
       {/* 5. Office 365 Status Bar */}
       <StatusBar />
 
-      {/* Full-screen Backstage View */}
-      <Suspense fallback={null}>
-        {isBackstageOpen && <BackstageView />}
-      </Suspense>
+      {/* Full-screen Backstage View (synchronously mounted from frame 1 so canvas never flashes before File page) */}
+      {isBackstageOpen && <BackstageView />}
 
       {/* Dialog Modals */}
       <Suspense fallback={null}>
@@ -934,6 +1115,21 @@ export default function App() {
           onInsertPicture={handleChangePicture}
           onInsertComment={handleInsertComment}
           onInsertHtml={handleInsertHtml}
+          onInsertWord={(word) => {
+            if (canvasRef.current?.replaceSelection) {
+              canvasRef.current.replaceSelection(word);
+            } else {
+              canvasRef.current?.executeCommand('insertText', word);
+            }
+          }}
+          selectedText={selectedText}
+          onReplaceSelection={(html) => {
+            if (canvasRef.current?.replaceSelection) {
+              canvasRef.current.replaceSelection(html);
+            } else {
+              canvasRef.current?.insertHtml(html);
+            }
+          }}
         />
       </Suspense>
     </div>

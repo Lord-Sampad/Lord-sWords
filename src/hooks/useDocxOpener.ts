@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { useDocumentStore } from '../store/documentStore';
+import { importDocumentFile } from '../lib/importEngine';
 
 /**
  * Hook to handle Windows file association and "Open with..." file loading
@@ -86,7 +87,6 @@ export function useDocxOpener() {
         const file = new File([uint8.buffer as ArrayBuffer], cleanName, { type: mimeType });
 
         // 3. Parse via high-fidelity OpenXML parser / universal import engine
-        const { importDocumentFile } = await import('../lib/importEngine');
         const result = await importDocumentFile(file);
 
         if (!result || !result.htmlContent || !result.htmlContent.trim()) {
@@ -105,6 +105,7 @@ export function useDocxOpener() {
           ...(result.metadata?.margins ? { margins: result.metadata.margins } : {}),
           ...(result.metadata?.orientation ? { orientation: result.metadata.orientation } : {}),
           ...(result.metadata?.pageSize ? { pageSize: result.metadata.pageSize as any } : {}),
+          filePath: trimmedPath,
         });
       } catch (err: any) {
         console.error('Failed to open document file:', err);
@@ -140,13 +141,26 @@ export function useDocxOpener() {
 
     // 2. Query cold-start startup file from Rust managed state
     invoke<string | null>('get_startup_file')
-      .then((startupPath) => {
+      .then(async (startupPath) => {
         if (!isCancelled && startupPath) {
-          handleOpenFile(startupPath);
+          // Immediately prevent Backstage from showing and keep splash screen active
+          useDocumentStore.setState({
+            isOpeningStartupFile: true,
+            isBackstageOpen: false,
+          });
+          await handleOpenFile(startupPath);
         }
       })
       .catch((err) => {
         console.warn('Failed to retrieve startup file from native backend:', err);
+      })
+      .finally(() => {
+        // Double RAF ensures React has rendered and DocumentCanvas has painted
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            useDocumentStore.setState({ isOpeningStartupFile: false });
+          });
+        });
       });
 
     return () => {

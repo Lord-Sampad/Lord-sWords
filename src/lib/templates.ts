@@ -114,7 +114,7 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     <tr>
       <th>Evaluation Metric</th>
       <th>Cloud-Only Architecture</th>
-      <th>DocuWord Native Local Engine</th>
+      <th>Lord's Word Native Local Engine</th>
     </tr>
   </thead>
   <tbody>

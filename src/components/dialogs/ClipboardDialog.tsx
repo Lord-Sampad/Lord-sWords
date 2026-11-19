@@ -12,7 +12,7 @@ export const ClipboardDialog: React.FC<ClipboardDialogProps> = ({ onPasteText })
   if (!isClipboardDialogOpen) return null;
 
   const sampleClipboardItems = [
-    { id: '1', title: 'Executive Overview Summary', preview: 'DocuWord Pro provides full desktop fidelity with offline document processing and native styling.' },
+    { id: '1', title: 'Executive Overview Summary', preview: 'Lord\'s Word provides full desktop fidelity with offline document processing and native styling.' },
     { id: '2', title: 'Table Columns Spec', preview: 'Header 1 | Header 2 | Header 3 | Header 4' },
     { id: '3', title: 'Quarterly Metrics Target', preview: 'FY2026 Q3 Targets: Revenue +18%, Document Rendering Efficiency 99.8%.' },
   ];

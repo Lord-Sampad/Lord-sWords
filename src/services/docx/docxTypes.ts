@@ -82,6 +82,10 @@ export interface Run {
   bookmark_name?: string | null;
   comment_id?: string | null;
   placeholder?: string | null;
+  revision_id?: string | null;
+  revision_type?: 'insert' | 'delete' | 'format' | null;
+  revision_author?: string | null;
+  revision_date?: string | null;
 }
 
 export interface Paragraph {

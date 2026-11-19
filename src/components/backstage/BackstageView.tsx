@@ -37,6 +37,7 @@ export const BackstageView: React.FC = () => {
     content,
     loadTemplate,
     loadDocument,
+    saveDocument,
     saveDocumentLocally,
     hasUnsavedChanges,
     appTheme,
@@ -207,12 +208,8 @@ export const BackstageView: React.FC = () => {
 
   // Immediate Save Handler
   const handleImmediateSave = () => {
-    saveDocumentLocally(false);
-    exportToDocx(metadata.title, TauriDocxService.getEngine().toHtml() || content, {
-      margins: metadata.margins,
-      orientation: metadata.orientation as any,
-    });
-    showToast(`Saved "${metadata.title}.docx" successfully!`);
+    saveDocument();
+    showToast(`Saved "${metadata.title}" successfully!`);
   };
 
   // Save As Handler
@@ -424,7 +421,7 @@ export const BackstageView: React.FC = () => {
         isOpen={showCloseModal}
         docTitle={metadata.title}
         onSave={() => {
-          saveDocumentLocally(false);
+          saveDocument();
           handleCloseDocument(true);
         }}
         onDiscard={() => handleCloseDocument(true)}

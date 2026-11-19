@@ -1,8 +1,8 @@
 {
   "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-cli/schema.json",
-  "productName": "DocuWord Pro",
+  "productName": "Lord's Word",
   "version": "1.0.0",
-  "identifier": "com.docuword.pro",
+  "identifier": "com.lordsword.app",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:3000",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "DocuWord Pro - Word 365",
+        "title": "Lord's Word",
         "width": 1280,
         "height": 840,
         "minWidth": 900,
@@ -23,7 +23,9 @@
         "decorations": false,
         "transparent": false,
         "backgroundColor": "#F3F2F1",
-        "shadow": true
+        "visible": false,
+        "shadow": true,
+        "center": true
       }
     ],
     "security": {
@@ -43,20 +45,20 @@
     "fileAssociations": [
       {
         "ext": ["docx"],
-        "name": "Microsoft Word Document",
-        "description": "DocuWord Pro Word Document",
+        "name": "Lord's Word Document",
+        "description": "Lord's Word Document",
         "role": "Editor"
       },
       {
         "ext": ["odt"],
-        "name": "OpenDocument Text",
-        "description": "DocuWord Pro OpenDocument Text",
+        "name": "Lord's Word OpenDocument Text",
+        "description": "Lord's Word OpenDocument Text",
         "role": "Editor"
       },
       {
         "ext": ["dotx"],
-        "name": "Microsoft Word Template",
-        "description": "DocuWord Pro Word Template",
+        "name": "Lord's Word Template",
+        "description": "Lord's Word Template",
         "role": "Editor"
       }
     ],

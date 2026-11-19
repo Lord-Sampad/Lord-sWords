@@ -87,7 +87,7 @@ export const PageNumberDialog: React.FC = () => {
             </span>
             <div className="bg-canvas-bg border border-dialog-panel-border rounded-lg p-3 relative h-16 flex flex-col justify-end">
               <div className="border-t border-dialog-panel-border pt-1.5 flex items-center justify-between text-[11px] text-dialog-text-muted">
-                <span className="text-[10px] text-dialog-text-muted italic">DocuWord Document Footer</span>
+                <span className="text-[10px] text-dialog-text-muted italic">Lord's Word Document Footer</span>
                 <div
                   className={`flex-1 flex ${
                     metadata.pageNumberPosition === 'left'

@@ -11,7 +11,7 @@ import {
   SearchMatchHighlight,
   SearchResultInfo,
 } from './nativeDocxEngine';
-import { CitationSource } from '../types/document';
+import { CitationSource, TrackedRevision } from '../types/document';
 import {
   generateSmartArtHtml,
   generateChartHtml,
@@ -106,6 +106,10 @@ export interface TextItem {
   bookmark_name?: string | null;
   link_url?: string | null;
   comment_id?: string | null;
+  revision_id?: string | null;
+  revision_type?: 'insert' | 'delete' | 'format' | null;
+  revision_author?: string | null;
+  revision_date?: string | null;
   is_code_block?: boolean;
   block_idx: number;
   run_idx: number;
@@ -255,6 +259,7 @@ export const isTauriEnvironment = (): boolean => {
 
 // Pure TypeScript DOCX Engine Instance for in-browser client execution
 const localEngine = new NativeDocxEngine();
+const tabEngineMap = new Map<string, NativeDocxEngine>();
 interface PreviewSnapshotState {
   document: DocxDocument;
   caret: DocPosition;
@@ -284,47 +289,121 @@ function savePreviewSnapshot() {
 }
 
 export const TauriDocxService = {
-  getEngine(): NativeDocxEngine {
+  getEngine(tabId?: string): NativeDocxEngine {
+    if (tabId && tabEngineMap.has(tabId)) {
+      return tabEngineMap.get(tabId)!;
+    }
     return localEngine;
   },
 
-  async getPages(): Promise<PageDisplayList[]> {
-    return localEngine.pages;
+  removeTabEngine(tabId: string): void {
+    tabEngineMap.delete(tabId);
   },
 
-  async getCaret(): Promise<CaretRect> {
-    return localEngine.getCaretRect();
+  async getPages(tabId?: string): Promise<PageDisplayList[]> {
+    return this.getEngine(tabId).pages;
   },
 
-  async getFormatting(): Promise<ActiveFormattingDto> {
-    return localEngine.getActiveFormatting();
+  async getCaret(tabId?: string): Promise<CaretRect> {
+    return this.getEngine(tabId).getCaretRect();
   },
 
-  async insertText(text: string): Promise<{ caret: CaretRect; pages: PageDisplayList[] }> {
-    return localEngine.insertText(text);
+  async getFormatting(tabId?: string): Promise<ActiveFormattingDto> {
+    return this.getEngine(tabId).getActiveFormatting();
   },
 
-  async backspace(): Promise<{ caret: CaretRect; pages: PageDisplayList[] }> {
-    return localEngine.deleteBackspace();
+  async insertText(text: string, tabId?: string): Promise<{ caret: CaretRect; pages: PageDisplayList[] }> {
+    const res = this.getEngine(tabId).insertText(text);
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.insertText(text);
+    }
+    return res;
   },
 
-  async deleteForward(): Promise<{ caret: CaretRect; pages: PageDisplayList[] }> {
-    return localEngine.deleteForward();
+  async backspace(tabId?: string): Promise<{ caret: CaretRect; pages: PageDisplayList[] }> {
+    const res = this.getEngine(tabId).deleteBackspace();
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.deleteBackspace();
+    }
+    return res;
   },
 
-  async enter(): Promise<{ caret: CaretRect; pages: PageDisplayList[] }> {
-    return localEngine.splitParagraph();
+  async deleteForward(tabId?: string): Promise<{ caret: CaretRect; pages: PageDisplayList[] }> {
+    const res = this.getEngine(tabId).deleteForward();
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.deleteForward();
+    }
+    return res;
+  },
+
+  async enter(tabId?: string): Promise<{ caret: CaretRect; pages: PageDisplayList[] }> {
+    const res = this.getEngine(tabId).splitParagraph();
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.splitParagraph();
+    }
+    return res;
   },
 
   async applyFormat(
     command: string,
-    value: string = ''
+    value: string = '',
+    tabId?: string
   ): Promise<{ formatting: ActiveFormattingDto; pages: PageDisplayList[] }> {
     if (previewSnapshot) {
       restorePreviewSnapshot();
       previewSnapshot = null;
     }
-    return localEngine.applyFormat(command, value);
+    const engine = this.getEngine(tabId);
+    const beforeFmt = { ...engine.getActiveFormatting() };
+    const selText = engine.getSelectedText();
+    const wordAtCaret = engine.getWordAtCaret();
+    const caretRect = engine.getCaretRect();
+    const caretPos = engine.caret;
+
+    const targetWord = (selText && selText.trim())
+      ? selText
+      : (wordAtCaret?.word ? wordAtCaret.word : 'Word');
+
+    const res = engine.applyFormat(command, value);
+    if (tabId && tabEngineMap.has(tabId) && engine !== localEngine) {
+      localEngine.applyFormat(command, value);
+    }
+
+    // Track formatting changes if Track Changes is enabled and not paused
+    try {
+      const { useDocumentStore } = await import('../store/documentStore');
+      const storeState = useDocumentStore.getState();
+      if (storeState.isTrackChangesActive && !storeState.isTrackChangesPaused) {
+        const { reviewService } = await import('./reviewService');
+        reviewService.trackFormatChange(
+          command,
+          value,
+          targetWord,
+          beforeFmt,
+          res.formatting,
+          {
+            pageIndex: caretRect.page_index,
+            x: caretRect.x,
+            y: caretRect.y,
+            height: caretRect.height,
+            blockIdx: caretPos?.block_idx,
+            runIdx: caretPos?.run_idx,
+            charOffset: caretPos?.char_offset,
+            fullWord: targetWord,
+            affectedWord: targetWord,
+          }
+        );
+        useDocumentStore.setState({
+          trackedRevisions: reviewService.getRevisions(),
+          activeRevisionId: reviewService.getActiveRevisionId(),
+          hasUnsavedChanges: true,
+        });
+      }
+    } catch (err) {
+      console.warn('Track format change failed:', err);
+    }
+
+    return res;
   },
 
   insertCodeBlock(codeText?: string, language?: string): PageDisplayList[] {
@@ -450,7 +529,7 @@ export const TauriDocxService = {
   },
 
   async setParagraphIndent(type: 'left' | 'right' | 'first_line' | 'hanging', val: number): Promise<PageDisplayList[]> {
-    localEngine.pushUndoSnapshot();
+    localEngine.pushUndoSnapshot('Paragraph Indent');
     const block = localEngine.document.body[localEngine.caret.block_idx];
     if (block && block.type === 'paragraph') {
       const twips = Math.round(val * 1440);
@@ -464,7 +543,7 @@ export const TauriDocxService = {
   },
 
   async setParagraphSpacing(type: 'before' | 'after', val: number): Promise<PageDisplayList[]> {
-    localEngine.pushUndoSnapshot();
+    localEngine.pushUndoSnapshot('Paragraph Spacing');
     const block = localEngine.document.body[localEngine.caret.block_idx];
     if (block && block.type === 'paragraph') {
       if (type === 'before') block.data.spacing_before_twips = Math.round(val * 20);
@@ -475,7 +554,7 @@ export const TauriDocxService = {
   },
 
   async sortParagraphs(ascending: boolean = true): Promise<PageDisplayList[]> {
-    localEngine.pushUndoSnapshot();
+    localEngine.pushUndoSnapshot('Sort Paragraphs');
     const paragraphs = localEngine.document.body.filter(
       (b): b is { type: 'paragraph'; data: any } => b.type === 'paragraph'
     );
@@ -489,7 +568,7 @@ export const TauriDocxService = {
   },
 
   async setUnderlineStyle(style: string, color?: string): Promise<PageDisplayList[]> {
-    localEngine.pushUndoSnapshot();
+    localEngine.pushUndoSnapshot('Underline Style');
     const block = localEngine.document.body[localEngine.caret.block_idx];
     if (block && block.type === 'paragraph') {
       const run = block.data.runs[localEngine.caret.run_idx];
@@ -786,9 +865,9 @@ export const TauriDocxService = {
     return localEngine.setPageColor(color);
   },
 
-  async loadHtml(html: string, title: string = 'Document1'): Promise<PageDisplayList[]> {
+  async loadHtml(html: string, title: string = 'Document1', tabId?: string): Promise<PageDisplayList[]> {
     sampleDocBackup = null;
-    return localEngine.loadHtml(html, title);
+    return this.getEngine(tabId).loadHtml(html, title);
   },
 
   async exportFile(path: string): Promise<boolean> {
@@ -1071,12 +1150,170 @@ export const TauriDocxService = {
     return localEngine.deleteBookmark(name);
   },
 
-  insertComment(commentText: string, author?: string): PageDisplayList[] {
-    return localEngine.insertComment(commentText, author);
+  insertComment(commentText: string, author?: string, tabId?: string): PageDisplayList[] {
+    const res = this.getEngine(tabId).insertComment(commentText, author);
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.insertComment(commentText, author);
+    }
+    return res;
   },
 
-  deleteComment(commentId: string): PageDisplayList[] {
-    return localEngine.deleteComment(commentId);
+  deleteComment(commentId: string, tabId?: string): PageDisplayList[] {
+    const res = this.getEngine(tabId).deleteComment(commentId);
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.deleteComment(commentId);
+    }
+    return res;
+  },
+
+  deleteAllComments(tabId?: string): PageDisplayList[] {
+    const res = this.getEngine(tabId).deleteAllComments();
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.deleteAllComments();
+    }
+    return res;
+  },
+
+  getAllComments(tabId?: string): CommentDisplay[] {
+    const engineComments = this.getEngine(tabId).getAllComments();
+    if (engineComments && engineComments.length > 0) return engineComments;
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      return localEngine.getAllComments();
+    }
+    return engineComments || [];
+  },
+
+  getWordAtCaret(tabId?: string) {
+    return this.getEngine(tabId).getWordAtCaret();
+  },
+
+  peekCharAndWordBeforeCaret(tabId?: string) {
+    return this.getEngine(tabId).peekCharAndWordBeforeCaret();
+  },
+
+  peekCharAndWordAfterCaret(tabId?: string) {
+    return this.getEngine(tabId).peekCharAndWordAfterCaret();
+  },
+
+  revertTrackedInsertion(
+    text: string,
+    position?: {
+      blockIdx?: number;
+      runIdx?: number;
+      charOffset?: number;
+      pageIndex?: number;
+      x?: number;
+      y?: number;
+      fullWord?: string;
+      affectedWord?: string;
+      beforeWord?: string;
+      afterWord?: string;
+    },
+    tabId?: string
+  ): PageDisplayList[] {
+    const res = this.getEngine(tabId).revertTrackedInsertion(text, position);
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.revertTrackedInsertion(text, position);
+    }
+    return res;
+  },
+
+  getRevisionLiveRect(
+    rev: {
+      pageIndex?: number;
+      blockIdx?: number;
+      runIdx?: number;
+      charOffset?: number;
+      text?: string;
+      rect?: { x: number; y: number; width: number; height: number; pageIndex: number };
+    },
+    tabId?: string
+  ): { x: number; y: number; width: number; height: number; pageIndex: number } | null {
+    return this.getEngine(tabId).getRevisionLiveRect(rev);
+  },
+
+  revertTrackedDeletion(
+    textToRestore: string,
+    position?: {
+      blockIdx?: number;
+      runIdx?: number;
+      charOffset?: number;
+      pageIndex?: number;
+      x?: number;
+      y?: number;
+      fullWord?: string;
+      beforeWord?: string;
+      afterWord?: string;
+    },
+    tabId?: string
+  ): PageDisplayList[] {
+    const res = this.getEngine(tabId).revertTrackedDeletion(textToRestore, position);
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.revertTrackedDeletion(textToRestore, position);
+    }
+    return res;
+  },
+
+  revertTrackedFormatting(
+    property?: string,
+    oldValue?: any,
+    position?: {
+      blockIdx?: number;
+      runIdx?: number;
+      charOffset?: number;
+      fullWord?: string;
+      affectedWord?: string;
+    },
+    tabId?: string
+  ): PageDisplayList[] {
+    const res = this.getEngine(tabId).revertTrackedFormatting(property || '', oldValue, position);
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.revertTrackedFormatting(property || '', oldValue, position);
+    }
+    return res;
+  },
+
+  setTrackingChanges(enabled: boolean, author: string = 'Author', tabId?: string) {
+    this.getEngine(tabId).setTracking(enabled, author);
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.setTracking(enabled, author);
+    }
+  },
+
+  getTrackedRevisionsFromDoc(tabId?: string): TrackedRevision[] {
+    return this.getEngine(tabId).getTrackedRevisionsFromDoc();
+  },
+
+  acceptRevision(revId: string, tabId?: string): PageDisplayList[] {
+    const res = this.getEngine(tabId).acceptRevision(revId);
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.acceptRevision(revId);
+    }
+    return res;
+  },
+
+  rejectRevision(revId: string, tabId?: string): PageDisplayList[] {
+    const res = this.getEngine(tabId).rejectRevision(revId);
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.rejectRevision(revId);
+    }
+    return res;
+  },
+
+  acceptAllRevisions(tabId?: string): PageDisplayList[] {
+    const res = this.getEngine(tabId).acceptAllRevisions();
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.acceptAllRevisions();
+    }
+    return res;
+  },
+
+  rejectAllRevisions(tabId?: string): PageDisplayList[] {
+    const res = this.getEngine(tabId).rejectAllRevisions();
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.rejectAllRevisions();
+    }
+    return res;
   },
 
   goToBookmark(name: string): CaretRect {

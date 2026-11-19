@@ -218,7 +218,10 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
   };
 
   const handleNewWindow = () => {
-    openNewDocumentTab();
+    const newDocId = openNewDocumentTab();
+    if (isSplitWindowActive) {
+      useDocumentStore.getState().setSecondaryTabId(newDocId);
+    }
   };
 
   const handleArrangeAll = () => {
@@ -388,7 +391,16 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
 
           {/* Side to Side */}
           <button
-            onClick={() => setPageMovement('side-to-side')}
+            onClick={() => {
+              setPageMovement('side-to-side');
+              const container = document.getElementById('docx-canvas-scroll-container');
+              if (container && container.clientHeight > 0) {
+                const targetZoom = Math.max(10, Math.min(100, Math.round(((container.clientHeight - 64) / 1056) * 100)));
+                if ((metadata.zoom || 100) > targetZoom) {
+                  setZoom(targetZoom, true);
+                }
+              }
+            }}
             className={`flex items-center gap-1.5 px-1.5 py-1 rounded transition cursor-pointer ${
               pageMovement === 'side-to-side'
                 ? 'bg-ribbon-btn-active text-brand-primary font-semibold border border-surface-border shadow-2xs'

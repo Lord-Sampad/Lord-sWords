@@ -23,11 +23,13 @@ export const WindowsTitlebar: React.FC = () => {
     metadata,
     content,
     setTitle,
+    saveDocument,
     saveDocumentLocally,
     hasUnsavedChanges,
     isAutoSaveEnabled,
     toggleAutoSave,
     isAutoSaving,
+    isSaving,
     lastAutoSavedAt,
     undo,
     redo,
@@ -196,12 +198,12 @@ export const WindowsTitlebar: React.FC = () => {
     >
       {/* Left: Brand Icon, Quick Access Toolbar, and Document Title */}
       <div className="flex items-center gap-1.5 overflow-visible" data-tauri-drag-region>
-        {/* Word 365 Logo */}
+        {/* Lord's Word Logo */}
         <div className="flex items-center gap-1.5 pl-0.5 pr-1.5 border-r border-white/20 shrink-0" data-tauri-drag-region>
-          <div className="w-5 h-5 bg-white rounded-[3px] shadow-[0_1px_2px_rgba(0,0,0,0.2)] flex items-center justify-center border border-white/40">
-            <span className="text-brand-primary font-black text-xs leading-none font-sans select-none">W</span>
+          <div className="w-5 h-5 flex items-center justify-center shrink-0">
+            <img src="/app-icon.png" alt="Lord's Word" className="w-full h-full object-contain filter drop-shadow(0 1px 2px rgba(0,0,0,0.4))" />
           </div>
-          <span className="font-semibold text-white text-[11px] tracking-tight hidden sm:inline select-none">DocuWord Pro</span>
+          <span className="font-semibold text-white text-[11px] tracking-tight hidden sm:inline select-none">Lord's Word</span>
         </div>
 
         {/* Word 365 AutoSave Toggle Switch */}
@@ -224,19 +226,15 @@ export const WindowsTitlebar: React.FC = () => {
         <div className="flex items-center gap-0.5 shrink-0 overflow-visible relative">
           <button
             onClick={() => {
-              saveDocumentLocally(false);
-              const currentHtml = TauriDocxService.getEngine().toHtml() || content;
-              import('../../lib/exportEngine').then(({ exportToDocx }) => {
-                exportToDocx(metadata.title, currentHtml, {
-                  margins: metadata.margins,
-                  orientation: metadata.orientation as any,
-                }).catch((err) => console.warn('Save document error:', err));
-              });
+              saveDocument();
             }}
-            title="Save (Ctrl+S)"
-            className="w-6 h-6 flex items-center justify-center rounded-[3px] border border-transparent hover:border-white/20 hover:bg-white/15 text-white active:bg-white/25 transition-colors cursor-pointer"
+            title={hasUnsavedChanges ? 'Save (Ctrl+S) - Unsaved changes' : 'Save (Ctrl+S)'}
+            className="w-6 h-6 flex items-center justify-center rounded-[3px] border border-transparent hover:border-white/20 hover:bg-white/15 text-white active:bg-white/25 transition-colors cursor-pointer relative"
           >
             <Save className="w-3 h-3 text-white" strokeWidth={2.2} />
+            {hasUnsavedChanges && (
+              <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-400 ring-1 ring-[#185ABD]" />
+            )}
           </button>
           {/* Word 365 Undo Split Button with Dropdown Arrow */}
           <div className="relative flex items-center" ref={undoContainerRef}>
@@ -454,35 +452,47 @@ export const WindowsTitlebar: React.FC = () => {
           )}
 
           {/* Saved Status Indicator */}
-          <div className="hidden lg:flex items-center gap-1 text-[10px]" data-tauri-drag-region>
-            {isAutoSaving ? (
-              <span className="flex items-center gap-1 text-cyan-200 animate-pulse font-medium">
+          <div className="flex items-center gap-1 text-[10px] select-none" data-tauri-drag-region>
+            {isAutoSaving || isSaving ? (
+              <span className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 animate-pulse font-medium border border-cyan-400/30">
                 <RefreshCw className="w-2.5 h-2.5 animate-spin" strokeWidth={2.2} />
-                <span>Auto-saving...</span>
+                <span>{isAutoSaving ? 'Auto-saving...' : 'Saving...'}</span>
               </span>
             ) : hasUnsavedChanges ? (
               <span
-                className="flex items-center gap-1 text-amber-200 font-medium"
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 font-medium border border-amber-400/30"
                 title={
-                  isAutoSaveEnabled
-                    ? 'Auto-save is active (saving periodically to localStorage)'
-                    : 'Unsaved changes (AutoSave paused)'
+                  metadata.filePath
+                    ? `Unsaved changes in ${metadata.filePath} (Press Ctrl+S to save)`
+                    : 'Unsaved document (Press Ctrl+S to save to disk)'
                 }
               >
-                <AlertCircle className="w-2.5 h-2.5" strokeWidth={2.2} />
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
                 <span>Unsaved</span>
+              </span>
+            ) : metadata.filePath ? (
+              <span
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-200 font-medium border border-emerald-400/25"
+                title={`Saved to disk at ${metadata.filePath}`}
+              >
+                <CheckCircle2 className="w-2.5 h-2.5 text-emerald-300 shrink-0" strokeWidth={2.2} />
+                <span>Saved</span>
+              </span>
+            ) : lastAutoSavedAt ? (
+              <span
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-200 font-medium border border-blue-400/25"
+                title={`Saved locally at ${new Date(lastAutoSavedAt).toLocaleTimeString()}`}
+              >
+                <CheckCircle2 className="w-2.5 h-2.5 text-blue-300 shrink-0" strokeWidth={2.2} />
+                <span>Saved locally</span>
               </span>
             ) : (
               <span
-                className="flex items-center gap-1 text-emerald-200 font-medium"
-                title={
-                  lastAutoSavedAt
-                    ? `Saved to PC at ${new Date(lastAutoSavedAt).toLocaleTimeString()}`
-                    : 'Saved to PC'
-                }
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/10 text-white/70 font-medium border border-white/20"
+                title="New untitled document (Press Ctrl+S to save to PC)"
               >
-                <CheckCircle2 className="w-2.5 h-2.5" strokeWidth={2.2} />
-                <span>Saved to PC</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-white/50 shrink-0" />
+                <span>Not saved</span>
               </span>
             )}
           </div>

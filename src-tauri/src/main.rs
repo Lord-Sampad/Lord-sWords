@@ -350,7 +350,19 @@ fn save_local_file(path: String, contents: String) -> Result<bool, String> {
 
 #[tauri::command]
 fn get_system_info() -> Result<String, String> {
-    Ok("DocuWord Pro Native Windows Core v1.0.0 (Rust / DirectWrite / OpenXML)".to_string())
+    Ok("Lord's Word Native Windows Core v1.0.0 (Rust / DirectWrite / OpenXML)".to_string())
+}
+
+#[tauri::command]
+fn show_main_window(window: tauri::WebviewWindow) {
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
+#[tauri::command]
+fn close_splashscreen(window: tauri::WebviewWindow) {
+    let _ = window.show();
+    let _ = window.set_focus();
 }
 
 fn main() {
@@ -369,9 +381,14 @@ fn main() {
             }
         }))
         .setup(|app| {
+            // Safety fallback: ensure window is shown after 2.5s even if frontend stalls
             if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
+                let win_clone = window.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
+                    let _ = win_clone.show();
+                    let _ = win_clone.set_focus();
+                });
             }
             Ok(())
         })
@@ -380,6 +397,8 @@ fn main() {
         })
         .manage(StartupFile(Mutex::new(initial_file)))
         .invoke_handler(tauri::generate_handler![
+            show_main_window,
+            close_splashscreen,
             get_startup_file,
             read_file_bytes,
             read_local_file,
@@ -414,5 +433,5 @@ fn main() {
             docx_can_redo
         ])
         .run(tauri::generate_context!())
-        .expect("error while running DocuWord Pro native application");
+        .expect("error while running Lord's Word native application");
 }

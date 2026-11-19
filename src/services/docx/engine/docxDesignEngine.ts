@@ -59,6 +59,7 @@ export class DocxDesignEngine extends DocxMediaEngine {
   }
 
   public setPageNumber(format: string, position: string = 'right'): PageDisplayList[] {
+    this.pushUndoSnapshot('Page Numbers');
     this.document.section.page_number_format = format;
     this.document.section.page_number_position = position;
     this.refreshLayout();
@@ -66,20 +67,22 @@ export class DocxDesignEngine extends DocxMediaEngine {
   }
 
   public setWatermark(watermark: any): PageDisplayList[] {
+    this.pushUndoSnapshot('Watermark');
     this.document.section.watermark = watermark;
     this.refreshLayout();
     return this.pages;
   }
 
   public setPageBorder(pageBorder: any): PageDisplayList[] {
+    this.pushUndoSnapshot('Page Border');
     this.document.section.page_border = pageBorder;
     this.refreshLayout();
     return this.pages;
   }
 
   public setTheme(themeId: string, pushUndo: boolean = true): PageDisplayList[] {
-    if (pushUndo) this.pushUndoSnapshot();
     const theme = OFFICE_THEMES.find((t) => t.id === themeId) || OFFICE_THEMES[0];
+    if (pushUndo) this.pushUndoSnapshot(`Theme: ${theme.name}`);
     this.document.section.theme = theme.id;
 
     for (const block of this.document.body) {
@@ -125,8 +128,8 @@ export class DocxDesignEngine extends DocxMediaEngine {
   }
 
   public setStyleSet(styleSetId: string, pushUndo: boolean = true): PageDisplayList[] {
-    if (pushUndo) this.pushUndoSnapshot();
     const styleSet = DOCUMENT_STYLE_SETS.find((s) => s.id === styleSetId) || DOCUMENT_STYLE_SETS[0];
+    if (pushUndo) this.pushUndoSnapshot(`Style Set: ${styleSet.name}`);
     const currentTheme = OFFICE_THEMES.find((t) => t.id === this.document.section.theme) || OFFICE_THEMES[0];
 
     for (const block of this.document.body) {
@@ -215,8 +218,8 @@ export class DocxDesignEngine extends DocxMediaEngine {
   }
 
   public setColorPalette(paletteId: string, pushUndo: boolean = true): PageDisplayList[] {
-    if (pushUndo) this.pushUndoSnapshot();
     const pal = COLOR_PALETTES.find((p) => p.id === paletteId) || COLOR_PALETTES[0];
+    if (pushUndo) this.pushUndoSnapshot(`Color Palette: ${pal.name}`);
     const primary = pal.colors[0];
 
     for (const block of this.document.body) {
@@ -258,8 +261,8 @@ export class DocxDesignEngine extends DocxMediaEngine {
   }
 
   public setFontPairing(fontPairingId: string, pushUndo: boolean = true): PageDisplayList[] {
-    if (pushUndo) this.pushUndoSnapshot();
     const fp = FONT_PAIRINGS.find((p) => p.id === fontPairingId) || FONT_PAIRINGS[0];
+    if (pushUndo) this.pushUndoSnapshot(`Font Pairing: ${fp.name}`);
 
     for (const block of this.document.body) {
       if (block.type === 'paragraph') {
@@ -289,8 +292,8 @@ export class DocxDesignEngine extends DocxMediaEngine {
   }
 
   public setDocParagraphSpacing(spacingId: string, pushUndo: boolean = true): PageDisplayList[] {
-    if (pushUndo) this.pushUndoSnapshot();
     const sp = PARAGRAPH_SPACING_PRESETS.find((p) => p.id === spacingId) || PARAGRAPH_SPACING_PRESETS[3];
+    if (pushUndo) this.pushUndoSnapshot(`Paragraph Spacing: ${sp.name}`);
     const beforeTwips = Math.round(sp.beforePt * 20);
     const afterTwips = Math.round(sp.afterPt * 20);
     const lineMult = sp.lineHeight;
@@ -314,13 +317,13 @@ export class DocxDesignEngine extends DocxMediaEngine {
   }
 
   public setEffectsTheme(effectsId: string, pushUndo: boolean = true): PageDisplayList[] {
-    if (pushUndo) this.pushUndoSnapshot();
+    if (pushUndo) this.pushUndoSnapshot(`Effects: ${effectsId}`);
     this.refreshLayout();
     return this.pages;
   }
 
   public insertSampleDesignDocument(): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Sample Design Document');
     const currentTheme = OFFICE_THEMES.find((t) => t.id === this.document.section.theme) || OFFICE_THEMES[0];
 
     this.document.body = [

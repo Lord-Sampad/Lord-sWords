@@ -30,7 +30,7 @@ export class DocxMediaEngine extends DocxTableEngine {
       vectorSvg?: string;
     }
   ): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Insert Picture');
     this.document.body.splice(this.caret.block_idx + 1, 0, {
       type: 'image',
       data: {
@@ -52,7 +52,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public deleteImage(id?: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Delete Picture');
     let idx = -1;
     if (id) {
       idx = this.document.body.findIndex((b) => b.type === 'image' && b.data.id === id);
@@ -83,7 +83,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public applyPictureStyle(styleId: string, id?: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot(`Picture Style: ${styleId}`);
     const img = this.getImage(id);
     if (img) {
       img.styleId = styleId;
@@ -135,7 +135,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public applyPictureBorder(color: string, width?: number, style?: string, id?: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Picture Border');
     const img = this.getImage(id);
     if (img) {
       img.borderColor = color;
@@ -147,7 +147,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public applyPictureEffect(effectId: string, id?: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot(`Picture Effect: ${effectId}`);
     const img = this.getImage(id);
     if (img) {
       img.effectId = effectId;
@@ -157,7 +157,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public applyPictureCorrection(brightness: number, contrast: number, id?: string, isDelta: boolean = true): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Picture Correction');
     const img = this.getImage(id);
     if (img) {
       if (!isDelta || (brightness === 0 && contrast === 0)) {
@@ -173,7 +173,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public applyPictureColor(preset: string, id?: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot(`Picture Color: ${preset}`);
     const img = this.getImage(id);
     if (img) {
       img.colorPreset = preset;
@@ -183,7 +183,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public applyPictureArtisticEffect(effectId: string, id?: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot(`Artistic Effect: ${effectId}`);
     const img = this.getImage(id);
     if (img) {
       img.artisticEffect = effectId;
@@ -193,7 +193,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public resetPicture(id?: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Reset Picture');
     const img = this.getImage(id);
     if (img) {
       img.styleId = undefined;
@@ -212,7 +212,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public changePicture(newSrc: string, id?: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Change Picture');
     const img = this.getImage(id);
     if (img) {
       img.src = newSrc;
@@ -236,7 +236,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public applyPictureCrop(type: string, value?: any, id?: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Crop Picture');
     const img = this.getImage(id);
     if (img) {
       if (type === 'reset') {
@@ -259,7 +259,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public insertIllustration(block: IllustrationBlock): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot(`Insert ${block.illustrationType || 'Illustration'}`);
     this.document.body.splice(this.caret.block_idx + 1, 0, {
       type: 'illustration',
       data: block,
@@ -270,7 +270,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public deleteIllustration(id: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Delete Illustration');
     const idx = this.document.body.findIndex(
       (b) => b.type === 'illustration' && b.data.id === id
     );
@@ -320,7 +320,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public updateSmartArt(id?: string, layout?: string, theme?: string, items?: any[]): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Update SmartArt');
     let target: IllustrationBlock | undefined;
     if (id) {
       target = this.getIllustration(id);
@@ -350,7 +350,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public updateChart(id?: string, updates?: any): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Update Chart');
     let target: IllustrationBlock | undefined;
     if (id) {
       target = this.getIllustration(id);
@@ -394,7 +394,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public updateDrawing(id?: string, updates?: any): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Update Drawing');
     let target: IllustrationBlock | undefined;
     if (id) {
       target = this.getIllustration(id);
@@ -449,7 +449,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public wrapElement(mode: string, id?: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot(`Wrap Text: ${mode}`);
     const el = this.getElement(id);
     if (el) {
       el.wrapMode = mode as any;
@@ -459,7 +459,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public positionElement(pos: string | { x: number; y: number }, id?: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Position Object');
     const el = this.getElement(id);
     if (el) {
       if (typeof pos === 'string') {
@@ -477,7 +477,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public rotateElement(deg: number, flip?: 'x' | 'y', id?: string, isAbsolute?: boolean): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Rotate Object');
     const el = this.getElement(id);
     if (el) {
       if (flip === 'x') {
@@ -501,7 +501,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public alignElement(align: string, id?: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot(`Align: ${align}`);
     const el = this.getElement(id);
     if (el) {
       if (!el.position) el.position = {};
@@ -516,7 +516,7 @@ export class DocxMediaEngine extends DocxTableEngine {
   }
 
   public arrangeElementLayer(direction: 'forward' | 'backward' | 'front' | 'back', id?: string): PageDisplayList[] {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot(`Layer: ${direction}`);
     const idx = this.document.body.findIndex(
       (b) => (b.type === 'image' || b.type === 'illustration') && (!id || b.data.id === id)
     );

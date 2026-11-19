@@ -40,6 +40,9 @@ export const StatusBar: React.FC = React.memo(() => {
     toggleReadMode,
     isAutoSaveEnabled,
     toggleAutoSave,
+    hasUnsavedChanges,
+    isSaving,
+    isAutoSaving,
   } = useDocumentStore();
 
   const [showPageMenu, setShowPageMenu] = useState(false);
@@ -269,6 +272,26 @@ export const StatusBar: React.FC = React.memo(() => {
             AutoSave {isAutoSaveEnabled ? 'On' : 'Off'}
           </span>
         </button>
+
+        {/* Save State Indicator */}
+        <div className="hidden sm:flex items-center gap-1 text-[11px] px-1.5 py-0.5 select-none font-medium">
+          {isAutoSaving || isSaving ? (
+            <span className="text-cyan-200 animate-pulse flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-ping" />
+              <span>Saving...</span>
+            </span>
+          ) : hasUnsavedChanges ? (
+            <span className="text-amber-300 flex items-center gap-1" title={isAutoSaveEnabled ? 'Changes will be saved automatically.' : 'Unsaved changes (Press Ctrl+S)'}>
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+              <span>Unsaved</span>
+            </span>
+          ) : (
+            <span className="text-emerald-300 flex items-center gap-1" title="All changes saved">
+              <Check className="w-3 h-3 text-emerald-400" />
+              <span>Saved</span>
+            </span>
+          )}
+        </div>
 
         {/* Language */}
         <div className="hidden lg:flex items-center gap-1 text-white/80 hover:bg-white/15 px-1.5 py-0.5 rounded cursor-default">

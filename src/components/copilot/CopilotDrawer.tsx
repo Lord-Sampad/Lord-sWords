@@ -42,6 +42,7 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
     setPaneWidth,
     activeTone,
     setActiveTone,
+    persona,
     messages,
     addMessage,
     clearMessages,
@@ -102,28 +103,11 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
 
   const hasApiKey = Boolean(settings.apiKey && settings.apiKey.trim());
 
-  // Core execution handler (strictly requires API connection)
+  // Core execution handler with API & Local Ollama support
   const handleExecute = useCallback(
     async (actionType = 'draft', customPrompt = '', targetTone?: string) => {
       const execPrompt = customPrompt || prompt;
       if (!execPrompt.trim() && actionType === 'draft') return;
-
-      if (!isOnline) {
-        setErrorMsg('Copilot AI requires an active internet connection.');
-        return;
-      }
-
-      const isTranslateAction = actionType === 'translate';
-      const hasKey = settings.provider === 'custom'
-        ? Boolean(settings.customEndpoint?.trim())
-        : Boolean(settings.apiKey && settings.apiKey.trim());
-
-      if (!isTranslateAction && !hasKey) {
-        const providerName = settings.provider === 'gemini' ? 'Google Gemini' : 'OpenAI';
-        setErrorMsg(`${providerName} API Key required. Please configure your API key in Settings.`);
-        setSettingsOpen(true);
-        return;
-      }
 
       const fullDocText = content ? content.replace(/<[^>]*>?/gm, ' ').slice(0, 5000) : '';
       const chosenTone = targetTone || activeTone;
@@ -157,6 +141,7 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
           selectedText,
           fullDocumentText: fullDocText,
           tone: chosenTone,
+          persona,
           history: messages,
         });
 
@@ -168,7 +153,7 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
           action: actionType,
         });
       } catch (err: any) {
-        const msg = err?.message || 'Failed to generate Copilot response from API';
+        const msg = err?.message || 'Failed to generate Copilot response';
         setErrorMsg(msg);
         addMessage({
           role: 'assistant',
@@ -179,7 +164,7 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
         setIsLoading(false);
       }
     },
-    [prompt, isOnline, content, activeTone, selectedText, addMessage, settings, messages, setIsLoading, setSettingsOpen]
+    [prompt, content, activeTone, persona, selectedText, addMessage, settings, messages, setIsLoading]
   );
 
   // React to pending actions triggered from Ribbon
@@ -213,14 +198,19 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
   };
 
   const selectedWordCount = selectedText.trim() ? selectedText.trim().split(/\s+/).length : 0;
-  const isActionDisabled = isLoading || !isOnline || (!hasApiKey && settings.provider !== 'custom');
+  const isActionDisabled = isLoading;
+
+  const isConfigured =
+    settings.provider === 'custom'
+      ? Boolean(settings.customEndpoint?.trim())
+      : hasApiKey;
 
   const providerDisplayName =
     settings.provider === 'gemini'
-      ? settings.model || 'Gemini 2.5 Flash'
+      ? `Gemini ${settings.model?.replace('gemini-', '') || '2.5 Flash'}`
       : settings.provider === 'openai'
-      ? settings.model || 'GPT-4o Mini'
-      : 'Custom API';
+      ? `OpenAI ${settings.model || 'GPT-4o Mini'}`
+      : `Ollama (${settings.model || 'llama3.2'})`;
 
   return (
     <div
@@ -253,7 +243,7 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  hasApiKey || settings.provider === 'custom' ? 'bg-emerald-500' : 'bg-amber-500'
+                  isConfigured ? 'bg-emerald-500' : 'bg-amber-500'
                 }`}
               />
               <span className="truncate max-w-[120px]">{providerDisplayName}</span>
@@ -287,26 +277,28 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
         </div>
       </div>
 
-      {/* 2. Offline Banner */}
-      {!isOnline && (
+      {/* 2. Offline Banner (only for cloud APIs) */}
+      {!isOnline && settings.provider !== 'custom' && (
         <div className="mx-4 mt-2 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl px-3.5 py-2 flex items-center gap-2 text-xs text-rose-800 dark:text-rose-300 shrink-0 shadow-2xs">
           <WifiOff className="w-3.5 h-3.5 shrink-0" />
-          <span>You are offline. Copilot AI requires an active internet connection.</span>
+          <span>You are offline. Cloud AI requires internet. Local Ollama can be used offline.</span>
         </div>
       )}
 
       {/* 3. API Key Required Slim Pill (only if unconfigured) */}
-      {!hasApiKey && settings.provider !== 'custom' && (
+      {!isConfigured && (
         <div className="mx-4 mt-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl px-3.5 py-2 flex items-center justify-between text-xs text-amber-900 dark:text-amber-200 shrink-0 shadow-2xs">
           <div className="flex items-center gap-2">
             <Key className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span className="font-medium text-[11px]">API Key required to generate content</span>
+            <span className="font-medium text-[11px]">
+              {settings.provider === 'custom' ? 'Local Ollama endpoint required' : 'API Key required to generate content'}
+            </span>
           </div>
           <button
             onClick={() => setSettingsOpen(true)}
             className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0f6cbd] hover:underline transition cursor-pointer"
           >
-            <span>Set Key</span>
+            <span>Configure</span>
             <ArrowRight className="w-3 h-3" />
           </button>
         </div>
