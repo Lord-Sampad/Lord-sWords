@@ -151,12 +151,16 @@ export const SymbolModal: React.FC<SymbolModalProps> = ({ isOpen, onClose, onIns
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs select-none">
       <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-lg shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2.5 flex items-center justify-between">
+        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-2.5 flex items-center justify-between select-none">
           <div className="flex items-center gap-2">
-            <span className="font-serif font-bold text-lg leading-none">Ω</span>
-            <span className="font-semibold text-sm">Special Symbol Character Map</span>
+            <span className="font-serif font-bold text-base leading-none text-brand-primary">Ω</span>
+            <span className="font-semibold text-xs tracking-wide">Special Symbol Character Map</span>
           </div>
-          <button onClick={onClose} className="p-1 hover:bg-white/20 rounded transition text-white/80 hover:text-white">
+          <button
+            onClick={onClose}
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            title="Close"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>

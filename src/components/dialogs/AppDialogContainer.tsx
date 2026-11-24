@@ -27,6 +27,8 @@ import { MatchFieldsDialog } from './MatchFieldsDialog';
 import { FindRecipientDialog } from './FindRecipientDialog';
 import { CheckErrorsDialog } from './CheckErrorsDialog';
 import { FinishMergeDialog } from './FinishMergeDialog';
+import { InsertRuleDialog } from './InsertRuleDialog';
+import { MailMergeWizardDialog } from './MailMergeWizardDialog';
 import { ZoomDialog } from './ZoomDialog';
 import { MacrosDialog } from './MacrosDialog';
 import { CopilotSettingsDialog } from '../copilot/CopilotSettingsDialog';
@@ -179,6 +181,8 @@ export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
       <FindRecipientDialog />
       <CheckErrorsDialog />
       <FinishMergeDialog />
+      <InsertRuleDialog onInsertText={onInsertMergeField} />
+      <MailMergeWizardDialog onInsertMergeField={onInsertMergeField} />
       <ZoomDialog />
       <MacrosDialog />
       <CopilotSettingsDialog />

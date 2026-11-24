@@ -25,6 +25,7 @@ import {
   TrackedRevision,
 } from '../types/document';
 import { DOCUMENT_TEMPLATES } from '../lib/templates';
+import { DESIGNED_PAGES } from '../lib/designedPages';
 
 export type OfficeAppTheme = 'colorful' | 'dark' | 'light' | 'system';
 
@@ -140,6 +141,9 @@ interface DocumentState {
   isOpeningStartupFile: boolean;
   setIsOpeningStartupFile: (isOpening: boolean) => void;
   backstageActiveSection: BackstageSection;
+  optionsActiveTab: string;
+  setOptionsActiveTab: (tab: string) => void;
+  openOptionsToTab: (tab: string) => void;
   isCopilotOpen: boolean;
   isFindReplaceOpen: boolean;
   findReplaceInitialTab?: 'find' | 'replace';
@@ -407,6 +411,47 @@ interface DocumentState {
   isFinishMergeDialogOpen: boolean;
   finishMergeAction: 'edit' | 'print' | 'email';
   setFinishMergeDialogOpen: (open: boolean, action?: 'edit' | 'print' | 'email') => void;
+  isMailMergeWizardOpen: boolean;
+  setMailMergeWizardOpen: (open: boolean) => void;
+  savedMailMergeWizardState: {
+    step: number;
+    startingDocType: 'current' | 'template' | 'existing';
+    recipientSource: 'existing' | 'outlook' | 'type';
+  } | null;
+  isRecipientEditorFromWizard: boolean;
+  isDialogFromWizard: boolean;
+  openDialogFromWizard: (
+    dialog:
+      | 'recipients'
+      | 'dataImport'
+      | 'addressBlock'
+      | 'greetingLine'
+      | 'insertMergeField'
+      | 'envelopesLabels'
+      | 'finishMerge'
+      | 'matchFields'
+      | 'findRecipient'
+      | 'checkErrors'
+      | 'insertRule',
+    wizardState: {
+      step: number;
+      startingDocType: 'current' | 'template' | 'existing';
+      recipientSource: 'existing' | 'outlook' | 'type';
+    },
+    extraParam?: any
+  ) => void;
+  closeWizardChildDialogAndReopenWizard: () => void;
+  openRecipientEditorFromWizard: (state: {
+    step: number;
+    startingDocType: 'current' | 'template' | 'existing';
+    recipientSource: 'existing' | 'outlook' | 'type';
+  }) => void;
+  reopenWizardFromRecipientEditor: () => void;
+  clearSavedWizardState: () => void;
+  isInsertRuleDialogOpen: boolean;
+  insertRuleType: 'if' | 'ask' | 'fillin';
+  setInsertRuleDialogOpen: (open: boolean, type?: 'if' | 'ask' | 'fillin') => void;
+  loadSampleContacts: () => void;
 
   // Actions
   setContent: (content: string, addToHistory?: boolean) => void;
@@ -576,7 +621,7 @@ interface DocumentState {
   loadTemplate: (templateId: string) => void;
   loadDocument: (title: string, htmlContent: string, metadataUpdates?: Partial<DocumentMetadata>) => void;
   saveDocument: (options?: { saveAs?: boolean }) => Promise<boolean>;
-  saveDocumentLocally: (isAutoSave?: boolean, markClean?: boolean) => void;
+  saveDocumentLocally: (isAutoSave?: boolean, markClean?: boolean, metadataOverrides?: Partial<DocumentMetadata>) => void;
   saveCrashRecoveryBackup: () => void;
   deleteRecentDocument: (id: string) => void;
 }
@@ -620,8 +665,8 @@ function loadInitialRecents(): RecentDocumentItem[] {
   } catch (e) {
     console.error('Failed to load recent documents:', e);
   }
-  const execTmpl = DOCUMENT_TEMPLATES.find((t) => t.id === 'executive_report');
-  const academicTmpl = DOCUMENT_TEMPLATES.find((t) => t.id === 'research_paper') || DOCUMENT_TEMPLATES[1];
+  const execTmpl = DOCUMENT_TEMPLATES.find((t) => t.id === 'executive_proposal') || DOCUMENT_TEMPLATES[1];
+  const academicTmpl = DOCUMENT_TEMPLATES.find((t) => t.id === 'academic_paper') || DOCUMENT_TEMPLATES[2];
 
   return [
     {
@@ -668,7 +713,7 @@ const initialStats = computeStats(initialContent);
 
 const defaultMetadata: DocumentMetadata = {
   id: 'doc-initial',
-  title: 'Document 1',
+  title: 'Untitled document',
   author: 'User',
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
@@ -744,11 +789,22 @@ const initialMetadata: DocumentMetadata = savedDoc?.metadata
 
 export const DEFAULT_RECIPIENTS: RecipientItem[] = [];
 
+export const SAMPLE_CORPORATE_CONTACTS: RecipientItem[] = [
+  { id: 'c1', selected: true, title: 'Mr.', firstName: 'Alexander', lastName: 'Hamilton', company: 'Treasury & Financial Corp', address1: '57 Wall Street', city: 'New York', state: 'NY', zipCode: '10005', country: 'United States', email: 'a.hamilton@treasury.gov', phone: '(212) 555-0101', jobTitle: 'Chief Financial Officer', department: 'Executive' },
+  { id: 'c2', selected: true, title: 'Dr.', firstName: 'Eleanor', lastName: 'Vance', company: 'Global Science Institute', address1: '450 Cambridge Park Dr', city: 'Boston', state: 'MA', zipCode: '02140', country: 'United States', email: 'e.vance@gsi-research.org', phone: '(617) 555-0182', jobTitle: 'Director of Research', department: 'R&D' },
+  { id: 'c3', selected: true, title: 'Ms.', firstName: 'Sophia', lastName: 'Chen', company: 'Apex Technologies Inc', address1: '100 Silicon Way, Suite 400', city: 'San Jose', state: 'CA', zipCode: '95134', country: 'United States', email: 'sophia.chen@apextech.io', phone: '(408) 555-0199', jobTitle: 'Vice President of Product', department: 'Product' },
+  { id: 'c4', selected: true, title: 'Mr.', firstName: 'David', lastName: 'Kim', company: 'Pacific Horizon Logistics', address1: '782 Industrial Parkway', city: 'Seattle', state: 'WA', zipCode: '98101', country: 'United States', email: 'dkim@pacifichorizon.com', phone: '(206) 555-0144', jobTitle: 'Operations Manager', department: 'Operations' },
+  { id: 'c5', selected: true, title: 'Mrs.', firstName: 'Margaret', lastName: 'Thatcher', company: 'Consolidated Enterprises', address1: '12 Westminster Terrace', city: 'London', state: 'London', zipCode: 'SW1A 1AA', country: 'United Kingdom', email: 'm.thatcher@enterprise.co.uk', phone: '+44 20 7946 0912', jobTitle: 'Executive Director', department: 'Management' },
+  { id: 'c6', selected: true, title: 'Mr.', firstName: 'Marcus', lastName: 'Aurelius', company: 'Imperial Capital Group', address1: '1800 Avenue of the Stars', city: 'Los Angeles', state: 'CA', zipCode: '90067', country: 'United States', email: 'm.aurelius@imperialcap.com', phone: '(310) 555-0133', jobTitle: 'Managing Partner', department: 'Finance' },
+  { id: 'c7', selected: true, title: 'Dr.', firstName: 'Olivia', lastName: 'Rodriguez', company: 'Southwest Medical Center', address1: '2400 Healthcare Blvd', city: 'Austin', state: 'TX', zipCode: '78705', country: 'United States', email: 'o.rodriguez@swmed.org', phone: '(512) 555-0167', jobTitle: 'Chief Medical Officer', department: 'Medicine' },
+  { id: 'c8', selected: true, title: 'Mr.', firstName: 'Benjamin', lastName: 'Franklin', company: 'Pennsylvania Gazette & Press', address1: '320 Market Street', city: 'Philadelphia', state: 'PA', zipCode: '19106', country: 'United States', email: 'ben.franklin@phillypress.org', phone: '(215) 555-0122', jobTitle: 'Publisher & Ambassador', department: 'Communications' },
+];
+
 const initialTabId = initialMetadata.id || 'doc-initial';
 const initialTabs: DocumentTab[] = [
   {
     id: initialTabId,
-    title: initialMetadata.title || 'Document 1',
+    title: initialMetadata.title || 'Untitled document',
     content: initialContent,
     metadata: { ...initialMetadata, id: initialTabId },
     hasUnsavedChanges: false,
@@ -809,12 +865,14 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     if (!nextTitle) {
       const docNumbers = updatedTabs
         .map((t) => {
-          const m = t.title.match(/^Document\s+(\d+)$/i);
+          const trimmed = t.title.trim();
+          if (trimmed.toLowerCase() === 'untitled document') return 1;
+          const m = trimmed.match(/^Untitled document\s+(\d+)$/i);
           return m ? parseInt(m[1], 10) : 0;
         })
         .filter((n) => n > 0);
-      const maxNum = docNumbers.length > 0 ? Math.max(...docNumbers) : updatedTabs.length;
-      nextTitle = `Document ${maxNum + 1}`;
+      const maxNum = docNumbers.length > 0 ? Math.max(...docNumbers) : 0;
+      nextTitle = maxNum === 0 ? 'Untitled document' : `Untitled document ${maxNum + 1}`;
     }
 
     const newDocId = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -987,13 +1045,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       const freshMetadata: DocumentMetadata = {
         ...defaultMetadata,
         id: freshId,
-        title: 'Document 1',
+        title: 'Untitled document',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
       const freshTab: DocumentTab = {
         id: freshId,
-        title: 'Document 1',
+        title: 'Untitled document',
         content: freshContent,
         metadata: freshMetadata,
         hasUnsavedChanges: false,
@@ -1015,7 +1073,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         totalPages: 1,
       });
       try {
-        TauriDocxService.loadHtml(freshContent, 'Document 1');
+        TauriDocxService.loadHtml(freshContent, 'Untitled document');
       } catch {}
       return;
     }
@@ -1095,7 +1153,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       set({
         tabToCloseConfirm: {
           ...tab,
-          title: tab.title || state.metadata.title || 'Untitled Document',
+          title: tab.title || state.metadata.title || 'Untitled document',
           hasUnsavedChanges: true,
         },
       });
@@ -1144,6 +1202,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isOpeningStartupFile: false,
   setIsOpeningStartupFile: (isOpeningStartupFile: boolean) => set({ isOpeningStartupFile }),
   backstageActiveSection: 'home',
+  optionsActiveTab: 'general',
+  setOptionsActiveTab: (optionsActiveTab: string) => set({ optionsActiveTab }),
+  openOptionsToTab: (tab: string) =>
+    set({ isBackstageOpen: true, backstageActiveSection: 'options', optionsActiveTab: tab }),
   isCopilotOpen: false,
   isFindReplaceOpen: false,
   findReplaceInitialTab: 'find',
@@ -2317,9 +2379,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     set((s) => ({ activeFormatting: { ...s.activeFormatting, ...partial } })),
 
   loadTemplate: (templateId: string) => {
-    const template = DOCUMENT_TEMPLATES.find((t) => t.id === templateId) || DOCUMENT_TEMPLATES[0];
-    const isBlank = template.id === 'blank';
-    const cleanContent = isBlank ? '<p><br/></p>' : template.htmlContent;
+    const template = DOCUMENT_TEMPLATES.find((t) => t.id === templateId);
+    const designedPage = !template ? DESIGNED_PAGES.find((p) => p.id === templateId) : null;
+    const isBlank = template?.id === 'blank' || (!template && !designedPage);
+    const resolvedName = template ? template.name : (designedPage ? designedPage.name : 'Untitled document');
+    const cleanContent = isBlank
+      ? '<p><br/></p>'
+      : (template ? template.htmlContent : (designedPage ? designedPage.htmlContent : '<p><br/></p>'));
     const stats = computeStats(cleanContent);
     const newDocId = `doc-${Date.now()}`;
 
@@ -2359,7 +2425,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         },
         metadata: {
           id: newDocId,
-          title: 'Document 1',
+          title: 'Untitled document',
           author: 'User',
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
@@ -2408,12 +2474,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
             ? {
                 ...t,
                 id: newDocId,
-                title: 'Document 1',
+                title: 'Untitled document',
                 content: cleanContent,
                 metadata: {
                   ...defaultMetadata,
                   id: newDocId,
-                  title: 'Document 1',
+                  title: 'Untitled document',
                   updatedAt: new Date().toISOString(),
                   wordCount: 0,
                   charCount: 0,
@@ -2440,8 +2506,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       } catch (e) {}
     } else {
       set({
-        content: template.htmlContent,
-        history: [template.htmlContent],
+        content: cleanContent,
+        history: [cleanContent],
         historyIndex: 0,
         hasUnsavedChanges: false,
         isBackstageOpen: false,
@@ -2457,7 +2523,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         metadata: {
           ...defaultMetadata,
           id: newDocId,
-          title: template.name,
+          title: resolvedName,
           updatedAt: new Date().toISOString(),
           wordCount: stats.wordCount,
           charCount: stats.charCount,
@@ -2468,19 +2534,19 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
             ? {
                 ...t,
                 id: newDocId,
-                title: template.name,
-                content: template.htmlContent,
+                title: resolvedName,
+                content: cleanContent,
                 metadata: {
                   ...defaultMetadata,
                   id: newDocId,
-                  title: template.name,
+                  title: resolvedName,
                   updatedAt: new Date().toISOString(),
                   wordCount: stats.wordCount,
                   charCount: stats.charCount,
                   readingTimeMinutes: stats.readingTimeMinutes,
                 },
                 hasUnsavedChanges: false,
-                history: [template.htmlContent],
+                history: [cleanContent],
                 historyIndex: 0,
               }
             : t
@@ -2641,25 +2707,119 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         typeof window !== 'undefined' &&
         ('__TAURI_INTERNALS__' in window || '__TAURI__' in window);
 
-      if (isTauri && updatedMetadata.filePath && !options?.saveAs) {
-        try {
-          await TauriDocxService.exportFile(updatedMetadata.filePath);
-        } catch (err) {
-          try {
-            const { invoke } = await import('@tauri-apps/api/core');
-            await invoke('save_local_file', { path: updatedMetadata.filePath, contents: currentHtml });
-          } catch (e2) {
-            console.warn('Native disk save fallback error:', e2);
+      let targetPath = updatedMetadata.filePath;
+      if (!targetPath || options?.saveAs) {
+        if (isTauri) {
+          const { invoke } = await import('@tauri-apps/api/core');
+          let defaultName = (updatedMetadata.title || 'Untitled document').trim();
+          if (!defaultName.toLowerCase().endsWith('.docx')) {
+            defaultName += '.docx';
+          }
+          const chosenPath = await invoke<string | null>('show_save_file_dialog', {
+            defaultName,
+            extension: 'docx',
+            filterName: 'Word Document',
+          });
+
+          if (!chosenPath) {
+            // User cancelled the file explorer save dialog
+            set({ isSaving: false });
+            return false;
+          }
+
+          targetPath = chosenPath;
+          const baseName = targetPath.split(/[/\\]/).pop() || defaultName;
+          const docTitle = baseName.replace(/\.docx$/i, '') || 'Untitled document';
+
+          updatedMetadata.filePath = targetPath;
+          updatedMetadata.title = docTitle;
+        } else {
+          // Web fallback
+          if (typeof window !== 'undefined' && 'showSaveFilePicker' in window) {
+            try {
+              let defaultName = (updatedMetadata.title || 'Untitled document').trim();
+              if (!defaultName.toLowerCase().endsWith('.docx')) {
+                defaultName += '.docx';
+              }
+              const handle = await (window as any).showSaveFilePicker({
+                suggestedName: defaultName,
+                types: [
+                  {
+                    description: 'Word Document (*.docx)',
+                    accept: {
+                      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
+                    },
+                  },
+                ],
+              });
+              const { generateDocxPackage } = await import('../lib/exportEngine');
+              const blob = await generateDocxPackage(updatedMetadata.title || 'Untitled document', currentHtml, {
+                margins: updatedMetadata.margins,
+                orientation: updatedMetadata.orientation as any,
+              });
+              const writable = await handle.createWritable();
+              await writable.write(blob);
+              await writable.close();
+
+              const baseName = handle.name ? handle.name.replace(/\.docx$/i, '') : updatedMetadata.title;
+              updatedMetadata.filePath = handle.name;
+              updatedMetadata.title = baseName;
+              targetPath = handle.name;
+            } catch (err: any) {
+              if (err?.name === 'AbortError') {
+                set({ isSaving: false });
+                return false;
+              }
+              const { exportToDocx } = await import('../lib/exportEngine');
+              await exportToDocx(updatedMetadata.title || 'Untitled document', currentHtml, {
+                margins: updatedMetadata.margins,
+                orientation: updatedMetadata.orientation as any,
+              });
+            }
+          } else {
+            const { exportToDocx } = await import('../lib/exportEngine');
+            await exportToDocx(updatedMetadata.title || 'Untitled document', currentHtml, {
+              margins: updatedMetadata.margins,
+              orientation: updatedMetadata.orientation as any,
+            });
           }
         }
       }
 
-      state.saveDocumentLocally(false, true);
+      if (isTauri && targetPath) {
+        try {
+          const { generateDocxPackage } = await import('../lib/exportEngine');
+          const blob = await generateDocxPackage(updatedMetadata.title, currentHtml, {
+            margins: updatedMetadata.margins,
+            orientation: updatedMetadata.orientation as any,
+          });
+          const buffer = await blob.arrayBuffer();
+          const { invoke } = await import('@tauri-apps/api/core');
+          await invoke('write_file_bytes', {
+            path: targetPath,
+            bytes: Array.from(new Uint8Array(buffer)),
+          });
+        } catch (err) {
+          try {
+            await TauriDocxService.exportFile(targetPath);
+          } catch (e2) {
+            try {
+              const { invoke } = await import('@tauri-apps/api/core');
+              await invoke('save_local_file', { path: targetPath, contents: currentHtml });
+            } catch (e3) {
+              console.warn('Native disk save fallback error:', e3);
+            }
+          }
+        }
+      }
+
+      state.saveDocumentLocally(false, true, updatedMetadata);
 
       const updatedTabs = (get().documentTabs || []).map((t) =>
         t.id === get().activeTabId
           ? {
               ...t,
+              title: updatedMetadata.title,
               metadata: updatedMetadata,
               content: currentHtml,
               hasUnsavedChanges: false,
@@ -2687,12 +2847,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     }
   },
 
-  saveDocumentLocally: (isAutoSave = false, markClean = false) => {
+  saveDocumentLocally: (isAutoSave = false, markClean = false, metadataOverrides?: Partial<DocumentMetadata>) => {
     if (isAutoSave && !get().isAutoSaveEnabled) {
       return;
     }
     const state = get();
-    const { metadata, recentDocuments } = state;
+    const metadata = { ...state.metadata, ...metadataOverrides };
+    const { recentDocuments } = state;
     const tabId = state.activeTabId;
     let currentHtml = state.content;
     try {
@@ -2838,6 +2999,80 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   finishMergeAction: 'edit',
   setFinishMergeDialogOpen: (isFinishMergeDialogOpen, action = 'edit') =>
     set({ isFinishMergeDialogOpen, finishMergeAction: action }),
+  isMailMergeWizardOpen: false,
+  setMailMergeWizardOpen: (isMailMergeWizardOpen) => set({ isMailMergeWizardOpen }),
+  savedMailMergeWizardState: null,
+  isRecipientEditorFromWizard: false,
+  isDialogFromWizard: false,
+  openDialogFromWizard: (dialog, wizardState, extraParam) => {
+    const updates: any = {
+      savedMailMergeWizardState: wizardState,
+      isRecipientEditorFromWizard: dialog === 'recipients',
+      isDialogFromWizard: true,
+      isMailMergeWizardOpen: false,
+    };
+    if (dialog === 'recipients') updates.isRecipientListOpen = true;
+    if (dialog === 'dataImport') {
+      updates.isDataImportModalOpen = true;
+      updates.dataImportInitialMode = extraParam || 'mailmerge';
+    }
+    if (dialog === 'addressBlock') updates.isAddressBlockDialogOpen = true;
+    if (dialog === 'greetingLine') updates.isGreetingLineDialogOpen = true;
+    if (dialog === 'insertMergeField') updates.isInsertMergeFieldDialogOpen = true;
+    if (dialog === 'envelopesLabels') {
+      updates.isEnvelopesLabelsOpen = true;
+      if (extraParam) updates.envelopesLabelsInitialTab = extraParam;
+    }
+    if (dialog === 'finishMerge') {
+      updates.isFinishMergeDialogOpen = true;
+      if (extraParam) updates.finishMergeAction = extraParam;
+    }
+    if (dialog === 'matchFields') updates.isMatchFieldsDialogOpen = true;
+    if (dialog === 'findRecipient') updates.isFindRecipientDialogOpen = true;
+    if (dialog === 'checkErrors') updates.isCheckErrorsDialogOpen = true;
+    if (dialog === 'insertRule') {
+      updates.isInsertRuleDialogOpen = true;
+      if (extraParam) updates.insertRuleType = extraParam;
+    }
+    set(updates);
+  },
+  closeWizardChildDialogAndReopenWizard: () => {
+    set({
+      isDialogFromWizard: false,
+      isRecipientEditorFromWizard: false,
+      isRecipientListOpen: false,
+      isDataImportModalOpen: false,
+      isAddressBlockDialogOpen: false,
+      isGreetingLineDialogOpen: false,
+      isInsertMergeFieldDialogOpen: false,
+      isEnvelopesLabelsOpen: false,
+      isFinishMergeDialogOpen: false,
+      isMatchFieldsDialogOpen: false,
+      isFindRecipientDialogOpen: false,
+      isCheckErrorsDialogOpen: false,
+      isInsertRuleDialogOpen: false,
+      isMailMergeWizardOpen: true,
+    });
+  },
+  openRecipientEditorFromWizard: (wizardState) =>
+    get().openDialogFromWizard('recipients', wizardState),
+  reopenWizardFromRecipientEditor: () =>
+    get().closeWizardChildDialogAndReopenWizard(),
+  clearSavedWizardState: () =>
+    set({
+      savedMailMergeWizardState: null,
+      isRecipientEditorFromWizard: false,
+      isDialogFromWizard: false,
+    }),
+  isInsertRuleDialogOpen: false,
+  insertRuleType: 'if',
+  setInsertRuleDialogOpen: (isInsertRuleDialogOpen, type = 'if') =>
+    set({ isInsertRuleDialogOpen, insertRuleType: type }),
+  loadSampleContacts: () =>
+    set({
+      recipients: SAMPLE_CORPORATE_CONTACTS,
+      currentRecipientIndex: 0,
+    }),
 
   deleteRecentDocument: (id: string) => {
     const updated = get().recentDocuments.filter((d) => d.id !== id);

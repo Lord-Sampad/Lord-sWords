@@ -1,6 +1,7 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { X, CheckCircle2, Printer, Mail, FileText, Send, Loader2, Check } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
+import { mergeHtmlForRecipient, mergeMultiLabelHtml } from '../../lib/mailMergeEngine';
 
 export const FinishMergeDialog: React.FC = () => {
   const {
@@ -11,7 +12,19 @@ export const FinishMergeDialog: React.FC = () => {
     setContent,
     recipients,
     currentRecipientIndex,
+    openNewDocumentTab,
+    mailMergeType,
+    isDialogFromWizard,
+    closeWizardChildDialogAndReopenWizard,
   } = useDocumentStore();
+
+  const handleClose = () => {
+    if (isDialogFromWizard) {
+      closeWizardChildDialogAndReopenWizard();
+    } else {
+      setFinishMergeDialogOpen(false);
+    }
+  };
 
   const [activeTab, setActiveTab] = useState<'edit' | 'print' | 'email'>('edit');
   const [recordScope, setRecordScope] = useState<'all' | 'current' | 'custom'>('all');
@@ -98,24 +111,48 @@ export const FinishMergeDialog: React.FC = () => {
     setIsProcessing(true);
     setProgress(10);
 
-    const mergedPages: string[] = [];
-    for (let i = 0; i < targets.length; i++) {
-      const rec = targets[i];
-      const pageHtml = mergeContentForRecipient(content, rec);
-      mergedPages.push(pageHtml);
-      setProgress(Math.round(((i + 1) / targets.length) * 90));
-      await new Promise((r) => setTimeout(r, 60));
+    let fullMergedDocument = '';
+    const pageBreakHtml = `\n<div class="docx-page-break" style="page-break-after: always; border-bottom: 2px dashed #94A3B8; margin: 32px 0; text-align: center;"><span style="background: #FAF9F8; padding: 2px 10px; font-size: 11px; color: #64748B; font-family: monospace;">--- Mail Merge Page Break ---</span></div>\n`;
+
+    if (mailMergeType === 'labels' && content.includes('<table')) {
+      const mergedPages: string[] = [];
+      let currentIdx = 0;
+      while (currentIdx < targets.length) {
+        const { mergedHtml, nextIndex } = mergeMultiLabelHtml(content, targets, currentIdx);
+        mergedPages.push(mergedHtml);
+        currentIdx = nextIndex;
+        setProgress(Math.min(90, Math.round((currentIdx / targets.length) * 90)));
+        await new Promise((r) => setTimeout(r, 40));
+      }
+      fullMergedDocument = mergedPages.join(pageBreakHtml);
+    } else {
+      const mergedPages: string[] = [];
+      for (let i = 0; i < targets.length; i++) {
+        const rec = targets[i];
+        const pageHtml = mergeHtmlForRecipient(content, rec, i, targets.length);
+        mergedPages.push(pageHtml);
+        setProgress(Math.round(((i + 1) / targets.length) * 90));
+        await new Promise((r) => setTimeout(r, 40));
+      }
+      fullMergedDocument = mergedPages.join(pageBreakHtml);
     }
 
-    // Combine with Canonical Page Breaks
-    const pageBreakHtml = `\n<div class="docx-page-break" style="page-break-after: always; border-bottom: 2px dashed #94A3B8; margin: 32px 0; text-align: center;"><span style="background: #FAF9F8; padding: 2px 10px; font-size: 11px; color: #64748B; font-family: monospace;">--- Mail Merge Page Break ---</span></div>\n`;
-    const fullMergedDocument = mergedPages.join(pageBreakHtml);
+    const docTitle =
+      mailMergeType === 'labels'
+        ? 'Labels 1'
+        : mailMergeType === 'envelopes'
+        ? 'Envelopes 1'
+        : 'Letters 1';
 
-    setContent(fullMergedDocument, true);
+    openNewDocumentTab({
+      title: docTitle,
+      content: fullMergedDocument,
+    });
+
     setIsProcessing(false);
     setProgress(100);
     setCompletedMessage(
-      `Mail Merge Complete! Generated ${targets.length} personalized page${targets.length > 1 ? 's' : ''} in the document.`
+      `Mail Merge Complete! Generated ${targets.length} personalized record${targets.length > 1 ? 's' : ''} in new tab "${docTitle}".`
     );
   };
 
@@ -125,14 +162,69 @@ export const FinishMergeDialog: React.FC = () => {
     if (targets.length === 0) return;
 
     setIsProcessing(true);
-    for (let i = 0; i <= 100; i += 25) {
-      setProgress(i);
-      await new Promise((r) => setTimeout(r, 80));
+    setProgress(15);
+
+    let fullMergedDocument = '';
+    const pageBreakHtml = `\n<div class="docx-page-break" style="page-break-after: always; border-bottom: 2px dashed #94A3B8; margin: 32px 0; text-align: center;"><span style="background: #FAF9F8; padding: 2px 10px; font-size: 11px; color: #64748B; font-family: monospace;">--- Mail Merge Page Break ---</span></div>\n`;
+
+    if (mailMergeType === 'labels' && content.includes('<table')) {
+      const mergedPages: string[] = [];
+      let currentIdx = 0;
+      while (currentIdx < targets.length) {
+        const { mergedHtml, nextIndex } = mergeMultiLabelHtml(content, targets, currentIdx);
+        mergedPages.push(mergedHtml);
+        currentIdx = nextIndex;
+        setProgress(Math.min(90, Math.round((currentIdx / targets.length) * 90)));
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      fullMergedDocument = mergedPages.join(pageBreakHtml);
+    } else {
+      const mergedPages: string[] = [];
+      for (let i = 0; i < targets.length; i++) {
+        const rec = targets[i];
+        const pageHtml = mergeHtmlForRecipient(content, rec, i, targets.length);
+        mergedPages.push(pageHtml);
+        setProgress(Math.round(((i + 1) / targets.length) * 90));
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      fullMergedDocument = mergedPages.join(pageBreakHtml);
+    }
+
+    setProgress(95);
+
+    // Open print window
+    try {
+      const printWindow = window.open('', '_blank');
+      if (printWindow) {
+        printWindow.document.write(`
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <title>Print Mail Merge - ${targets.length} Records</title>
+            <style>
+              @media print {
+                .docx-page-break { page-break-after: always; border: none !important; margin: 0 !important; visibility: hidden; }
+              }
+              body { font-family: Calibri, 'Segoe UI', Arial, sans-serif; padding: 20px; }
+            </style>
+          </head>
+          <body>${fullMergedDocument}</body>
+          </html>
+        `);
+        printWindow.document.close();
+        printWindow.focus();
+        setTimeout(() => {
+          printWindow.print();
+        }, 250);
+      }
+    } catch (e) {
+      console.warn('Print window trigger error:', e);
     }
 
     setIsProcessing(false);
+    setProgress(100);
     setCompletedMessage(
-      `Print Job Spooled: ${targets.length} document${targets.length > 1 ? 's' : ''} dispatched to default printer.`
+      `Print Job Spooled: ${targets.length} document${targets.length > 1 ? 's' : ''} dispatched to printer.`
     );
   };
 
@@ -157,16 +249,20 @@ export const FinishMergeDialog: React.FC = () => {
     <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
       <div className="bg-[#FAF9F8] border border-slate-300 rounded-lg shadow-2xl w-full max-w-lg flex flex-col font-sans animate-in fade-in zoom-in-95 duration-100 overflow-hidden">
         {/* Title Bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200 dark:bg-[#1E1E1E] dark:border-slate-700">
+        <div className="flex items-center justify-between px-4 py-2.5 bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border select-none">
           <div className="flex items-center gap-2">
-            <div className="w-5 h-5 rounded bg-[#185ABD] text-white flex items-center justify-center shadow-2xs">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-            </div>
-            <h3 className="text-sm font-semibold text-slate-800">Finish & Merge</h3>
+            <CheckCircle2 className="w-4 h-4 text-brand-primary shrink-0" />
+            <h3 className="text-xs font-semibold tracking-wide text-dialog-header-text">Finish & Merge</h3>
+            {isDialogFromWizard && (
+              <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200 border border-blue-200 dark:border-blue-800">
+                Mail Merge Wizard
+              </span>
+            )}
           </div>
           <button
-            onClick={() => setFinishMergeDialogOpen(false)}
-            className="text-slate-400 hover:text-slate-600 p-1 rounded hover:bg-slate-100 transition"
+            onClick={handleClose}
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+            title="Close"
           >
             <X className="w-4 h-4" />
           </button>
@@ -423,7 +519,7 @@ export const FinishMergeDialog: React.FC = () => {
               </span>
             </button>
             <button
-              onClick={() => setFinishMergeDialogOpen(false)}
+              onClick={handleClose}
               className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {completedMessage ? 'Close' : 'Cancel'}

@@ -1051,7 +1051,7 @@ export class DocxEditingEngine extends DocxSelectionEngine {
     return this.pages;
   }
 
-  public loadHtml(html: string, title: string = 'Document 1'): PageDisplayList[] {
+  public loadHtml(html: string, title: string = 'Untitled document'): PageDisplayList[] {
     this.document = htmlToDocx(html, title);
     this.caret = { block_idx: 0, run_idx: 0, char_offset: 0 };
     this.selection = null;
@@ -1122,5 +1122,37 @@ export class DocxEditingEngine extends DocxSelectionEngine {
 
   public toHtml(): string {
     return docxToHtml(this.document);
+  }
+
+  public getCurrentParagraphText(): string {
+    if (!this.document || !this.document.body) return '';
+    const block = this.document.body[this.caret.block_idx];
+    if (block && block.type === 'paragraph') {
+      return (block.data.runs || []).map((r) => r.text || '').join('');
+    }
+    return '';
+  }
+
+  public getFullDocumentText(): string {
+    if (!this.document || !this.document.body) return '';
+    const parts: string[] = [];
+    for (const block of this.document.body) {
+      if (block.type === 'paragraph') {
+        const pText = (block.data.runs || []).map((r) => r.text || '').join('');
+        if (pText.trim()) parts.push(pText.trim());
+      } else if (block.type === 'table') {
+        for (const row of block.data.rows || []) {
+          const rowCells = (row.cells || []).map((c) =>
+            (c.paragraphs || [])
+              .map((p) => (p.runs || []).map((r) => r.text || '').join(''))
+              .join(' ')
+          );
+          if (rowCells.some((c) => c.trim())) {
+            parts.push(rowCells.join(' | '));
+          }
+        }
+      }
+    }
+    return parts.join('\n\n');
   }
 }

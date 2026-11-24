@@ -6,16 +6,17 @@
  */
 
 import saveAs from 'file-saver';
+import { promptSaveFileDialog } from '../services/fileDialogService';
 
 export interface MarkdownExportOptions {
   download?: boolean;
 }
 
-export function exportToMarkdown(
+export async function exportToMarkdown(
   title: string,
   htmlContent: string,
   options: MarkdownExportOptions = {}
-): Blob {
+): Promise<Blob> {
   const parser = new DOMParser();
   const doc = parser.parseFromString(
     `<div id="__md_root">${htmlContent || `<p>${title || 'Document'}</p>`}</div>`,
@@ -183,13 +184,19 @@ export function exportToMarkdown(
   }
 
   const markdownBody = Array.from(root.childNodes).map((c) => renderBlock(c)).join('').trim();
-  const finalMarkdown = `# ${title || 'Document'}\n\n${markdownBody}\n`;
+  const finalMarkdown = `# ${title || 'Untitled document'}\n\n${markdownBody}\n`;
 
   const blob = new Blob([finalMarkdown], { type: 'text/markdown;charset=utf-8' });
-  const sanitizedTitle = (title || 'Document').replace(/[^a-zA-Z0-9_\-\s]/g, '_').trim() || 'Document';
+  const sanitizedTitle = (title || 'Untitled document').trim();
 
   if (options.download !== false) {
-    saveAs(blob, `${sanitizedTitle}.md`);
+    await promptSaveFileDialog({
+      defaultName: `${sanitizedTitle}.md`,
+      extension: 'md',
+      filterDescription: 'Markdown Document',
+      mimeType: 'text/markdown;charset=utf-8',
+      data: finalMarkdown,
+    });
   }
 
   return blob;

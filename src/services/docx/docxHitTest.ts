@@ -18,6 +18,58 @@ import {
 } from './docxUnits';
 import { createDefaultRun } from './docxFactory';
 
+function findClosestCharOffset(
+  text: string,
+  targetX: number,
+  totalWidth: number,
+  clickX: number,
+  fontFamily: string,
+  fontSizePt: number,
+  bold?: boolean,
+  italic?: boolean
+): { charOffset: number; caretX: number } {
+  const len = text.length;
+  if (len === 0 || clickX <= targetX) {
+    return { charOffset: 0, caretX: targetX };
+  }
+  const effectiveWidth = totalWidth > 0 ? totalWidth : measureText(text, fontFamily, fontSizePt, bold, italic);
+  if (clickX >= targetX + effectiveWidth) {
+    return { charOffset: len, caretX: targetX + effectiveWidth };
+  }
+
+  const getCharX = (idx: number): number => {
+    if (idx <= 0) return targetX;
+    if (idx >= len) return targetX + effectiveWidth;
+    const sub = text.substring(0, idx);
+    return targetX + measureText(sub, fontFamily, fontSizePt, bold, italic);
+  };
+
+  let low = 0;
+  let high = len;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    const midX = getCharX(mid);
+    if (midX < clickX) {
+      low = mid + 1;
+    } else if (midX > clickX) {
+      high = mid - 1;
+    } else {
+      return { charOffset: mid, caretX: midX };
+    }
+  }
+
+  const idx1 = Math.max(0, Math.min(len, high));
+  const idx2 = Math.max(0, Math.min(len, low));
+  const x1 = getCharX(idx1);
+  const x2 = getCharX(idx2);
+
+  if (Math.abs(clickX - x1) <= Math.abs(clickX - x2)) {
+    return { charOffset: idx1, caretX: x1 };
+  } else {
+    return { charOffset: idx2, caretX: x2 };
+  }
+}
+
 export function hitTestLayout(
   pages: PageDisplayList[],
   pageIdx: number,
@@ -68,28 +120,16 @@ export function hitTestLayout(
           },
         };
       }
-      let charOffset = 0;
-      let bestCaretX = pbText.x;
-      let minHorizDist = Math.abs(clickX - pbText.x);
-
-      for (let i = 1; i <= pbText.text.length; i++) {
-        const sub = pbText.text.substring(0, i);
-        const subWidth = measureText(
-          sub,
-          pbText.font_family,
-          pxToPt(pbText.font_size_px),
-          pbText.bold,
-          pbText.italic
-        );
-        const charX = pbText.x + subWidth;
-        const dist = Math.abs(clickX - charX);
-
-        if (dist < minHorizDist) {
-          minHorizDist = dist;
-          charOffset = i;
-          bestCaretX = charX;
-        }
-      }
+      const { charOffset, caretX: bestCaretX } = findClosestCharOffset(
+        pbText.text,
+        pbText.x,
+        pbText.width_px || 0,
+        clickX,
+        pbText.font_family,
+        pxToPt(pbText.font_size_px),
+        pbText.bold,
+        pbText.italic
+      );
 
       return {
         caret: {
@@ -198,28 +238,16 @@ export function hitTestLayout(
       };
     }
 
-    let charOffset = 0;
-    let bestCaretX = targetItem.x;
-    let minHorizDist = Math.abs(clickX - targetItem.x);
-
-    for (let i = 1; i <= targetItem.text.length; i++) {
-      const sub = targetItem.text.substring(0, i);
-      const subWidth = measureText(
-        sub,
-        targetItem.font_family,
-        pxToPt(targetItem.font_size_px),
-        targetItem.bold,
-        targetItem.italic
-      );
-      const charX = targetItem.x + subWidth;
-      const dist = Math.abs(clickX - charX);
-
-      if (dist < minHorizDist) {
-        minHorizDist = dist;
-        charOffset = i;
-        bestCaretX = charX;
-      }
-    }
+    const { charOffset, caretX: bestCaretX } = findClosestCharOffset(
+      targetItem.text,
+      targetItem.x,
+      targetItem.width_px || 0,
+      clickX,
+      targetItem.font_family,
+      pxToPt(targetItem.font_size_px),
+      targetItem.bold,
+      targetItem.italic
+    );
 
     return {
       caret: {
@@ -339,28 +367,16 @@ export function hitTestLayout(
     };
   }
 
-  let charOffset = 0;
-  let bestCaretX = targetItem.x;
-  let minHorizDist = Math.abs(clickX - targetItem.x);
-
-  for (let i = 1; i <= targetItem.text.length; i++) {
-    const sub = targetItem.text.substring(0, i);
-    const subWidth = measureText(
-      sub,
-      targetItem.font_family,
-      pxToPt(targetItem.font_size_px),
-      targetItem.bold,
-      targetItem.italic
-    );
-    const charX = targetItem.x + subWidth;
-    const dist = Math.abs(clickX - charX);
-
-    if (dist < minHorizDist) {
-      minHorizDist = dist;
-      charOffset = i;
-      bestCaretX = charX;
-    }
-  }
+  const { charOffset, caretX: bestCaretX } = findClosestCharOffset(
+    targetItem.text,
+    targetItem.x,
+    targetItem.width_px || 0,
+    clickX,
+    targetItem.font_family,
+    pxToPt(targetItem.font_size_px),
+    targetItem.bold,
+    targetItem.italic
+  );
 
   return {
     caret: {
@@ -405,13 +421,17 @@ export function getCaretRectFromPos(
             const subLen = pos.char_offset - it.char_start;
             let subWidth = 0;
             if (subLen > 0) {
-              subWidth = measureText(
-                it.text.substring(0, subLen),
-                it.font_family,
-                pxToPt(it.font_size_px),
-                it.bold,
-                it.italic
-              );
+              if (subLen === it.text.length && it.width_px > 0) {
+                subWidth = it.width_px;
+              } else {
+                subWidth = measureText(
+                  it.text.substring(0, subLen),
+                  it.font_family,
+                  pxToPt(it.font_size_px),
+                  it.bold,
+                  it.italic
+                );
+              }
             }
 
             return {
@@ -466,13 +486,17 @@ export function getCaretRectFromPos(
             const subLen = pos.char_offset - it.char_start;
             let subWidth = 0;
             if (subLen > 0) {
-              subWidth = measureText(
-                it.text.substring(0, subLen),
-                it.font_family,
-                pxToPt(it.font_size_px),
-                it.bold,
-                it.italic
-              );
+              if (subLen === it.text.length && it.width_px > 0) {
+                subWidth = it.width_px;
+              } else {
+                subWidth = measureText(
+                  it.text.substring(0, subLen),
+                  it.font_family,
+                  pxToPt(it.font_size_px),
+                  it.bold,
+                  it.italic
+                );
+              }
             }
 
             return {

@@ -7,6 +7,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { useShallow } from 'zustand/react/shallow';
 import {
   MarginsRibbonIcon,
   OrientationRibbonIcon,
@@ -66,7 +67,17 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
   onInsertBlankPage,
 }) => {
   const {
-    metadata,
+    margins,
+    orientation,
+    pageSize,
+    columns,
+    columnPreset,
+    lineNumbers,
+    hyphenation,
+    leftIndent,
+    rightIndent,
+    spacingBefore,
+    spacingAfter,
     setMargins,
     setOrientation,
     setPageSize,
@@ -80,7 +91,62 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
     setPageSetupDialogOpen,
     setColumnsDialogOpen,
     setParagraphDialogOpen,
-  } = useDocumentStore();
+  } = useDocumentStore(
+    useShallow((s) => ({
+      margins: s.metadata.margins,
+      orientation: s.metadata.orientation,
+      pageSize: s.metadata.pageSize,
+      columns: s.metadata.columns,
+      columnPreset: s.metadata.columnPreset,
+      lineNumbers: s.metadata.lineNumbers,
+      hyphenation: s.metadata.hyphenation,
+      leftIndent: s.metadata.leftIndent,
+      rightIndent: s.metadata.rightIndent,
+      spacingBefore: s.metadata.spacingBefore,
+      spacingAfter: s.metadata.spacingAfter,
+      setMargins: s.setMargins,
+      setOrientation: s.setOrientation,
+      setPageSize: s.setPageSize,
+      setColumns: s.setColumns,
+      setLineNumbers: s.setLineNumbers,
+      setHyphenation: s.setHyphenation,
+      setParagraphIndent: s.setParagraphIndent,
+      setParagraphSpacing: s.setParagraphSpacing,
+      isSelectionPaneOpen: s.isSelectionPaneOpen,
+      toggleSelectionPane: s.toggleSelectionPane,
+      setPageSetupDialogOpen: s.setPageSetupDialogOpen,
+      setColumnsDialogOpen: s.setColumnsDialogOpen,
+      setParagraphDialogOpen: s.setParagraphDialogOpen,
+    }))
+  );
+  const metadata = React.useMemo(
+    () => ({
+      margins,
+      orientation,
+      pageSize,
+      columns,
+      columnPreset,
+      lineNumbers,
+      hyphenation,
+      leftIndent,
+      rightIndent,
+      spacingBefore,
+      spacingAfter,
+    }),
+    [
+      margins,
+      orientation,
+      pageSize,
+      columns,
+      columnPreset,
+      lineNumbers,
+      hyphenation,
+      leftIndent,
+      rightIndent,
+      spacingBefore,
+      spacingAfter,
+    ]
+  );
 
   const [columnBreakStyle, setColumnBreakStyle] = useState<'dotted' | 'solid' | 'dashed' | 'clean'>('dotted');
   const [columnBreakSpacing, setColumnBreakSpacing] = useState<'compact' | 'normal' | 'generous'>('normal');

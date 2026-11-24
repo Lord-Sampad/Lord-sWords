@@ -11,6 +11,7 @@ import {
   FolderPlus,
   Play,
   Zap,
+  BookmarkCheck,
 } from 'lucide-react';
 import { useCopilotStore, CustomPrompt } from '../../store/copilotStore';
 
@@ -168,7 +169,7 @@ export const CustomPromptsModal: React.FC<CustomPromptsModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={resetCustomPrompts}
-              title="Reset to default custom prompt library"
+              title="Clear custom prompts"
               className="p-1.5 text-xs text-dialog-text-muted hover:text-dialog-text rounded-md hover:bg-dialog-hover transition cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -364,9 +365,23 @@ export const CustomPromptsModal: React.FC<CustomPromptsModalProps> = ({
             ))}
           </div>
 
-          {filteredPrompts.length === 0 && (
-            <div className="text-center py-10 text-dialog-text-muted text-xs">
-              No custom prompts in this category. Click <strong>"New Prompt"</strong> to add one.
+          {filteredPrompts.length === 0 && !isCreatingNew && (
+            <div className="text-center py-12 flex flex-col items-center justify-center text-dialog-text-muted">
+              <BookmarkCheck className="w-10 h-10 mb-2.5 text-dialog-text-muted/40 stroke-1" />
+              <span className="font-semibold text-sm text-dialog-text">No Custom Prompts</span>
+              <p className="text-xs max-w-sm mt-1">
+                {activeCategory === 'all'
+                  ? 'No custom prompts saved yet. Click "New Prompt" to build your personalized AI shortcuts.'
+                  : `No custom prompts in the "${activeCategory}" category. Click "New Prompt" to add one.`}
+              </p>
+              <button
+                type="button"
+                onClick={handleStartCreate}
+                className="mt-3.5 px-3.5 py-1.5 bg-brand-primary text-white text-xs font-medium rounded-md hover:bg-brand-primary-hover transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create Prompt</span>
+              </button>
             </div>
           )}
         </div>

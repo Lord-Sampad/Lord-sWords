@@ -1,6 +1,7 @@
 import React, { useRef, useMemo } from 'react';
 import { ChevronDown, Check, FileSpreadsheet } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { useShallow } from 'zustand/react/shallow';
 import {
   EnvelopesRibbonIcon,
   LabelsRibbonIcon,
@@ -58,13 +59,52 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
     setFindRecipientDialogOpen,
     setCheckErrorsDialogOpen,
     setFinishMergeDialogOpen,
-  } = useDocumentStore();
+    setMailMergeWizardOpen,
+    setInsertRuleDialogOpen,
+    loadSampleContacts,
+    showMessageBox,
+    setContent,
+    content,
+  } = useDocumentStore(
+    useShallow((s) => ({
+      mailMergeType: s.mailMergeType,
+      setMailMergeType: s.setMailMergeType,
+      recipients: s.recipients,
+      setRecipients: s.setRecipients,
+      currentRecipientIndex: s.currentRecipientIndex,
+      setCurrentRecipientIndex: s.setCurrentRecipientIndex,
+      nextRecipient: s.nextRecipient,
+      prevRecipient: s.prevRecipient,
+      firstRecipient: s.firstRecipient,
+      lastRecipient: s.lastRecipient,
+      isPreviewResultsActive: s.isPreviewResultsActive,
+      togglePreviewResults: s.togglePreviewResults,
+      isMergeFieldHighlighted: s.isMergeFieldHighlighted,
+      toggleMergeFieldHighlight: s.toggleMergeFieldHighlight,
+      setEnvelopesLabelsOpen: s.setEnvelopesLabelsOpen,
+      setRecipientListOpen: s.setRecipientListOpen,
+      setAddressBlockDialogOpen: s.setAddressBlockDialogOpen,
+      setGreetingLineDialogOpen: s.setGreetingLineDialogOpen,
+      setInsertMergeFieldDialogOpen: s.setInsertMergeFieldDialogOpen,
+      setMatchFieldsDialogOpen: s.setMatchFieldsDialogOpen,
+      setFindRecipientDialogOpen: s.setFindRecipientDialogOpen,
+      setCheckErrorsDialogOpen: s.setCheckErrorsDialogOpen,
+      setFinishMergeDialogOpen: s.setFinishMergeDialogOpen,
+      setMailMergeWizardOpen: s.setMailMergeWizardOpen,
+      setInsertRuleDialogOpen: s.setInsertRuleDialogOpen,
+      loadSampleContacts: s.loadSampleContacts,
+      showMessageBox: s.showMessageBox,
+      setContent: s.setContent,
+      content: s.content,
+    }))
+  );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const hasRecipients = Boolean(recipients && recipients.length > 0);
 
   // Quick merge fields available for direct insertion
   const standardFields = [
+    { id: 'Title', label: 'Title (Mr./Ms.)', placeholder: '«Title»' },
     { id: 'FirstName', label: 'First Name', placeholder: '«FirstName»' },
     { id: 'LastName', label: 'Last Name', placeholder: '«LastName»' },
     { id: 'Company', label: 'Company Name', placeholder: '«Company»' },
@@ -74,7 +114,47 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
     { id: 'ZipCode', label: 'ZIP Code', placeholder: '«ZipCode»' },
     { id: 'Email', label: 'Email Address', placeholder: '«Email»' },
     { id: 'Phone', label: 'Phone Number', placeholder: '«Phone»' },
+    { id: 'JobTitle', label: 'Job Title', placeholder: '«JobTitle»' },
+    { id: 'Department', label: 'Department', placeholder: '«Department»' },
   ];
+
+  // Merge fields detected earlier in the current document canvas
+  const documentMergeFields = useMemo(() => {
+    if (!content) return [];
+    const found = new Set<string>();
+    const standardNormalized = new Set([
+      'title', 'firstname', 'lastname', 'company', 'address1', 'city', 'state', 'zipcode', 'country', 'email', 'phone', 'department', 'jobtitle'
+    ]);
+    const r1 = /«([^»]+)»/g;
+    let m;
+    while ((m = r1.exec(content)) !== null) {
+      const f = m[1].trim();
+      const norm = f.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (
+        !f.startsWith('IF:') && !f.startsWith('ASK:') && !f.startsWith('FILLIN:') &&
+        !['NextRecord', 'MergeRecordNumber', 'MergeSequenceNumber', 'AddressBlock', 'GreetingLine'].includes(f) &&
+        !standardNormalized.has(norm)
+      ) {
+        found.add(f);
+      }
+    }
+    const r2 = /data-merge-field="([^"]+)"/g;
+    while ((m = r2.exec(content)) !== null) {
+      const f = m[1].trim();
+      const norm = f.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (
+        !['NextRecord', 'MergeRecordNumber', 'MergeSequenceNumber', 'AddressBlock', 'GreetingLine'].includes(f) &&
+        !standardNormalized.has(norm)
+      ) {
+        found.add(f);
+      }
+    }
+    return Array.from(found).map((f) => ({
+      id: f,
+      label: f.replace(/_/g, ' '),
+      placeholder: `«${f}»`,
+    }));
+  }, [content]);
 
   // Dynamic custom columns detected from imported spreadsheet or custom data
   const customMergeFields = useMemo(() => {
@@ -139,6 +219,72 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
     reader.readAsText(file);
   };
 
+  const handleUpdateLabels = () => {
+    if (!hasRecipients || mailMergeType !== 'labels') return;
+    const currentHtml = useDocumentStore.getState().content || '';
+
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(currentHtml, 'text/html');
+    const table = doc.querySelector('table');
+
+    if (table) {
+      const cells = Array.from(table.querySelectorAll('td, th'));
+      if (cells.length > 0) {
+        let firstCellHtml = cells[0].innerHTML;
+        firstCellHtml = firstCellHtml
+          .replace(/«NextRecord»/g, '')
+          .replace(/<span[^>]*data-merge-rule="NextRecord"[^>]*>.*?<\/span>/gi, '')
+          .trim();
+
+        if (!firstCellHtml || firstCellHtml === '<p></p>') {
+          firstCellHtml = '«FirstName» «LastName»<br/>«Company»<br/>«Address1»<br/>«City», «State» «ZipCode»';
+          cells[0].innerHTML = firstCellHtml;
+        }
+
+        const nextRecordToken = `<span class="docx-merge-field docx-rule-next" data-merge-rule="NextRecord" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«NextRecord»</span><br/>`;
+
+        for (let i = 1; i < cells.length; i++) {
+          cells[i].innerHTML = `${nextRecordToken}${firstCellHtml}`;
+        }
+
+        setContent(doc.body.innerHTML, true);
+        showMessageBox({
+          title: 'Update Labels',
+          message: `Replicated label layout to ${cells.length - 1} additional label cells with «NextRecord» rules.`,
+          type: 'info',
+        });
+        return;
+      }
+    }
+
+    // No existing table: create 3x10 Avery 5160 labels table
+    let baseContent = currentHtml.replace(/<p><\/p>/g, '').trim();
+    if (!baseContent) {
+      baseContent = '«FirstName» «LastName»<br/>«Company»<br/>«Address1»<br/>«City», «State» «ZipCode»';
+    }
+
+    const tableRows: string[] = [];
+    const nextRecordToken = `<span class="docx-merge-field docx-rule-next" data-merge-rule="NextRecord" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«NextRecord»</span><br/>`;
+
+    for (let r = 0; r < 10; r++) {
+      const cells: string[] = [];
+      for (let c = 0; c < 3; c++) {
+        const isFirst = r === 0 && c === 0;
+        const cellContent = isFirst ? baseContent : `${nextRecordToken}${baseContent}`;
+        cells.push(`<td style="border: 1px dashed #CBD5E1; padding: 12px; width: 33.3%; height: 80px; font-size: 11px; vertical-align: top;">${cellContent}</td>`);
+      }
+      tableRows.push(`<tr>${cells.join('')}</tr>`);
+    }
+
+    const labelSheetHtml = `<p><strong>Mailing Labels Sheet (Avery 5160):</strong></p><table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">${tableRows.join('')}</table><p></p>`;
+    setContent(labelSheetHtml, true);
+    showMessageBox({
+      title: 'Update Labels',
+      message: 'Created a 30-label sheet layout and replicated merge fields across all cells with «NextRecord» rules.',
+      type: 'info',
+    });
+  };
+
   return (
     <div className="flex items-center gap-1.5 h-full">
       {/* Hidden File Input for CSV / List Import */}
@@ -179,20 +325,33 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
       {/* ================= GROUP 2: START MAIL MERGE ================= */}
       <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0">
         <div className="flex items-center gap-1 h-[68px]">
-          {/* Start Mail Merge Dropdown */}
-          <div className="relative">
+          {/* Start Mail Merge Split Button */}
+          <div className="relative flex flex-col items-center min-w-[64px] h-[64px] rounded transition select-none group">
+            {/* Primary Action Button: Directly starts the Mail Merge Wizard */}
             <button
-              onClick={() => toggleMenu('startMailMerge')}
-              className={`flex flex-col items-center justify-center p-1.5 min-w-[62px] h-[64px] rounded transition cursor-pointer select-none ${
-                activeMenu === 'startMailMerge' ? 'bg-[#D2D0CE] text-[#185ABD]' : 'hover:bg-slate-200 text-slate-700'
-              }`}
-              title="Start Mail Merge: Create a form letter, email, envelopes, or labels to send to multiple people"
+              onClick={() => {
+                closeAllMenus();
+                setMailMergeWizardOpen(true);
+              }}
+              className="flex flex-col items-center justify-center pt-1.5 px-1.5 pb-0.5 w-full hover:bg-slate-200 rounded-t transition cursor-pointer"
+              title="Start Mail Merge: Launch the Step-by-Step Mail Merge Wizard"
             >
               <StartMailMergeRibbonIcon />
-              <div className="flex items-center gap-0.5 mt-1">
-                <span className="text-[10px] font-medium leading-tight">Start Mail Merge</span>
-                <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
-              </div>
+              <span className="text-[10px] font-medium leading-tight mt-0.5 text-slate-700">Start Mail Merge</span>
+            </button>
+
+            {/* Dropdown Chevron Button: Opens Document Type Menu */}
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleMenu('startMailMerge');
+              }}
+              className={`flex items-center justify-center w-full py-0.5 rounded-b hover:bg-slate-200 transition cursor-pointer text-slate-500 hover:text-slate-700 ${
+                activeMenu === 'startMailMerge' ? 'bg-[#D2D0CE] text-[#185ABD]' : ''
+              }`}
+              title="Start Mail Merge Options: Select document type (Letters, Envelopes, Labels, etc.)"
+            >
+              <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
             </button>
 
             {activeMenu === 'startMailMerge' && (
@@ -228,7 +387,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                 <button
                   onClick={() => {
                     closeAllMenus();
-                    setRecipientListOpen(true);
+                    setMailMergeWizardOpen(true);
                   }}
                   className="w-full text-left px-3 py-1.5 hover:bg-slate-100 text-[#185ABD] font-medium cursor-pointer"
                 >
@@ -287,7 +446,12 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                 <button
                   onClick={() => {
                     closeAllMenus();
-                    setRecipientListOpen(true);
+                    loadSampleContacts();
+                    showMessageBox({
+                      title: 'Outlook Contacts Loaded',
+                      message: 'Loaded 8 corporate executive contacts into your Mail Merge recipient list.',
+                      type: 'info',
+                    });
                   }}
                   className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
                 >
@@ -376,20 +540,13 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
           {/* Insert Merge Field Dropdown */}
           <div className="relative">
             <button
-              onClick={() => hasRecipients && toggleMenu('insertMergeField')}
-              disabled={!hasRecipients}
+              onClick={() => toggleMenu('insertMergeField')}
               className={`flex flex-col items-center justify-center p-1.5 min-w-[62px] h-[64px] rounded select-none transition ${
-                !hasRecipients
-                  ? 'opacity-40 text-slate-400 cursor-not-allowed hover:bg-transparent'
-                  : activeMenu === 'insertMergeField'
+                activeMenu === 'insertMergeField'
                   ? 'bg-[#D2D0CE] text-[#185ABD] cursor-pointer'
                   : 'hover:bg-slate-200 text-slate-700 cursor-pointer'
               }`}
-              title={
-                hasRecipients
-                  ? 'Insert Merge Field: Add any field from your recipient list to the document, such as Last Name, Work Phone, or Company'
-                  : 'No recipient list found.'
-              }
+              title="Insert Merge Field: Add any merge field to your document at the cursor without needing a dialog"
             >
               <InsertMergeFieldRibbonIcon />
               <div className="flex items-center gap-0.5 mt-1">
@@ -398,10 +555,11 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               </div>
             </button>
 
-            {hasRecipients && activeMenu === 'insertMergeField' && (
-              <div className="absolute top-full left-0 mt-1 w-56 bg-white border border-slate-300 rounded shadow-xl z-50 py-1 text-slate-700 text-xs animate-in fade-in zoom-in-95 duration-100 max-h-72 overflow-y-auto">
-                <div className="px-3 py-1 font-semibold text-slate-400 text-[10px] uppercase tracking-wider">
-                  Available Merge Fields
+            {activeMenu === 'insertMergeField' && (
+              <div className="absolute top-full left-0 mt-1 w-60 bg-white dark:bg-[#1E1E1E] border border-slate-300 dark:border-slate-700 rounded shadow-xl z-50 py-1 text-slate-700 dark:text-slate-200 text-xs animate-in fade-in zoom-in-95 duration-100 max-h-80 overflow-y-auto">
+                <div className="px-3 py-1 font-semibold text-slate-400 dark:text-slate-500 text-[10px] uppercase tracking-wider flex items-center justify-between">
+                  <span>Standard Fields</span>
+                  <span className="text-[9px] font-normal normal-case text-slate-400">Click to insert</span>
                 </div>
                 {standardFields.map((field) => (
                   <button
@@ -410,16 +568,40 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                       onInsertMergeField(field.placeholder);
                       closeAllMenus();
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center justify-between cursor-pointer font-sans"
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-[#2A2A2A] flex items-center justify-between cursor-pointer font-sans"
                   >
                     <span>{field.label}</span>
-                    <span className="text-[10px] text-slate-400 font-mono">{field.placeholder}</span>
+                    <span className="text-[10px] text-brand-primary font-mono">{field.placeholder}</span>
                   </button>
                 ))}
 
+                {/* Earlier Fields Detected in Document */}
+                {documentMergeFields.length > 0 && (
+                  <>
+                    <div className="px-3 pt-2 pb-0.5 font-semibold text-blue-600 dark:text-blue-400 text-[10px] uppercase tracking-wider border-t border-slate-200 dark:border-slate-700 mt-1 flex items-center justify-between">
+                      <span>Document Fields (Earlier)</span>
+                      <span className="text-[9px] font-normal normal-case text-blue-500">{documentMergeFields.length} found</span>
+                    </div>
+                    {documentMergeFields.map((field) => (
+                      <button
+                        key={field.id}
+                        onClick={() => {
+                          onInsertMergeField(field.placeholder);
+                          closeAllMenus();
+                        }}
+                        className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-blue-950/40 flex items-center justify-between cursor-pointer font-sans text-blue-900 dark:text-blue-200"
+                      >
+                        <span className="font-medium">{field.label}</span>
+                        <span className="text-[10px] text-blue-600 dark:text-blue-400 font-mono">{field.placeholder}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+
+                {/* Spreadsheet Custom Fields */}
                 {customMergeFields.length > 0 && (
                   <>
-                    <div className="px-3 pt-2 pb-0.5 font-semibold text-emerald-600 text-[10px] uppercase tracking-wider border-t border-slate-100 mt-1 flex items-center gap-1">
+                    <div className="px-3 pt-2 pb-0.5 font-semibold text-emerald-600 dark:text-emerald-400 text-[10px] uppercase tracking-wider border-t border-slate-200 dark:border-slate-700 mt-1 flex items-center gap-1">
                       <FileSpreadsheet className="w-3 h-3 text-[#107C41]" />
                       <span>Spreadsheet Fields</span>
                     </div>
@@ -430,7 +612,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                           onInsertMergeField(field.placeholder);
                           closeAllMenus();
                         }}
-                        className="w-full text-left px-3 py-1.5 hover:bg-emerald-50 flex items-center justify-between cursor-pointer font-sans text-emerald-900"
+                        className="w-full text-left px-3 py-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center justify-between cursor-pointer font-sans text-emerald-900 dark:text-emerald-200"
                       >
                         <span className="font-medium">{field.label}</span>
                         <span className="text-[10px] text-emerald-600 font-mono">{field.placeholder}</span>
@@ -438,13 +620,13 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                     ))}
                   </>
                 )}
-                <div className="border-t border-slate-200 my-1" />
+                <div className="border-t border-slate-200 dark:border-slate-700 my-1" />
                 <button
                   onClick={() => {
                     closeAllMenus();
                     setInsertMergeFieldDialogOpen(true);
                   }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 text-[#185ABD] font-medium cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-[#2A2A2A] text-brand-primary font-medium cursor-pointer"
                 >
                   More Fields...
                 </button>
@@ -472,19 +654,62 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               </button>
 
               {hasRecipients && activeMenu === 'rulesMenu' && (
-                <div className="absolute top-full left-0 mt-1 w-48 bg-white border border-slate-300 rounded shadow-xl z-50 py-1 text-slate-700 text-xs">
-                  {['Ask...', 'Fill-in...', 'If...Then...Else...', 'Merge Record #', 'Next Record', 'Set Bookmark...'].map((rule) => (
-                    <button
-                      key={rule}
-                      onClick={() => {
-                        onInsertMergeField(`«${rule.replace(/\W/g, '')}»`);
-                        closeAllMenus();
-                      }}
-                      className="w-full text-left px-3 py-1 hover:bg-slate-100 cursor-pointer"
-                    >
-                      {rule}
-                    </button>
-                  ))}
+                <div className="absolute top-full left-0 mt-1 w-52 bg-white border border-slate-300 rounded shadow-xl z-50 py-1 text-slate-700 text-xs">
+                  <button
+                    onClick={() => {
+                      closeAllMenus();
+                      setInsertRuleDialogOpen(true, 'if');
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 cursor-pointer font-medium text-slate-800"
+                  >
+                    If...Then...Else...
+                  </button>
+                  <button
+                    onClick={() => {
+                      closeAllMenus();
+                      setInsertRuleDialogOpen(true, 'ask');
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Ask...
+                  </button>
+                  <button
+                    onClick={() => {
+                      closeAllMenus();
+                      setInsertRuleDialogOpen(true, 'fillin');
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Fill-in...
+                  </button>
+                  <div className="border-t border-slate-200 my-1" />
+                  <button
+                    onClick={() => {
+                      onInsertMergeField('«NextRecord»');
+                      closeAllMenus();
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Next Record
+                  </button>
+                  <button
+                    onClick={() => {
+                      onInsertMergeField('«MergeRecordNumber»');
+                      closeAllMenus();
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Merge Record #
+                  </button>
+                  <button
+                    onClick={() => {
+                      onInsertMergeField('«MergeSequenceNumber»');
+                      closeAllMenus();
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Merge Sequence #
+                  </button>
                 </div>
               )}
             </div>
@@ -506,10 +731,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
 
             {/* Update Labels */}
             <button
-              onClick={() => {
-                if (!hasRecipients || mailMergeType !== 'labels') return;
-                useDocumentStore.getState().showMessageBox({ title: 'Mail Merge', message: 'Labels have been updated across the page with current merge fields.', type: 'info' });
-              }}
+              onClick={handleUpdateLabels}
               disabled={!hasRecipients || mailMergeType !== 'labels'}
               className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] select-none transition ${
                 hasRecipients && mailMergeType === 'labels'

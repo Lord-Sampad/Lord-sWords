@@ -70,6 +70,16 @@ export function getPageDimensionsPx(
 
 let measureCanvas: HTMLCanvasElement | null = null;
 let measureCtx: CanvasRenderingContext2D | null = null;
+let currentFontString = '';
+
+// High-performance text measurement cache (LRU-like cap)
+const textMeasureCache = new Map<string, number>();
+const MAX_MEASURE_CACHE_SIZE = 15000;
+
+export function clearMeasureTextCache(): void {
+  textMeasureCache.clear();
+  currentFontString = '';
+}
 
 export function cleanFontFamily(font: string): string {
   if (!font) return 'Calibri';
@@ -83,17 +93,39 @@ export function measureText(
   bold: boolean = false,
   italic: boolean = false
 ): number {
+  if (!text) return 0;
   if (typeof window === 'undefined') return text.length * 8;
+
+  const boldStr = bold ? 'bold ' : '';
+  const italicStr = italic ? 'italic ' : '';
+  const cleanFamily = cleanFontFamily(fontFamily);
+  const fontSizePx = ptToPx(fontSizePt);
+  const fontKey = `${boldStr}${italicStr}${fontSizePx}px "${cleanFamily}"`;
+
+  const cacheKey = `${text}\0${fontKey}`;
+  const cached = textMeasureCache.get(cacheKey);
+  if (cached !== undefined) {
+    return cached;
+  }
+
   if (!measureCanvas) {
     measureCanvas = document.createElement('canvas');
     measureCtx = measureCanvas.getContext('2d');
   }
   if (!measureCtx) return text.length * 8;
 
-  const fontSizePx = ptToPx(fontSizePt);
-  const boldStr = bold ? 'bold ' : '';
-  const italicStr = italic ? 'italic ' : '';
-  const cleanFamily = cleanFontFamily(fontFamily);
-  measureCtx.font = `${boldStr}${italicStr}${fontSizePx}px "${cleanFamily}", Calibri, "Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", "Cambria Math", "Segoe UI", sans-serif`;
-  return measureCtx.measureText(text).width;
+  const fullFont = `${boldStr}${italicStr}${fontSizePx}px "${cleanFamily}", Calibri, "Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", "Cambria Math", "Segoe UI", sans-serif`;
+  if (currentFontString !== fullFont) {
+    measureCtx.font = fullFont;
+    currentFontString = fullFont;
+  }
+
+  const width = measureCtx.measureText(text).width;
+
+  if (textMeasureCache.size >= MAX_MEASURE_CACHE_SIZE) {
+    textMeasureCache.clear();
+  }
+  textMeasureCache.set(cacheKey, width);
+
+  return width;
 }

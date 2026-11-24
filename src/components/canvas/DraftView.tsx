@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { TauriDocxService } from '../../services/tauriDocxService';
 import { useDocumentStore } from '../../store/documentStore';
+import { useCopilotStore } from '../../store/copilotStore';
 import { docxToHtml } from '../../services/docx/docxHtmlConverter';
 
 interface DraftViewProps {
@@ -24,6 +25,7 @@ interface DraftViewProps {
 
 export const DraftView: React.FC<DraftViewProps> = ({ onClose, onRefresh }) => {
   const { metadata, setContent, setTotalPages } = useDocumentStore();
+  const isAiLoading = useCopilotStore((s) => s.isLoading);
 
   const [columnWidth, setColumnWidth] = useState<'standard' | 'comfortable' | 'full'>('standard');
   const [showStyleArea, setShowStyleArea] = useState<boolean>(true);
@@ -247,7 +249,7 @@ export const DraftView: React.FC<DraftViewProps> = ({ onClose, onRefresh }) => {
       </div>
 
       {/* ==================== CONTINUOUS DRAFT CANVAS ==================== */}
-      <div className="flex-1 overflow-y-auto bg-surface-primary">
+      <div className="flex-1 overflow-y-auto bg-surface-primary relative">
         <div className="flex justify-center min-h-full">
           <div
             className={`w-full transition-all duration-200 bg-surface-primary text-surface-text flex min-h-full pb-32 ${
@@ -280,13 +282,13 @@ export const DraftView: React.FC<DraftViewProps> = ({ onClose, onRefresh }) => {
             <div className="flex-1 p-8 sm:p-14 min-h-full">
             <div
               ref={editorRef}
-              contentEditable
+              contentEditable={!isAiLoading}
               suppressContentEditableWarning
               onInput={handleInput}
               onBlur={handleBlur}
               className={`draft-layout-content doc-html-content focus:outline-none min-h-[500px] text-[15px] leading-relaxed select-text ${
                 !showPageBreaks ? '[&_.docx-page-break-divider]:hidden [&_.page-break]:hidden' : ''
-              }`}
+              } ${isAiLoading ? 'pointer-events-none opacity-85' : ''}`}
               dangerouslySetInnerHTML={{ __html: initialHtml }}
             />
           </div>

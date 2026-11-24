@@ -93,14 +93,15 @@ export const TableOfContentsDialog: React.FC<TableOfContentsDialogProps> = ({
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs select-none">
       <div className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-full max-w-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="bg-dialog-header-bg text-dialog-header-text px-4 py-2.5 flex items-center justify-between border-b border-dialog-border">
+        <div className="bg-dialog-header-bg text-dialog-header-text px-4 py-2.5 flex items-center justify-between border-b border-dialog-border select-none">
           <div className="flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-brand-primary" />
-            <span className="font-semibold text-sm">Table of Contents</span>
+            <span className="font-semibold text-xs tracking-wide">Table of Contents</span>
           </div>
           <button
             onClick={onClose}
-            className="p-1 hover:bg-surface-hover rounded transition text-dialog-text-muted hover:text-dialog-text cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+            title="Close"
           >
             <X className="w-4 h-4" />
           </button>

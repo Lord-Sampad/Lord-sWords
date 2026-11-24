@@ -32,7 +32,7 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
           <div className="grid grid-cols-2 gap-4 text-xs">
             <div>
               <span className="text-surface-text-muted block">Title</span>
-              <span className="font-semibold text-surface-text">{metadata.title || 'Untitled Document'}</span>
+              <span className="font-semibold text-surface-text">{metadata.title || 'Untitled document'}</span>
             </div>
             <div>
               <span className="text-surface-text-muted block">Word Count</span>

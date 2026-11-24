@@ -44,11 +44,12 @@ export const BorderOptionsModal: React.FC<BorderOptionsModalProps> = ({
     <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/40 backdrop-blur-[1px] p-4">
       <div className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-full max-w-[420px] overflow-hidden text-xs animate-in zoom-in-95 duration-100">
         {/* Header */}
-        <div className="bg-dialog-header-bg text-dialog-header-text px-4 py-2 flex items-center justify-between border-b border-dialog-border">
-          <span className="font-semibold tracking-wide">Borders and Shading Options</span>
+        <div className="bg-dialog-header-bg text-dialog-header-text px-4 py-2.5 flex items-center justify-between border-b border-dialog-border select-none">
+          <span className="font-semibold text-xs tracking-wide">Borders and Shading Options</span>
           <button
             onClick={onClose}
-            className="text-dialog-text-muted hover:text-dialog-text rounded p-0.5 cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+            title="Close"
           >
             <X className="w-4 h-4" />
           </button>

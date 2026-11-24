@@ -349,20 +349,124 @@ fn save_local_file(path: String, contents: String) -> Result<bool, String> {
 }
 
 #[tauri::command]
+fn write_file_bytes(path: String, bytes: Vec<u8>) -> Result<bool, String> {
+    fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[cfg(target_os = "windows")]
+mod file_dialog {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    struct OPENFILENAMEW {
+        lStructSize: u32,
+        hwndOwner: *mut std::ffi::c_void,
+        hInstance: *mut std::ffi::c_void,
+        lpstrFilter: *const u16,
+        lpstrCustomFilter: *mut u16,
+        nMaxCustFilter: u32,
+        nFilterIndex: u32,
+        lpstrFile: *mut u16,
+        nMaxFile: u32,
+        lpstrFileTitle: *mut u16,
+        nMaxFileTitle: u32,
+        lpstrInitialDir: *const u16,
+        lpstrTitle: *const u16,
+        Flags: u32,
+        nFileOffset: u16,
+        nFileExtension: u16,
+        lpstrDefExt: *const u16,
+        lCustData: usize,
+        lpfnHook: *mut std::ffi::c_void,
+        lpTemplateName: *const u16,
+        pvReserved: *mut std::ffi::c_void,
+        dwReserved: u32,
+        FlagsEx: u32,
+    }
+
+    #[link(name = "comdlg32")]
+    extern "system" {
+        fn GetSaveFileNameW(lpofn: *mut OPENFILENAMEW) -> i32;
+    }
+
+    pub fn save_file_dialog(default_name: &str, ext: &str, filter_desc: &str) -> Option<String> {
+        let clean_ext = ext.trim_start_matches('.');
+        let filter_str = format!("{} (*.{})\0*.{}\0All Files (*.*)\0*.*\0\0", filter_desc, clean_ext, clean_ext);
+        let filter: Vec<u16> = OsStr::new(&filter_str).encode_wide().collect();
+
+        let mut file_buf = vec![0u16; 1024];
+        let def_encoded: Vec<u16> = OsStr::new(default_name).encode_wide().collect();
+        for (i, &ch) in def_encoded.iter().enumerate().take(1023) {
+            file_buf[i] = ch;
+        }
+
+        let def_ext: Vec<u16> = OsStr::new(clean_ext).encode_wide().chain(std::iter::once(0)).collect();
+
+        let mut ofn: OPENFILENAMEW = unsafe { std::mem::zeroed() };
+        ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+        ofn.lpstrFilter = filter.as_ptr();
+        ofn.nFilterIndex = 1;
+        ofn.lpstrFile = file_buf.as_mut_ptr();
+        ofn.nMaxFile = file_buf.len() as u32;
+        ofn.lpstrDefExt = def_ext.as_ptr();
+        ofn.Flags = 0x00000002 | 0x00000800 | 0x00000008;
+
+        let res = unsafe { GetSaveFileNameW(&mut ofn) };
+        if res != 0 {
+            let len = file_buf.iter().position(|&x| x == 0).unwrap_or(file_buf.len());
+            let path = String::from_utf16_lossy(&file_buf[..len]);
+            if !path.is_empty() {
+                return Some(path);
+            }
+        }
+        None
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+mod file_dialog {
+    pub fn save_file_dialog(_default_name: &str, _ext: &str, _filter_desc: &str) -> Option<String> {
+        None
+    }
+}
+
+#[tauri::command]
+fn show_save_file_dialog(
+    default_name: String,
+    extension: String,
+    filter_name: String,
+) -> Result<Option<String>, String> {
+    Ok(file_dialog::save_file_dialog(&default_name, &extension, &filter_name))
+}
+
+#[tauri::command]
 fn get_system_info() -> Result<String, String> {
     Ok("Lord's Word Native Windows Core v1.0.0 (Rust / DirectWrite / OpenXML)".to_string())
 }
 
 #[tauri::command]
-fn show_main_window(window: tauri::WebviewWindow) {
-    let _ = window.show();
-    let _ = window.set_focus();
+async fn show_main_window(app: tauri::AppHandle) {
+    if let Some(splashscreen) = app.get_webview_window("splashscreen") {
+        let _ = splashscreen.close();
+    }
+    if let Some(main_window) = app.get_webview_window("main") {
+        let _ = main_window.show();
+        let _ = main_window.set_focus();
+    }
 }
 
 #[tauri::command]
-fn close_splashscreen(window: tauri::WebviewWindow) {
-    let _ = window.show();
-    let _ = window.set_focus();
+async fn close_splashscreen(app: tauri::AppHandle) {
+    if let Some(splashscreen) = app.get_webview_window("splashscreen") {
+        let _ = splashscreen.close();
+    }
+    if let Some(main_window) = app.get_webview_window("main") {
+        let _ = main_window.show();
+        let _ = main_window.set_focus();
+    }
 }
 
 fn main() {
@@ -374,6 +478,9 @@ fn main() {
             if let Some(file_path) = extract_file_path(&args) {
                 let _ = app.emit("open-file", file_path);
             }
+            if let Some(splashscreen) = app.get_webview_window("splashscreen") {
+                let _ = splashscreen.close();
+            }
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.show();
@@ -381,15 +488,18 @@ fn main() {
             }
         }))
         .setup(|app| {
-            // Safety fallback: ensure window is shown after 2.5s even if frontend stalls
-            if let Some(window) = app.get_webview_window("main") {
-                let win_clone = window.clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
-                    let _ = win_clone.show();
-                    let _ = win_clone.set_focus();
-                });
-            }
+            // Safety fallback: ensure splash is closed and main window is shown after 4.0s even if frontend stalls
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(4000)).await;
+                if let Some(splashscreen) = handle.get_webview_window("splashscreen") {
+                    let _ = splashscreen.close();
+                }
+                if let Some(main_window) = handle.get_webview_window("main") {
+                    let _ = main_window.show();
+                    let _ = main_window.set_focus();
+                }
+            });
             Ok(())
         })
         .manage(AppState {
@@ -401,6 +511,8 @@ fn main() {
             close_splashscreen,
             get_startup_file,
             read_file_bytes,
+            write_file_bytes,
+            show_save_file_dialog,
             read_local_file,
             save_local_file,
             get_system_info,

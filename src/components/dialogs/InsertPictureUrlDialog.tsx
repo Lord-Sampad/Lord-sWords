@@ -60,14 +60,14 @@ export const InsertPictureUrlDialog: React.FC<InsertPictureUrlDialogProps> = ({ 
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-dialog-header-bg text-dialog-header-text px-3.5 py-2 flex items-center justify-between border-b border-dialog-border">
+        <div className="bg-dialog-header-bg text-dialog-header-text px-4 py-2.5 flex items-center justify-between border-b border-dialog-border select-none">
           <div className="flex items-center gap-2">
-            <Globe className="w-4 h-4 text-white" />
-            <span className="font-semibold text-xs tracking-tight">Insert Picture from Web URL</span>
+            <Globe className="w-4 h-4 text-brand-primary shrink-0" />
+            <span className="font-semibold text-xs tracking-wide">Insert Picture from Web URL</span>
           </div>
           <button
             onClick={() => setInsertPictureUrlDialogOpen(false)}
-            className="p-1 hover:bg-white/20 rounded transition text-dialog-header-text/80 hover:text-dialog-header-text cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
             title="Cancel"
           >
             <X className="w-3.5 h-3.5" />

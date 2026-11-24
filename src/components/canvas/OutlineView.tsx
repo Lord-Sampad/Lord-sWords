@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { TauriDocxService } from '../../services/tauriDocxService';
 import { useDocumentStore } from '../../store/documentStore';
+import { useCopilotStore } from '../../store/copilotStore';
 import { BlockElement, Paragraph, Run } from '../../services/docx/docxTypes';
 
 interface OutlineViewProps {
@@ -55,6 +56,7 @@ function getSectionRange(blocks: BlockElement[], headingIdx: number): [number, n
 
 export const OutlineView: React.FC<OutlineViewProps> = ({ onClose, onRefresh }) => {
   const { setTotalPages } = useDocumentStore();
+  const isAiLoading = useCopilotStore((s) => s.isLoading);
 
   const [refreshKey, setRefreshKey] = useState(0);
   const [selectedBlockIdx, setSelectedBlockIdx] = useState<number | null>(null);
@@ -516,7 +518,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ onClose, onRefresh }) 
       </div>
 
       {/* ==================== OUTLINE TREE CANVAS ==================== */}
-      <div className="flex-1 overflow-y-auto bg-surface-primary">
+      <div className="flex-1 overflow-y-auto bg-surface-primary relative">
         <div className="w-full max-w-5xl mx-auto px-6 sm:px-12 py-8 min-h-full pb-32 flex flex-col">
           {outlineItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center my-auto py-16 text-center text-surface-text-muted space-y-3">
@@ -606,7 +608,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ onClose, onRefresh }) 
                     {/* Editable Text Area */}
                     <div className="flex-1 min-w-0">
                       <div
-                        contentEditable
+                        contentEditable={!isAiLoading}
                         suppressContentEditableWarning
                         onFocus={() => setSelectedBlockIdx(item.index)}
                         onBlur={(e) => {
@@ -636,6 +638,8 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ onClose, onRefresh }) 
                           }
                         }}
                         className={`outline-none break-words select-text ${
+                          isAiLoading ? 'pointer-events-none opacity-85 ' : ''
+                        }${
                           !showFormatting
                             ? 'font-mono text-xs'
                             : item.isHeading

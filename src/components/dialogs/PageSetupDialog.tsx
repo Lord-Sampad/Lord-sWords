@@ -116,14 +116,15 @@ export const PageSetupDialog: React.FC = () => {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none animate-in fade-in duration-100 no-print">
       <div className="bg-dialog-bg text-dialog-text border border-dialog-border rounded shadow-2xl w-full max-w-lg overflow-hidden text-xs">
         {/* Titlebar */}
-        <div className="bg-dialog-header-bg text-dialog-header-text px-4 py-2 flex items-center justify-between">
+        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-2.5 flex items-center justify-between select-none">
           <div className="flex items-center gap-2">
-            <FileText className="w-4 h-4 text-white" />
-            <span className="font-semibold text-xs">Page Setup</span>
+            <FileText className="w-4 h-4 text-brand-primary shrink-0" />
+            <span className="font-semibold text-xs tracking-wide">Page Setup</span>
           </div>
           <button
             onClick={() => setPageSetupDialogOpen(false)}
-            className="p-1 hover:bg-white/20 rounded text-white transition cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            title="Close"
           >
             <X className="w-4 h-4" />
           </button>

@@ -99,7 +99,7 @@ function getElStyle(el: any): Record<string, string> {
   return res;
 }
 
-export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocument {
+export function htmlToDocx(html: string, title: string = 'Untitled document'): DocxDocument {
   const doc = createCleanDocument();
   doc.title = title;
 
@@ -572,6 +572,16 @@ export function htmlToDocx(html: string, title: string = 'Document 1'): DocxDocu
       if (tag === 'h1') p.heading_level = 1;
       else if (tag === 'h2') p.heading_level = 2;
       else if (tag === 'h3') p.heading_level = 3;
+
+      if (tag === 'blockquote') {
+        p.border = 'left';
+        p.border_color = '#185ABD';
+        p.border_width_pt = 3;
+        p.background_color = '#F8FAFC';
+        p.indent_left_twips = 720;
+        p.spacing_before_twips = 160;
+        p.spacing_after_twips = 160;
+      }
 
       // Detect list attributes or list marker in paragraph
       let listType: 'bullet' | 'number' | null = null;

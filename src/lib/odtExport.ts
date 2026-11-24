@@ -8,6 +8,7 @@
 
 import JSZip from 'jszip';
 import saveAs from 'file-saver';
+import { promptSaveFileDialog } from '../services/fileDialogService';
 
 export interface OdtExportOptions {
   margins?: { top: number; right: number; bottom: number; left: number };
@@ -373,9 +374,15 @@ export async function exportToOdt(
     compression: 'DEFLATE',
   });
 
-  const sanitizedTitle = (title || 'Document').replace(/[^a-zA-Z0-9_\-\s]/g, '_').trim() || 'Document';
+  const sanitizedTitle = (title || 'Untitled document').trim();
   if (options.download !== false) {
-    saveAs(finalBlob, `${sanitizedTitle}.odt`);
+    await promptSaveFileDialog({
+      defaultName: `${sanitizedTitle}.odt`,
+      extension: 'odt',
+      filterDescription: 'OpenDocument Text',
+      mimeType: 'application/vnd.oasis.opendocument.text',
+      data: finalBlob,
+    });
   }
 
   return finalBlob;

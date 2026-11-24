@@ -20,6 +20,7 @@ interface BackstageSidebarProps {
   onClose: () => void;
   onSelectSection: (id: BackstageSection) => void;
   onImmediateSave: () => void;
+  onCloseDocument: () => void;
 }
 
 export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
@@ -27,6 +28,7 @@ export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
   onClose,
   onSelectSection,
   onImmediateSave,
+  onCloseDocument,
 }) => {
   const navItems: {
     id: BackstageSection;
@@ -42,8 +44,6 @@ export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
     { id: 'save_as', label: 'Save As', icon: <Download className="w-4 h-4 text-indigo-300" /> },
     { id: 'print', label: 'Print', icon: <Printer className="w-4 h-4 text-teal-300" /> },
     { id: 'share', label: 'Share', icon: <Share2 className="w-4 h-4 text-pink-300" /> },
-    { id: 'export', label: 'Export', icon: <Download className="w-4 h-4 text-purple-300" /> },
-    { id: 'close', label: 'Close', icon: <X className="w-4 h-4 text-rose-300" /> },
   ];
 
   const bottomNavItems: {
@@ -97,8 +97,18 @@ export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
         </nav>
       </div>
 
-      {/* Bottom Section (Account, Options) */}
+      {/* Bottom Section (Close, Account, Options) */}
       <div className="pt-2">
+        {/* Close Button Aligned to Bottom */}
+        <button
+          onClick={onCloseDocument}
+          className="w-full text-left px-3 py-2 rounded-md text-[13px] tracking-wide transition flex items-center gap-3 cursor-pointer text-white/90 hover:bg-rose-500/20 hover:text-white mb-1"
+          title="Close document"
+        >
+          <span className="shrink-0"><X className="w-4 h-4 text-rose-300" /></span>
+          <span>Close</span>
+        </button>
+
         <div className="h-px bg-white/25 mx-2 my-2" />
 
         <nav className="space-y-1">

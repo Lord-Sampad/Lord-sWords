@@ -22,14 +22,15 @@ export const WordCountDialog: React.FC = () => {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 select-none animate-in fade-in duration-100 no-print">
       <div className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-full max-w-sm overflow-hidden text-xs">
         {/* Titlebar */}
-        <div className="bg-dialog-header-bg text-dialog-header-text px-4 py-2 flex items-center justify-between">
+        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-2.5 flex items-center justify-between select-none">
           <div className="flex items-center gap-2">
-            <FileText className="w-4 h-4 text-white" />
-            <span className="font-semibold text-xs">Word Count & Statistics</span>
+            <FileText className="w-4 h-4 text-brand-primary shrink-0" />
+            <span className="font-semibold text-xs tracking-wide">Word Count & Statistics</span>
           </div>
           <button
             onClick={() => setStatsOpen(false)}
-            className="p-1 hover:bg-white/20 rounded text-white transition cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+            title="Close"
           >
             <X className="w-4 h-4" />
           </button>

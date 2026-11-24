@@ -15,7 +15,21 @@ import { createDefaultRun } from '../docxFactory';
 import { DocxBaseEngine } from './docxBaseEngine';
 
 export class DocxSelectionEngine extends DocxBaseEngine {
+  private cachedSelectionRects: SelectionRect[] | null = null;
+  private cachedSelectionKey: string = '';
+
+  public invalidateSelectionCache() {
+    this.cachedSelectionRects = null;
+    this.cachedSelectionKey = '';
+  }
+
+  public override refreshLayout() {
+    super.refreshLayout();
+    this.invalidateSelectionCache();
+  }
+
   public setSelection(start: DocPosition, end: DocPosition | null) {
+    this.invalidateSelectionCache();
     if (
       !end ||
       (start.block_idx === end.block_idx &&
@@ -52,9 +66,11 @@ export class DocxSelectionEngine extends DocxBaseEngine {
 
   public clearSelection() {
     this.selection = null;
+    this.invalidateSelectionCache();
   }
 
   public selectAll() {
+    this.invalidateSelectionCache();
     const lastBlock = Math.max(0, this.document.body.length - 1);
     const lastBlockEl = this.document.body[lastBlock];
     let lastRun = 0;
@@ -365,8 +381,16 @@ export class DocxSelectionEngine extends DocxBaseEngine {
   }
 
   public getSelectionRects(): SelectionRect[] {
-    if (!this.selection) return [];
+    if (!this.selection) {
+      this.cachedSelectionRects = null;
+      return [];
+    }
     const { start, end } = this.selection;
+    const key = `${start.block_idx}:${start.run_idx}:${start.char_offset}:${start.table_cell?.row_idx}_${start.table_cell?.col_idx}-${end.block_idx}:${end.run_idx}:${end.char_offset}:${end.table_cell?.row_idx}_${end.table_cell?.col_idx}-${this.pages.length}`;
+    if (this.cachedSelectionRects && this.cachedSelectionKey === key) {
+      return this.cachedSelectionRects;
+    }
+
     const rects: SelectionRect[] = [];
 
     // 1. Multi-cell table selection handling
@@ -399,7 +423,9 @@ export class DocxSelectionEngine extends DocxBaseEngine {
           }
         }
       }
-      return rects;
+      this.cachedSelectionRects = rects;
+    this.cachedSelectionKey = key;
+    return rects;
     }
 
     for (const page of this.pages) {
@@ -467,13 +493,16 @@ export class DocxSelectionEngine extends DocxBaseEngine {
             )
           : 0;
         const selectedText = item.text.substring(selStartChar, selEndChar);
-        const selectedWidth = measureText(
-          selectedText,
-          item.font_family,
-          pxToPt(item.font_size_px),
-          item.bold,
-          item.italic
-        );
+        const selectedWidth =
+          selStartChar === 0 && selEndChar === item.text.length && item.width_px > 0
+            ? item.width_px
+            : measureText(
+                selectedText,
+                item.font_family,
+                pxToPt(item.font_size_px),
+                item.bold,
+                item.italic
+              );
 
         rects.push({
           page_index: page.page_index,
@@ -485,6 +514,8 @@ export class DocxSelectionEngine extends DocxBaseEngine {
       }
     }
 
+    this.cachedSelectionRects = rects;
+    this.cachedSelectionKey = key;
     return rects;
   }
 

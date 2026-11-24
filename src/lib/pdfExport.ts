@@ -7,6 +7,7 @@
  */
 
 import saveAs from 'file-saver';
+import { promptSaveFileDialog } from '../services/fileDialogService';
 import { TauriDocxService, PageDisplayList } from '../services/tauriDocxService';
 import { renderDocumentPage, imageElementCache } from '../services/printService';
 
@@ -300,10 +301,16 @@ export async function exportToPdf(
   addText(xrefStr);
 
   const finalBlob = new Blob(chunks as any, { type: 'application/pdf' });
-  const sanitizedTitle = (title || 'Document').replace(/[^a-zA-Z0-9_\-\s]/g, '_').trim() || 'Document';
+  const sanitizedTitle = (title || 'Untitled document').trim();
 
   if (options.download !== false) {
-    saveAs(finalBlob, `${sanitizedTitle}.pdf`);
+    await promptSaveFileDialog({
+      defaultName: `${sanitizedTitle}.pdf`,
+      extension: 'pdf',
+      filterDescription: 'PDF Document',
+      mimeType: 'application/pdf',
+      data: finalBlob,
+    });
   }
 
   return finalBlob;

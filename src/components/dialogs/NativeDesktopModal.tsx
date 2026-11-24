@@ -20,17 +20,18 @@ export const NativeDesktopModal: React.FC = () => {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 select-none animate-in fade-in duration-150 no-print">
       <div className="bg-dialog-bg text-dialog-text rounded-xl shadow-2xl border border-dialog-border w-full max-w-xl overflow-hidden">
         {/* Titlebar */}
-        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-5 py-3 flex items-center justify-between">
+        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-2.5 flex items-center justify-between select-none">
           <div className="flex items-center gap-2.5">
             <FileCode2 className="w-5 h-5 text-brand-primary" />
             <div>
-              <h3 className="font-bold text-sm text-dialog-text">Native Windows .exe App Architecture</h3>
+              <h3 className="font-semibold text-xs tracking-wide text-dialog-header-text">Native Windows .exe App Architecture</h3>
               <p className="text-[10px] text-dialog-text-muted">Rust Tauri v2 Desktop Packaging & Execution</p>
             </div>
           </div>
           <button
             onClick={() => setDesktopModalOpen(false)}
-            className="p-1 hover:bg-surface-hover rounded-md text-dialog-text-muted hover:text-dialog-text transition cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+            title="Close"
           >
             <X className="w-4 h-4" />
           </button>

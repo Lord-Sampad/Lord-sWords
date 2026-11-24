@@ -201,14 +201,14 @@ export const EquationModal: React.FC<EquationModalProps> = ({ isOpen, onClose, o
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs select-none">
       <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-xl shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-4 py-2.5 flex items-center justify-between shrink-0">
+        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-2.5 flex items-center justify-between shrink-0 select-none">
           <div className="flex items-center gap-2">
-            <span className="font-serif font-bold text-lg leading-none">∑</span>
-            <span className="font-semibold text-sm">Word 365 LaTeX Math Equation Editor</span>
+            <span className="font-serif font-bold text-base leading-none text-brand-primary">∑</span>
+            <span className="font-semibold text-xs tracking-wide">LaTeX Math Equation Editor</span>
           </div>
           <button
             onClick={onClose}
-            className="p-1 hover:bg-white/20 rounded transition text-white/80 hover:text-white"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
             title="Close"
           >
             <X className="w-4 h-4" />

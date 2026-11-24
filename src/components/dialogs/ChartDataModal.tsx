@@ -72,15 +72,16 @@ export const ChartDataModal: React.FC<{ onApplyChartData?: (categories: string[]
         onClick={(e) => e.stopPropagation()}
         className="bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-[#383838] rounded shadow-2xl w-[520px] max-w-[95vw] text-xs flex flex-col overflow-hidden"
       >
-        {/* Titlebar with Excel styling */}
-        <div className="flex items-center justify-between px-3.5 py-2 border-b border-emerald-600 bg-[#107C41] text-white">
+        {/* Titlebar */}
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-dialog-border bg-dialog-header-bg text-dialog-header-text select-none">
           <div className="flex items-center gap-2">
-            <Table className="w-4 h-4 text-emerald-200" />
-            <span className="font-semibold text-sm">Chart in Microsoft Word - Data Editor</span>
+            <Table className="w-4 h-4 text-brand-primary shrink-0" />
+            <span className="font-semibold text-xs tracking-wide">Chart Data Editor</span>
           </div>
           <button
             onClick={() => setChartDataEditorOpen(false)}
-            className="p-1 hover:bg-emerald-700 rounded text-emerald-100 hover:text-white transition"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            title="Close"
           >
             <X className="w-4 h-4" />
           </button>

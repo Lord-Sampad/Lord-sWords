@@ -38,7 +38,7 @@ export function createDefaultParagraph(text: string = ''): Paragraph {
 export function createCleanDocument(): DocxDocument {
   return {
     id: `doc-${Date.now()}`,
-    title: 'Document 1',
+    title: 'Untitled document',
     author: 'User',
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),

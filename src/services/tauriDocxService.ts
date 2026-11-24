@@ -1129,8 +1129,16 @@ export const TauriDocxService = {
     localEngine.selectAll();
   },
 
-  getSelectedText(): string {
-    return localEngine.getSelectedText();
+  getSelectedText(tabId?: string): string {
+    return this.getEngine(tabId).getSelectedText();
+  },
+
+  getCurrentParagraphText(tabId?: string): string {
+    return this.getEngine(tabId).getCurrentParagraphText();
+  },
+
+  getFullDocumentText(tabId?: string): string {
+    return this.getEngine(tabId).getFullDocumentText();
   },
 
   deleteSelection(): { caret: CaretRect; pages: PageDisplayList[] } {

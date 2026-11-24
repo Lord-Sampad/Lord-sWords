@@ -8,9 +8,12 @@ import {
   Hash,
   FileSpreadsheet,
   Code,
+  Trash2,
+  Layout,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 import {
+  CoverPageIcon,
   BlankPageIcon,
   PageBreakIcon,
   ColumnBreakRibbonIcon,
@@ -34,6 +37,12 @@ import {
   INSERT_QUICK_SYMBOLS,
 } from '../../icons';
 import { EmojiPopover } from '../../dialogs/EmojiPopover';
+import {
+  DESIGNED_PAGES,
+  insertCoverPageAtBeginning,
+  removeCoverPage,
+  hasCoverPage,
+} from '../../../lib/designedPages';
 
 export interface InsertTabProps {
   activeMenu: string | null;
@@ -92,6 +101,8 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
 }) => {
   const {
     metadata,
+    content,
+    setContent,
     setIconLibraryOpen,
     setSmartArtGalleryOpen,
     setPageNumberFormat,
@@ -99,12 +110,36 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
     setPageNumberModalOpen,
   } = useDocumentStore();
 
+  const handleInsertCoverPage = (coverHtml: string) => {
+    const newContent = insertCoverPageAtBeginning(content, coverHtml);
+    setContent(newContent);
+    closeAllMenus();
+  };
+
+  const handleRemoveCoverPage = () => {
+    const newContent = removeCoverPage(content);
+    setContent(newContent);
+    closeAllMenus();
+  };
+
+  const handleInsertSideDesign = (snippetHtml: string) => {
+    if (onInsertHtml) {
+      onInsertHtml(snippetHtml);
+    } else {
+      setContent(content + snippetHtml);
+    }
+    closeAllMenus();
+  };
+
+  const hasCover = hasCoverPage(content);
+
   const [tableGridHover, setTableGridHover] = useState<{ r: number; c: number }>({ r: 3, c: 3 });
   const [selectedTableStyle, setSelectedTableStyle] = useState<string>('plain_grid');
   const [columnBreakStyle, setColumnBreakStyle] = useState<'dotted' | 'solid' | 'dashed' | 'clean'>('dotted');
   const [columnBreakSpacing, setColumnBreakSpacing] = useState<'compact' | 'normal' | 'generous'>('normal');
   const [columnBreakLabel, setColumnBreakLabel] = useState<string>('');
 
+  const showCoverPageMenu = activeMenu === 'coverPage';
   const showTablePicker = activeMenu === 'table';
   const showColumnBreakMenu = activeMenu === 'columnBreak';
   const showPageBreakMenu = activeMenu === 'pageBreak';
@@ -123,6 +158,177 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
               {/* GROUP 1: PAGES */}
               <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0">
                 <div className="flex items-center gap-1.5 h-[68px]">
+                  {/* Cover Page Dropdown Button */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('coverPage');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[52px] h-[58px] p-1 rounded transition cursor-pointer group ${
+                        showCoverPageMenu
+                          ? 'bg-blue-50 border-brand-primary text-brand-primary'
+                          : 'hover:bg-slate-100 hover:border-slate-300 border border-transparent text-slate-700'
+                      }`}
+                      title="Cover Page: Insert a fully formatted cover page or designed side element"
+                    >
+                      <CoverPageIcon />
+                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD] flex items-center gap-0.5">
+                        Cover<br />Page
+                        <ChevronDown className="w-2.5 h-2.5 mt-2" />
+                      </span>
+                    </button>
+
+                    {showCoverPageMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-full left-0 mt-1 bg-white border border-slate-300 rounded shadow-2xl p-3 z-50 w-[420px] max-h-[500px] overflow-y-auto text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <div className="flex items-center justify-between pb-2 border-b border-slate-200 mb-2.5">
+                          <div className="flex items-center gap-1.5 font-semibold text-slate-800 text-xs">
+                            <Layout className="w-3.5 h-3.5 text-brand-primary" />
+                            <span>Built-In Cover Pages</span>
+                          </div>
+                          <span className="text-[10px] text-slate-400">Click to insert at start of document</span>
+                        </div>
+
+                        {/* Grid of Cover Pages */}
+                        <div className="grid grid-cols-2 gap-2 mb-3">
+                          {DESIGNED_PAGES.filter((p) => p.category === 'cover').map((page) => (
+                            <div
+                              key={page.id}
+                              onClick={() => handleInsertCoverPage(page.htmlContent)}
+                              className="group/item border border-slate-200 hover:border-brand-primary hover:bg-blue-50/40 rounded-md p-2 cursor-pointer transition flex flex-col justify-between shadow-2xs"
+                            >
+                              {/* Miniature Page Illustration */}
+                              <div className="w-full h-20 bg-slate-50 border border-slate-200 rounded mb-1.5 flex items-stretch overflow-hidden relative">
+                                {page.id === 'sideline' && (
+                                  <>
+                                    <div className="w-3.5 bg-[#185ABD] shrink-0" />
+                                    <div className="flex-1 p-2 space-y-1">
+                                      <div className="w-8 h-1 bg-[#185ABD] rounded" />
+                                      <div className="w-14 h-1.5 bg-slate-800 rounded mt-1" />
+                                      <div className="w-10 h-1 bg-slate-400 rounded" />
+                                      <div className="w-full h-4 bg-slate-100 border-l-2 border-[#185ABD] rounded mt-2" />
+                                    </div>
+                                  </>
+                                )}
+                                {page.id === 'banded' && (
+                                  <div className="w-full flex flex-col justify-between">
+                                    <div className="w-full h-5 bg-[#0F766E] border-b-2 border-amber-400 px-2 py-0.5">
+                                      <div className="w-12 h-1.5 bg-white rounded" />
+                                    </div>
+                                    <div className="p-2 space-y-1">
+                                      <div className="w-10 h-1 bg-slate-600 rounded" />
+                                      <div className="w-full h-3 bg-teal-50 border-l-2 border-[#0F766E] rounded" />
+                                    </div>
+                                    <div className="w-full h-3 bg-slate-800" />
+                                  </div>
+                                )}
+                                {page.id === 'grid' && (
+                                  <div className="w-full flex">
+                                    <div className="w-1/3 bg-indigo-50 border-r-2 border-indigo-600 p-1 space-y-1">
+                                      <div className="w-6 h-1 bg-indigo-500 rounded" />
+                                      <div className="w-8 h-1 bg-slate-400 rounded" />
+                                    </div>
+                                    <div className="w-2/3 p-2 space-y-1">
+                                      <div className="w-14 h-2 bg-slate-800 rounded" />
+                                      <div className="w-10 h-1 bg-indigo-600 rounded" />
+                                      <div className="w-full h-4 bg-slate-100 rounded mt-1" />
+                                    </div>
+                                  </div>
+                                )}
+                                {page.id === 'facet' && (
+                                  <div className="w-full flex flex-col">
+                                    <div className="w-full h-6 bg-slate-900 border-b-2 border-blue-500 p-1">
+                                      <div className="w-5 h-1 bg-blue-500 rounded" />
+                                      <div className="w-14 h-1.5 bg-white rounded mt-0.5" />
+                                    </div>
+                                    <div className="p-2 space-y-1">
+                                      <div className="w-full h-3 bg-slate-100 border-l-2 border-blue-500 rounded" />
+                                    </div>
+                                  </div>
+                                )}
+                                {page.id === 'integral' && (
+                                  <div className="w-full p-2 flex items-start gap-2">
+                                    <div className="w-1.5 h-12 bg-[#185ABD] rounded shrink-0" />
+                                    <div className="flex-1 space-y-1">
+                                      <div className="w-6 h-1 bg-[#185ABD] rounded" />
+                                      <div className="w-16 h-2 bg-slate-800 rounded" />
+                                      <div className="w-10 h-1 bg-slate-400 rounded" />
+                                    </div>
+                                  </div>
+                                )}
+                                {page.id === 'ion' && (
+                                  <div className="w-full flex flex-col">
+                                    <div className="w-full h-7 bg-slate-800 p-1.5">
+                                      <div className="w-4 h-0.5 bg-sky-400 rounded" />
+                                      <div className="w-14 h-1.5 bg-white rounded mt-1" />
+                                    </div>
+                                    <div className="p-2">
+                                      <div className="w-full h-3 bg-slate-100 border border-slate-200 rounded" />
+                                    </div>
+                                  </div>
+                                )}
+                                {page.id === 'executive_frame' && (
+                                  <div className="w-full p-2 flex items-center justify-center">
+                                    <div className="w-full h-full border-2 border-double border-[#185ABD] p-1 flex flex-col items-center justify-center space-y-1">
+                                      <div className="w-12 h-1.5 bg-slate-800 rounded" />
+                                      <div className="w-8 h-1 bg-[#185ABD] rounded" />
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="flex items-center justify-between">
+                                <span className="font-semibold text-slate-800 text-[11px] group-hover/item:text-brand-primary">
+                                  {page.name}
+                                </span>
+                                <span className="text-[9px] px-1.5 py-0.2 bg-slate-100 text-slate-600 rounded">
+                                  {page.badge}
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-slate-500 mt-0.5 leading-tight">{page.description}</p>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Designed Side Elements */}
+                        <div className="pt-2 border-t border-slate-200">
+                          <div className="font-semibold text-slate-700 text-[11px] mb-1.5 flex items-center gap-1">
+                            <Sparkles className="w-3 h-3 text-amber-500" />
+                            <span>Insert Designed Side Elements (At Cursor)</span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            {DESIGNED_PAGES.filter((p) => p.category !== 'cover').map((snippet) => (
+                              <button
+                                key={snippet.id}
+                                onClick={() => handleInsertSideDesign(snippet.htmlContent)}
+                                className="p-2 border border-slate-200 hover:border-brand-primary hover:bg-blue-50/40 rounded text-left transition cursor-pointer"
+                              >
+                                <span className="font-semibold text-slate-800 text-[10.5px] block">{snippet.name}</span>
+                                <span className="text-[9.5px] text-slate-500 leading-tight block mt-0.5">{snippet.description}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Remove Cover Page Action */}
+                        {hasCover && (
+                          <div className="pt-2 border-t border-slate-200 mt-2.5">
+                            <button
+                              onClick={handleRemoveCoverPage}
+                              className="w-full py-1.5 px-3 text-rose-600 hover:bg-rose-50 text-xs font-semibold rounded flex items-center justify-center gap-1.5 border border-rose-200 transition cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                              <span>Remove Current Cover Page</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
                   {/* Blank Page Button */}
                   <button
                     onClick={() => {

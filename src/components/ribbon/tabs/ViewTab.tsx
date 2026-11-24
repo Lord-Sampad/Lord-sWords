@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { ChevronDown, Check, Sun, Moon, Laptop, Plus } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { useShallow } from 'zustand/react/shallow';
 import { TauriDocxService } from '../../../services/tauriDocxService';
 import {
   ReadModeRibbonIcon,
@@ -67,10 +68,9 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
     splitRatio,
     isMacrosDialogOpen,
     setMacrosDialogOpen,
-    metadata,
+    zoom,
     recentDocuments,
     loadDocument,
-    content,
     appTheme,
     setAppTheme,
     isDarkCanvas,
@@ -80,7 +80,50 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
     activeTabId,
     openNewDocumentTab,
     switchDocumentTab,
-  } = useDocumentStore();
+  } = useDocumentStore(
+    useShallow((s) => ({
+      viewMode: s.viewMode,
+      setViewMode: s.setViewMode,
+      isRulerVisible: s.isRulerVisible,
+      toggleRuler: s.toggleRuler,
+      isGridlinesVisible: s.isGridlinesVisible,
+      toggleGridlines: s.toggleGridlines,
+      isNavigationPaneVisible: s.isNavigationPaneVisible,
+      toggleNavigationPane: s.toggleNavigationPane,
+      isImmersiveLearningActive: s.isImmersiveLearningActive,
+      toggleImmersiveLearning: s.toggleImmersiveLearning,
+      pageMovement: s.pageMovement,
+      setPageMovement: s.setPageMovement,
+      setZoom: s.setZoom,
+      setZoomDialogOpen: s.setZoomDialogOpen,
+      setFitMode: s.setFitMode,
+      fitMode: s.fitMode,
+      isSplitWindowActive: s.isSplitWindowActive,
+      toggleSplitWindow: s.toggleSplitWindow,
+      setSplitWindowActive: s.setSplitWindowActive,
+      splitOrientation: s.splitOrientation,
+      setSplitOrientation: s.setSplitOrientation,
+      isSynchronousScrolling: s.isSynchronousScrolling,
+      toggleSynchronousScrolling: s.toggleSynchronousScrolling,
+      setSplitRatio: s.setSplitRatio,
+      splitRatio: s.splitRatio,
+      isMacrosDialogOpen: s.isMacrosDialogOpen,
+      setMacrosDialogOpen: s.setMacrosDialogOpen,
+      zoom: s.metadata.zoom,
+      recentDocuments: s.recentDocuments,
+      loadDocument: s.loadDocument,
+      appTheme: s.appTheme,
+      setAppTheme: s.setAppTheme,
+      isDarkCanvas: s.isDarkCanvas,
+      toggleDarkCanvas: s.toggleDarkCanvas,
+      setDarkCanvas: s.setDarkCanvas,
+      documentTabs: s.documentTabs,
+      activeTabId: s.activeTabId,
+      openNewDocumentTab: s.openNewDocumentTab,
+      switchDocumentTab: s.switchDocumentTab,
+    }))
+  );
+  const metadata = React.useMemo(() => ({ zoom }), [zoom]);
 
   // Local fallback if activeMenu / toggleMenu not provided
   const [localSwitchWindowsOpen, setLocalSwitchWindowsOpen] = useState(false);

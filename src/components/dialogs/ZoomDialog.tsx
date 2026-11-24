@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Monitor, Check } from 'lucide-react';
+import { X, Monitor, Check, ZoomIn } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 export const ZoomDialog: React.FC = () => {
@@ -68,11 +68,14 @@ export const ZoomDialog: React.FC = () => {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
       <div className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-[420px] max-w-[95vw] overflow-hidden flex flex-col font-sans text-xs">
         {/* Title bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border">
-          <span className="font-semibold text-sm text-dialog-text">Zoom</span>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border select-none">
+          <div className="flex items-center gap-2">
+            <ZoomIn className="w-4 h-4 text-brand-primary shrink-0" />
+            <span className="font-semibold text-xs tracking-wide text-dialog-header-text">Zoom</span>
+          </div>
           <button
             onClick={() => setZoomDialogOpen(false)}
-            className="p-1 hover:bg-surface-hover rounded transition text-dialog-text-muted hover:text-dialog-text"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
             title="Close"
           >
             <X className="w-4 h-4" />

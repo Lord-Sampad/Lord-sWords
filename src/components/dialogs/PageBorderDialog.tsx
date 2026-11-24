@@ -187,15 +187,15 @@ export const PageBorderDialog: React.FC = () => {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4 select-none animate-in fade-in duration-150 no-print">
       <div className="bg-[#FBFBFA] dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] rounded-lg shadow-2xl border border-slate-300 w-full max-w-[720px] overflow-hidden text-slate-800 text-xs flex flex-col animate-in zoom-in-95 duration-150">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] px-4 py-2.5 flex items-center justify-between select-none">
+        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-2.5 flex items-center justify-between select-none">
           <div className="flex items-center gap-2">
             <PageBordersRibbonIcon />
             <span className="font-semibold text-xs tracking-wide">Page Borders & Shading</span>
           </div>
           <button
             onClick={() => setPageBorderDialogOpen(false)}
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
             title="Close"
-            className="text-white/80 hover:text-white hover:bg-white/15 rounded p-1 transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

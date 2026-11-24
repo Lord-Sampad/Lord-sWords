@@ -17,12 +17,16 @@ import {
   Save,
 } from 'lucide-react';
 import { useDocumentStore, formatPageNumber } from '../../store/documentStore';
+import { useShallow } from 'zustand/react/shallow';
 import { PageNumberFormat, PageNumberPosition } from '../../types/document';
 import { subscribeHunspellLoaded, getHunspellStatus } from '../../lib/spellChecker';
 
 export const StatusBar: React.FC = React.memo(() => {
   const {
-    metadata,
+    zoom,
+    wordCount,
+    pageNumberFormat,
+    pageNumberPosition,
     currentPage,
     totalPages,
     setZoom,
@@ -43,7 +47,38 @@ export const StatusBar: React.FC = React.memo(() => {
     hasUnsavedChanges,
     isSaving,
     isAutoSaving,
-  } = useDocumentStore();
+  } = useDocumentStore(
+    useShallow((s) => ({
+      zoom: s.metadata.zoom,
+      wordCount: s.metadata.wordCount,
+      pageNumberFormat: s.metadata.pageNumberFormat,
+      pageNumberPosition: s.metadata.pageNumberPosition,
+      currentPage: s.currentPage,
+      totalPages: s.totalPages,
+      setZoom: s.setZoom,
+      setStatsOpen: s.setStatsOpen,
+      setPageNumberFormat: s.setPageNumberFormat,
+      setPageNumberPosition: s.setPageNumberPosition,
+      setPageNumberModalOpen: s.setPageNumberModalOpen,
+      spellErrorCount: s.spellErrorCount,
+      isSpellCheckEnabled: s.isSpellCheckEnabled,
+      setSpellingDialogOpen: s.setSpellingDialogOpen,
+      viewMode: s.viewMode,
+      setViewMode: s.setViewMode,
+      isReadMode: s.isReadMode,
+      setReadMode: s.setReadMode,
+      toggleReadMode: s.toggleReadMode,
+      isAutoSaveEnabled: s.isAutoSaveEnabled,
+      toggleAutoSave: s.toggleAutoSave,
+      hasUnsavedChanges: s.hasUnsavedChanges,
+      isSaving: s.isSaving,
+      isAutoSaving: s.isAutoSaving,
+    }))
+  );
+  const metadata = React.useMemo(
+    () => ({ zoom, wordCount, pageNumberFormat, pageNumberPosition }),
+    [zoom, wordCount, pageNumberFormat, pageNumberPosition]
+  );
 
   const [showPageMenu, setShowPageMenu] = useState(false);
   const [showZoomMenu, setShowZoomMenu] = useState(false);

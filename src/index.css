@@ -163,8 +163,8 @@
 
     /* Dialogs */
     --dialog-bg: #FFFFFF;
-    --dialog-header-bg: #185ABD;
-    --dialog-header-text: #FFFFFF;
+    --dialog-header-bg: #F8FAFC;
+    --dialog-header-text: #1E293B;
     --dialog-panel-bg: #F8FAFC;
     --dialog-panel-border: #E2E8F0;
     --dialog-footer-bg: #F8FAFC;
@@ -347,6 +347,81 @@
 
   body {
     font-family: 'Plus Jakarta Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  }
+
+  /* Universal Stylized Select & Dropdown Styling */
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%2364748B' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 0.5rem center;
+    background-repeat: no-repeat;
+    background-size: 1.1em 1.1em;
+    padding-right: 1.85rem !important;
+    cursor: pointer;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  }
+
+  .dark select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%2394A3B8' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+  }
+
+  select:focus {
+    outline: none !important;
+    border-color: var(--input-border-focus) !important;
+    box-shadow: 0 0 0 2px rgba(24, 90, 189, 0.18) !important;
+  }
+
+  .dark select:focus {
+    box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.22) !important;
+  }
+
+  /* Stylized Options inside all Selects */
+  select option {
+    background-color: var(--dialog-bg, #FFFFFF) !important;
+    color: var(--dialog-text, #1E293B) !important;
+    padding: 7px 12px !important;
+    font-size: 12px !important;
+    font-family: inherit !important;
+    line-height: 1.5 !important;
+  }
+
+  .dark select option {
+    background-color: var(--surface-primary, #262626) !important;
+    color: var(--surface-text, #F1F5F9) !important;
+  }
+
+  select option:checked,
+  select option:hover {
+    background-color: var(--option-active-bg, #185ABD) !important;
+    color: var(--option-active-text, #FFFFFF) !important;
+  }
+
+  select optgroup {
+    background-color: var(--dialog-panel-bg, #F8FAFC) !important;
+    color: var(--dialog-text-muted, #64748B) !important;
+    font-weight: 600 !important;
+    font-size: 11px !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.05em !important;
+    padding: 4px 8px !important;
+  }
+
+  .dark select optgroup {
+    background-color: var(--surface-secondary, #202020) !important;
+    color: var(--surface-text-muted, #94A3B8) !important;
+  }
+
+  /* Universal Double-Headed Cursor for all Numeric Value Fields & Steppers */
+  input[type="number"],
+  .scrubbable-value,
+  .scrubbable-input,
+  [data-scrub] {
+    cursor: ew-resize !important;
   }
 
   /* Universal Dark Mode Rules for Form Controls & Modals */
@@ -631,6 +706,54 @@
 
 .copilot-rendered-content li {
   margin-bottom: 0.25rem;
+}
+
+/* Proofread Report Card Styling */
+.copilot-rendered-content .proofread-report {
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.copilot-rendered-content .proofread-error-card {
+  background-color: rgba(239, 68, 68, 0.05);
+  border: 1px solid rgba(239, 68, 68, 0.2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+}
+
+.dark .copilot-rendered-content .proofread-error-card {
+  background-color: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.copilot-rendered-content .proofread-suggestion-card {
+  background-color: rgba(14, 165, 233, 0.05);
+  border: 1px solid rgba(14, 165, 233, 0.2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+}
+
+.dark .copilot-rendered-content .proofread-suggestion-card {
+  background-color: rgba(14, 165, 233, 0.12);
+  border-color: rgba(14, 165, 233, 0.35);
+}
+
+.copilot-rendered-content .proofread-corrected-text {
+  background-color: rgba(248, 250, 252, 0.85);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.dark .copilot-rendered-content .proofread-corrected-text {
+  background-color: rgba(30, 41, 59, 0.5);
+  border-color: rgba(51, 65, 85, 0.6);
+  color: #f1f5f9;
 }
 
 .document-editor-content hr,
@@ -978,13 +1101,32 @@
 }
 
 /* 2. Dialog Headers / Titlebars */
-.dark .fixed.inset-0:not(.bg-white) .bg-\[\#185ABD\]:not(button):not(.pill-badge),
-.dark [role="dialog"] .bg-\[\#185ABD\]:not(button):not(.pill-badge),
+.fixed.inset-0:not(.bg-white) .bg-\[\#185ABD\]:not(button):not(.pill-badge):not(.accent-badge),
+[role="dialog"] .bg-\[\#185ABD\]:not(button):not(.pill-badge):not(.accent-badge),
+.fixed.inset-0:not(.bg-white) .bg-\[\#107C41\]:not(button):not(.pill-badge):not(.accent-badge),
+[role="dialog"] .bg-\[\#107C41\]:not(button):not(.pill-badge):not(.accent-badge),
+.dark .fixed.inset-0:not(.bg-white) .bg-\[\#185ABD\]:not(button):not(.pill-badge):not(.accent-badge),
+.dark [role="dialog"] .bg-\[\#185ABD\]:not(button):not(.pill-badge):not(.accent-badge),
+.dark .fixed.inset-0:not(.bg-white) .bg-\[\#107C41\]:not(button):not(.pill-badge):not(.accent-badge),
+.dark [role="dialog"] .bg-\[\#107C41\]:not(button):not(.pill-badge):not(.accent-badge),
 .dark .office-dialog-header,
-.office-dialog-header {
+.office-dialog-header,
+.dialog-header {
   background-color: var(--dialog-header-bg) !important;
   color: var(--dialog-header-text) !important;
   border-bottom: 1px solid var(--dialog-border) !important;
+}
+
+.fixed.inset-0:not(.bg-white) .dialog-header button:has(svg),
+.office-dialog-header button:has(svg),
+[role="dialog"] .dialog-header button:has(svg) {
+  color: var(--dialog-text-muted);
+}
+.fixed.inset-0:not(.bg-white) .dialog-header button:has(svg):hover,
+.office-dialog-header button:has(svg):hover,
+[role="dialog"] .dialog-header button:has(svg):hover {
+  color: var(--dialog-text);
+  background-color: var(--dialog-btn-secondary-hover);
 }
 
 /* 3. Dialog Sub-panels, Group Boxes, and Preview Zones */

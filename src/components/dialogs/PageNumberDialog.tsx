@@ -65,14 +65,15 @@ export const PageNumberDialog: React.FC = () => {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none animate-in fade-in duration-100 no-print">
       <div className="bg-dialog-bg text-dialog-text rounded-xl shadow-2xl border border-dialog-border w-full max-w-lg overflow-hidden">
         {/* Titlebar */}
-        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-5 py-3 flex items-center justify-between">
+        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-2.5 flex items-center justify-between select-none">
           <div className="flex items-center gap-2">
             <Hash className="w-4 h-4 text-brand-primary" />
-            <span className="font-semibold text-xs">Page Numbering & Footer Settings</span>
+            <span className="font-semibold text-xs tracking-wide">Page Numbering & Footer Settings</span>
           </div>
           <button
             onClick={() => setPageNumberModalOpen(false)}
-            className="p-1 hover:bg-surface-hover rounded-md text-dialog-text-muted hover:text-dialog-text transition cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+            title="Close"
           >
             <X className="w-4 h-4" />
           </button>

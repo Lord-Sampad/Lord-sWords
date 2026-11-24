@@ -8,6 +8,7 @@ import React, {
   forwardRef,
   useImperativeHandle,
 } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useDocumentStore } from '../../store/documentStore';
 import { useSpellCheck } from '../../hooks/useSpellCheck';
 import { reviewService } from '../../services/reviewService';
@@ -22,6 +23,8 @@ import {
 } from '../../services/tauriDocxService';
 import {
   DocumentCanvasHandle,
+  AiDiffRect,
+  AiPendingDiff,
   SpellPopoverState,
   WORDART_STYLES,
   WORDART_CONFIGS,
@@ -46,8 +49,9 @@ import { OutlineView } from './OutlineView';
 import { DraftView } from './DraftView';
 import { CanvasCommentItem } from './CanvasCommentItem';
 import { CanvasIllustrationItem } from './CanvasIllustrationItem';
+import { evaluateMergeText } from '../../lib/mailMergeEngine';
 import { LearningToolsRibbonIcon } from '../icons/OfficeIcons';
-import { BookOpen, Trash2, Move, RotateCw, MessageSquare, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { BookOpen, Trash2, Move, RotateCw, MessageSquare, X, ChevronLeft, ChevronRight, Sparkles, Check } from 'lucide-react';
 
 export type { DocumentCanvasHandle } from './canvasUtils';
 export {
@@ -81,7 +85,7 @@ export interface DocumentCanvasProps {
 
 const imageElementCache = new Map<string, HTMLImageElement>();
 
-export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasProps>(({
+export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, DocumentCanvasProps>(({
   onSelectionChange,
   onOpenBookmarkModal,
   onOpenLinkModal,
@@ -116,6 +120,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
     isMergeFieldHighlighted,
     recipients,
     currentRecipientIndex,
+    fieldMappings,
     activeIllustrationId,
     setActiveIllustrationId,
     isDrawingActive,
@@ -164,7 +169,83 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
     setActiveCommentId,
     isTrackChangesActive,
     isTrackChangesPaused,
-  } = useDocumentStore();
+  } = useDocumentStore(
+    useShallow((s) => ({
+      metadata: s.metadata,
+      isDarkCanvas: s.isDarkCanvas,
+      setActiveFormatting: s.setActiveFormatting,
+      currentPage: s.currentPage,
+      totalPages: s.totalPages,
+      setCurrentPage: s.setCurrentPage,
+      setTotalPages: s.setTotalPages,
+      isSpellCheckEnabled: s.isSpellCheckEnabled,
+      setSpellErrorCount: s.setSpellErrorCount,
+      replaceDocumentWord: s.replaceDocumentWord,
+      content: s.content,
+      setContent: s.setContent,
+      viewMode: s.viewMode,
+      webViewport: s.webViewport,
+      setWebViewport: s.setWebViewport,
+      isReadMode: s.isReadMode,
+      setReadMode: s.setReadMode,
+      isPreviewResultsActive: s.isPreviewResultsActive,
+      isMergeFieldHighlighted: s.isMergeFieldHighlighted,
+      recipients: s.recipients,
+      currentRecipientIndex: s.currentRecipientIndex,
+      fieldMappings: s.fieldMappings,
+      activeIllustrationId: s.activeIllustrationId,
+      setActiveIllustrationId: s.setActiveIllustrationId,
+      isDrawingActive: s.isDrawingActive,
+      setIsDrawingActive: s.setIsDrawingActive,
+      drawingFillColor: s.drawingFillColor,
+      setDrawingFillColor: s.setDrawingFillColor,
+      drawingStrokeColor: s.drawingStrokeColor,
+      setDrawingStrokeColor: s.setDrawingStrokeColor,
+      drawingStrokeWidth: s.drawingStrokeWidth,
+      setDrawingStrokeWidth: s.setDrawingStrokeWidth,
+      drawingEffect: s.drawingEffect,
+      setDrawingEffect: s.setDrawingEffect,
+      setActiveTab: s.setActiveTab,
+      setIsSmartArtActive: s.setIsSmartArtActive,
+      setSmartArtLayout: s.setSmartArtLayout,
+      setSmartArtColorTheme: s.setSmartArtColorTheme,
+      setSmartArtItems: s.setSmartArtItems,
+      selectedSmartArtItemId: s.selectedSmartArtItemId,
+      setIsChartActive: s.setIsChartActive,
+      setChartType: s.setChartType,
+      setChartTitle: s.setChartTitle,
+      setChartShowLegend: s.setChartShowLegend,
+      setChartLegendPosition: s.setChartLegendPosition,
+      setChartShowDataLabels: s.setChartShowDataLabels,
+      setChartData: s.setChartData,
+      setIsPictureActive: s.setIsPictureActive,
+      isFindReplaceOpen: s.isFindReplaceOpen,
+      setSearchMatchInfo: s.setSearchMatchInfo,
+      isGridlinesVisible: s.isGridlinesVisible,
+      pageMovement: s.pageMovement,
+      isImmersiveLearningActive: s.isImmersiveLearningActive,
+      toggleImmersiveLearning: s.toggleImmersiveLearning,
+      immersiveColumnWidth: s.immersiveColumnWidth,
+      setImmersiveColumnWidth: s.setImmersiveColumnWidth,
+      immersivePageColor: s.immersivePageColor,
+      setImmersivePageColor: s.setImmersivePageColor,
+      immersiveTextSpacing: s.immersiveTextSpacing,
+      toggleImmersiveTextSpacing: s.toggleImmersiveTextSpacing,
+      immersiveSyllables: s.immersiveSyllables,
+      toggleImmersiveSyllables: s.toggleImmersiveSyllables,
+      fitMode: s.fitMode,
+      documentTabs: s.documentTabs,
+      isDocumentProtected: s.isDocumentProtected,
+      isCommentsVisible: s.isCommentsVisible,
+      activeCommentId: s.activeCommentId,
+      setActiveCommentId: s.setActiveCommentId,
+      isTrackChangesActive: s.isTrackChangesActive,
+      isTrackChangesPaused: s.isTrackChangesPaused,
+    }))
+  );
+
+  const isAiLoading = useCopilotStore((s) => s.isLoading);
+  const generatingRects = useCopilotStore((s) => s.generatingRects);
 
   const targetTab = documentTab || (splitTabId ? documentTabs.find((t) => t.id === splitTabId) : null);
   const metadata = targetTab?.metadata || storeMetadata;
@@ -284,6 +365,13 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
   useEffect(() => {
     setSpellErrorCount(errorCount);
   }, [errorCount, setSpellErrorCount]);
+
+  useEffect(() => {
+    pages.forEach((p, idx) => {
+      const c = canvasRefs.current[idx];
+      if (c) renderPageCanvas(p, c);
+    });
+  }, [isAiLoading]);
 
   useEffect(() => {
     const active = Boolean(isTrackChangesActive && !isTrackChangesPaused);
@@ -724,6 +812,9 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
   const syncTableState = useCallback(() => {
     const inTable = TauriDocxService.getEngine().isCaretInTable();
     const store = useDocumentStore.getState();
+    if (!inTable && !store.isTableActive) {
+      return;
+    }
     if (store.isTableActive !== inTable) {
       store.setIsTableActive(inTable);
       if (inTable) {
@@ -733,8 +824,10 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       }
     }
     if (inTable) {
-      store.setCanMergeTableCells(TauriDocxService.canMergeCells());
-      store.setCanSplitTableCell(TauriDocxService.canSplitCells());
+      const canMerge = TauriDocxService.canMergeCells();
+      if (store.canMergeTableCells !== canMerge) store.setCanMergeTableCells(canMerge);
+      const canSplit = TauriDocxService.canSplitCells();
+      if (store.canSplitTableCell !== canSplit) store.setCanSplitTableCell(canSplit);
       const activeTable = TauriDocxService.getEngine().getActiveTableBlock();
       if (activeTable) {
         if (activeTable.block.data.style_options) {
@@ -753,8 +846,8 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
         }
       }
     } else {
-      store.setCanMergeTableCells(false);
-      store.setCanSplitTableCell(false);
+      if (store.canMergeTableCells) store.setCanMergeTableCells(false);
+      if (store.canSplitTableCell) store.setCanSplitTableCell(false);
     }
   }, []);
 
@@ -785,6 +878,26 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
     return () => {
       if (syncTimerRef.current) {
         clearTimeout(syncTimerRef.current);
+      }
+    };
+  }, []);
+
+  const historyDebounceRef = useRef<any>(null);
+  const triggerRefreshHistory = useCallback((immediate = false) => {
+    if (historyDebounceRef.current) clearTimeout(historyDebounceRef.current);
+    if (immediate) {
+      useDocumentStore.getState().refreshHistory();
+      return;
+    }
+    historyDebounceRef.current = setTimeout(() => {
+      useDocumentStore.getState().refreshHistory();
+    }, 280);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (historyDebounceRef.current) {
+        clearTimeout(historyDebounceRef.current);
       }
     };
   }, []);
@@ -1514,25 +1627,8 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
           // Mail Merge text substitution if Preview Results is active
           let renderedText = item.text;
           const currentRec = recipients[currentRecipientIndex] || recipients[0];
-          if (isPreviewResultsActive && currentRec && renderedText.includes('«')) {
-            if (renderedText.includes('«AddressBlock»')) {
-              const addr = `${currentRec.firstName || ''} ${currentRec.lastName || ''}, ${currentRec.address1 || ''}, ${currentRec.city || ''}`;
-              renderedText = renderedText.replace(/«AddressBlock»/g, addr);
-            }
-            if (renderedText.includes('«GreetingLine»')) {
-              const greet = `Dear ${currentRec.title ? currentRec.title + ' ' : ''}${currentRec.firstName || ''} ${currentRec.lastName || ''},`;
-              renderedText = renderedText.replace(/«GreetingLine»/g, greet);
-            }
-            renderedText = renderedText.replace(/«([^»]+)»/g, (_, fieldName) => {
-              const key = fieldName.toLowerCase().replace(/[^a-z0-9]/g, '');
-              const matchedKey = Object.keys(currentRec).find(
-                (k) => k.toLowerCase().replace(/[^a-z0-9]/g, '') === key
-              );
-              if (matchedKey && currentRec[matchedKey] !== undefined) {
-                return String(currentRec[matchedKey]);
-              }
-              return `«${fieldName}»`;
-            });
+          if (isPreviewResultsActive && currentRec && (renderedText.includes('«') || renderedText.includes('data-merge-field'))) {
+            renderedText = evaluateMergeText(renderedText, currentRec, currentRecipientIndex, recipients.length, fieldMappings);
           }
 
           const renderedWidth =
@@ -1680,9 +1776,9 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
             while ((match = wordRegex.exec(renderedText)) !== null) {
               const matchedWord = match[1];
               if (!checkWord(matchedWord)) {
-                const prefix = renderedText.substring(0, match.index);
-                const prefixWidth = ctx.measureText(prefix).width;
-                const wordWidth = ctx.measureText(matchedWord).width;
+                const prefix = match.index === 0 ? '' : renderedText.substring(0, match.index);
+                const prefixWidth = prefix ? ctx.measureText(prefix).width : 0;
+                const wordWidth = matchedWord === renderedText ? renderedWidth : ctx.measureText(matchedWord).width;
                 const wordX = item.x + prefixWidth;
                 const wordBaselineY = item.y;
 
@@ -1713,6 +1809,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       isMergeFieldHighlighted,
       recipients,
       currentRecipientIndex,
+      fieldMappings,
       isDarkCanvas,
       isGridlinesVisible,
       isImmersiveLearningActive,
@@ -2484,6 +2581,9 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
   const hasDraggedRef = useRef(false);
   const dragStartPosRef = useRef<any>(null);
   const selectionRafRef = useRef<number | null>(null);
+  const pageRectsCacheRef = useRef<{ index: number; top: number; bottom: number; left: number; right: number }[]>([]);
+  const pendingDragCaretRef = useRef<CaretRect | null>(null);
+  const prevSelectedPagesRef = useRef<Set<number>>(new Set());
 
   // Table Column Interactive Resizing
   const [isOverColBorder, setIsOverColBorder] = useState(false);
@@ -2688,6 +2788,10 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
   }, [syncTableState, syncContentFromPages, renderPageCanvas]);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>, pageIdx: number) => {
+    if (isAiLoading) {
+      e.preventDefault();
+      return;
+    }
     if (contextMenu.isOpen) {
       setContextMenu((p) => ({ ...p, isOpen: false }));
     }
@@ -2719,6 +2823,14 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
 
     isDraggingRef.current = true;
     hasDraggedRef.current = false;
+    pendingDragCaretRef.current = null;
+    prevSelectedPagesRef.current = new Set();
+    pageRectsCacheRef.current = pages.map((_, i) => {
+      const c = canvasRefs.current[i];
+      if (!c) return { index: i, top: 0, bottom: 0, left: 0, right: 0 };
+      const r = c.getBoundingClientRect();
+      return { index: i, top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+    });
     const rect = e.currentTarget.getBoundingClientRect();
     const clickX = (e.clientX - rect.left) / zoomFactor;
     const clickY = (e.clientY - rect.top) / zoomFactor;
@@ -2971,16 +3083,31 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       let clickY = 0;
       let foundPage = false;
 
-      for (let i = 0; i < pages.length; i++) {
-        const canvas = canvasRefs.current[i];
-        if (!canvas) continue;
-        const rect = canvas.getBoundingClientRect();
-        if (e.clientY >= rect.top && e.clientY <= rect.bottom + 20) {
-          targetPageIdx = i;
-          clickX = (e.clientX - rect.left) / zoomFactor;
-          clickY = (e.clientY - rect.top) / zoomFactor;
-          foundPage = true;
-          break;
+      const pRects = pageRectsCacheRef.current;
+      if (pRects && pRects.length > 0) {
+        for (let i = 0; i < pRects.length; i++) {
+          const pr = pRects[i];
+          if (e.clientY >= pr.top && e.clientY <= pr.bottom + 20) {
+            targetPageIdx = i;
+            clickX = (e.clientX - pr.left) / zoomFactor;
+            clickY = (e.clientY - pr.top) / zoomFactor;
+            foundPage = true;
+            break;
+          }
+        }
+        if (!foundPage) {
+          if (e.clientY < pRects[0].top) {
+            targetPageIdx = 0;
+            clickX = (e.clientX - pRects[0].left) / zoomFactor;
+            clickY = 0;
+            foundPage = true;
+          } else {
+            const lastIdx = pRects.length - 1;
+            targetPageIdx = lastIdx;
+            clickX = (e.clientX - pRects[lastIdx].left) / zoomFactor;
+            clickY = (pRects[lastIdx].bottom - pRects[lastIdx].top) / zoomFactor;
+            foundPage = true;
+          }
         }
       }
 
@@ -2998,16 +3125,31 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       const currentPos = { ...engine.caret };
 
       engine.setSelection(dragStartPosRef.current, currentPos);
-      setCaret(hit);
-      syncTableState();
+      pendingDragCaretRef.current = hit;
 
       if (selectionRafRef.current === null) {
         selectionRafRef.current = requestAnimationFrame(() => {
           selectionRafRef.current = null;
-          pages.forEach((page, idx) => {
+
+          // Only repaint pages that contain or previously contained selection highlights
+          const currentPages = new Set<number>();
+          const selRects = engine.getSelectionRects();
+          for (let s = 0; s < selRects.length; s++) {
+            currentPages.add(selRects[s].page_index);
+          }
+          currentPages.add(targetPageIdx);
+          if (dragStartPosRef.current) {
+            const startPage = engine.getPageOfBlock(dragStartPosRef.current.block_idx) - 1;
+            if (startPage >= 0) currentPages.add(startPage);
+          }
+
+          const toRedraw = new Set([...prevSelectedPagesRef.current, ...currentPages]);
+          toRedraw.forEach((idx) => {
+            const page = pages[idx];
             const canvas = canvasRefs.current[idx];
-            if (canvas) renderPageCanvas(page, canvas);
+            if (page && canvas) renderPageCanvas(page, canvas);
           });
+          prevSelectedPagesRef.current = currentPages;
         });
       }
     };
@@ -3042,10 +3184,33 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
           cancelAnimationFrame(selectionRafRef.current);
           selectionRafRef.current = null;
         }
-        pages.forEach((page, idx) => {
-          const canvas = canvasRefs.current[idx];
-          if (canvas) renderPageCanvas(page, canvas);
-        });
+        if (pendingDragCaretRef.current) {
+          setCaret(pendingDragCaretRef.current);
+          pendingDragCaretRef.current = null;
+        }
+
+        const engine = TauriDocxService.getEngine(splitTabId);
+        const selRects = engine.getSelectionRects();
+        const currentPages = new Set<number>();
+        for (let s = 0; s < selRects.length; s++) {
+          currentPages.add(selRects[s].page_index);
+        }
+        const toRedraw = new Set([...prevSelectedPagesRef.current, ...currentPages]);
+        if (toRedraw.size === 0) {
+          pages.forEach((page, idx) => {
+            const canvas = canvasRefs.current[idx];
+            if (canvas) renderPageCanvas(page, canvas);
+          });
+        } else {
+          toRedraw.forEach((idx) => {
+            const page = pages[idx];
+            const canvas = canvasRefs.current[idx];
+            if (page && canvas) renderPageCanvas(page, canvas);
+          });
+        }
+        prevSelectedPagesRef.current = new Set();
+        pageRectsCacheRef.current = [];
+
         notifySelectionChange();
         syncTableState();
         updateMiniToolbar();
@@ -3066,6 +3231,10 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
 
   // Click to place caret or open spelling suggestions
   const handlePageDoubleClick = (e: React.MouseEvent<HTMLDivElement>, pageIndex: number) => {
+    if (isAiLoading) {
+      e.preventDefault();
+      return;
+    }
     const rect = e.currentTarget.getBoundingClientRect();
     const clickX = (e.clientX - rect.left) / zoomFactor;
     const clickY = (e.clientY - rect.top) / zoomFactor;
@@ -3112,6 +3281,10 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
   };
 
   const handlePageClick = async (e: React.MouseEvent<HTMLDivElement>, pageIdx: number) => {
+    if (isAiLoading) {
+      e.preventDefault();
+      return;
+    }
     if (contextMenu.isOpen) {
       setContextMenu((p) => ({ ...p, isOpen: false }));
     }
@@ -3459,6 +3632,25 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
 
   // Keyboard Input Handler (Typing, Backspace, Enter, Arrows, Shortcuts)
   const handleKeyDown = async (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isAiLoading) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (aiPendingDiff) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleRejectAiDiff();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleAcceptAiDiff();
+        return;
+      }
+    }
     if (isDocumentProtected) {
       const isNav = [
         'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
@@ -3694,40 +3886,87 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       }
     }
 
-    if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      const res = TauriDocxService.moveCaret('left');
+    const handleNavKey = (dir: 'left' | 'right' | 'up' | 'down' | 'home' | 'end', isShift: boolean) => {
+      const engine = TauriDocxService.getEngine(splitTabId);
+      const hadSelection = Boolean(engine.selection);
+      const prevRects = hadSelection ? engine.getSelectionRects() : [];
+
+      let anchor = engine.selection ? { ...engine.selection.start } : null;
+      if (isShift && !anchor) {
+        anchor = {
+          block_idx: engine.caret.block_idx,
+          run_idx: engine.caret.run_idx,
+          char_offset: engine.caret.char_offset,
+          table_cell: engine.caret.table_cell ? { ...engine.caret.table_cell } : undefined,
+        };
+      }
+
+      const res = TauriDocxService.moveCaret(dir);
       setCaret(res);
       syncTableState();
-      setPages([...TauriDocxService.getEngine().pages]);
       setIsCaretVisible(true);
+
+      if (isShift && anchor) {
+        const newPos = {
+          block_idx: engine.caret.block_idx,
+          run_idx: engine.caret.run_idx,
+          char_offset: engine.caret.char_offset,
+          table_cell: engine.caret.table_cell ? { ...engine.caret.table_cell } : undefined,
+        };
+        engine.setSelection(anchor, newPos);
+        notifySelectionChange();
+        updateMiniToolbar();
+
+        const currentRects = engine.getSelectionRects();
+        const dirtyPages = new Set<number>();
+        for (const r of prevRects) dirtyPages.add(r.page_index);
+        for (const r of currentRects) dirtyPages.add(r.page_index);
+        dirtyPages.add(res.page_index);
+
+        dirtyPages.forEach((idx) => {
+          const p = pages[idx];
+          const c = canvasRefs.current[idx];
+          if (p && c) {
+            (renderPageCanvasRef.current || renderPageCanvas)(p, c);
+          }
+        });
+      } else if (hadSelection) {
+        engine.clearSelection();
+        notifySelectionChange();
+        updateMiniToolbar();
+
+        const dirtyPages = new Set<number>();
+        for (const r of prevRects) dirtyPages.add(r.page_index);
+        dirtyPages.add(res.page_index);
+
+        dirtyPages.forEach((idx) => {
+          const p = pages[idx];
+          const c = canvasRefs.current[idx];
+          if (p && c) {
+            (renderPageCanvasRef.current || renderPageCanvas)(p, c);
+          }
+        });
+      }
+    };
+
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      handleNavKey('left', e.shiftKey);
       return;
     }
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      const res = TauriDocxService.moveCaret('right');
-      setCaret(res);
-      syncTableState();
-      setPages([...TauriDocxService.getEngine().pages]);
-      setIsCaretVisible(true);
+      handleNavKey('right', e.shiftKey);
       return;
     }
     if (e.key === 'ArrowUp') {
       e.preventDefault();
-      const res = TauriDocxService.moveCaret('up');
-      setCaret(res);
-      syncTableState();
-      setPages([...TauriDocxService.getEngine().pages]);
-      setIsCaretVisible(true);
+      handleNavKey('up', e.shiftKey);
       return;
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      const res = TauriDocxService.moveCaret('down');
-      setCaret(res);
-      syncTableState();
-      setPages([...TauriDocxService.getEngine().pages]);
-      setIsCaretVisible(true);
+      handleNavKey('down', e.shiftKey);
       return;
     }
     if (e.key === 'Escape') {
@@ -3744,18 +3983,12 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
     }
     if (e.key === 'Home') {
       e.preventDefault();
-      const res = TauriDocxService.moveCaret('home');
-      setCaret(res);
-      syncTableState();
-      setIsCaretVisible(true);
+      handleNavKey('home', e.shiftKey);
       return;
     }
     if (e.key === 'End') {
       e.preventDefault();
-      const res = TauriDocxService.moveCaret('end');
-      setCaret(res);
-      syncTableState();
-      setIsCaretVisible(true);
+      handleNavKey('end', e.shiftKey);
       return;
     }
 
@@ -3801,7 +4034,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       syncContentFromPages(res.pages, true);
       useDocumentStore.getState().setHasUnsavedChanges(true);
       setIsCaretVisible(true);
-      useDocumentStore.getState().refreshHistory();
+      triggerRefreshHistory(false);
       if (state.isTrackChangesActive && !state.isTrackChangesPaused) {
         const docRevs = TauriDocxService.getTrackedRevisionsFromDoc(splitTabId);
         if (docRevs && docRevs.length > 0) {
@@ -3812,10 +4045,30 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
           });
         }
       }
+      const backspaceActiveIdx = res.caret.page_index;
+      const backspaceCanvas = canvasRefs.current[backspaceActiveIdx];
+      if (backspaceCanvas && res.pages[backspaceActiveIdx]) {
+        if (renderPageCanvasRef.current) {
+          renderPageCanvasRef.current(res.pages[backspaceActiveIdx], backspaceCanvas);
+        } else {
+          renderPageCanvas(res.pages[backspaceActiveIdx], backspaceCanvas);
+        }
+      }
       requestAnimationFrame(() => {
+        const visible = visiblePagesRef.current;
+        const pageCountChanged = res.pages.length !== pages.length;
         res.pages.forEach((p, idx) => {
-          const c = canvasRefs.current[idx];
-          if (c) renderPageCanvas(p, c);
+          if (!pageCountChanged && idx === backspaceActiveIdx) return;
+          if (res.pages.length <= 3 || visible.has(idx) || idx >= backspaceActiveIdx) {
+            const c = canvasRefs.current[idx];
+            if (c) {
+              if (renderPageCanvasRef.current) {
+                renderPageCanvasRef.current(p, c);
+              } else {
+                renderPageCanvas(p, c);
+              }
+            }
+          }
         });
       });
     } else if (e.key === 'Delete') {
@@ -3860,7 +4113,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       syncContentFromPages(res.pages, true);
       useDocumentStore.getState().setHasUnsavedChanges(true);
       setIsCaretVisible(true);
-      useDocumentStore.getState().refreshHistory();
+      triggerRefreshHistory(false);
       if (state.isTrackChangesActive && !state.isTrackChangesPaused) {
         const docRevs = TauriDocxService.getTrackedRevisionsFromDoc(splitTabId);
         if (docRevs && docRevs.length > 0) {
@@ -3871,10 +4124,30 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
           });
         }
       }
+      const delActiveIdx = res.caret.page_index;
+      const delCanvas = canvasRefs.current[delActiveIdx];
+      if (delCanvas && res.pages[delActiveIdx]) {
+        if (renderPageCanvasRef.current) {
+          renderPageCanvasRef.current(res.pages[delActiveIdx], delCanvas);
+        } else {
+          renderPageCanvas(res.pages[delActiveIdx], delCanvas);
+        }
+      }
       requestAnimationFrame(() => {
+        const visible = visiblePagesRef.current;
+        const pageCountChanged = res.pages.length !== pages.length;
         res.pages.forEach((p, idx) => {
-          const c = canvasRefs.current[idx];
-          if (c) renderPageCanvas(p, c);
+          if (!pageCountChanged && idx === delActiveIdx) return;
+          if (res.pages.length <= 3 || visible.has(idx) || idx >= delActiveIdx) {
+            const c = canvasRefs.current[idx];
+            if (c) {
+              if (renderPageCanvasRef.current) {
+                renderPageCanvasRef.current(p, c);
+              } else {
+                renderPageCanvas(p, c);
+              }
+            }
+          }
         });
       });
     } else if (e.key === 'Enter') {
@@ -3908,7 +4181,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       syncContentFromPages(res.pages, true);
       useDocumentStore.getState().setHasUnsavedChanges(true);
       setIsCaretVisible(true);
-      useDocumentStore.getState().refreshHistory();
+      triggerRefreshHistory(false);
       if (state.isTrackChangesActive && !state.isTrackChangesPaused) {
         const docRevs = TauriDocxService.getTrackedRevisionsFromDoc(splitTabId);
         if (docRevs && docRevs.length > 0) {
@@ -3919,10 +4192,30 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
           });
         }
       }
+      const enterActiveIdx = res.caret.page_index;
+      const enterCanvas = canvasRefs.current[enterActiveIdx];
+      if (enterCanvas && res.pages[enterActiveIdx]) {
+        if (renderPageCanvasRef.current) {
+          renderPageCanvasRef.current(res.pages[enterActiveIdx], enterCanvas);
+        } else {
+          renderPageCanvas(res.pages[enterActiveIdx], enterCanvas);
+        }
+      }
       requestAnimationFrame(() => {
+        const visible = visiblePagesRef.current;
+        const pageCountChanged = res.pages.length !== pages.length;
         res.pages.forEach((p, idx) => {
-          const c = canvasRefs.current[idx];
-          if (c) renderPageCanvas(p, c);
+          if (!pageCountChanged && idx === enterActiveIdx) return;
+          if (res.pages.length <= 3 || visible.has(idx) || idx >= enterActiveIdx) {
+            const c = canvasRefs.current[idx];
+            if (c) {
+              if (renderPageCanvasRef.current) {
+                renderPageCanvasRef.current(p, c);
+              } else {
+                renderPageCanvas(p, c);
+              }
+            }
+          }
         });
       });
     } else if (e.key === 'Tab') {
@@ -3959,6 +4252,10 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
   };
 
   const handleInput = async (e: React.FormEvent<HTMLTextAreaElement>) => {
+    if (isAiLoading) {
+      e.currentTarget.value = '';
+      return;
+    }
     if (isDocumentProtected) {
       e.currentTarget.value = '';
       return;
@@ -4005,7 +4302,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       syncContentFromPages(res.pages, true);
       useDocumentStore.getState().setHasUnsavedChanges(true);
       setIsCaretVisible(true);
-      useDocumentStore.getState().refreshHistory();
+      triggerRefreshHistory(false);
 
       // Post-capture updated word and register with ReviewService
       if (state.isTrackChangesActive && !state.isTrackChangesPaused) {
@@ -4044,20 +4341,72 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
         }
       }
 
+      // Fast-path immediate active page render for zero-latency keystroke feedback
+      const inputActiveIdx = res.caret.page_index;
+      const inputCanvas = canvasRefs.current[inputActiveIdx];
+      if (inputCanvas && res.pages[inputActiveIdx]) {
+        if (renderPageCanvasRef.current) {
+          renderPageCanvasRef.current(res.pages[inputActiveIdx], inputCanvas);
+        } else {
+          renderPageCanvas(res.pages[inputActiveIdx], inputCanvas);
+        }
+      }
+
       requestAnimationFrame(() => {
+        const visible = visiblePagesRef.current;
+        const pageCountChanged = res.pages.length !== pages.length;
         res.pages.forEach((p, idx) => {
-          const c = canvasRefs.current[idx];
-          if (c) {
-            if (renderPageCanvasRef.current) {
-              renderPageCanvasRef.current(p, c);
-            } else {
-              renderPageCanvas(p, c);
+          if (!pageCountChanged && idx === inputActiveIdx) return;
+          if (res.pages.length <= 3 || visible.has(idx) || idx >= inputActiveIdx) {
+            const c = canvasRefs.current[idx];
+            if (c) {
+              if (renderPageCanvasRef.current) {
+                renderPageCanvasRef.current(p, c);
+              } else {
+                renderPageCanvas(p, c);
+              }
             }
           }
         });
       });
     }
   };
+
+  const [aiPendingDiff, setAiPendingDiff] = useState<AiPendingDiff | null>(null);
+
+  const handleAcceptAiDiff = useCallback(() => {
+    setAiPendingDiff(null);
+  }, []);
+
+  const handleRejectAiDiff = useCallback(() => {
+    setAiPendingDiff((currentDiff) => {
+      if (!currentDiff) return null;
+      try {
+        const engine = TauriDocxService.getEngine(splitTabId);
+        engine.document = currentDiff.previousDoc;
+        engine.caret = currentDiff.previousCaret;
+        engine.selection = currentDiff.previousSelection;
+        engine.refreshLayout();
+
+        const updatedPages = [...engine.pages];
+        setPages(updatedPages);
+        setCaret(engine.getCaretRect());
+        syncContentFromPages(updatedPages);
+        useDocumentStore.getState().setContent(currentDiff.previousContent);
+        useDocumentStore.getState().refreshHistory();
+
+        requestAnimationFrame(() => {
+          updatedPages.forEach((p, idx) => {
+            const c = canvasRefs.current[idx];
+            if (c) renderPageCanvas(p, c);
+          });
+        });
+      } catch (err) {
+        console.warn('handleRejectAiDiff error:', err);
+      }
+      return null;
+    });
+  }, [splitTabId, syncContentFromPages, renderPageCanvas]);
 
   // Complete 100% DocumentCanvasHandle Implementation
   useImperativeHandle(ref, () => ({
@@ -4284,10 +4633,15 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
 
     replaceSelection: async (html: string) => {
       try {
+        const clean = html ? html.trim() : '';
+        if (!clean) {
+          console.warn('replaceSelection aborted: replacement HTML is empty');
+          return;
+        }
         if (TauriDocxService.getEngine().selection) {
           TauriDocxService.getEngine().deleteSelection();
         }
-        const updatedPages = await TauriDocxService.insertHtml(html);
+        const updatedPages = await TauriDocxService.insertHtml(clean);
         setPages([...updatedPages]);
         setCaret(TauriDocxService.getEngine().getCaretRect());
         syncContentFromPages(updatedPages);
@@ -4302,6 +4656,144 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       } catch (err) {
         console.warn('replaceSelection:', err);
       }
+    },
+
+    insertAiOutput: async (html: string, mode: 'insert' | 'replace' = 'insert') => {
+      try {
+        const clean = html ? html.trim() : '';
+        if (!clean) {
+          console.warn('insertAiOutput aborted: HTML is empty');
+          return;
+        }
+
+        const engine = TauriDocxService.getEngine(splitTabId);
+
+        // 1. Snapshot previous state with deep cloning
+        const previousDoc = JSON.parse(JSON.stringify(engine.document));
+        const previousCaret = JSON.parse(JSON.stringify(engine.caret));
+        const previousSelection = engine.selection ? JSON.parse(JSON.stringify(engine.selection)) : null;
+        const previousContent = useDocumentStore.getState().content;
+
+        // 2. Identify start block index and block count before insertion
+        const blocksBefore = engine.document.body.length;
+        let startBlockIdx = engine.caret.block_idx;
+
+        if (mode === 'replace' && engine.selection) {
+          startBlockIdx = Math.min(engine.selection.start.block_idx, engine.selection.end.block_idx);
+          engine.deleteSelection();
+        }
+
+        // 3. Execute insertion into DOCX engine
+        const updatedPages = await TauriDocxService.insertHtml(clean);
+        const blocksAfter = engine.document.body.length;
+        const deltaBlocks = Math.max(0, blocksAfter - blocksBefore);
+        const endBlockIdx = startBlockIdx + deltaBlocks;
+
+        setPages([...updatedPages]);
+        setCaret(engine.getCaretRect());
+        syncContentFromPages(updatedPages);
+        setIsCaretVisible(true);
+
+        requestAnimationFrame(() => {
+          updatedPages.forEach((p, idx) => {
+            const c = canvasRefs.current[idx];
+            if (c) renderPageCanvas(p, c);
+          });
+        });
+
+        useDocumentStore.getState().refreshHistory();
+
+        // 4. Calculate bounding box of the whole edited part across affected pages
+        const rects: AiDiffRect[] = [];
+        for (const page of updatedPages) {
+          const affectedItems = page.items.filter((it: any) => {
+            if (it.block_idx === undefined || it.block_idx === null) return false;
+            return it.block_idx >= startBlockIdx && it.block_idx <= endBlockIdx;
+          });
+
+          if (affectedItems.length > 0) {
+            let minX = Infinity;
+            let maxX = -Infinity;
+            let minY = Infinity;
+            let maxY = -Infinity;
+
+            for (const it of affectedItems) {
+              const anyIt = it as any;
+              const itemX = anyIt.x !== undefined ? anyIt.x : Math.min(anyIt.x1 ?? Infinity, anyIt.x2 ?? Infinity);
+              const itemY = anyIt.y !== undefined ? anyIt.y : Math.min(anyIt.y1 ?? Infinity, anyIt.y2 ?? Infinity);
+              const w = anyIt.width_px || anyIt.width || (anyIt.x2 !== undefined && anyIt.x1 !== undefined ? Math.abs(anyIt.x2 - anyIt.x1) : 0);
+              const h = anyIt.height_px || anyIt.height || (anyIt.y2 !== undefined && anyIt.y1 !== undefined ? Math.abs(anyIt.y2 - anyIt.y1) : 0);
+              if (itemX !== Infinity && itemY !== Infinity) {
+                minX = Math.min(minX, itemX);
+                maxX = Math.max(maxX, itemX + w);
+                minY = Math.min(minY, itemY);
+                maxY = Math.max(maxY, itemY + h);
+              }
+            }
+
+            if (minX !== Infinity && maxX > minX && maxY > minY) {
+              const padX = 14;
+              const padY = 10;
+              const boxX = Math.max(12, minX - padX);
+              const boxY = Math.max(12, minY - padY);
+              const boxW = Math.min(page.width_px - boxX - 12, (maxX - minX) + (padX * 2));
+              const boxH = (maxY - minY) + (padY * 2);
+
+              rects.push({
+                pageIndex: page.page_index,
+                x: boxX,
+                y: boxY,
+                width: boxW,
+                height: boxH,
+              });
+            }
+          }
+        }
+
+        // Fallback if no specific block items found (e.g. inline insert)
+        if (rects.length === 0) {
+          const caretRect = engine.getCaretRect();
+          const page = updatedPages.find((p) => p.page_index === caretRect.page_index) || updatedPages[0];
+          rects.push({
+            pageIndex: caretRect.page_index,
+            x: Math.max(20, caretRect.x - 20),
+            y: Math.max(20, caretRect.y - 12),
+            width: Math.min(page.width_px - 40, 240),
+            height: Math.max(40, caretRect.height + 24),
+          });
+        }
+
+        setAiPendingDiff({
+          id: `ai-diff-${Date.now()}`,
+          previousDoc,
+          previousCaret,
+          previousSelection,
+          previousContent,
+          rects,
+          startBlockIdx,
+          endBlockIdx,
+          timestamp: Date.now(),
+        });
+
+        // Smooth scroll the target page into view so the green box is immediately visible
+        if (rects.length > 0) {
+          const firstRect = rects[0];
+          const pageEl = pageSheetRefs.current[firstRect.pageIndex];
+          if (pageEl) {
+            pageEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }
+      } catch (err) {
+        console.warn('insertAiOutput error:', err);
+      }
+    },
+
+    acceptAiDiff: () => {
+      handleAcceptAiDiff();
+    },
+
+    rejectAiDiff: () => {
+      handleRejectAiDiff();
     },
 
     insertTable: async (rows: number, cols: number, stylePreset?: string) => {
@@ -5804,7 +6296,7 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
   // Web Layout View (Dedicated full-height responsive viewport)
   if (viewMode === 'web') {
     return (
-      <div className="flex-1 flex flex-col h-full overflow-hidden transition-colors duration-200 bg-canvas-bg">
+      <div className="flex-1 flex flex-col h-full overflow-hidden transition-colors duration-200 bg-canvas-bg relative">
         {/* Sticky Web Layout Viewport Toolbar */}
         <WebLayoutToolbar
           webViewport={webViewport}
@@ -5827,11 +6319,13 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
           >
             <div
               ref={webEditorRef}
-              contentEditable
+              contentEditable={!isAiLoading}
               suppressContentEditableWarning
               onInput={handleWebInput}
               onBlur={handleWebBlur}
-              className="web-layout-content doc-html-content focus:outline-none min-h-[500px] text-[15px] leading-relaxed select-text"
+              className={`web-layout-content doc-html-content focus:outline-none min-h-[500px] text-[15px] leading-relaxed select-text ${
+                isAiLoading ? 'pointer-events-none opacity-85' : ''
+              }`}
               dangerouslySetInnerHTML={{ __html: webHtmlContent }}
             />
           </div>
@@ -5907,7 +6401,6 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
         inputRef.current?.focus();
       }}
     >
-
       {/* Immersive Learning Tools Header Bar */}
       {isImmersiveLearningActive && (
         <div className="w-full bg-titlebar-bg text-titlebar-text border-b border-titlebar-border px-4 py-2 flex flex-wrap items-center justify-between text-xs shrink-0 mb-4 shadow-md z-30 no-print">
@@ -6190,6 +6683,75 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
                   </div>
                 )}
 
+                {/* AI Output Review: Big Green Box & Floating Action Buttons */}
+                {aiPendingDiff &&
+                  aiPendingDiff.rects
+                    .filter((r) => r.pageIndex === page.page_index)
+                    .map((r, rIdx) => {
+                      const isNearTop = r.y < 46;
+                      return (
+                        <div
+                          key={`ai-diff-overlay-${r.pageIndex}-${rIdx}`}
+                          className="absolute z-30 transition-all duration-200 animate-in fade-in zoom-in-95 pointer-events-none no-print"
+                          style={{
+                            left: `${r.x}px`,
+                            top: `${r.y}px`,
+                            width: `${r.width}px`,
+                            height: `${r.height}px`,
+                          }}
+                        >
+                          {/* Big Green Box Surrounding the Whole Edited Part */}
+                          <div className="w-full h-full rounded-xl border-2 border-emerald-500 bg-emerald-500/10 dark:bg-emerald-500/15 shadow-[0_0_20px_rgba(16,185,129,0.22)] ring-2 ring-emerald-400/30 transition-all pointer-events-none" />
+
+                          {/* Floating Controls: Accept & Reject Buttons and AI Badge (shown on top rect) */}
+                          {rIdx === 0 && (
+                            <div
+                              className={`absolute left-0 right-0 flex items-center justify-between px-1 pointer-events-auto select-none z-50 ${
+                                isNearTop ? 'top-2 right-2 justify-end gap-2' : '-top-9'
+                              }`}
+                            >
+                              {!isNearTop && (
+                                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-700 text-white text-[11px] font-sans font-semibold shadow-md border border-emerald-600">
+                                  <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+                                  <span>AI Generated Output</span>
+                                </div>
+                              )}
+
+                              <div className="flex items-center gap-2 ml-auto shadow-xl rounded-lg p-0.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border border-emerald-500/40">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    e.preventDefault();
+                                    handleAcceptAiDiff();
+                                  }}
+                                  className="flex items-center gap-1.5 px-3 py-1 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-semibold text-xs rounded-md shadow-sm transition-all cursor-pointer"
+                                  title="Accept changes (Keep new AI text)"
+                                >
+                                  <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                                  <span>Accept</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    e.preventDefault();
+                                    handleRejectAiDiff();
+                                  }}
+                                  className="flex items-center gap-1.5 px-3 py-1 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/80 active:scale-95 text-rose-700 dark:text-rose-300 font-semibold text-xs rounded-md shadow-sm border border-rose-200 dark:border-rose-800 transition-all cursor-pointer"
+                                  title="Reject changes (Revert back to previous state)"
+                                >
+                                  <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                                  <span>Reject</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
                 {/* Tracked Revision Word-Style Pinpoint Focus Overlay */}
                 {activeRevisionFocus &&
                   activeRevisionFocus.rect &&
@@ -6264,7 +6826,9 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
                     ref={inputRef}
                     id="native-docx-caret-input"
                     data-native-docx-caret="true"
-                    className="native-docx-caret-input absolute opacity-0 resize-none p-0 m-0 border-0 outline-none z-20 cursor-text no-print"
+                    disabled={isAiLoading}
+                    readOnly={isAiLoading}
+                    className="native-docx-caret-input absolute opacity-0 resize-none p-0 m-0 border-0 outline-none z-20 cursor-text no-print disabled:pointer-events-none"
                     style={{
                       left: `${caret.x}px`,
                       top: `${caret.y}px`,
@@ -6278,8 +6842,8 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
                   />
                 )}
 
-                {/* Blinking Native Caret */}
-                {caret.page_index === page.page_index && isCaretVisible && (
+                {/* Blinking Native Caret (hidden while AI is generating on selection) */}
+                {caret.page_index === page.page_index && isCaretVisible && !isAiLoading && (
                   <div
                     className="absolute bg-brand-primary pointer-events-none z-10 no-print"
                     style={{
@@ -6627,6 +7191,6 @@ export const DocumentCanvas = forwardRef<DocumentCanvasHandle, DocumentCanvasPro
       />
     </div>
   );
-});
+}));
 
 DocumentCanvas.displayName = 'DocumentCanvas';

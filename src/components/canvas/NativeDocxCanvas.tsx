@@ -20,6 +20,7 @@ import { ImageOverlay } from './overlays/ImageOverlay';
 import { SmartArtOverlay } from './overlays/SmartArtOverlay';
 import { SpellingPopover } from './SpellingPopover';
 import { useSpellCheck } from '../../hooks/useSpellCheck';
+import { evaluateMergeText } from '../../lib/mailMergeEngine';
 
 interface WordBoundingBox {
   word: string;
@@ -45,6 +46,7 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     isMergeFieldHighlighted,
     recipients,
     currentRecipientIndex,
+    fieldMappings,
   } = useDocumentStore();
 
   const [pages, setPages] = useState<PageDisplayList[]>([]);
@@ -279,25 +281,8 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
           // Mail Merge text substitution if Preview Results is active
           let renderedText = item.text;
           const currentRec = recipients[currentRecipientIndex] || recipients[0];
-          if (isPreviewResultsActive && currentRec && renderedText.includes('«')) {
-            if (renderedText.includes('«AddressBlock»')) {
-              const addr = `${currentRec.firstName || ''} ${currentRec.lastName || ''}, ${currentRec.address1 || ''}, ${currentRec.city || ''}`;
-              renderedText = renderedText.replace(/«AddressBlock»/g, addr);
-            }
-            if (renderedText.includes('«GreetingLine»')) {
-              const greet = `Dear ${currentRec.title ? currentRec.title + ' ' : ''}${currentRec.firstName || ''} ${currentRec.lastName || ''},`;
-              renderedText = renderedText.replace(/«GreetingLine»/g, greet);
-            }
-            renderedText = renderedText.replace(/«([^»]+)»/g, (_, fieldName) => {
-              const key = fieldName.toLowerCase().replace(/[^a-z0-9]/g, '');
-              const matchedKey = Object.keys(currentRec).find(
-                (k) => k.toLowerCase().replace(/[^a-z0-9]/g, '') === key
-              );
-              if (matchedKey && currentRec[matchedKey] !== undefined) {
-                return String(currentRec[matchedKey]);
-              }
-              return `«${fieldName}»`;
-            });
+          if (isPreviewResultsActive && currentRec && (renderedText.includes('«') || renderedText.includes('data-merge-field'))) {
+            renderedText = evaluateMergeText(renderedText, currentRec, currentRecipientIndex, recipients.length, fieldMappings);
           }
 
           const renderedWidth = renderedText !== item.text ? ctx.measureText(renderedText).width : item.width_px;
@@ -394,6 +379,7 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
       isMergeFieldHighlighted,
       recipients,
       currentRecipientIndex,
+      fieldMappings,
     ]
   );
 

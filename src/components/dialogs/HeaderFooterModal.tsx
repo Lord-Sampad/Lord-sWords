@@ -111,19 +111,17 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs select-none">
       <div className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 rounded-xl shadow-2xl border border-slate-300 dark:border-[#383838] w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]">
         {/* Titlebar */}
-        <div className="bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white px-5 py-3 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-6 h-6 rounded-md bg-white/20 flex items-center justify-center">
-              <FileText className="w-4 h-4 text-white" />
-            </div>
+        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-2.5 flex items-center justify-between shrink-0 select-none">
+          <div className="flex items-center gap-2">
+            <FileText className="w-4 h-4 text-brand-primary shrink-0" />
             <div>
-              <h3 className="font-semibold text-sm">Header & Footer Design & Formatting</h3>
-              <p className="text-[11px] text-white/80">Microsoft Word 365 Document Structure</p>
+              <h3 className="font-semibold text-xs tracking-wide">Header & Footer Design & Formatting</h3>
+              <p className="text-[10.5px] text-dialog-text-muted">Document Structure & Layout</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1 hover:bg-white/20 rounded-md transition text-white/80 hover:text-white"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
             title="Close"
           >
             <X className="w-4 h-4" />

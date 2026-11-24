@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Ruler,
   ChevronDown,
@@ -13,14 +14,31 @@ import { TabStopItem } from '../../types/document';
 
 export const HorizontalRuler: React.FC = () => {
   const {
-    metadata,
+    margins,
+    pageSize,
+    orientation,
+    zoom,
     isRulerVisible,
     toggleRuler,
     setMargins,
     tabStops,
     setTabStops,
     setPageSetupDialogOpen,
-  } = useDocumentStore();
+  } = useDocumentStore(
+    useShallow((s) => ({
+      margins: s.metadata.margins,
+      pageSize: s.metadata.pageSize,
+      orientation: s.metadata.orientation,
+      zoom: s.metadata.zoom,
+      isRulerVisible: s.isRulerVisible,
+      toggleRuler: s.toggleRuler,
+      setMargins: s.setMargins,
+      tabStops: s.tabStops,
+      setTabStops: s.setTabStops,
+      setPageSetupDialogOpen: s.setPageSetupDialogOpen,
+    }))
+  );
+  const metadata = useMemo(() => ({ margins, pageSize, orientation, zoom }), [margins, pageSize, orientation, zoom]);
 
   // Unit of measurement: 'in' (inches) or 'cm' (centimeters)
   const [unit, setUnit] = useState<'in' | 'cm'>('in');

@@ -30,6 +30,8 @@ import {
   Play,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { useShallow } from 'zustand/react/shallow';
+import { useCopilotStore } from '../../../store/copilotStore';
 import { translateWithGoogleTranslate } from '../../../services/aiService';
 import { TauriDocxService } from '../../../services/tauriDocxService';
 import { reviewService } from '../../../services/reviewService';
@@ -49,7 +51,6 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
     spellErrorCount,
     setSpellingDialogOpen,
     setStatsOpen,
-    content,
     setCopilotOpen,
     setTranslatorPaneOpen,
     isSpellCheckEnabled,
@@ -80,7 +81,43 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
     activeTabId,
     showMessageBox,
     setCommentModalOpen,
-  } = useDocumentStore();
+  } = useDocumentStore(
+    useShallow((s) => ({
+      spellErrorCount: s.spellErrorCount,
+      setSpellingDialogOpen: s.setSpellingDialogOpen,
+      setStatsOpen: s.setStatsOpen,
+      setCopilotOpen: s.setCopilotOpen,
+      setTranslatorPaneOpen: s.setTranslatorPaneOpen,
+      isSpellCheckEnabled: s.isSpellCheckEnabled,
+      toggleSpellCheck: s.toggleSpellCheck,
+      isTrackChangesActive: s.isTrackChangesActive,
+      toggleTrackChanges: s.toggleTrackChanges,
+      isTrackChangesPaused: s.isTrackChangesPaused,
+      togglePauseTrackChanges: s.togglePauseTrackChanges,
+      trackedRevisions: s.trackedRevisions,
+      activeRevisionId: s.activeRevisionId,
+      setActiveRevisionId: s.setActiveRevisionId,
+      acceptRevision: s.acceptRevision,
+      rejectRevision: s.rejectRevision,
+      acceptAllRevisions: s.acceptAllRevisions,
+      rejectAllRevisions: s.rejectAllRevisions,
+      isReviewingPaneOpen: s.isReviewingPaneOpen,
+      toggleReviewingPane: s.toggleReviewingPane,
+      setReviewingPaneOpen: s.setReviewingPaneOpen,
+      isDocumentProtected: s.isDocumentProtected,
+      setRestrictEditingDialogOpen: s.setRestrictEditingDialogOpen,
+      setCompareDialogOpen: s.setCompareDialogOpen,
+      setAccessibilityDialogOpen: s.setAccessibilityDialogOpen,
+      setThesaurusDialogOpen: s.setThesaurusDialogOpen,
+      isCommentsVisible: s.isCommentsVisible,
+      toggleCommentsVisible: s.toggleCommentsVisible,
+      activeCommentId: s.activeCommentId,
+      setActiveCommentId: s.setActiveCommentId,
+      activeTabId: s.activeTabId,
+      showMessageBox: s.showMessageBox,
+      setCommentModalOpen: s.setCommentModalOpen,
+    }))
+  );
 
   // Speech (Read Aloud) State
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -130,9 +167,10 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
       return;
     }
 
+    const curContent = useDocumentStore.getState().content;
     const textToSpeak = selectedText && selectedText.trim().length > 0
       ? selectedText
-      : (content?.replace(/<[^>]+>/g, ' ').trim() || 'Your document is ready for review.');
+      : (curContent?.replace(/<[^>]+>/g, ' ').trim() || 'Your document is ready for review.');
 
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(textToSpeak);
@@ -584,6 +622,7 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
                         setTranslatorPaneOpen(true, 'selection');
                         return;
                       }
+                      useCopilotStore.getState().startGenerating(`Translating to ${l.name}...`, undefined, selectedText);
                       try {
                         const res = await translateWithGoogleTranslate(selectedText, l.code);
                         if (onExecuteCommand) {
@@ -591,6 +630,8 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
                         }
                       } catch {
                         setTranslatorPaneOpen(true, 'selection');
+                      } finally {
+                        useCopilotStore.getState().stopGenerating();
                       }
                     }}
                     className="w-full px-3 py-1.5 text-left hover:bg-slate-100 flex items-center justify-between text-xs cursor-pointer"

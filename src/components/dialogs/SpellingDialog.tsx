@@ -13,6 +13,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
+import { useCopilotStore } from '../../store/copilotStore';
 import { useSpellCheck } from '../../hooks/useSpellCheck';
 
 export const SpellingDialog: React.FC = () => {
@@ -87,14 +88,14 @@ export const SpellingDialog: React.FC = () => {
     >
       <div className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-full max-w-xl overflow-hidden flex flex-col max-h-[85vh]">
         {/* Header */}
-        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-3 flex items-center justify-between">
+        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-2.5 flex items-center justify-between select-none">
           <div className="flex items-center gap-2">
-            <BookOpen className="w-5 h-5 text-brand-primary" />
-            <h2 className="font-semibold text-sm text-dialog-text">Editor: Proofing & Spellcheck</h2>
+            <BookOpen className="w-4 h-4 text-brand-primary" />
+            <h2 className="font-semibold text-xs tracking-wide text-dialog-header-text">Editor: Proofing & Spellcheck</h2>
           </div>
           <button
             onClick={() => setSpellingDialogOpen(false)}
-            className="p-1 hover:bg-surface-hover rounded transition text-dialog-text-muted hover:text-dialog-text cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
             title="Close"
           >
             <X className="w-4 h-4" />
@@ -323,9 +324,24 @@ export const SpellingDialog: React.FC = () => {
 
         {/* Footer */}
         <div className="bg-dialog-footer-bg border-t border-dialog-footer-border px-4 py-2.5 flex items-center justify-between">
-          <span className="text-[11px] text-dialog-text-muted">
-            Lord's Word Real-time Lexicon Engine
-          </span>
+          <button
+            onClick={() => {
+              setSpellingDialogOpen(false);
+              useDocumentStore.getState().setCopilotOpen(true);
+              useCopilotStore.getState().triggerAction({
+                id: `proofread-${Date.now()}`,
+                action: 'proofread',
+                prompt: 'Proofread text for grammatical and phonetic errors, suggest corrections, and provide tone line enhancements',
+                label: 'Proofread',
+                outputMode: 'sidepane',
+              });
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-semibold transition cursor-pointer shadow-2xs"
+            title="Search for grammatical and phonetic errors, suggest corrections, and improve line flow and tone"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span>Deep Proofread with AI</span>
+          </button>
           <button
             onClick={() => setSpellingDialogOpen(false)}
             className="px-4 py-1.5 bg-brand-primary hover:bg-brand-hover text-white text-xs font-medium rounded transition cursor-pointer shadow-xs"

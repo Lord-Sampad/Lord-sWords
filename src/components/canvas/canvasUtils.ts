@@ -1,10 +1,33 @@
 import { SmartArtItem } from '../../types/document';
 import { PageBorderDisplay } from '../../services/tauriDocxService';
 
+export interface AiDiffRect {
+  pageIndex: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface AiPendingDiff {
+  id: string;
+  previousDoc: any;
+  previousCaret: any;
+  previousSelection: any;
+  previousContent: string;
+  rects: AiDiffRect[];
+  startBlockIdx: number;
+  endBlockIdx: number;
+  timestamp: number;
+}
+
 export interface DocumentCanvasHandle {
   executeCommand: (command: string, value?: string) => void;
   insertHtml: (html: string) => void;
   replaceSelection?: (html: string) => void;
+  insertAiOutput?: (html: string, mode?: 'insert' | 'replace') => void;
+  acceptAiDiff?: () => void;
+  rejectAiDiff?: () => void;
   insertTable: (rows: number, cols: number, stylePreset?: string) => void;
   formatTable: (styleName: string, themeColor?: string) => void;
   updateTableStyleOptions: (

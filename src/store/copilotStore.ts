@@ -1,9 +1,19 @@
 import { create } from 'zustand';
+import { TauriDocxService } from '../services/tauriDocxService';
 
 export type CopilotProvider = 'gemini' | 'openai' | 'custom';
 export type CopilotPersona = 'general' | 'executive' | 'academic' | 'creative' | 'legal' | 'technical';
 export type CopilotOutputMode = 'replace' | 'insert' | 'sidepane';
 export type CopilotCreativity = 'precise' | 'balanced' | 'creative';
+
+export interface GeneratingRect {
+  page_index: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  isTableCell?: boolean;
+}
 
 export interface CopilotMessage {
   id: string;
@@ -57,6 +67,7 @@ export interface CopilotPendingAction {
   label: string;
   targetTone?: string;
   outputMode?: CopilotOutputMode;
+  selectedText?: string;
   autoRun?: boolean;
   metadata?: Record<string, any>;
 }
@@ -91,9 +102,12 @@ export interface CopilotStoreState {
   paneWidth: number;
   activeTone: string;
 
-  // Chat conversation
+  // Chat conversation & Background AI Generation State
   messages: CopilotMessage[];
   isLoading: boolean;
+  generatingMessage: string;
+  generatingRects: GeneratingRect[];
+  generatingSelectedText: string;
   pendingAction: CopilotPendingAction | null;
 
   // Actions
@@ -121,7 +135,9 @@ export interface CopilotStoreState {
   addMessage: (msg: Omit<CopilotMessage, 'id' | 'timestamp'>) => string;
   updateMessage: (id: string, updates: Partial<CopilotMessage>) => void;
   clearMessages: () => void;
-  setIsLoading: (loading: boolean) => void;
+  setIsLoading: (loading: boolean, message?: string, rects?: GeneratingRect[]) => void;
+  startGenerating: (message?: string, rects?: GeneratingRect[], selectedText?: string) => void;
+  stopGenerating: () => void;
   triggerAction: (action: CopilotPendingAction) => void;
   clearPendingAction: () => void;
   resetSettings: () => void;
@@ -144,62 +160,16 @@ const DEFAULT_SETTINGS: CopilotSettings = {
     'You are an expert native Microsoft Word Copilot assistant. Return clean, well-formatted HTML snippets using <p>, <h1>, <h2>, <h3>, <ul>, <ol>, <li>, <strong>, <em>, <table>, <tr>, <th>, <td>, <blockquote> suitable for inserting into a document canvas. Do not wrap output in ```html code fences.',
 };
 
-export const DEFAULT_CUSTOM_PROMPTS: CustomPrompt[] = [
-  {
-    id: 'takeaways',
-    title: 'Key Takeaways Callout',
-    description: 'Extract 3-5 high-impact bulleted takeaways in a blue callout card',
-    category: 'analysis',
-    actionType: 'callout',
-    tone: 'Executive',
-    promptTemplate: 'Extract the 3-5 most critical executive takeaways and action conclusions from this text, presented in a styled summary callout box with bullet points.',
-  },
-  {
-    id: 'eli5',
-    title: 'Explain Like I\'m 5',
-    description: 'Demystify complex jargon and explain intuitively with an analogy',
-    category: 'content',
-    actionType: 'explain',
-    tone: 'Casual',
-    promptTemplate: 'Explain this concept in simple, accessible plain English as if explaining to a beginner, avoiding all acronyms and using an intuitive analogy.',
-  },
-  {
-    id: 'faq-converter',
-    title: 'Convert into Q&A FAQ',
-    description: 'Turn narrative text into an engaging 3-question FAQ',
-    category: 'formatting',
-    actionType: 'faq',
-    tone: 'Professional',
-    promptTemplate: 'Convert the primary information in this text into a 3-question Frequently Asked Questions (FAQ) section with clear, bold questions and concise answers.',
-  },
-  {
-    id: 'exec-memo',
-    title: 'Executive Memorandum',
-    description: 'Draft a formal corporate memo with Background and Next Steps',
-    category: 'content',
-    actionType: 'custom',
-    tone: 'Executive',
-    promptTemplate: 'Draft a formal Executive Memorandum (TO, FROM, DATE, SUBJECT; Background; Strategic Rationale; Recommended Decision) synthesized from this text.',
-  },
-  {
-    id: 'metrics-table',
-    title: 'Metrics & Data Matrix',
-    description: 'Extract all metrics, dates, and measurable targets into an HTML table',
-    category: 'analysis',
-    actionType: 'table',
-    tone: 'Professional',
-    promptTemplate: 'Extract all numbers, percentages, financial figures, dates, and quantitative goals from this text into a structured HTML table (Metric, Value, Context, Target).',
-  },
-  {
-    id: 'persuasive-pitch',
-    title: 'Persuasive Pitch Polish',
-    description: 'Sharpen text to convince executive stakeholders',
-    category: 'editing',
-    actionType: 'rewrite',
-    tone: 'Direct',
-    promptTemplate: 'Rewrite this text to be intensely persuasive and compelling for executive decision-makers, emphasizing competitive edge, risk mitigation, and clear ROI.',
-  },
-];
+export const DEFAULT_CUSTOM_PROMPTS: CustomPrompt[] = [];
+
+const LEGACY_PRELOADED_IDS = new Set([
+  'takeaways',
+  'eli5',
+  'faq-converter',
+  'exec-memo',
+  'metrics-table',
+  'persuasive-pitch',
+]);
 
 function loadStoredSettings(): CopilotSettings {
   try {
@@ -222,12 +192,12 @@ function loadStoredCustomPrompts(): CustomPrompt[] {
     const raw = localStorage.getItem(CUSTOM_PROMPTS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.filter((p: any) => p && p.id && !LEGACY_PRELOADED_IDS.has(p.id));
       }
     }
   } catch {}
-  return DEFAULT_CUSTOM_PROMPTS;
+  return [];
 }
 
 function loadStoredWidth(): number {
@@ -289,6 +259,9 @@ export const useCopilotStore = create<CopilotStoreState>((set, get) => ({
   promptDialogConfig: null,
   messages: [],
   isLoading: false,
+  generatingMessage: '',
+  generatingRects: [],
+  generatingSelectedText: '',
   pendingAction: null,
 
   setSettings: (updates: Partial<CopilotSettings>) => {
@@ -399,7 +372,68 @@ export const useCopilotStore = create<CopilotStoreState>((set, get) => ({
 
   clearMessages: () => set({ messages: [], pendingAction: null }),
 
-  setIsLoading: (isLoading) => set({ isLoading }),
+  setIsLoading: (isLoading, message = 'Generating...', rects) => {
+    if (isLoading) {
+      let activeRects = rects || get().generatingRects;
+      let selText = get().generatingSelectedText;
+      if (!activeRects || activeRects.length === 0) {
+        try {
+          const engine = TauriDocxService.getEngine();
+          if (engine) {
+            const currentSelRects = engine.getSelectionRects();
+            if (currentSelRects && currentSelRects.length > 0) {
+              activeRects = currentSelRects.map((r) => ({
+                page_index: r.page_index,
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+                isTableCell: r.isTableCell,
+              }));
+              selText = engine.getSelectedText() || '';
+            } else {
+              const caret = engine.getCaretRect();
+              if (caret) {
+                activeRects = [{
+                  page_index: caret.page_index,
+                  x: caret.x,
+                  y: caret.y,
+                  width: Math.max(120, 240),
+                  height: caret.height || 20,
+                }];
+              }
+            }
+          }
+        } catch (e) {
+          console.warn('Could not snapshot selection rects for AI generation overlay', e);
+        }
+      }
+      set({
+        isLoading: true,
+        generatingMessage: message,
+        generatingRects: activeRects || [],
+        generatingSelectedText: selText || '',
+      });
+    } else {
+      set({
+        isLoading: false,
+        generatingMessage: '',
+        generatingRects: [],
+        generatingSelectedText: '',
+      });
+    }
+  },
+
+  startGenerating: (message = 'Generating...', rects, selectedText) => {
+    get().setIsLoading(true, message, rects);
+    if (selectedText) {
+      set({ generatingSelectedText: selectedText });
+    }
+  },
+
+  stopGenerating: () => {
+    get().setIsLoading(false);
+  },
 
   triggerAction: (action) => set({ pendingAction: action }),
 

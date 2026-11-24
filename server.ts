@@ -139,6 +139,11 @@ app.use("/dicts", express.static(path.resolve(__dirname, "public", "dicts"), {
 }));
 app.use(express.static(path.resolve(__dirname, "public")));
 
+// Directly serve standalone native splashscreen HTML with zero delay
+app.get(["/splashscreen.html", "/splashscreen"], (_req, res) => {
+  res.sendFile(path.resolve(__dirname, "public", "splashscreen.html"));
+});
+
 // Vite middleware in dev or static files in production
 async function startServer() {
   if (process.env.NODE_ENV !== "production") {

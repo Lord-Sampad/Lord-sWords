@@ -92,14 +92,16 @@ export const LinkModal: React.FC<LinkModalProps> = ({
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs select-none">
       <div className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="bg-dialog-header-bg text-dialog-header-text px-4 py-2.5 flex items-center justify-between border-b border-dialog-border">
+        <div className="bg-dialog-header-bg text-dialog-header-text px-4 py-2.5 flex items-center justify-between border-b border-dialog-border select-none">
           <div className="flex items-center gap-2">
-            <div className="w-5 h-5 rounded-full bg-brand-primary/20 flex items-center justify-center">
-              <Link2 className="w-3.5 h-3.5 text-brand-primary" />
-            </div>
-            <span className="font-semibold text-sm text-dialog-text">Insert / Edit Hyperlink</span>
+            <Link2 className="w-4 h-4 text-brand-primary shrink-0" />
+            <span className="font-semibold text-xs tracking-wide text-dialog-header-text">Insert / Edit Hyperlink</span>
           </div>
-          <button onClick={onClose} className="p-1 hover:bg-surface-hover rounded transition text-dialog-text-muted hover:text-dialog-text cursor-pointer">
+          <button
+            onClick={onClose}
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+            title="Close"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>

@@ -50,6 +50,16 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
   const setMailMergeType = useDocumentStore((state) => state.setMailMergeType);
   const setCurrentRecipientIndex = useDocumentStore((state) => state.setCurrentRecipientIndex);
   const setActiveTab = useDocumentStore((state) => state.setActiveTab);
+  const isDialogFromWizard = useDocumentStore((state) => state.isDialogFromWizard);
+  const closeWizardChildDialogAndReopenWizard = useDocumentStore((state) => state.closeWizardChildDialogAndReopenWizard);
+
+  const handleClose = () => {
+    if (isDialogFromWizard) {
+      closeWizardChildDialogAndReopenWizard();
+    } else {
+      setDataImportModalOpen(false);
+    }
+  };
 
   const [activeStep, setActiveStep] = useState<'upload' | 'configure'>('upload');
   const [outputMode, setOutputMode] = useState<'table' | 'chart' | 'mailmerge'>('table');
@@ -269,7 +279,7 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
     setMailMergeType(mailType);
     setCurrentRecipientIndex(0);
     setActiveTab('mailings');
-    setDataImportModalOpen(false);
+    handleClose();
   };
 
   // Live Chart Preview SVG (Safe hook called unconditionally on every render)
@@ -304,28 +314,34 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs select-none animate-in fade-in duration-100 p-4"
-      onClick={() => setDataImportModalOpen(false)}
+      onClick={handleClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="bg-white dark:bg-[#1E1E1E] text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg shadow-2xl w-[860px] max-w-[96vw] max-h-[92vh] flex flex-col overflow-hidden text-xs"
       >
-        {/* Excel Header */}
-        <div className="flex items-center justify-between px-4 py-2.5 bg-[#107C41] text-white shrink-0">
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-dialog-border bg-dialog-header-bg text-dialog-header-text shrink-0 select-none">
           <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded bg-white/20 flex items-center justify-center">
-              <FileSpreadsheet className="w-4 h-4 text-white" />
-            </div>
+            <FileSpreadsheet className="w-4 h-4 text-brand-primary shrink-0" />
             <div>
-              <h2 className="font-semibold text-sm leading-tight">Import Spreadsheet Data</h2>
-              <p className="text-[10.5px] text-emerald-100 leading-tight">
+              <div className="flex items-center gap-2">
+                <h2 className="font-semibold text-xs tracking-wide leading-tight">Import Spreadsheet Data</h2>
+                {isDialogFromWizard && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200 border border-blue-200 dark:border-blue-800">
+                    Mail Merge Wizard
+                  </span>
+                )}
+              </div>
+              <p className="text-[10.5px] text-dialog-text-muted leading-tight">
                 Import from Excel (.xlsx, .xls), CSV, TSV, or OpenDocument (.ods)
               </p>
             </div>
           </div>
           <button
-            onClick={() => setDataImportModalOpen(false)}
-            className="p-1 rounded hover:bg-white/20 text-white/90 hover:text-white transition cursor-pointer"
+            onClick={handleClose}
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            title="Close"
           >
             <X className="w-4 h-4" />
           </button>
@@ -934,7 +950,7 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
         {/* Modal Footer Actions */}
         <div className="flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-[#252526] border-t border-slate-200 dark:border-slate-800 shrink-0">
           <button
-            onClick={() => setDataImportModalOpen(false)}
+            onClick={handleClose}
             className="px-3.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition cursor-pointer font-medium"
           >
             Cancel

@@ -36,6 +36,7 @@ import {
   Code,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { useShallow } from 'zustand/react/shallow';
 import { GoldClipboardIcon } from '../../icons';
 
 export interface HomeTabProps {
@@ -89,7 +90,6 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
     appTheme,
     isDarkCanvas,
     activeFormatting,
-    metadata,
     isFormatPainterActive,
     showFormattingMarks,
     toggleFormattingMarks,
@@ -99,7 +99,22 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
     setStylesPaneOpen,
     setFindReplaceOpen,
     setPageBorderDialogOpen,
-  } = useDocumentStore();
+  } = useDocumentStore(
+    useShallow((s) => ({
+      appTheme: s.appTheme,
+      isDarkCanvas: s.isDarkCanvas,
+      activeFormatting: s.activeFormatting,
+      isFormatPainterActive: s.isFormatPainterActive,
+      showFormattingMarks: s.showFormattingMarks,
+      toggleFormattingMarks: s.toggleFormattingMarks,
+      setClipboardDialogOpen: s.setClipboardDialogOpen,
+      setFontDialogOpen: s.setFontDialogOpen,
+      setParagraphDialogOpen: s.setParagraphDialogOpen,
+      setStylesPaneOpen: s.setStylesPaneOpen,
+      setFindReplaceOpen: s.setFindReplaceOpen,
+      setPageBorderDialogOpen: s.setPageBorderDialogOpen,
+    }))
+  );
 
   const isDarkMode = appTheme === 'dark' || (appTheme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) || isDarkCanvas;
 

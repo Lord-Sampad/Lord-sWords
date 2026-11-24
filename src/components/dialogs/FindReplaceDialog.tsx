@@ -90,14 +90,14 @@ export const FindReplaceDialog: React.FC<FindReplaceProps> = ({
   return (
     <div className="fixed top-36 right-6 z-40 w-92 bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border overflow-hidden select-none animate-in fade-in slide-in-from-right-4 duration-150 no-print">
       {/* Titlebar */}
-      <div className="bg-dialog-header-bg text-dialog-header-text px-3.5 py-2 flex items-center justify-between cursor-move">
+      <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-3.5 py-2 flex items-center justify-between cursor-move select-none">
         <div className="flex items-center gap-2">
-          {activeTab === 'find' ? <Search className="w-3.5 h-3.5" /> : <ReplaceIcon className="w-3.5 h-3.5" />}
+          {activeTab === 'find' ? <Search className="w-3.5 h-3.5 text-brand-primary" /> : <ReplaceIcon className="w-3.5 h-3.5 text-brand-primary" />}
           <span className="font-semibold text-xs tracking-tight">Navigation & Search</span>
         </div>
         <button
           onClick={handleClose}
-          className="p-1 hover:bg-white/20 rounded text-white transition cursor-pointer"
+          className="w-6 h-6 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
           title="Close (Esc)"
         >
           <X className="w-3.5 h-3.5" />

@@ -20,8 +20,6 @@ import { OpenSection } from './sections/OpenSection';
 import { SaveAsSection, SaveAsFormat } from './sections/SaveAsSection';
 import { PrintSection } from './sections/PrintSection';
 import { ShareSection } from './sections/ShareSection';
-import { ExportSection } from './sections/ExportSection';
-import { CloseSection } from './sections/CloseSection';
 import { AccountSection } from './sections/AccountSection';
 import { OptionsSection } from './sections/OptionsSection';
 import { CloseModal } from './sections/CloseModal';
@@ -50,7 +48,7 @@ export const BackstageView: React.FC = () => {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Save As State
-  const [saveAsFileName, setSaveAsFileName] = useState(metadata.title || 'Untitled Document');
+  const [saveAsFileName, setSaveAsFileName] = useState(metadata.title || 'Untitled document');
   const [saveAsFormat, setSaveAsFormat] = useState<SaveAsFormat>('docx');
 
   // Print State
@@ -143,7 +141,7 @@ export const BackstageView: React.FC = () => {
   };
 
   useEffect(() => {
-    setSaveAsFileName(metadata.title || 'Untitled Document');
+    setSaveAsFileName(metadata.title || 'Untitled document');
   }, [metadata.title]);
 
   useEffect(() => {
@@ -213,34 +211,34 @@ export const BackstageView: React.FC = () => {
   };
 
   // Save As Handler
-  const handleExecuteSaveAs = () => {
-    const finalName = saveAsFileName.trim() || 'Document';
+  const handleExecuteSaveAs = async () => {
+    const finalName = saveAsFileName.trim() || 'Untitled document';
     setTitle(finalName);
 
     switch (saveAsFormat) {
       case 'docx':
-        exportToDocx(finalName, TauriDocxService.getEngine().toHtml() || content, {
+        await exportToDocx(finalName, TauriDocxService.getEngine().toHtml() || content, {
           margins: metadata.margins,
           orientation: metadata.orientation as any,
         });
         break;
       case 'pdf':
-        exportToPdf(finalName);
+        await exportToPdf(finalName);
         break;
       case 'odt':
-        exportToOdt(finalName, TauriDocxService.getEngine().toHtml() || content);
+        await exportToOdt(finalName, TauriDocxService.getEngine().toHtml() || content);
         break;
       case 'rtf':
-        exportToRtf(finalName, TauriDocxService.getEngine().toHtml() || content);
+        await exportToRtf(finalName, TauriDocxService.getEngine().toHtml() || content);
         break;
       case 'txt':
-        exportToTxt(finalName, content);
+        await exportToTxt(finalName, content);
         break;
       case 'html':
-        exportToHtml(finalName, TauriDocxService.getEngine().toHtml() || content);
+        await exportToHtml(finalName, TauriDocxService.getEngine().toHtml() || content);
         break;
       case 'md':
-        exportToMarkdown(finalName, TauriDocxService.getEngine().toHtml() || content);
+        await exportToMarkdown(finalName, TauriDocxService.getEngine().toHtml() || content);
         break;
     }
 
@@ -260,7 +258,7 @@ export const BackstageView: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-backstage-sidebar-bg flex text-white select-none overflow-hidden animate-in fade-in duration-150 no-print font-sans">
+    <div className="fixed inset-0 z-50 bg-backstage-sidebar-bg flex text-white select-none overflow-hidden no-print font-sans">
       {/* Top-Right Windows Window Controls: Minimize, Maximize/Restore, Close */}
       <div
         className="absolute top-0 right-0 z-50 flex items-center h-8 no-print select-none"
@@ -308,6 +306,7 @@ export const BackstageView: React.FC = () => {
         onClose={() => setBackstageOpen(false)}
         onSelectSection={(id) => setBackstageOpen(true, id)}
         onImmediateSave={handleImmediateSave}
+        onCloseDocument={() => setShowCloseModal(true)}
       />
 
       {/* 2. MAIN CONTENT STAGE */}
@@ -342,7 +341,7 @@ export const BackstageView: React.FC = () => {
           <InfoSection
             onReturnToDoc={() => setBackstageOpen(false)}
             onGoToSaveAs={() => setBackstageOpen(true, 'save_as')}
-            onGoToExport={() => setBackstageOpen(true, 'export')}
+            onGoToExport={() => setBackstageOpen(true, 'save_as')}
           />
         )}
 
@@ -355,7 +354,7 @@ export const BackstageView: React.FC = () => {
           />
         )}
 
-        {backstageActiveSection === 'save_as' && (
+        {(backstageActiveSection === 'save_as' || (backstageActiveSection as string) === 'export') && (
           <SaveAsSection
             fileName={saveAsFileName}
             setFileName={setSaveAsFileName}
@@ -363,6 +362,7 @@ export const BackstageView: React.FC = () => {
             setFormat={setSaveAsFormat}
             onSave={handleExecuteSaveAs}
             onCancel={() => setBackstageOpen(false)}
+            onShowToast={showToast}
           />
         )}
 
@@ -381,24 +381,6 @@ export const BackstageView: React.FC = () => {
         )}
 
         {backstageActiveSection === 'share' && <ShareSection onShowToast={showToast} />}
-
-        {backstageActiveSection === 'export' && (
-          <ExportSection
-            onCloseBackstage={() => setBackstageOpen(false)}
-            onShowToast={showToast}
-          />
-        )}
-
-        {backstageActiveSection === 'close' && (
-          <CloseSection
-            onSaveAndClose={() => {
-              saveDocumentLocally(false);
-              handleCloseDocument(true);
-            }}
-            onDiscardAndClose={() => handleCloseDocument(true)}
-            onCancel={() => setBackstageOpen(false)}
-          />
-        )}
 
         {backstageActiveSection === 'account' && (
           <AccountSection
@@ -420,9 +402,11 @@ export const BackstageView: React.FC = () => {
       <CloseModal
         isOpen={showCloseModal}
         docTitle={metadata.title}
-        onSave={() => {
-          saveDocument();
-          handleCloseDocument(true);
+        onSave={async () => {
+          const saved = await saveDocument();
+          if (saved) {
+            handleCloseDocument(true);
+          }
         }}
         onDiscard={() => handleCloseDocument(true)}
         onCancel={() => setShowCloseModal(false)}

@@ -99,7 +99,7 @@ export const DocumentTabsSidebar: React.FC = () => {
             <span>Microsoft Word</span>
           </h3>
           <p className="text-xs text-slate-600 dark:text-slate-300 mb-4">
-            Want to save your changes to "{tabToCloseConfirm.title || 'Untitled Document'}"?
+            Want to save your changes to "{tabToCloseConfirm.title || 'Untitled document'}"?
           </p>
           <div className="flex items-center justify-end gap-2 text-xs">
             <button

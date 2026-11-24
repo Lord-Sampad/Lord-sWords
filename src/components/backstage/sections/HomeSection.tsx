@@ -2,20 +2,15 @@ import React, { useMemo } from 'react';
 import {
   FileText,
   FolderOpen,
-  Plus,
   ArrowRight,
   Clock,
   Trash2,
   Sparkles,
-  FileSpreadsheet,
-  Briefcase,
-  GraduationCap,
-  Megaphone,
-  CheckSquare,
 } from 'lucide-react';
 import { DOCUMENT_TEMPLATES } from '../../../lib/templates';
 import { useDocumentStore } from '../../../store/documentStore';
 import { BackstageSection } from '../../../types/document';
+import { renderPaperPreview } from './NewSection';
 
 interface HomeSectionProps {
   onOpenFileClick: () => void;
@@ -42,25 +37,6 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
   const featuredTemplates = useMemo(() => {
     return DOCUMENT_TEMPLATES.slice(0, 5);
   }, []);
-
-  const getTemplateIcon = (id: string) => {
-    switch (id) {
-      case 'blank':
-        return <Plus className="w-8 h-8 text-brand-primary stroke-[2.5]" />;
-      case 'executive_report':
-        return <Briefcase className="w-6 h-6 text-indigo-500" />;
-      case 'academic_paper':
-        return <GraduationCap className="w-6 h-6 text-purple-500" />;
-      case 'resume':
-        return <FileSpreadsheet className="w-6 h-6 text-emerald-500" />;
-      case 'meeting_minutes':
-        return <CheckSquare className="w-6 h-6 text-amber-500" />;
-      case 'newsletter':
-        return <Megaphone className="w-6 h-6 text-pink-500" />;
-      default:
-        return <FileText className="w-6 h-6 text-brand-primary" />;
-    }
-  };
 
   return (
     <div className="max-w-6xl mx-auto space-y-8 animate-in fade-in duration-200">
@@ -135,26 +111,10 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                     className={`w-20 h-24 rounded shadow-xs border flex flex-col items-center justify-center transition-transform group-hover:scale-105 ${
                       isBlank
                         ? 'bg-gradient-to-b from-surface-primary to-brand-primary/10 border-brand-primary/30'
-                        : 'bg-surface-primary border-surface-border p-2'
+                        : 'bg-surface-primary border-surface-border p-1.5'
                     }`}
                   >
-                    {isBlank ? (
-                      <div className="w-10 h-10 rounded-full bg-brand-primary/10 flex items-center justify-center">
-                        <Plus className="w-6 h-6 text-brand-primary stroke-[2.5]" />
-                      </div>
-                    ) : (
-                      <div className="w-full h-full flex flex-col justify-between">
-                        <div className="flex items-center justify-between">
-                          <div className="h-1.5 w-6 bg-surface-border rounded-full" />
-                          {getTemplateIcon(tmpl.id)}
-                        </div>
-                        <div className="space-y-1">
-                          <div className="h-1 w-full bg-surface-border rounded-full" />
-                          <div className="h-1 w-4/5 bg-surface-border rounded-full" />
-                          <div className="h-1 w-3/5 bg-surface-border rounded-full" />
-                        </div>
-                      </div>
-                    )}
+                    {renderPaperPreview(tmpl.id, isBlank)}
                   </div>
                 </div>
 

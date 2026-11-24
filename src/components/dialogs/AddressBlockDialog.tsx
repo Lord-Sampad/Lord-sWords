@@ -14,7 +14,17 @@ export const AddressBlockDialog: React.FC<AddressBlockDialogProps> = ({ onInsert
     recipients,
     currentRecipientIndex,
     setCurrentRecipientIndex,
+    isDialogFromWizard,
+    closeWizardChildDialogAndReopenWizard,
   } = useDocumentStore();
+
+  const handleClose = () => {
+    if (isDialogFromWizard) {
+      closeWizardChildDialogAndReopenWizard();
+    } else {
+      setAddressBlockDialogOpen(false);
+    }
+  };
 
   const [nameFormat, setNameFormat] = useState<'formal' | 'firstLast' | 'first' | 'initialLast'>('formal');
   const [includeCompany, setIncludeCompany] = useState(true);
@@ -54,23 +64,27 @@ export const AddressBlockDialog: React.FC<AddressBlockDialogProps> = ({ onInsert
     if (onInsertText) {
       onInsertText('«AddressBlock»');
     }
-    setAddressBlockDialogOpen(false);
+    handleClose();
   };
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
       <div className="bg-[#FAF9F8] border border-slate-300 rounded-lg shadow-2xl w-full max-w-xl flex flex-col font-sans animate-in fade-in zoom-in-95 duration-100 overflow-hidden">
         {/* Title Bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200 dark:bg-[#1E1E1E] dark:border-slate-700">
+        <div className="flex items-center justify-between px-4 py-2.5 bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border select-none">
           <div className="flex items-center gap-2">
-            <div className="w-5 h-5 rounded bg-[#185ABD] text-white flex items-center justify-center shadow-2xs">
-              <MapPin className="w-3.5 h-3.5" />
-            </div>
-            <h3 className="text-sm font-semibold text-slate-800">Insert Address Block</h3>
+            <MapPin className="w-4 h-4 text-brand-primary shrink-0" />
+            <h3 className="text-xs font-semibold tracking-wide text-dialog-header-text">Insert Address Block</h3>
+            {isDialogFromWizard && (
+              <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200 border border-blue-200 dark:border-blue-800">
+                Mail Merge Wizard
+              </span>
+            )}
           </div>
           <button
-            onClick={() => setAddressBlockDialogOpen(false)}
-            className="text-slate-400 hover:text-slate-600 p-1 rounded hover:bg-slate-100 transition"
+            onClick={handleClose}
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+            title="Close"
           >
             <X className="w-4 h-4" />
           </button>
@@ -282,7 +296,7 @@ export const AddressBlockDialog: React.FC<AddressBlockDialogProps> = ({ onInsert
               OK
             </button>
             <button
-              onClick={() => setAddressBlockDialogOpen(false)}
+              onClick={handleClose}
               className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs font-medium transition cursor-pointer shadow-2xs dark:bg-[#2A2A2A] dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               Cancel

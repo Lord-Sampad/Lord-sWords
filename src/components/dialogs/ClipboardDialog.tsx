@@ -30,14 +30,15 @@ export const ClipboardDialog: React.FC<ClipboardDialogProps> = ({ onPasteText })
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none animate-in fade-in duration-100 no-print">
       <div className="bg-dialog-bg text-dialog-text border border-dialog-border rounded-lg shadow-2xl w-full max-w-md overflow-hidden text-xs">
         {/* Titlebar */}
-        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-2 flex items-center justify-between">
+        <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-2.5 flex items-center justify-between select-none">
           <div className="flex items-center gap-2">
             <Clipboard className="w-4 h-4 text-brand-primary" />
-            <span className="font-semibold text-xs text-dialog-text">Office Clipboard History</span>
+            <span className="font-semibold text-xs tracking-wide text-dialog-header-text">Office Clipboard History</span>
           </div>
           <button
             onClick={() => setClipboardDialogOpen(false)}
-            className="p-1 hover:bg-surface-hover rounded text-dialog-text-muted hover:text-dialog-text transition cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+            title="Close"
           >
             <X className="w-4 h-4" />
           </button>

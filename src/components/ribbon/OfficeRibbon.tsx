@@ -7,6 +7,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
+import { useShallow } from 'zustand/react/shallow';
 import { RibbonTab, PageNumberFormat, PageNumberPosition } from '../../types/document';
 import { TauriDocxService } from '../../services/tauriDocxService';
 import { DrawingModal } from '../dialogs/DrawingModal';
@@ -152,9 +153,10 @@ interface RibbonProps {
   onInsertMergeField?: (fieldName: string) => void;
   selectedText?: string;
   onReplaceSelection?: (html: string) => void;
+  onInsertAiOutput?: (html: string, mode: 'insert' | 'replace') => void;
 }
 
-export const OfficeRibbon: React.FC<RibbonProps> = ({
+export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
   onExecuteCommand,
   onInsertTable,
   onFormatTable,
@@ -241,6 +243,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
   onInsertMergeField,
   selectedText = '',
   onReplaceSelection,
+  onInsertAiOutput,
 }) => {
   const {
     activeTab,
@@ -258,7 +261,25 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
     isBookmarksModalOpen,
     setBookmarksModalOpen,
     setCommentModalOpen,
-  } = useDocumentStore();
+  } = useDocumentStore(
+    useShallow((s) => ({
+      activeTab: s.activeTab,
+      setActiveTab: s.setActiveTab,
+      setBackstageOpen: s.setBackstageOpen,
+      isCopilotOpen: s.isCopilotOpen,
+      setCopilotOpen: s.setCopilotOpen,
+      isRibbonCollapsed: s.isRibbonCollapsed,
+      toggleRibbonCollapsed: s.toggleRibbonCollapsed,
+      isTableActive: s.isTableActive,
+      isSmartArtActive: s.isSmartArtActive,
+      isChartActive: s.isChartActive,
+      isPictureActive: s.isPictureActive,
+      isDrawingActive: s.isDrawingActive,
+      isBookmarksModalOpen: s.isBookmarksModalOpen,
+      setBookmarksModalOpen: s.setBookmarksModalOpen,
+      setCommentModalOpen: s.setCommentModalOpen,
+    }))
+  );
 
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
 
@@ -646,6 +667,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
               selectedText={selectedText}
               onInsertHtml={onInsertHtml}
               onReplaceSelection={onReplaceSelection}
+              onInsertAiOutput={onInsertAiOutput}
               onExecuteCommand={onExecuteCommand}
             />
           )}
@@ -954,4 +976,6 @@ export const OfficeRibbon: React.FC<RibbonProps> = ({
       )}
     </div>
   );
-};
+});
+
+OfficeRibbon.displayName = 'OfficeRibbon';

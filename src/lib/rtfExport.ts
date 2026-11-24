@@ -6,6 +6,7 @@
  */
 
 import saveAs from 'file-saver';
+import { promptSaveFileDialog } from '../services/fileDialogService';
 
 export interface RtfExportOptions {
   download?: boolean;
@@ -42,11 +43,11 @@ function escapeRtf(str: string): string {
   return out;
 }
 
-export function exportToRtf(
+export async function exportToRtf(
   title: string,
   htmlContent: string,
   options: RtfExportOptions = {}
-): Blob {
+): Promise<Blob> {
   const parser = new DOMParser();
   const doc = parser.parseFromString(
     `<div id="__rtf_root">${htmlContent || `<p>${title || 'Document'}</p>`}</div>`,
@@ -225,10 +226,16 @@ ${rtfBody}
 }`;
 
   const blob = new Blob([fullRtf], { type: 'application/rtf;charset=utf-8' });
-  const sanitizedTitle = (title || 'Document').replace(/[^a-zA-Z0-9_\-\s]/g, '_').trim() || 'Document';
+  const sanitizedTitle = (title || 'Untitled document').trim();
 
   if (options.download !== false) {
-    saveAs(blob, `${sanitizedTitle}.rtf`);
+    await promptSaveFileDialog({
+      defaultName: `${sanitizedTitle}.rtf`,
+      extension: 'rtf',
+      filterDescription: 'Rich Text Format',
+      mimeType: 'application/rtf',
+      data: fullRtf,
+    });
   }
 
   return blob;

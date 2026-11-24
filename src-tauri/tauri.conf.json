@@ -26,6 +26,20 @@
         "visible": false,
         "shadow": true,
         "center": true
+      },
+      {
+        "label": "splashscreen",
+        "title": "Lord's Word",
+        "url": "splashscreen.html",
+        "width": 580,
+        "height": 324,
+        "decorations": false,
+        "resizable": false,
+        "alwaysOnTop": true,
+        "shadow": true,
+        "center": true,
+        "visible": true,
+        "backgroundColor": "#06090e"
       }
     ],
     "security": {

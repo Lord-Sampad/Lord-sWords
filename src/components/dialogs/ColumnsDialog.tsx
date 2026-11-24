@@ -78,14 +78,14 @@ export const ColumnsDialog: React.FC = () => {
         className="bg-dialog-bg text-dialog-text border border-dialog-border rounded shadow-2xl w-[480px] max-w-[95vw] text-xs flex flex-col overflow-hidden"
       >
         {/* Titlebar */}
-        <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-dialog-border bg-dialog-header-bg text-dialog-header-text">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-dialog-border bg-dialog-header-bg text-dialog-header-text select-none">
           <div className="flex items-center gap-2">
             <ColumnsIcon className="w-4 h-4 text-brand-primary" />
-            <span className="font-semibold text-dialog-text text-sm">Columns</span>
+            <span className="font-semibold text-dialog-header-text text-xs tracking-wide">Columns</span>
           </div>
           <button
             onClick={() => setColumnsDialogOpen(false)}
-            className="p-1 hover:bg-surface-hover rounded text-dialog-text-muted hover:text-dialog-text transition cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
             title="Close"
           >
             <X className="w-4 h-4" />

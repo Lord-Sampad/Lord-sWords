@@ -686,6 +686,30 @@ function processParagraphElement(
       return '<br/>';
     }
 
+    const instrTextEl = findChild(rEl, 'instrText');
+    if (instrTextEl) {
+      const instr = instrTextEl.textContent || '';
+      const upper = instr.toUpperCase();
+      if (upper.includes('MERGEFIELD')) {
+        const m = instr.match(/MERGEFIELD\s+"?([^"\s\\*]+)"?/i);
+        const fieldName = m ? m[1] : 'Field';
+        return `<span class="docx-merge-field" data-merge-field="${fieldName}" style="background-color: rgba(199, 224, 244, 0.75); color: #1e3a8a; padding: 1px 4px; border-radius: 2px;">«${fieldName}»</span>`;
+      }
+      if (upper.includes('NEXT')) {
+        return `<span class="docx-merge-field docx-rule-next" data-merge-rule="NextRecord" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«NextRecord»</span>`;
+      }
+      if (upper.includes('MERGEREC')) {
+        return `<span class="docx-merge-field" data-merge-field="MergeRecordNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeRecordNumber»</span>`;
+      }
+      if (upper.includes('MERGESEQ')) {
+        return `<span class="docx-merge-field" data-merge-field="MergeSequenceNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeSequenceNumber»</span>`;
+      }
+      if (upper.startsWith('IF ')) {
+        const ruleStr = instr.replace(/^IF\s+/i, '').trim();
+        return `<span class="docx-merge-field docx-rule-if" data-merge-rule="IF" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«IF:${ruleStr}»</span>`;
+      }
+    }
+
     const tElements = findChildren(rEl, 't');
     let text = tElements.map((t) => t.textContent || '').join('');
     if (findChild(rEl, 'tab')) {
@@ -801,6 +825,41 @@ function processParagraphElement(
       const bmName = getAttr(cEl, 'name');
       if (bmName && !bmName.startsWith('_')) {
         spanParts.push(`<span id="bookmark-${bmName}" data-bookmark-name="${bmName}" class="doc-bookmark" style="background: #EFF6FF; color: #185ABD; border: 1px solid #BFDBFE; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-family: monospace; display: inline-flex; align-items: center; gap: 2px;">🔖 ${bmName}</span>`);
+      }
+      return;
+    }
+
+    // 4. Simple Field: <w:fldSimple w:instr="...">
+    if (nodeName === 'fldsimple' || nodeName.endsWith(':fldsimple')) {
+      const instr = getAttr(cEl, 'instr') || '';
+      const upperInstr = instr.toUpperCase().trim();
+      if (upperInstr.includes('MERGEFIELD')) {
+        const m = instr.match(/MERGEFIELD\s+"?([^"\s\\*]+)"?/i);
+        const fieldName = m ? m[1] : 'Field';
+        spanParts.push(`<span class="docx-merge-field" data-merge-field="${fieldName}" style="background-color: rgba(199, 224, 244, 0.75); color: #1e3a8a; padding: 1px 4px; border-radius: 2px;">«${fieldName}»</span>`);
+        return;
+      }
+      if (upperInstr.startsWith('NEXT')) {
+        spanParts.push(`<span class="docx-merge-field docx-rule-next" data-merge-rule="NextRecord" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«NextRecord»</span>`);
+        return;
+      }
+      if (upperInstr.includes('MERGEREC')) {
+        spanParts.push(`<span class="docx-merge-field" data-merge-field="MergeRecordNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeRecordNumber»</span>`);
+        return;
+      }
+      if (upperInstr.includes('MERGESEQ')) {
+        spanParts.push(`<span class="docx-merge-field" data-merge-field="MergeSequenceNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeSequenceNumber»</span>`);
+        return;
+      }
+      if (upperInstr.startsWith('IF ')) {
+        const ruleStr = instr.replace(/^IF\s+/i, '').trim();
+        spanParts.push(`<span class="docx-merge-field docx-rule-if" data-merge-rule="IF" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«IF:${ruleStr}»</span>`);
+        return;
+      }
+      const innerRuns = findChildren(cEl, 'r');
+      const innerContent = innerRuns.map(processRun).join('');
+      if (innerContent) {
+        spanParts.push(innerContent);
       }
       return;
     }

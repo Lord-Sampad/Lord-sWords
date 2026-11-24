@@ -402,10 +402,19 @@ function persistIgnoredWords() {
 /**
  * Add a word to the user's personal dictionary
  */
+// Fast word validity cache for 60fps canvas proofing
+const wordValidityCache = new Map<string, boolean>();
+const MAX_VALIDITY_CACHE = 15000;
+
+export function clearWordValidityCache(): void {
+  wordValidityCache.clear();
+}
+
 export function addWordToDictionary(word: string): void {
   const clean = word.trim().toLowerCase();
   if (clean) {
     customDictionary.add(clean);
+    wordValidityCache.clear();
     persistCustomDictionary();
     hunspellEngine.add(clean);
   }
@@ -418,6 +427,7 @@ export function ignoreWord(word: string): void {
   const clean = word.trim().toLowerCase();
   if (clean) {
     ignoredWords.add(clean);
+    wordValidityCache.clear();
     persistIgnoredWords();
   }
 }
@@ -427,6 +437,7 @@ export function ignoreWord(word: string): void {
  */
 export function clearIgnoredWords(): void {
   ignoredWords.clear();
+  wordValidityCache.clear();
   persistIgnoredWords();
 }
 
@@ -453,9 +464,22 @@ export function isWordIgnored(word: string): boolean {
 }
 
 /**
- * Check if a word is in the dictionary or matches common morphological stems
+ * Check if a word is in the dictionary or matches common morphological stems (cached)
  */
 export function isWordValid(word: string): boolean {
+  if (!word) return true;
+  const cached = wordValidityCache.get(word);
+  if (cached !== undefined) return cached;
+
+  const valid = checkWordValidityInternal(word);
+  if (wordValidityCache.size >= MAX_VALIDITY_CACHE) {
+    wordValidityCache.clear();
+  }
+  wordValidityCache.set(word, valid);
+  return valid;
+}
+
+function checkWordValidityInternal(word: string): boolean {
   if (!word) return true;
 
   // Clean punctuation from extremities but preserve internal apostrophes
@@ -681,6 +705,60 @@ export function getSpellingSuggestions(rawWord: string, maxSuggestions = 5): str
   const targetLen = lower.length;
   const candidates: { word: string; dist: number }[] = [];
 
+  // Common homophones and phonetic confusions map
+  const COMMON_HOMOPHONES: Record<string, string[]> = {
+    their: ['there', "they're"],
+    there: ['their', "they're"],
+    theyre: ["they're", 'their', 'there'],
+    your: ["you're"],
+    youre: ["you're", 'your'],
+    its: ["it's"],
+    affect: ['effect'],
+    effect: ['affect'],
+    accept: ['except'],
+    except: ['accept'],
+    complement: ['compliment'],
+    compliment: ['complement'],
+    principal: ['principle'],
+    principle: ['principal'],
+    weather: ['whether'],
+    whether: ['weather'],
+    loose: ['lose'],
+    lose: ['loose'],
+    bare: ['bear'],
+    bear: ['bare'],
+    site: ['sight', 'cite'],
+    sight: ['site', 'cite'],
+    cite: ['site', 'sight'],
+    peace: ['piece'],
+    piece: ['peace'],
+    lead: ['led'],
+    led: ['lead'],
+    past: ['passed'],
+    passed: ['past'],
+    stationary: ['stationery'],
+    stationery: ['stationary'],
+    advise: ['advice'],
+    advice: ['advise'],
+    then: ['than'],
+    than: ['then'],
+    ensure: ['insure', 'assure'],
+    insure: ['ensure', 'assure'],
+    discreet: ['discrete'],
+    discrete: ['discreet'],
+    capital: ['capitol'],
+    capitol: ['capital'],
+    aloud: ['allowed'],
+    allowed: ['aloud'],
+    defiantly: ['definitely'],
+  };
+
+  if (COMMON_HOMOPHONES[lower]) {
+    for (const phWord of COMMON_HOMOPHONES[lower]) {
+      candidates.push({ word: phWord, dist: 0.1 });
+    }
+  }
+
   // Common typo corrections map for instant accuracy
   const COMMON_TYPOS: Record<string, string[]> = {
     'teh': ['the'],
@@ -825,6 +903,9 @@ export function scanTextForMisspellings(
 }
 
 export const subscribeHunspellLoaded = (cb: (ready: boolean) => void) =>
-  hunspellEngine.subscribe(cb);
+  hunspellEngine.subscribe((ready) => {
+    if (ready) wordValidityCache.clear();
+    cb(ready);
+  });
 
 export const getHunspellStatus = () => hunspellEngine.getStatus();

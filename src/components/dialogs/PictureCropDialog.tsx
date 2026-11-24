@@ -107,19 +107,18 @@ export const PictureCropDialog: React.FC<PictureCropDialogProps> = React.memo(({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50/80 dark:bg-[#252526] dark:border-slate-700">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-dialog-border bg-dialog-header-bg text-dialog-header-text select-none">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-md bg-blue-50 text-[#185ABD] flex items-center justify-center">
-              <Crop className="w-4 h-4" />
-            </div>
+            <Crop className="w-4 h-4 text-brand-primary shrink-0" />
             <div>
-              <h3 className="font-semibold text-slate-900 text-sm">Crop Picture</h3>
-              <p className="text-[11px] text-slate-500">Fine-tune insets or pick standard aspect ratios</p>
+              <h3 className="font-semibold text-xs tracking-wide text-dialog-header-text">Crop Picture</h3>
+              <p className="text-[10.5px] text-dialog-text-muted">Fine-tune insets or pick standard aspect ratios</p>
             </div>
           </div>
           <button
             onClick={handleClose}
-            className="p-1 text-slate-400 hover:text-slate-600 rounded hover:bg-slate-200 transition cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded text-dialog-text-muted hover:text-dialog-text hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+            title="Close"
           >
             <X className="w-4 h-4" />
           </button>

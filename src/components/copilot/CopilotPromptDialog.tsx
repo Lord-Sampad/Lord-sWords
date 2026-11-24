@@ -14,7 +14,8 @@ import {
 } from 'lucide-react';
 import { useCopilotStore, CopilotOutputMode } from '../../store/copilotStore';
 import { useDocumentStore } from '../../store/documentStore';
-import { generateCopilotContent } from '../../services/aiService';
+import { generateCopilotContent, isNoDataResponse } from '../../services/aiService';
+import { TauriDocxService } from '../../services/tauriDocxService';
 
 interface CopilotPromptDialogProps {
   onInsertHtml?: (html: string) => void;
@@ -82,14 +83,30 @@ export const CopilotPromptDialog: React.FC<CopilotPromptDialogProps> = ({
         return;
       }
 
+      const targetSelected = (selectedText && selectedText.trim()) || (typeof TauriDocxService !== 'undefined' ? TauriDocxService.getSelectedText()?.trim() : '') || '';
+      const fullDocText = typeof TauriDocxService !== 'undefined' ? TauriDocxService.getFullDocumentText() : '';
+
+      useCopilotStore.getState().startGenerating(`Generating ${actionType}...`, undefined, targetSelected);
+
       const res = await generateCopilotContent({
         settings,
         action: actionType,
         prompt: promptText,
-        selectedText,
+        selectedText: targetSelected,
+        fullDocumentText: fullDocText,
         tone: selectedTone,
         persona,
       });
+
+      if (isNoDataResponse(res.rawText) || isNoDataResponse(res.html)) {
+        useDocumentStore.getState().showMessageBox({
+          title: 'No Data Provided',
+          message: 'No proper data was provided or the document is empty. Please add or select text in your document before using this feature.',
+          type: 'warning',
+        });
+        setErrorMessage('Warning: No proper data was provided or the document is empty.');
+        return;
+      }
 
       // Apply output according to chosen output mode
       if (targetOutputMode === 'sidepane') {
@@ -117,6 +134,7 @@ export const CopilotPromptDialog: React.FC<CopilotPromptDialogProps> = ({
       setErrorMessage(err?.message || 'Failed to generate output.');
     } finally {
       setIsGenerating(false);
+      useCopilotStore.getState().stopGenerating();
     }
   };
 

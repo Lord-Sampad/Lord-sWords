@@ -233,6 +233,16 @@ export const DeleteTableMenuIcon: React.FC = () => (
   </svg>
 );
 
+export const CoverPageIcon: React.FC = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
+    <rect x="4" y="3" width="16" height="18" rx="2" stroke="var(--icon-sheet-stroke, #605E5C)" strokeWidth="1.5" fill="var(--icon-sheet-fill, #FFFFFF)" />
+    <rect x="4" y="3" width="4.5" height="18" rx="1" fill="#185ABD" />
+    <rect x="11" y="6" width="7" height="2" rx="0.5" fill="#185ABD" />
+    <rect x="11" y="10" width="6" height="1.2" rx="0.4" fill="#94A3B8" />
+    <rect x="11" y="13" width="5" height="1.2" rx="0.4" fill="#CBD5E1" />
+  </svg>
+);
+
 export const BlankPageIcon: React.FC = () => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6">
     <rect x="4" y="3" width="16" height="18" rx="2" stroke="var(--icon-sheet-stroke, #605E5C)" strokeWidth="1.5" fill="var(--icon-sheet-fill, #FFFFFF)" />

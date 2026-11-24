@@ -16,12 +16,13 @@ import {
 } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useDocumentStore } from '../../store/documentStore';
+import { useShallow } from 'zustand/react/shallow';
 import { TauriDocxService } from '../../services/tauriDocxService';
 
 export const WindowsTitlebar: React.FC = () => {
   const {
-    metadata,
-    content,
+    title,
+    filePath,
     setTitle,
     saveDocument,
     saveDocumentLocally,
@@ -42,7 +43,33 @@ export const WindowsTitlebar: React.FC = () => {
     refreshHistory,
     setDesktopModalOpen,
     setExitConfirmOpen,
-  } = useDocumentStore();
+  } = useDocumentStore(
+    useShallow((s) => ({
+      title: s.metadata.title,
+      filePath: s.metadata.filePath,
+      setTitle: s.setTitle,
+      saveDocument: s.saveDocument,
+      saveDocumentLocally: s.saveDocumentLocally,
+      hasUnsavedChanges: s.hasUnsavedChanges,
+      isAutoSaveEnabled: s.isAutoSaveEnabled,
+      toggleAutoSave: s.toggleAutoSave,
+      isAutoSaving: s.isAutoSaving,
+      isSaving: s.isSaving,
+      lastAutoSavedAt: s.lastAutoSavedAt,
+      undo: s.undo,
+      redo: s.redo,
+      undoMultiple: s.undoMultiple,
+      redoMultiple: s.redoMultiple,
+      canUndo: s.canUndo,
+      canRedo: s.canRedo,
+      undoHistory: s.undoHistory,
+      redoHistory: s.redoHistory,
+      refreshHistory: s.refreshHistory,
+      setDesktopModalOpen: s.setDesktopModalOpen,
+      setExitConfirmOpen: s.setExitConfirmOpen,
+    }))
+  );
+  const metadata = React.useMemo(() => ({ title, filePath }), [title, filePath]);
 
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState(metadata.title);
@@ -447,7 +474,7 @@ export const WindowsTitlebar: React.FC = () => {
               title="Click to rename document"
               className="font-medium text-white hover:bg-white/15 hover:border-white/25 border border-transparent px-1.5 rounded-[3px] text-[11px] transition-colors truncate max-w-[200px] text-left cursor-pointer h-5.5 flex items-center"
             >
-              {metadata.title || 'Untitled Document'}
+              {metadata.title || 'Untitled document'}
             </button>
           )}
 

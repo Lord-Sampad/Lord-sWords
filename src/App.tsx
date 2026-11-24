@@ -16,6 +16,8 @@ import { useDocumentStore } from './store/documentStore';
 import { useAutoSave } from './hooks/useAutoSave';
 import { useDocxOpener } from './hooks/useDocxOpener';
 import { TauriDocxService } from './services/tauriDocxService';
+import { AiGeneratingPopup } from './components/canvas/AiGeneratingPopup';
+import { initUniversalNumberScrubber } from './utils/numberScrubber';
 
 import { BackstageView } from './components/backstage/BackstageView';
 
@@ -187,6 +189,11 @@ export default function App() {
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mouseup', onMouseUp);
   };
+
+  // Universal Double-Headed Cursor & Click-and-Drag Stepper for all numeric value fields
+  useEffect(() => {
+    return initUniversalNumberScrubber();
+  }, []);
 
   // Listen for Tab shortcuts (Ctrl+T, Ctrl+W, Ctrl+Tab), Ctrl+K (Link Dialog), Ctrl+S (Save DOCX), and Ctrl+P (Print Backstage)
   useEffect(() => {
@@ -632,6 +639,16 @@ export default function App() {
     canvasRef.current?.insertHtml(html);
   };
 
+  const handleInsertAiOutput = (html: string, mode: 'insert' | 'replace' = 'insert') => {
+    if (canvasRef.current?.insertAiOutput) {
+      canvasRef.current.insertAiOutput(html, mode);
+    } else if (mode === 'replace' && canvasRef.current?.replaceSelection) {
+      canvasRef.current.replaceSelection(html);
+    } else {
+      canvasRef.current?.insertHtml(html);
+    }
+  };
+
   const handleSetParagraphIndent = (type: 'left' | 'right', valueInInches: number) => {
     canvasRef.current?.setParagraphIndent(type, valueInInches);
   };
@@ -928,6 +945,7 @@ export default function App() {
               canvasRef.current?.insertHtml(html);
             }
           }}
+          onInsertAiOutput={handleInsertAiOutput}
         />
       ) : (
         /* Top Read Mode Focused Bar */
@@ -958,6 +976,7 @@ export default function App() {
 
       {/* 4. Main Body: Navigation Pane + Document Canvas (with Split Window option) + Dockable Copilot Drawer + Selection Pane */}
       <div className="flex-1 flex overflow-hidden relative">
+        <AiGeneratingPopup />
         <Suspense fallback={null}>
           {isNavigationPaneVisible && <NavigationPane />}
         </Suspense>
@@ -1025,6 +1044,7 @@ export default function App() {
                   canvasRef.current?.insertHtml(html);
                 }
               }}
+              onInsertAiOutput={handleInsertAiOutput}
               selectedText={selectedText}
             />
           )}
@@ -1039,6 +1059,7 @@ export default function App() {
                   canvasRef.current?.insertHtml(html);
                 }
               }}
+              onInsertAiOutput={handleInsertAiOutput}
               selectedText={selectedText}
             />
           )}

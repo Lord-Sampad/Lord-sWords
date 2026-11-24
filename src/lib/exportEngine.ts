@@ -32,8 +32,11 @@ import {
   TextWrappingType,
   HorizontalPositionRelativeFrom,
   VerticalPositionRelativeFrom,
+  SimpleField,
+  SimpleMailMergeField,
 } from 'docx';
 import saveAs from 'file-saver';
+import { promptSaveFileDialog } from '../services/fileDialogService';
 import { rasterizeIllustration } from './illustrationRasterizer';
 import { printDocument } from '../services/printService';
 import { exportToPdf, PdfExportOptions } from './pdfExport';
@@ -319,28 +322,70 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
     highlightHex?: string;
   }
 
-  const extractTextRuns = (root: Node, initialFmt: InlineFormattingContext = {}): (TextRun | ExternalHyperlink | Bookmark | ColumnBreak)[] => {
-    const textRuns: (TextRun | ExternalHyperlink | Bookmark | ColumnBreak)[] = [];
+  const extractTextRuns = (root: Node, initialFmt: InlineFormattingContext = {}): (TextRun | ExternalHyperlink | Bookmark | ColumnBreak | SimpleField | SimpleMailMergeField)[] => {
+    const textRuns: (TextRun | ExternalHyperlink | Bookmark | ColumnBreak | SimpleField | SimpleMailMergeField)[] = [];
 
     const walk = (node: Node, inherited: InlineFormattingContext) => {
       if (node.nodeType === 3) {
         const text = node.textContent || '';
         if (text) {
-          textRuns.push(
-            new TextRun({
-              text,
-              font: inherited.font || 'Aptos',
-              size: inherited.size || 22,
-              color: inherited.color || undefined,
-              bold: inherited.bold,
-              italics: inherited.italics,
-              underline: inherited.underline ? { type: UnderlineType.SINGLE } : undefined,
-              strike: inherited.strike,
-              subScript: inherited.subScript,
-              superScript: inherited.superScript,
-              shading: inherited.highlightHex ? { fill: inherited.highlightHex } : undefined,
-            })
-          );
+          // Check if text contains merge fields like «FirstName» or «NextRecord»
+          if (text.includes('«') && text.includes('»')) {
+            const parts = text.split(/(«[^»]+»)/g);
+            for (const part of parts) {
+              if (!part) continue;
+              if (part.startsWith('«') && part.endsWith('»')) {
+                const fieldName = part.slice(1, -1).trim();
+                if (fieldName === 'NextRecord') {
+                  textRuns.push(new SimpleField('NEXT', '«NextRecord»'));
+                } else if (fieldName === 'MergeRecordNumber') {
+                  textRuns.push(new SimpleField('MERGEREC', '«MergeRecordNumber»'));
+                } else if (fieldName === 'MergeSequenceNumber') {
+                  textRuns.push(new SimpleField('MERGESEQ', '«MergeSequenceNumber»'));
+                } else if (fieldName.startsWith('IF:')) {
+                  textRuns.push(new SimpleField(`IF ${fieldName.slice(3)}`, part));
+                } else if (fieldName.startsWith('ASK:')) {
+                  textRuns.push(new SimpleField(`ASK ${fieldName.slice(4)}`, part));
+                } else if (fieldName.startsWith('FILLIN:')) {
+                  textRuns.push(new SimpleField(`FILLIN ${fieldName.slice(7)}`, part));
+                } else {
+                  textRuns.push(new SimpleMailMergeField(fieldName));
+                }
+              } else {
+                textRuns.push(
+                  new TextRun({
+                    text: part,
+                    font: inherited.font || 'Aptos',
+                    size: inherited.size || 22,
+                    color: inherited.color || undefined,
+                    bold: inherited.bold,
+                    italics: inherited.italics,
+                    underline: inherited.underline ? { type: UnderlineType.SINGLE } : undefined,
+                    strike: inherited.strike,
+                    subScript: inherited.subScript,
+                    superScript: inherited.superScript,
+                    shading: inherited.highlightHex ? { fill: inherited.highlightHex } : undefined,
+                  })
+                );
+              }
+            }
+          } else {
+            textRuns.push(
+              new TextRun({
+                text,
+                font: inherited.font || 'Aptos',
+                size: inherited.size || 22,
+                color: inherited.color || undefined,
+                bold: inherited.bold,
+                italics: inherited.italics,
+                underline: inherited.underline ? { type: UnderlineType.SINGLE } : undefined,
+                strike: inherited.strike,
+                subScript: inherited.subScript,
+                superScript: inherited.superScript,
+                shading: inherited.highlightHex ? { fill: inherited.highlightHex } : undefined,
+              })
+            );
+          }
         }
         return;
       }
@@ -348,6 +393,28 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
       if (node.nodeType === 1) {
         const el = node as Element;
         const tag = el.tagName.toLowerCase();
+
+        // Check for Merge Field span: <span class="docx-merge-field" data-merge-field="...">
+        if (hasCls(el, 'docx-merge-field') || el.hasAttribute('data-merge-field')) {
+          const rule = el.getAttribute('data-merge-rule');
+          const fieldName = el.getAttribute('data-merge-field') || el.textContent?.replace(/[«»]/g, '').trim() || 'Field';
+          if (rule === 'NextRecord' || fieldName === 'NextRecord') {
+            textRuns.push(new SimpleField('NEXT', '«NextRecord»'));
+          } else if (fieldName === 'MergeRecordNumber') {
+            textRuns.push(new SimpleField('MERGEREC', '«MergeRecordNumber»'));
+          } else if (fieldName === 'MergeSequenceNumber') {
+            textRuns.push(new SimpleField('MERGESEQ', '«MergeSequenceNumber»'));
+          } else if (fieldName.startsWith('IF:')) {
+            textRuns.push(new SimpleField(`IF ${fieldName.slice(3)}`, `«${fieldName}»`));
+          } else if (fieldName.startsWith('ASK:')) {
+            textRuns.push(new SimpleField(`ASK ${fieldName.slice(4)}`, `«${fieldName}»`));
+          } else if (fieldName.startsWith('FILLIN:')) {
+            textRuns.push(new SimpleField(`FILLIN ${fieldName.slice(7)}`, `«${fieldName}»`));
+          } else {
+            textRuns.push(new SimpleMailMergeField(fieldName));
+          }
+          return;
+        }
 
         // Skip doc-list-marker so it doesn't duplicate bullets into text runs
         if (hasCls(el, 'doc-list-marker')) {
@@ -1159,9 +1226,15 @@ export async function exportToDocx(
 ) {
   try {
     const finalBlob = await generateDocxPackage(title, htmlContent, options);
-    const sanitizedTitle = (title || 'Document').replace(/[^a-zA-Z0-9_-]/g, '_');
-    saveAs(finalBlob, `${sanitizedTitle}.docx`);
-    return true;
+    const sanitizedTitle = (title || 'Untitled document').trim();
+    const result = await promptSaveFileDialog({
+      defaultName: `${sanitizedTitle}.docx`,
+      extension: 'docx',
+      filterDescription: 'Word Document',
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      data: finalBlob,
+    });
+    return result.saved;
   } catch (err) {
     console.error('Error exporting to .docx:', err);
     throw err;
@@ -1171,22 +1244,28 @@ export async function exportToDocx(
 /**
  * 2. Export as Plain Text (.txt)
  */
-export function exportToTxt(title: string, htmlContent: string) {
+export async function exportToTxt(title: string, htmlContent: string): Promise<Blob> {
   const tempDiv = document.createElement('div');
   tempDiv.innerHTML = htmlContent;
   const rawText = tempDiv.innerText || tempDiv.textContent || '';
   const plainText = rawText.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const blob = new Blob([plainText], { type: 'text/plain;charset=utf-8' });
-  const sanitizedTitle = (title || 'Document').replace(/[^a-zA-Z0-9_\-\s]/g, '_').trim() || 'Document';
-  saveAs(blob, `${sanitizedTitle}.txt`);
+  const sanitizedTitle = (title || 'Untitled document').trim();
+  await promptSaveFileDialog({
+    defaultName: `${sanitizedTitle}.txt`,
+    extension: 'txt',
+    filterDescription: 'Plain Text Document',
+    mimeType: 'text/plain;charset=utf-8',
+    data: plainText,
+  });
   return blob;
 }
 
 /**
  * 3. Export as Web Page / HTML (.html)
  */
-export function exportToHtml(title: string, htmlContent: string) {
-  const safeTitle = (title || 'Document').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export async function exportToHtml(title: string, htmlContent: string): Promise<Blob> {
+  const safeTitle = (title || 'Untitled document').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const fullHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1221,7 +1300,13 @@ export function exportToHtml(title: string, htmlContent: string) {
 </html>`;
 
   const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
-  const sanitizedTitle = (title || 'Document').replace(/[^a-zA-Z0-9_\-\s]/g, '_').trim() || 'Document';
-  saveAs(blob, `${sanitizedTitle}.html`);
+  const sanitizedTitle = (title || 'Untitled document').trim();
+  await promptSaveFileDialog({
+    defaultName: `${sanitizedTitle}.html`,
+    extension: 'html',
+    filterDescription: 'Web Page',
+    mimeType: 'text/html;charset=utf-8',
+    data: fullHtml,
+  });
   return blob;
 }
