@@ -667,6 +667,7 @@ interface DocumentState {
   setInkToShapeEnabled: (enabled: boolean) => void;
   drawnStrokes: DrawnStroke[];
   addDrawnStroke: (stroke: DrawnStroke) => void;
+  addDrawnStrokesBatch: (strokes: DrawnStroke[]) => void;
   clearDrawnStrokes: (pageIndex?: number) => void;
   deleteDrawnStroke: (id: string) => void;
   deleteDrawnStrokes: (ids: string[]) => void;
@@ -2174,6 +2175,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   drawnStrokes: [],
   addDrawnStroke: (stroke: DrawnStroke) =>
     set((s) => ({ drawnStrokes: [...s.drawnStrokes, stroke] })),
+  addDrawnStrokesBatch: (strokes: DrawnStroke[]) =>
+    set((s) => ({ drawnStrokes: [...s.drawnStrokes, ...strokes] })),
   clearDrawnStrokes: (pageIndex?: number) =>
     set((s) => ({
       drawnStrokes:

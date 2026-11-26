@@ -37,7 +37,7 @@ interface DrawingCanvasOverlayProps {
   scale?: number;
 }
 
-export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = ({
+export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = React.memo(({
   pageIndex,
   width,
   height,
@@ -68,6 +68,7 @@ export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = ({
     replacePageStrokes,
     updateStrokesById,
     insertShape,
+    currentPage,
   } = useDocumentStore(
     useShallow((s) => ({
       isDrawModeActive: s.isDrawModeActive,
@@ -89,11 +90,12 @@ export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = ({
       inkToShapeEnabled: s.inkToShapeEnabled,
       drawnStrokes: s.drawnStrokes,
       addDrawnStroke: s.addDrawnStroke,
-      addDrawnStrokesBatch: (strokes: DrawnStroke[]) => strokes.forEach((st) => s.addDrawnStroke(st)),
+      addDrawnStrokesBatch: s.addDrawnStrokesBatch,
       deleteDrawnStrokes: s.deleteDrawnStrokes,
       replacePageStrokes: s.replacePageStrokes,
       updateStrokesById: s.updateStrokesById,
       insertShape: s.insertShape,
+      currentPage: s.currentPage,
     }))
   );
 
@@ -227,7 +229,9 @@ export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = ({
         dragSelStartRef.current = pos;
         return;
       }
-      setSelectedStrokeIds([]);
+      if (selectedStrokeIds.length > 0) {
+        setSelectedStrokeIds([]);
+      }
       setIsDrawing(true);
       setCurrentPoints([pos]);
       return;
@@ -239,7 +243,11 @@ export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = ({
 
   const handlePointerMove = (e: React.MouseEvent) => {
     const rawPos = getLocalCoords(e);
-    setHoverPos(rawPos);
+    if (isDrawModeActive && activeDrawTool === 'eraser') {
+      setHoverPos(rawPos);
+    } else if (hoverPos !== null) {
+      setHoverPos(null);
+    }
 
     if (isDraggingSelection && dragSelStartRef.current && selectedStrokeIds.length > 0) {
       const dx = rawPos.x - dragSelStartRef.current.x;
@@ -335,6 +343,16 @@ export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = ({
     setCurrentPoints([]);
   };
 
+  const rulerPositionRef = useRef(rulerPosition);
+  useEffect(() => {
+    rulerPositionRef.current = rulerPosition;
+  }, [rulerPosition]);
+
+  const rulerDragOffsetRef = useRef(rulerDragOffset);
+  useEffect(() => {
+    rulerDragOffsetRef.current = rulerDragOffset;
+  }, [rulerDragOffset]);
+
   // Dragging Ruler
   const handleRulerMouseDown = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -360,15 +378,17 @@ export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = ({
   };
 
   useEffect(() => {
+    if (!isDraggingRuler && !isRotatingRuler) return;
+
     const handleGlobalMouseMove = (e: MouseEvent) => {
       if (isDraggingRuler) {
         setRulerPosition({
-          x: (e.clientX - rulerDragOffset.x) / scale,
-          y: (e.clientY - rulerDragOffset.y) / scale,
+          x: (e.clientX - rulerDragOffsetRef.current.x) / scale,
+          y: (e.clientY - rulerDragOffsetRef.current.y) / scale,
         });
       } else if (isRotatingRuler) {
-        const cx = rulerPosition.x * scale;
-        const cy = rulerPosition.y * scale;
+        const cx = rulerPositionRef.current.x * scale;
+        const cy = rulerPositionRef.current.y * scale;
         const angleRad = Math.atan2(e.clientY - cy, e.clientX - cx);
         const rawDeg = (angleRad * 180) / Math.PI;
         // Continuous smooth rotation with snapping to the 8 standard compass angles
@@ -381,15 +401,13 @@ export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = ({
       setIsRotatingRuler(false);
     };
 
-    if (isDraggingRuler || isRotatingRuler) {
-      window.addEventListener('mousemove', handleGlobalMouseMove);
-      window.addEventListener('mouseup', handleGlobalMouseUp);
-      return () => {
-        window.removeEventListener('mousemove', handleGlobalMouseMove);
-        window.removeEventListener('mouseup', handleGlobalMouseUp);
-      };
-    }
-  }, [isDraggingRuler, isRotatingRuler, rulerDragOffset, rulerPosition, scale, setRulerAngle, setRulerPosition]);
+    window.addEventListener('mousemove', handleGlobalMouseMove);
+    window.addEventListener('mouseup', handleGlobalMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleGlobalMouseMove);
+      window.removeEventListener('mouseup', handleGlobalMouseUp);
+    };
+  }, [isDraggingRuler, isRotatingRuler, scale, setRulerAngle, setRulerPosition]);
 
   // Convert points array to smooth SVG curve path
   const pointsToSvgPath = (pts: DrawnStrokePoint[]): string => {
@@ -630,7 +648,7 @@ export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = ({
       )}
 
       {/* Interactive Ruler Stencil */}
-      {isRulerActive && (
+      {isRulerActive && (currentPage === pageIndex + 1 || (currentPage <= 1 && pageIndex === 0)) && (
         <div
           onMouseDown={handleRulerMouseDown}
           onWheel={handleRulerWheel}
@@ -712,4 +730,4 @@ export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = ({
       )}
     </div>
   );
-};
+});
