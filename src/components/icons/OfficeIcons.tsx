@@ -613,6 +613,14 @@ export const ChartIllustrationIcon: React.FC<{ className?: string }> = ({ classN
   </svg>
 );
 
+export const ShapesIllustrationIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className={className}>
+    <circle cx="7.5" cy="8.5" r="5" stroke="#0078D4" strokeWidth="1.6" fill="#0078D4" fillOpacity="0.2" />
+    <rect x="9.5" y="9.5" width="10.5" height="10.5" rx="1.5" stroke="#107C41" strokeWidth="1.6" fill="#107C41" fillOpacity="0.2" />
+    <polygon points="17,3 21,9 13,9" stroke="#EA580C" strokeWidth="1.4" fill="#EA580C" fillOpacity="0.2" />
+  </svg>
+);
+
 // Quick Symbols constant
 export const INSERT_QUICK_SYMBOLS = [
   '©', '®', '™', '€', '£', '¥', '¢', '§', '¶', '•', '†', '‡', '±', '≠', '≤', '≥', '÷', '×', '∞', '√', '∑', '∫', '≈', '°'

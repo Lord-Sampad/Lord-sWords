@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 import { useShallow } from 'zustand/react/shallow';
+import { ShapesIllustrationIcon } from '../../icons';
 import {
   SHAPE_DEFINITIONS,
   SHAPE_CATEGORY_TITLES,
@@ -153,7 +154,6 @@ export const DrawTab: React.FC<DrawTabProps> = ({
     }))
   );
 
-  const [miniGalleryScrollOffset, setMiniGalleryScrollOffset] = useState(0);
   const [shapeGalleryMode, setShapeGalleryMode] = useState<'insert' | 'change'>('insert');
   const [inkToTextDraft, setInkToTextDraft] = useState('');
   const [inkToTextIds, setInkToTextIds] = useState<string[]>([]);
@@ -166,31 +166,6 @@ export const DrawTab: React.FC<DrawTabProps> = ({
   const [customPenWidth, setCustomPenWidth] = useState(2);
   const [customPenEffect, setCustomPenEffect] = useState<'none' | 'galaxy' | 'rainbow' | 'gold'>('none');
   const [customPenOpacity, setCustomPenOpacity] = useState(1);
-
-  const quickGalleryShapeIds = [
-    'rect',
-    'text_box',
-    'line_straight',
-    'line_arrow',
-    'rect_rounded',
-    'ellipse',
-    'triangle',
-    'diamond',
-    'line_elbow_connector',
-    'line_elbow_arrow',
-    'arrow_right',
-    'arrow_down',
-    'cloud',
-    'lightning_bolt',
-    'curved_arc',
-    'star_5',
-    'double_brace',
-    'flow_decision',
-  ];
-
-  const quickGalleryShapes = quickGalleryShapeIds
-    .map((id) => findShapeDefinition(id))
-    .filter(Boolean);
 
   const showShapeGallery = activeMenu === 'drawShapesGallery';
   const showEditShapeMenu = activeMenu === 'drawEditShape';
@@ -350,14 +325,6 @@ export const DrawTab: React.FC<DrawTabProps> = ({
       return;
     }
     toggleShapeEditPoints();
-  };
-
-  const handleScrollMiniGallery = (dir: 'up' | 'down') => {
-    if (dir === 'up') {
-      setMiniGalleryScrollOffset((prev) => Math.max(0, prev - 6));
-    } else {
-      setMiniGalleryScrollOffset((prev) => Math.min(quickGalleryShapes.length - 6, prev + 6));
-    }
   };
 
   const currentPageIdx = Math.max(0, currentPage - 1);
@@ -1435,83 +1402,39 @@ export const DrawTab: React.FC<DrawTabProps> = ({
       </div>
 
       {/* ======================================================== */}
-      {/* GROUP 5: INSERT SHAPES (Gallery, Edit Shape, Text Box)   */}
+      {/* GROUP 5: INSERT SHAPES (Insert Shape Button, Edit Shape, Text Box) */}
       {/* ======================================================== */}
-      <div className="flex flex-col items-center justify-between h-full px-2 border-r border-[#E1DFDD] dark:border-ribbon-border shrink-0">
+      <div className="flex flex-col items-center justify-between h-full px-2 border-r border-[#E1DFDD] dark:border-ribbon-border shrink-0 relative">
         <div className="flex items-center gap-1.5 h-[68px] py-0.5">
-          <div className="relative flex items-center bg-slate-50/80 dark:bg-surface-secondary border border-slate-200 dark:border-surface-border rounded p-0.5">
-            <div className="grid grid-rows-3 grid-flow-col gap-1 w-[126px] h-[56px] overflow-hidden">
-              {quickGalleryShapes.slice(miniGalleryScrollOffset, miniGalleryScrollOffset + 18).map((shape) => {
-                if (!shape) return null;
-                return (
-                  <button
-                    key={shape.id}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShapeGalleryMode('insert');
-                      handleSelectShape(shape.id);
-                    }}
-                    className="flex items-center justify-center w-5 h-4 hover:bg-blue-100 dark:hover:bg-surface-active hover:border-blue-300 dark:hover:border-blue-500 border border-transparent rounded transition cursor-pointer text-slate-600 dark:text-slate-200"
-                    title={shape.name}
-                  >
-                    <svg viewBox={shape.viewBox} className="w-3.5 h-3.5">
-                      <path
-                        d={shape.generateSvgPath(20, 20)}
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth={shape.isLineOnly ? 1.4 : 1.15}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-col justify-between h-[56px] border-l border-slate-200 dark:border-surface-border pl-0.5 ml-0.5">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleScrollMiniGallery('up');
-                }}
-                className="p-0.5 hover:bg-slate-200 dark:hover:bg-surface-hover rounded text-slate-600 dark:text-slate-300 cursor-pointer"
-                title="Scroll up shapes gallery"
-              >
-                <ChevronUp className="w-2.5 h-2.5" />
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleScrollMiniGallery('down');
-                }}
-                className="p-0.5 hover:bg-slate-200 dark:hover:bg-surface-hover rounded text-slate-600 dark:text-slate-300 cursor-pointer"
-                title="Scroll down shapes gallery"
-              >
-                <ChevronDown className="w-2.5 h-2.5" />
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShapeGalleryMode('insert');
-                  toggleMenu('drawShapesGallery');
-                }}
-                className={`p-0.5 rounded cursor-pointer transition ${
-                  showShapeGallery
-                    ? 'bg-blue-100 dark:bg-ribbon-btn-active text-blue-700 dark:text-blue-300'
-                    : 'bg-slate-100 dark:bg-surface-tertiary hover:bg-slate-200 dark:hover:bg-surface-hover text-slate-700 dark:text-slate-200'
-                }`}
-                title="Expand Complete Shapes Gallery"
-              >
-                <ChevronDown className="w-3 h-3 stroke-[2.5]" />
-              </button>
-            </div>
+          {/* Insert Shape Button with Dropdown Shapes Gallery */}
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setShapeGalleryMode('insert');
+                toggleMenu('drawShapesGallery');
+              }}
+              className={`flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded border transition cursor-pointer select-none ${
+                showShapeGallery && shapeGalleryMode === 'insert'
+                  ? 'bg-[#E5F1FB] dark:bg-ribbon-btn-active border-[#70B0E0] dark:border-blue-500 text-[#0078D4] dark:text-blue-300 shadow-xs'
+                  : 'hover:bg-slate-100 dark:hover:bg-ribbon-btn-hover border-transparent text-slate-700 dark:text-ribbon-text'
+              }`}
+              title="Insert Shape (Choose from lines, rectangles, basic shapes, callouts, and more)"
+            >
+              <div className="flex items-center justify-center w-7 h-7 relative">
+                <ShapesIllustrationIcon className="w-6 h-6" />
+              </div>
+              <div className="flex items-center gap-0.5 mt-0.5">
+                <span className="text-[10px] leading-tight text-center">Insert Shape</span>
+                <ChevronDown className="w-2.5 h-2.5 text-slate-500 dark:text-slate-400" />
+              </div>
+            </button>
 
             {/* Absolute Mega Dropdown Shapes Gallery — Parity with reference screenshot */}
             {showShapeGallery && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute top-full right-0 mt-1 bg-white dark:bg-surface-primary border border-slate-300 dark:border-surface-border rounded-lg shadow-2xl p-2.5 z-50 w-[370px] max-h-[500px] overflow-y-auto font-sans text-slate-800 dark:text-surface-text animate-in fade-in duration-100"
+                className="absolute top-full left-0 mt-1 bg-white dark:bg-surface-primary border border-slate-300 dark:border-surface-border rounded-lg shadow-2xl p-2.5 z-50 w-[370px] max-h-[500px] overflow-y-auto font-sans text-slate-800 dark:text-surface-text animate-in fade-in duration-100"
               >
                 {shapeGalleryMode === 'change' && (
                   <div className="mb-2 px-2 py-1 rounded bg-blue-50 dark:bg-blue-950/50 text-[#185ABD] dark:text-blue-300 text-[11px] font-semibold">
