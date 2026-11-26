@@ -33,6 +33,7 @@ import { FootnoteOptionsDialog } from '../dialogs/FootnoteOptionsDialog';
 import {
   HomeTab,
   InsertTab,
+  DrawTab,
   DesignTab,
   LayoutTab,
   ReferencesTab,
@@ -44,7 +45,6 @@ import {
   SmartArtDesignTab,
   ChartDesignTab,
   PictureFormatTab,
-  DrawingToolsTab,
 } from './tabs';
 
 interface RibbonProps {
@@ -102,6 +102,7 @@ interface RibbonProps {
   onInsertTextBox?: (style?: string) => void;
   onInsertWordArt?: (stylePreset?: string) => void;
   onInsertCodeBlock?: (codeText?: string, language?: string) => void;
+  onInsertSignatureLine?: (config: any) => void;
   // Layout Tab handlers
   onSetParagraphIndent?: (type: 'left' | 'right', valueInInches: number) => void;
   onSetParagraphSpacing?: (type: 'before' | 'after', valueInPt: number) => void;
@@ -119,7 +120,7 @@ interface RibbonProps {
   }) => void;
   // SmartArt, Chart & Icons
   onInsertSmartArt?: () => void;
-  onInsertChart?: () => void;
+  onInsertChart?: (type?: string) => void;
   onInsertIcon?: () => void;
   onUpdateSmartArtLayout?: (layout: string) => void;
   onUpdateSmartArtColorTheme?: (theme: string) => void;
@@ -149,6 +150,7 @@ interface RibbonProps {
   // Drawing Tools Contextual Tab
   onUpdateDrawingStyle?: (updates: any) => void;
   onDeleteDrawing?: () => void;
+  onInsertShape?: (shapeId: string, options?: any) => void;
   // Mailings Tab
   onInsertMergeField?: (fieldName: string) => void;
   selectedText?: string;
@@ -178,6 +180,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
   onInsertTextBox,
   onInsertWordArt,
   onInsertCodeBlock,
+  onInsertSignatureLine,
   onInsertHtml,
   onChangeCase,
   onClearFormatting,
@@ -240,6 +243,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
   onSetPictureDimensions,
   onUpdateDrawingStyle,
   onDeleteDrawing,
+  onInsertShape,
   onInsertMergeField,
   selectedText = '',
   onReplaceSelection,
@@ -257,7 +261,6 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
     isSmartArtActive,
     isChartActive,
     isPictureActive,
-    isDrawingActive,
     isBookmarksModalOpen,
     setBookmarksModalOpen,
     setCommentModalOpen,
@@ -274,7 +277,6 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
       isSmartArtActive: s.isSmartArtActive,
       isChartActive: s.isChartActive,
       isPictureActive: s.isPictureActive,
-      isDrawingActive: s.isDrawingActive,
       isBookmarksModalOpen: s.isBookmarksModalOpen,
       setBookmarksModalOpen: s.setBookmarksModalOpen,
       setCommentModalOpen: s.setCommentModalOpen,
@@ -333,6 +335,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
   const tabs: { id: RibbonTab; label: string }[] = [
     { id: 'home', label: 'Home' },
     { id: 'insert', label: 'Insert' },
+    { id: 'draw', label: 'Draw' },
     { id: 'design', label: 'Design' },
     { id: 'layout', label: 'Layout' },
     { id: 'references', label: 'References' },
@@ -469,28 +472,6 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
               </button>
             </div>
           )}
-
-          {/* Contextual Tab: Drawing Tools / Shape Format */}
-          {isDrawingActive && (
-            <div className="flex items-center ml-1 pl-1 border-l border-ribbon-border">
-              <button
-                onClick={() => {
-                  setActiveTab('drawing_tools');
-                  closeAllMenus();
-                }}
-                className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
-                  activeTab === 'drawing_tools'
-                    ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
-                    : 'text-brand-primary hover:text-brand-primary-hover hover:bg-ribbon-btn-hover'
-                }`}
-              >
-                <span>Shape Format</span>
-                {activeTab === 'drawing_tools' && (
-                  <div className="absolute bottom-0 left-1 right-1 h-[2.5px] bg-brand-primary rounded-full" />
-                )}
-              </button>
-            </div>
-          )}
         </div>
 
         {/* Right side of tab header: Utility actions */}
@@ -559,6 +540,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
               onInsertTextBox={onInsertTextBox}
               onInsertWordArt={onInsertWordArt}
               onInsertCodeBlock={onInsertCodeBlock}
+              onInsertSignatureLine={onInsertSignatureLine}
               onInsertImage={onInsertImage}
               onInsertLink={onInsertLink}
               onPageBreak={onPageBreak}
@@ -567,7 +549,6 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
               onInsertColumnBreak={onInsertColumnBreak}
               onPreviewWordArt={onPreviewWordArt}
               onRevertPreview={onRevertPreview}
-              onOpenDrawingModal={() => setIsDrawingModalOpen(true)}
               onOpenOnlineVideoModal={() => setIsOnlineVideoModalOpen(true)}
               onOpenStockImagesModal={() => setIsStockImagesModalOpen(true)}
               onOpenBookmarksModal={() => setBookmarksModalOpen(true)}
@@ -575,6 +556,18 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
               onOpenHeaderFooterModal={() => setIsHeaderFooterModalOpen(true)}
               onOpenEquationModal={() => setIsEquationModalOpen(true)}
               onOpenSymbolModal={() => setIsSymbolModalOpen(true)}
+            />
+          )}
+
+          {activeTab === 'draw' && (
+            <DrawTab
+              activeMenu={activeMenu}
+              toggleMenu={toggleMenu}
+              closeAllMenus={closeAllMenus}
+              onOpenDrawingModal={() => setIsDrawingModalOpen(true)}
+              onInsertTextBox={() => onInsertTextBox?.('simple')}
+              onInsertShape={onInsertShape}
+              onInsertHtml={onInsertHtml}
             />
           )}
 
@@ -758,17 +751,6 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
               onRotateElement={onRotateElement}
               onOpenAltText={() => setAltTextModalOpen(true)}
               pictureFileInputRef={pictureFileInputRef}
-            />
-          )}
-
-          {activeTab === 'drawing_tools' && (
-            <DrawingToolsTab
-              activeMenu={activeMenu}
-              toggleMenu={toggleMenu}
-              closeAllMenus={closeAllMenus}
-              onOpenDrawingEditor={() => setIsDrawingModalOpen(true)}
-              onUpdateDrawingStyle={onUpdateDrawingStyle}
-              onDeleteDrawing={onDeleteDrawing}
             />
           )}
 

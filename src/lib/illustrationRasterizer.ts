@@ -8,11 +8,13 @@
 
 import { SmartArtItem } from '../types/document';
 import { generateSmartArtHtml, generateChartHtml } from './graphicsGenerators';
+import { findShapeDefinition, renderShapeSvg, SHAPE_DEFINITIONS } from './shapeLibrary';
+import { renderSignatureLineSvg } from './signatureLine';
 import katex from 'katex';
 import JSZip from 'jszip';
 
 export interface IllustrationPayload {
-  type: 'smartart' | 'chart' | 'drawing' | 'icon' | 'equation';
+  type: 'smartart' | 'chart' | 'drawing' | 'icon' | 'equation' | 'shape';
   id: string;
   width: number;
   height: number;
@@ -187,8 +189,12 @@ export async function rasterizeIllustration(
   const w = Math.max(100, Math.round(ill.width || 540));
   const h = Math.max(60, Math.round(ill.height || 240));
 
-  // 1. Drawing: Often has dataUrl in ill.data or in img tag
+  // 1. Drawing: Signature Line vector SVG or Freehand Canvas dataUrl
   if (ill.type === 'drawing') {
+    if (ill.data?.kind === 'signature_line') {
+      const svg = renderSignatureLineSvg(ill.data, w, h);
+      return await rasterizeSvgToPng(svg, w, h);
+    }
     if (ill.data?.dataUrl && ill.data.dataUrl.startsWith('data:image/png')) {
       const bytes = dataUrlToUint8Array(ill.data.dataUrl);
       if (isValidPng(bytes)) {
@@ -199,12 +205,12 @@ export async function rasterizeIllustration(
 
   // 2. Chart: Always generates razor-sharp SVG
   if (ill.type === 'chart') {
-    const chartType = ill.data?.chartType || 'column';
+    const chartType = ill.data?.chartType || ill.data?.type || 'column';
     const chartTitle = ill.data?.title || 'Chart';
     const showLegend = ill.data?.showLegend ?? true;
-    const legendPos = ill.data?.legendPosition || 'right';
+    const legendPos = ill.data?.legendPosition || ill.data?.legendPos || 'right';
     const showDataLabels = ill.data?.showDataLabels ?? false;
-    const chartData = ill.data?.chartData;
+    const chartData = ill.data?.chartData || (ill.data?.categories ? { categories: ill.data.categories, series: ill.data.series } : undefined);
 
     const svg = generateChartHtml(
       chartType,
@@ -247,7 +253,23 @@ export async function rasterizeIllustration(
     return await rasterizeHtmlIllustrationToPng(htmlToUse || '<div>Math Equation</div>', w, h);
   }
 
-  // 5. Icons or custom HTML
+  // 5. Shape: Generate vector SVG and rasterize at 2x DPI
+  if (ill.type === 'shape') {
+    const shapeDef = findShapeDefinition(ill.data?.shapeId || ill.data?.prst) || SHAPE_DEFINITIONS[0];
+    const svg = renderShapeSvg(shapeDef, {
+      width: w,
+      height: h,
+      fill: ill.data?.fill || '#4472C4',
+      stroke: ill.data?.stroke || '#2F5597',
+      strokeWidth: ill.data?.strokeWidth ?? 1.5,
+      text: ill.data?.text,
+      shadow: ill.data?.shadow ?? true,
+      customPoints: ill.data?.customPoints,
+    });
+    return await rasterizeSvgToPng(svg, w, h);
+  }
+
+  // 6. Icons or custom HTML
   return await rasterizeHtmlIllustrationToPng(ill.html, w, h);
 }
 

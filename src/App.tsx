@@ -150,6 +150,7 @@ export default function App() {
   const isNavigationPaneVisible = useDocumentStore((state) => state.isNavigationPaneVisible);
   const isReviewingPaneOpen = useDocumentStore((state) => state.isReviewingPaneOpen);
   const isDocumentProtected = useDocumentStore((state) => state.isDocumentProtected);
+  const isDocumentEncrypted = useDocumentStore((state) => state.isDocumentEncrypted);
   const setRestrictEditingDialogOpen = useDocumentStore((state) => state.setRestrictEditingDialogOpen);
 
   const splitContainerRef = useRef<HTMLDivElement>(null);
@@ -290,7 +291,17 @@ export default function App() {
           ...(result.metadata?.margins ? { margins: result.metadata.margins } : {}),
           ...(result.metadata?.orientation ? { orientation: result.metadata.orientation } : {}),
           ...(result.metadata?.pageSize ? { pageSize: result.metadata.pageSize as any } : {}),
+          ...(result.metadata?.columns ? { columns: result.metadata.columns } : {}),
+          ...(result.metadata?.columnLineBetween !== undefined ? { columnLineBetween: result.metadata.columnLineBetween } : {}),
+          ...(result.metadata?.headerText !== undefined ? { headerText: result.metadata.headerText, showHeader: true } : {}),
+          ...(result.metadata?.footerText !== undefined ? { footerText: result.metadata.footerText, showFooter: true } : {}),
+          ...(result.metadata?.pageNumberFormat ? { pageNumberFormat: result.metadata.pageNumberFormat } : {}),
+          ...(result.metadata?.pageNumberPosition ? { pageNumberPosition: result.metadata.pageNumberPosition } : {}),
+          ...(result.metadata?.pageBorder ? { pageBorder: result.metadata.pageBorder } : {}),
         });
+        if (result.metadata?.isProtected) {
+          useDocumentStore.getState().setDocumentProtected(true);
+        }
       } catch (err: any) {
         useDocumentStore.getState().showMessageBox({
           title: 'Cannot Open File',
@@ -710,8 +721,12 @@ export default function App() {
     }
   };
 
-  const handleInsertChart = () => {
-    canvasRef.current?.insertChart();
+  const handleInsertChart = (type: string = 'column', data?: any) => {
+    canvasRef.current?.insertChart(type, data);
+  };
+
+  const handleInsertShape = (shapeId: string, options?: any) => {
+    canvasRef.current?.insertShape?.(shapeId, options);
   };
 
   const handleInsertIcon = (svgHtml: string) => {
@@ -826,22 +841,32 @@ export default function App() {
       {/* 1. Office 365 Windows Titlebar */}
       <WindowsTitlebar />
 
-      {/* Document Protection (Read-Only) Notification Banner */}
-      {isDocumentProtected && (
+      {/* Document Protection / Encryption Notification Banner */}
+      {(isDocumentProtected || isDocumentEncrypted) && (
         <div className="bg-amber-600 text-white px-4 py-1.5 flex items-center justify-between text-xs shadow-md select-none shrink-0 border-b border-amber-700 animate-in fade-in duration-150 no-print">
           <div className="flex items-center gap-2">
             <Lock className="w-4 h-4 text-amber-200" />
-            <span className="font-bold tracking-wide">PROTECTED VIEW</span>
+            <span className="font-bold tracking-wide">
+              {isDocumentEncrypted ? 'ENCRYPTED & PROTECTED' : 'PROTECTED VIEW'}
+            </span>
             <span className="hidden sm:inline text-amber-100 text-[11px]">
-              This document is protected to prevent accidental editing (Read-Only).
+              {isDocumentEncrypted
+                ? 'This document is password encrypted.'
+                : 'This document is protected to prevent accidental editing (Read-Only).'}
             </span>
           </div>
           <button
-            onClick={() => setRestrictEditingDialogOpen(true)}
+            onClick={() => {
+              if (isDocumentEncrypted) {
+                useDocumentStore.getState().setEncryptDialogOpen(true);
+              } else {
+                setRestrictEditingDialogOpen(true);
+              }
+            }}
             className="px-2.5 py-0.5 bg-white hover:bg-amber-50 text-amber-900 font-semibold text-xs rounded transition shadow-xs cursor-pointer flex items-center gap-1.5 border border-amber-300"
-            title="Unprotect document to allow editing"
+            title="Unlock or manage document protection"
           >
-            <span>Unprotect</span>
+            <span>{isDocumentEncrypted ? 'Manage Encryption' : 'Unprotect'}</span>
           </button>
         </div>
       )}
@@ -870,6 +895,7 @@ export default function App() {
           onInsertTextBox={handleInsertTextBox}
           onInsertWordArt={handleInsertWordArt}
           onInsertCodeBlock={handleInsertCodeBlock}
+          onInsertSignatureLine={(cfg) => canvasRef.current?.insertSignatureLine?.(cfg)}
           onInsertHtml={handleInsertHtml}
           onChangeCase={handleChangeCase}
           onClearFormatting={handleClearFormatting}
@@ -905,6 +931,7 @@ export default function App() {
           onInsertColumnBreak={handleInsertColumnBreak}
           onInsertSmartArt={handleInsertSmartArt}
           onInsertChart={handleInsertChart}
+          onInsertShape={handleInsertShape}
           onInsertIcon={() => {
             useDocumentStore.getState().setIconLibraryOpen(true);
           }}
@@ -1128,6 +1155,8 @@ export default function App() {
           }}
           onInsertIcon={handleInsertIcon}
           onApplyChartData={handleApplyChartData}
+          onInsertChart={handleInsertChart}
+          onUpdateChartType={handleUpdateChartType}
           onApplyPictureCrop={handleApplyPictureCrop}
           onUpdateSmartArtItems={handleUpdateSmartArtItems}
           onSelectSmartArtLayout={handleSelectSmartArtLayout}
@@ -1136,6 +1165,9 @@ export default function App() {
           onInsertPicture={handleChangePicture}
           onInsertComment={handleInsertComment}
           onInsertHtml={handleInsertHtml}
+          onApplyDropCap={(cfg) => handleExecuteCommand('dropCap', JSON.stringify(cfg))}
+          onInsertSignatureLine={(cfg) => canvasRef.current?.insertSignatureLine?.(cfg)}
+          onUpdateSignatureLine={(id, cfg) => canvasRef.current?.updateSignatureLine?.(id, cfg)}
           onInsertWord={(word) => {
             if (canvasRef.current?.replaceSelection) {
               canvasRef.current.replaceSelection(word);

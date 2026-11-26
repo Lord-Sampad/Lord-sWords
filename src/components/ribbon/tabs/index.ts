@@ -1,5 +1,6 @@
 export * from './HomeTab';
 export * from './InsertTab';
+export * from './DrawTab';
 export * from './DesignTab';
 export * from './LayoutTab';
 export * from './ReferencesTab';
@@ -11,4 +12,3 @@ export * from './TableDesignTab';
 export * from './SmartArtDesignTab';
 export * from './ChartDesignTab';
 export * from './PictureFormatTab';
-export * from './DrawingToolsTab';

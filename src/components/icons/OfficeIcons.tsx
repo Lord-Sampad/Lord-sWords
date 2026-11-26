@@ -1381,3 +1381,115 @@ export const MacrosRibbonIcon: React.FC = () => (
     <circle cx="19" cy="19" r="1.5" fill="#FFFFFF" />
   </svg>
 );
+
+// ================= INSERT TEXT GROUP ICONS (Word Parity) =================
+export const DropCapIcon: React.FC = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6 shrink-0">
+    {/* Large initial letter A */}
+    <text x="3.5" y="13.5" fontSize="11.5" fontWeight="600" fill="#0078D4" fontFamily="Segoe UI, Calibri, sans-serif">
+      A
+    </text>
+    {/* Wrapped short lines beside A */}
+    <line x1="12.5" y1="6" x2="21" y2="6" stroke="var(--icon-sheet-stroke, #605E5C)" strokeWidth="1.5" strokeLinecap="round" />
+    <line x1="12.5" y1="9.5" x2="21" y2="9.5" stroke="var(--icon-sheet-stroke, #605E5C)" strokeWidth="1.5" strokeLinecap="round" />
+    <line x1="12.5" y1="13" x2="21" y2="13" stroke="var(--icon-sheet-stroke, #605E5C)" strokeWidth="1.5" strokeLinecap="round" />
+    {/* Full-width lines below */}
+    <line x1="3.5" y1="16.5" x2="21" y2="16.5" stroke="var(--icon-sheet-stroke, #605E5C)" strokeWidth="1.5" strokeLinecap="round" />
+    <line x1="3.5" y1="20" x2="21" y2="20" stroke="var(--icon-sheet-stroke, #605E5C)" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+export const DateTimeIcon: React.FC = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6 shrink-0">
+    {/* Calendar frame */}
+    <rect x="3" y="4.5" width="15" height="14" rx="1.2" stroke="var(--icon-sheet-stroke, #605E5C)" strokeWidth="1.4" fill="var(--icon-sheet-fill, #FFFFFF)" />
+    <line x1="3" y1="8.5" x2="18" y2="8.5" stroke="var(--icon-sheet-stroke, #605E5C)" strokeWidth="1.2" />
+    <line x1="7" y1="2.5" x2="7" y2="5.5" stroke="var(--icon-sheet-stroke, #605E5C)" strokeWidth="1.5" strokeLinecap="round" />
+    <line x1="14" y1="2.5" x2="14" y2="5.5" stroke="var(--icon-sheet-stroke, #605E5C)" strokeWidth="1.5" strokeLinecap="round" />
+    {/* Mini date grid dots */}
+    <rect x="5.5" y="10.8" width="2" height="1.8" rx="0.4" fill="#94A3B8" />
+    <rect x="9.5" y="10.8" width="2" height="1.8" rx="0.4" fill="#94A3B8" />
+    <rect x="5.5" y="14.2" width="2" height="1.8" rx="0.4" fill="#94A3B8" />
+    {/* Overlaid blue clock circle */}
+    <circle cx="16.5" cy="16.5" r="5" fill="var(--icon-circle-fill, #FFFFFF)" stroke="#0078D4" strokeWidth="1.6" />
+    <path d="M16.5 13.8V16.6L18.4 17.7" stroke="#0078D4" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+export const TextFromFileIcon: React.FC = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6 shrink-0">
+    {/* Document sheet */}
+    <rect x="4.5" y="3" width="15" height="18" rx="1.2" stroke="var(--icon-sheet-stroke, #605E5C)" strokeWidth="1.5" fill="var(--icon-sheet-fill, #FFFFFF)" />
+    {/* Blue embedded text lines inside file */}
+    <line x1="7.5" y1="7.5" x2="16.5" y2="7.5" stroke="#0078D4" strokeWidth="1.7" strokeLinecap="round" />
+    <line x1="7.5" y1="11.2" x2="16.5" y2="11.2" stroke="#0078D4" strokeWidth="1.7" strokeLinecap="round" />
+    <line x1="7.5" y1="14.9" x2="16.5" y2="14.9" stroke="#0078D4" strokeWidth="1.7" strokeLinecap="round" />
+  </svg>
+);
+
+export const SignatureIcon: React.FC = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="w-6 h-6 shrink-0">
+    {/* Cursive handwritten signature stroke */}
+    <path
+      d="M5 7.5C5.2 4.8 9.2 4.3 10.1 7.2C11 10.2 10.6 18.2 8.2 19.2C6 20 5.1 17 7.1 14.3C9.2 11.5 13 9.5 14.2 10.8C14.8 11.4 13.5 14 14.4 14.4C15.2 14.7 16.9 11.5 17.7 12.1C18.3 12.6 18 14.2 19.2 14.2C20 14.2 20.6 13.4 21 12.7"
+      stroke="var(--icon-sheet-stroke, #475569)"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+export const EncryptLockIcon: React.FC = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" className="w-5 h-5 shrink-0">
+    <path
+      d="M8 10V7C8 4.79 9.79 3 12 3C14.21 3 16 4.79 16 7V10"
+      stroke="var(--icon-sheet-stroke, #475569)"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+    />
+    <rect
+      x="5"
+      y="10"
+      width="14"
+      height="10.5"
+      rx="1.8"
+      fill="var(--icon-sheet-fill, #FFFFFF)"
+      stroke="var(--icon-sheet-stroke, #475569)"
+      strokeWidth="1.65"
+    />
+    <circle cx="12" cy="15.2" r="1.5" stroke="#0078D4" strokeWidth="1.6" />
+  </svg>
+);
+
+export const ProtectDocIcon: React.FC = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" className="w-5 h-5 shrink-0">
+    {/* Document page outline */}
+    <path
+      d="M5 3.5C5 2.95 5.45 2.5 6 2.5H13.5L17.5 6.5V19C17.5 19.55 17.05 20 16.5 20H6C5.45 20 5 19.55 5 19V3.5Z"
+      fill="var(--icon-sheet-fill, #FFFFFF)"
+      stroke="var(--icon-sheet-stroke, #475569)"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    />
+    <path d="M13.5 2.5V6.5H17.5" stroke="var(--icon-sheet-stroke, #475569)" strokeWidth="1.3" strokeLinejoin="round" />
+    {/* Overlaid blue padlock */}
+    <path
+      d="M14.5 14V12.5C14.5 11.4 15.4 10.5 16.5 10.5C17.6 10.5 18.5 11.4 18.5 12.5V14"
+      stroke="#0078D4"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    />
+    <rect
+      x="13"
+      y="14"
+      width="7"
+      height="6"
+      rx="1.2"
+      fill="var(--icon-circle-fill, #FFFFFF)"
+      stroke="#0078D4"
+      strokeWidth="1.5"
+    />
+    <circle cx="16.5" cy="17" r="0.85" fill="#0078D4" />
+  </svg>
+);

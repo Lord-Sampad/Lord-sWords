@@ -37,7 +37,7 @@ import {
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 import { useShallow } from 'zustand/react/shallow';
-import { GoldClipboardIcon } from '../../icons';
+import { GoldClipboardIcon, EncryptLockIcon, ProtectDocIcon } from '../../icons';
 
 export interface HomeTabProps {
   activeMenu: string | null;
@@ -99,6 +99,10 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
     setStylesPaneOpen,
     setFindReplaceOpen,
     setPageBorderDialogOpen,
+    isDocumentProtected,
+    setRestrictEditingDialogOpen,
+    isDocumentEncrypted,
+    setEncryptDialogOpen,
   } = useDocumentStore(
     useShallow((s) => ({
       appTheme: s.appTheme,
@@ -113,6 +117,10 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
       setStylesPaneOpen: s.setStylesPaneOpen,
       setFindReplaceOpen: s.setFindReplaceOpen,
       setPageBorderDialogOpen: s.setPageBorderDialogOpen,
+      isDocumentProtected: s.isDocumentProtected,
+      setRestrictEditingDialogOpen: s.setRestrictEditingDialogOpen,
+      isDocumentEncrypted: s.isDocumentEncrypted,
+      setEncryptDialogOpen: s.setEncryptDialogOpen,
     }))
   );
 
@@ -1542,7 +1550,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
               </div>
 
               {/* GROUP 5: EDITING */}
-              <div className="flex flex-col items-center justify-between h-full pr-1 shrink-0 relative">
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-1.5 shrink-0 relative">
                 <div className="flex flex-col justify-center gap-0.5 h-[68px]">
                   {/* Find ▾ */}
                   <div className="relative">
@@ -1614,6 +1622,48 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                 {/* Group Footer Label */}
                 <div className="w-full text-center text-[10px] text-slate-400 font-medium">
                   <span>Editing</span>
+                </div>
+              </div>
+
+              {/* GROUP 6: PROTECT (Single-column Encrypt & Protect Document) */}
+              <div className="flex flex-col items-center justify-between h-full px-1.5 shrink-0 relative">
+                <div className="flex flex-col justify-center gap-1 h-[68px]">
+                  <button
+                    onClick={() => {
+                      closeAllMenus();
+                      setEncryptDialogOpen(true);
+                    }}
+                    className={`flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-medium transition cursor-pointer w-full whitespace-nowrap ${
+                      isDocumentEncrypted
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-300 dark:ring-emerald-700'
+                        : 'hover:bg-slate-200/80 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200 hover:text-[#185ABD]'
+                    }`}
+                    title={isDocumentEncrypted ? 'Document Encrypted — Click to manage or decrypt' : 'Encrypt Document with Password'}
+                  >
+                    <EncryptLockIcon />
+                    <span>{isDocumentEncrypted ? 'Encrypted' : 'Encrypt'}</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      closeAllMenus();
+                      setRestrictEditingDialogOpen(true);
+                    }}
+                    className={`flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-medium transition cursor-pointer w-full whitespace-nowrap ${
+                      isDocumentProtected
+                        ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 ring-1 ring-amber-300 dark:ring-amber-700'
+                        : 'hover:bg-slate-200/80 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200 hover:text-[#185ABD]'
+                    }`}
+                    title={isDocumentProtected ? 'Document Protected (Read-Only) — Click to unlock' : 'Protect Document / Restrict Editing'}
+                  >
+                    <ProtectDocIcon />
+                    <span>{isDocumentProtected ? 'Protected' : 'Protect Document'}</span>
+                  </button>
+                </div>
+
+                {/* Group Footer Label */}
+                <div className="w-full text-center text-[10px] text-slate-400 font-medium">
+                  <span>Protect</span>
                 </div>
               </div>
             </>

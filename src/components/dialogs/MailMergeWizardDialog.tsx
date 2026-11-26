@@ -86,6 +86,7 @@ export const MailMergeWizardDialog: React.FC<MailMergeWizardDialogProps> = ({ on
     setEnvelopesLabelsOpen,
     setDataImportModalOpen,
     loadSampleContacts,
+    recipientColumns,
     content,
     setContent,
   } = useDocumentStore();
@@ -143,6 +144,58 @@ export const MailMergeWizardDialog: React.FC<MailMergeWizardDialogProps> = ({ on
     }
     return Array.from(found);
   }, [content]);
+
+  // Dynamic quick insert fields reflecting customized columns or actual recipient data
+  const quickInsertFields = React.useMemo(() => {
+    if (recipientColumns && recipientColumns.length > 0) {
+      return recipientColumns.map((colId) => {
+        const label = colId
+          .replace(/([A-Z])/g, ' $1')
+          .replace(/[_\-]+/g, ' ')
+          .trim()
+          .split(/\s+/)
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(' ');
+        return { id: colId, label, placeholder: `«${colId}»` };
+      });
+    }
+
+    if (recipients && recipients.length > 0) {
+      const keys = new Set<string>();
+      recipients.forEach((r) => {
+        Object.keys(r).forEach((k) => {
+          if (k !== 'id' && k !== 'selected' && typeof (r as any)[k] !== 'function') {
+            keys.add(k);
+          }
+        });
+      });
+      return Array.from(keys).map((k) => ({
+        id: k,
+        label: k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' '),
+        placeholder: `«${k}»`,
+      }));
+    }
+
+    if (documentMergeFields.length > 0) {
+      return documentMergeFields.map((f) => ({
+        id: f,
+        label: f.replace(/_/g, ' '),
+        placeholder: `«${f}»`,
+      }));
+    }
+
+    return [
+      { id: 'FirstName', label: 'First Name', placeholder: '«FirstName»' },
+      { id: 'LastName', label: 'Last Name', placeholder: '«LastName»' },
+      { id: 'Email', label: 'Email', placeholder: '«Email»' },
+      { id: 'Company', label: 'Company', placeholder: '«Company»' },
+      { id: 'Address1', label: 'Address', placeholder: '«Address1»' },
+      { id: 'City', label: 'City', placeholder: '«City»' },
+      { id: 'State', label: 'State', placeholder: '«State»' },
+      { id: 'ZipCode', label: 'ZIP', placeholder: '«ZipCode»' },
+      { id: 'Phone', label: 'Phone', placeholder: '«Phone»' },
+    ];
+  }, [recipientColumns, recipients, documentMergeFields]);
 
   if (!isMailMergeWizardOpen) return null;
 
@@ -671,18 +724,7 @@ export const MailMergeWizardDialog: React.FC<MailMergeWizardDialogProps> = ({ on
                   <span className="text-[10px] text-slate-400">Directly inserts into document canvas</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {[
-                    { id: 'FirstName', label: 'First Name', placeholder: '«FirstName»' },
-                    { id: 'LastName', label: 'Last Name', placeholder: '«LastName»' },
-                    { id: 'Company', label: 'Company', placeholder: '«Company»' },
-                    { id: 'Address1', label: 'Address', placeholder: '«Address1»' },
-                    { id: 'City', label: 'City', placeholder: '«City»' },
-                    { id: 'State', label: 'State', placeholder: '«State»' },
-                    { id: 'ZipCode', label: 'ZIP', placeholder: '«ZipCode»' },
-                    { id: 'Email', label: 'Email', placeholder: '«Email»' },
-                    { id: 'Phone', label: 'Phone', placeholder: '«Phone»' },
-                    { id: 'Title', label: 'Title', placeholder: '«Title»' },
-                  ].map((field) => (
+                  {quickInsertFields.map((field) => (
                     <button
                       key={field.id}
                       type="button"

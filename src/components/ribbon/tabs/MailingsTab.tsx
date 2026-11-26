@@ -40,6 +40,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
     setMailMergeType,
     recipients,
     setRecipients,
+    recipientColumns,
     currentRecipientIndex,
     setCurrentRecipientIndex,
     nextRecipient,
@@ -71,6 +72,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
       setMailMergeType: s.setMailMergeType,
       recipients: s.recipients,
       setRecipients: s.setRecipients,
+      recipientColumns: s.recipientColumns,
       currentRecipientIndex: s.currentRecipientIndex,
       setCurrentRecipientIndex: s.setCurrentRecipientIndex,
       nextRecipient: s.nextRecipient,
@@ -173,6 +175,27 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
         placeholder: `«${k}»`,
       }));
   }, [recipients]);
+
+  // Active recipient list fields customized by user
+  const activeRecipientListFields: { id: string; label: string; placeholder: string }[] = useMemo(() => {
+    if (recipientColumns && recipientColumns.length > 0) {
+      return recipientColumns.map((colId: string) => {
+        const label = colId
+          .replace(/([A-Z])/g, ' $1')
+          .replace(/[_\-]+/g, ' ')
+          .trim()
+          .split(/\s+/)
+          .map((w: string) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(' ');
+        return {
+          id: colId,
+          label,
+          placeholder: `«${colId}»`,
+        };
+      });
+    }
+    return [];
+  }, [recipientColumns]);
 
   // Handle CSV Import
   const handleCsvImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -286,7 +309,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
   };
 
   return (
-    <div className="flex items-center gap-1.5 h-full">
+    <div className="flex items-center gap-1 h-full max-w-full overflow-x-auto scrollbar-none py-0.5">
       {/* Hidden File Input for CSV / List Import */}
       <input
         ref={fileInputRef}
@@ -297,47 +320,51 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
       />
 
       {/* ================= GROUP 1: CREATE ================= */}
-      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0">
-        <div className="flex items-center gap-1 h-[68px]">
+      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2 shrink-0">
+        <div className="flex flex-col justify-center gap-1 h-[68px] w-[86px]">
           {/* Envelopes */}
           <button
             onClick={() => setEnvelopesLabelsOpen(true, 'envelopes')}
-            className="flex flex-col items-center justify-center p-1.5 min-w-[54px] h-[64px] rounded hover:bg-slate-200 text-slate-700 transition cursor-pointer select-none group"
+            className="flex items-center gap-1.5 px-1.5 py-1 rounded hover:bg-slate-200 text-slate-700 transition cursor-pointer select-none group w-full text-left"
             title="Envelopes: Create and print envelopes"
           >
-            <EnvelopesRibbonIcon />
-            <span className="text-[10px] mt-1 font-medium leading-tight">Envelopes</span>
+            <div className="w-[18px] h-[18px] flex items-center justify-center shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]">
+              <EnvelopesRibbonIcon />
+            </div>
+            <span className="text-[11px] font-medium leading-tight">Envelopes</span>
           </button>
 
           {/* Labels */}
           <button
             onClick={() => setEnvelopesLabelsOpen(true, 'labels')}
-            className="flex flex-col items-center justify-center p-1.5 min-w-[50px] h-[64px] rounded hover:bg-slate-200 text-slate-700 transition cursor-pointer select-none group"
+            className="flex items-center gap-1.5 px-1.5 py-1 rounded hover:bg-slate-200 text-slate-700 transition cursor-pointer select-none group w-full text-left"
             title="Labels: Create and print sheets of mailing labels or name badges"
           >
-            <LabelsRibbonIcon />
-            <span className="text-[10px] mt-1 font-medium leading-tight">Labels</span>
+            <div className="w-[18px] h-[18px] flex items-center justify-center shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]">
+              <LabelsRibbonIcon />
+            </div>
+            <span className="text-[11px] font-medium leading-tight">Labels</span>
           </button>
         </div>
         <span className="text-[10px] text-slate-400 font-medium select-none mt-auto">Create</span>
       </div>
 
       {/* ================= GROUP 2: START MAIL MERGE ================= */}
-      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0">
+      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2 shrink-0">
         <div className="flex items-center gap-1 h-[68px]">
           {/* Start Mail Merge Split Button */}
-          <div className="relative flex flex-col items-center min-w-[64px] h-[64px] rounded transition select-none group">
+          <div className="relative flex flex-col items-center min-w-[56px] h-[64px] rounded transition select-none group">
             {/* Primary Action Button: Directly starts the Mail Merge Wizard */}
             <button
               onClick={() => {
                 closeAllMenus();
                 setMailMergeWizardOpen(true);
               }}
-              className="flex flex-col items-center justify-center pt-1.5 px-1.5 pb-0.5 w-full hover:bg-slate-200 rounded-t transition cursor-pointer"
+              className="flex flex-col items-center justify-center pt-1 px-1 pb-0.5 w-full hover:bg-slate-200 rounded-t transition cursor-pointer"
               title="Start Mail Merge: Launch the Step-by-Step Mail Merge Wizard"
             >
               <StartMailMergeRibbonIcon />
-              <span className="text-[10px] font-medium leading-tight mt-0.5 text-slate-700">Start Mail Merge</span>
+              <span className="text-[10px] font-medium leading-tight mt-0.5 text-slate-700 text-center">Start Merge</span>
             </button>
 
             {/* Dropdown Chevron Button: Opens Document Type Menu */}
@@ -401,14 +428,14 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
           <div className="relative">
             <button
               onClick={() => toggleMenu('selectRecipients')}
-              className={`flex flex-col items-center justify-center p-1.5 min-w-[62px] h-[64px] rounded transition cursor-pointer select-none ${
+              className={`flex flex-col items-center justify-center p-1 min-w-[56px] h-[64px] rounded transition cursor-pointer select-none ${
                 activeMenu === 'selectRecipients' ? 'bg-[#D2D0CE] text-[#185ABD]' : 'hover:bg-slate-200 text-slate-700'
               }`}
               title="Select Recipients: Choose the list of people you want to send the document to"
             >
               <SelectRecipientsRibbonIcon />
-              <div className="flex items-center gap-0.5 mt-1">
-                <span className="text-[10px] font-medium leading-tight">Select Recipients</span>
+              <div className="flex items-center gap-0.5 mt-0.5">
+                <span className="text-[10px] font-medium leading-tight text-center">Recipients</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
               </div>
             </button>
@@ -465,7 +492,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
           <button
             onClick={() => hasRecipients && setRecipientListOpen(true)}
             disabled={!hasRecipients}
-            className={`flex flex-col items-center justify-center p-1.5 min-w-[62px] h-[64px] rounded select-none transition ${
+            className={`flex flex-col items-center justify-center p-1 min-w-[56px] h-[64px] rounded select-none transition ${
               hasRecipients
                 ? 'hover:bg-slate-200 text-slate-700 cursor-pointer'
                 : 'opacity-40 text-slate-400 cursor-not-allowed hover:bg-transparent'
@@ -477,71 +504,80 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
             }
           >
             <EditRecipientListRibbonIcon />
-            <span className="text-[10px] mt-1 font-medium leading-tight text-center">Edit Recipient List</span>
+            <span className="text-[10px] mt-0.5 font-medium leading-tight text-center">Edit List</span>
           </button>
         </div>
         <span className="text-[10px] text-slate-400 font-medium select-none mt-auto">Start Mail Merge</span>
       </div>
 
-      {/* ================= GROUP 3: WRITE & INSERT FIELDS ================= */}
-      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0">
+      {/* ================= GROUP 3: WRITE & INSERT FIELDS (COMPACT 3-ROW WORD LAYOUT) ================= */}
+      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2 shrink-0">
         <div className="flex items-center gap-1.5 h-[68px]">
-          {/* Highlight Merge Fields Toggle */}
-          <button
-            onClick={() => hasRecipients && toggleMergeFieldHighlight()}
-            disabled={!hasRecipients}
-            className={`flex flex-col items-center justify-center p-1.5 min-w-[54px] h-[64px] rounded select-none transition ${
-              !hasRecipients
-                ? 'opacity-40 text-slate-400 cursor-not-allowed hover:bg-transparent'
-                : isMergeFieldHighlighted
-                ? 'bg-[#D2D0CE] text-[#185ABD] border border-[#A19F9D] shadow-2xs cursor-pointer'
-                : 'hover:bg-slate-200 text-slate-700 cursor-pointer'
-            }`}
-            title={
-              hasRecipients
-                ? 'Highlight Merge Fields: Shade the merge fields in the document so it is easy to see what will be replaced'
-                : 'No recipient list found.'
-            }
-          >
-            <HighlightMergeFieldsRibbonIcon active={hasRecipients && isMergeFieldHighlighted} />
-            <span className="text-[10px] mt-1 font-medium leading-tight text-center">Highlight Merge Fields</span>
-          </button>
+          {/* Column 1: Compact Stacked (Highlight, Address Block, Greeting Line) */}
+          <div className="flex flex-col justify-between h-[64px] py-0.5">
+            {/* Highlight Merge Fields Toggle */}
+            <button
+              onClick={() => hasRecipients && toggleMergeFieldHighlight()}
+              disabled={!hasRecipients}
+              className={`flex items-center gap-1 px-1.5 py-0.5 rounded select-none transition text-[11px] ${
+                !hasRecipients
+                  ? 'opacity-40 text-slate-400 cursor-not-allowed hover:bg-transparent'
+                  : isMergeFieldHighlighted
+                  ? 'bg-[#D2D0CE] text-[#185ABD] border border-[#A19F9D] shadow-2xs font-semibold cursor-pointer'
+                  : 'hover:bg-slate-200 text-slate-700 cursor-pointer'
+              }`}
+              title={
+                hasRecipients
+                  ? 'Highlight Merge Fields: Shade the merge fields in the document so it is easy to see what will be replaced'
+                  : 'No recipient list found.'
+              }
+            >
+              <div className="w-[15px] h-[15px] flex items-center justify-center shrink-0 [&>svg]:w-[15px] [&>svg]:h-[15px]">
+                <HighlightMergeFieldsRibbonIcon active={hasRecipients && isMergeFieldHighlighted} />
+              </div>
+              <span className="truncate">Highlight Fields</span>
+            </button>
 
-          {/* Address Block */}
-          <button
-            onClick={() => hasRecipients && setAddressBlockDialogOpen(true)}
-            disabled={!hasRecipients}
-            className={`flex flex-col items-center justify-center p-1.5 min-w-[50px] h-[64px] rounded select-none transition ${
-              hasRecipients
-                ? 'hover:bg-slate-200 text-slate-700 cursor-pointer'
-                : 'opacity-40 text-slate-400 cursor-not-allowed hover:bg-transparent'
-            }`}
-            title={hasRecipients ? 'Address Block: Add a formal postal address to your document' : 'No recipient list found.'}
-          >
-            <AddressBlockRibbonIcon />
-            <span className="text-[10px] mt-1 font-medium leading-tight text-center">Address Block</span>
-          </button>
+            {/* Address Block */}
+            <button
+              onClick={() => hasRecipients && setAddressBlockDialogOpen(true)}
+              disabled={!hasRecipients}
+              className={`flex items-center gap-1 px-1.5 py-0.5 rounded select-none transition text-[11px] ${
+                hasRecipients
+                  ? 'hover:bg-slate-200 text-slate-700 cursor-pointer'
+                  : 'opacity-40 text-slate-400 cursor-not-allowed hover:bg-transparent'
+              }`}
+              title={hasRecipients ? 'Address Block: Add a formal postal address to your document' : 'No recipient list found.'}
+            >
+              <div className="w-[15px] h-[15px] flex items-center justify-center shrink-0 [&>svg]:w-[15px] [&>svg]:h-[15px]">
+                <AddressBlockRibbonIcon />
+              </div>
+              <span className="truncate">Address Block</span>
+            </button>
 
-          {/* Greeting Line */}
-          <button
-            onClick={() => hasRecipients && setGreetingLineDialogOpen(true)}
-            disabled={!hasRecipients}
-            className={`flex flex-col items-center justify-center p-1.5 min-w-[50px] h-[64px] rounded select-none transition ${
-              hasRecipients
-                ? 'hover:bg-slate-200 text-slate-700 cursor-pointer'
-                : 'opacity-40 text-slate-400 cursor-not-allowed hover:bg-transparent'
-            }`}
-            title={hasRecipients ? 'Greeting Line: Add a personalized greeting to your document' : 'No recipient list found.'}
-          >
-            <GreetingLineRibbonIcon />
-            <span className="text-[10px] mt-1 font-medium leading-tight text-center">Greeting Line</span>
-          </button>
+            {/* Greeting Line */}
+            <button
+              onClick={() => hasRecipients && setGreetingLineDialogOpen(true)}
+              disabled={!hasRecipients}
+              className={`flex items-center gap-1 px-1.5 py-0.5 rounded select-none transition text-[11px] ${
+                hasRecipients
+                  ? 'hover:bg-slate-200 text-slate-700 cursor-pointer'
+                  : 'opacity-40 text-slate-400 cursor-not-allowed hover:bg-transparent'
+              }`}
+              title={hasRecipients ? 'Greeting Line: Add a personalized greeting to your document' : 'No recipient list found.'}
+            >
+              <div className="w-[15px] h-[15px] flex items-center justify-center shrink-0 [&>svg]:w-[15px] [&>svg]:h-[15px]">
+                <GreetingLineRibbonIcon />
+              </div>
+              <span className="truncate">Greeting Line</span>
+            </button>
+          </div>
 
-          {/* Insert Merge Field Dropdown */}
+          {/* Column 2: Large Center Star Button - Insert Merge Field */}
           <div className="relative">
             <button
               onClick={() => toggleMenu('insertMergeField')}
-              className={`flex flex-col items-center justify-center p-1.5 min-w-[62px] h-[64px] rounded select-none transition ${
+              className={`flex flex-col items-center justify-center p-1 min-w-[56px] h-[64px] rounded select-none transition ${
                 activeMenu === 'insertMergeField'
                   ? 'bg-[#D2D0CE] text-[#185ABD] cursor-pointer'
                   : 'hover:bg-slate-200 text-slate-700 cursor-pointer'
@@ -549,31 +585,55 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               title="Insert Merge Field: Add any merge field to your document at the cursor without needing a dialog"
             >
               <InsertMergeFieldRibbonIcon />
-              <div className="flex items-center gap-0.5 mt-1">
-                <span className="text-[10px] font-medium leading-tight">Insert Merge Field</span>
+              <div className="flex items-center gap-0.5 mt-0.5">
+                <span className="text-[10px] font-medium leading-tight text-center">Insert Field</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
               </div>
             </button>
 
             {activeMenu === 'insertMergeField' && (
               <div className="absolute top-full left-0 mt-1 w-60 bg-white dark:bg-[#1E1E1E] border border-slate-300 dark:border-slate-700 rounded shadow-xl z-50 py-1 text-slate-700 dark:text-slate-200 text-xs animate-in fade-in zoom-in-95 duration-100 max-h-80 overflow-y-auto">
-                <div className="px-3 py-1 font-semibold text-slate-400 dark:text-slate-500 text-[10px] uppercase tracking-wider flex items-center justify-between">
-                  <span>Standard Fields</span>
-                  <span className="text-[9px] font-normal normal-case text-slate-400">Click to insert</span>
-                </div>
-                {standardFields.map((field) => (
-                  <button
-                    key={field.id}
-                    onClick={() => {
-                      onInsertMergeField(field.placeholder);
-                      closeAllMenus();
-                    }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-[#2A2A2A] flex items-center justify-between cursor-pointer font-sans"
-                  >
-                    <span>{field.label}</span>
-                    <span className="text-[10px] text-brand-primary font-mono">{field.placeholder}</span>
-                  </button>
-                ))}
+                {activeRecipientListFields.length > 0 ? (
+                  <>
+                    <div className="px-3 py-1 font-semibold text-[#185ABD] dark:text-blue-400 text-[10px] uppercase tracking-wider flex items-center justify-between">
+                      <span>Mailing List Fields ({activeRecipientListFields.length})</span>
+                      <span className="text-[9px] font-normal normal-case text-slate-400">Click to insert</span>
+                    </div>
+                    {activeRecipientListFields.map((field: { id: string; label: string; placeholder: string }) => (
+                      <button
+                        key={field.id}
+                        onClick={() => {
+                          onInsertMergeField(field.placeholder);
+                          closeAllMenus();
+                        }}
+                        className="w-full text-left px-3 py-1.5 hover:bg-blue-50 dark:hover:bg-blue-950/40 flex items-center justify-between cursor-pointer font-sans"
+                      >
+                        <span className="font-medium text-slate-800 dark:text-slate-100">{field.label}</span>
+                        <span className="text-[10px] text-brand-primary font-mono">{field.placeholder}</span>
+                      </button>
+                    ))}
+                  </>
+                ) : (
+                  <>
+                    <div className="px-3 py-1 font-semibold text-slate-400 dark:text-slate-500 text-[10px] uppercase tracking-wider flex items-center justify-between">
+                      <span>Standard Fields</span>
+                      <span className="text-[9px] font-normal normal-case text-slate-400">Click to insert</span>
+                    </div>
+                    {standardFields.map((field) => (
+                      <button
+                        key={field.id}
+                        onClick={() => {
+                          onInsertMergeField(field.placeholder);
+                          closeAllMenus();
+                        }}
+                        className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-[#2A2A2A] flex items-center justify-between cursor-pointer font-sans"
+                      >
+                        <span>{field.label}</span>
+                        <span className="text-[10px] text-brand-primary font-mono">{field.placeholder}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
 
                 {/* Earlier Fields Detected in Document */}
                 {documentMergeFields.length > 0 && (
@@ -634,7 +694,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
             )}
           </div>
 
-          {/* Small Stacked Actions on Right */}
+          {/* Column 3: Stacked Actions (Rules, Match Fields, Update Labels) */}
           <div className="flex flex-col justify-between h-[64px] py-0.5 border-l border-slate-200 pl-1.5">
             {/* Rules Dropdown */}
             <div className="relative">
@@ -648,7 +708,9 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                 }`}
                 title={hasRecipients ? 'Rules: Specify decision-making rules for the mail merge' : 'No recipient list found.'}
               >
-                <RulesRibbonIcon />
+                <div className="w-[14px] h-[14px] flex items-center justify-center shrink-0 [&>svg]:w-[14px] [&>svg]:h-[14px]">
+                  <RulesRibbonIcon />
+                </div>
                 <span>Rules</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
               </button>
@@ -725,7 +787,9 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               }`}
               title={hasRecipients ? 'Match Fields: Tells Word the meaning of different fields in your recipient list' : 'No recipient list found.'}
             >
-              <MatchFieldsRibbonIcon />
+              <div className="w-[14px] h-[14px] flex items-center justify-center shrink-0 [&>svg]:w-[14px] [&>svg]:h-[14px]">
+                <MatchFieldsRibbonIcon />
+              </div>
               <span>Match Fields</span>
             </button>
 
@@ -746,7 +810,9 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                   : 'Update Labels: Copy the layout of the first label to all other labels on the page'
               }
             >
-              <UpdateLabelsRibbonIcon />
+              <div className="w-[14px] h-[14px] flex items-center justify-center shrink-0 [&>svg]:w-[14px] [&>svg]:h-[14px]">
+                <UpdateLabelsRibbonIcon />
+              </div>
               <span>Update Labels</span>
             </button>
           </div>
@@ -754,14 +820,14 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
         <span className="text-[10px] text-slate-400 font-medium select-none mt-auto">Write & Insert Fields</span>
       </div>
 
-      {/* ================= GROUP 4: PREVIEW RESULTS ================= */}
-      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0">
-        <div className="flex items-center gap-2 h-[68px]">
+      {/* ================= GROUP 4: PREVIEW RESULTS (COMPACT NAVIGATOR) ================= */}
+      <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2 shrink-0">
+        <div className="flex items-center gap-1.5 h-[68px]">
           {/* Large Preview Results Toggle Button */}
           <button
             onClick={() => hasRecipients && togglePreviewResults()}
             disabled={!hasRecipients}
-            className={`flex flex-col items-center justify-center p-1.5 min-w-[54px] h-[64px] rounded select-none transition ${
+            className={`flex flex-col items-center justify-center p-1 min-w-[50px] h-[64px] rounded select-none transition ${
               !hasRecipients
                 ? 'opacity-40 text-slate-400 cursor-not-allowed hover:bg-transparent'
                 : isPreviewResultsActive
@@ -775,27 +841,27 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
             }
           >
             <PreviewResultsRibbonIcon active={hasRecipients && isPreviewResultsActive} />
-            <span className="text-[10px] mt-1 font-medium leading-tight text-center">Preview Results</span>
+            <span className="text-[10px] mt-0.5 font-medium leading-tight text-center">Preview</span>
           </button>
 
           {/* Record Navigator controls: |< < [1] > >| */}
-          <div className="flex flex-col items-center justify-center gap-1">
-            <div className={`flex items-center gap-1 bg-white border border-slate-300 rounded px-1 py-0.5 shadow-2xs ${!hasRecipients ? 'opacity-40' : ''}`}>
+          <div className="flex flex-col items-center justify-center gap-0.5">
+            <div className={`flex items-center gap-0.5 bg-white border border-slate-300 rounded px-1 py-0.5 shadow-2xs ${!hasRecipients ? 'opacity-40' : ''}`}>
               <button
                 onClick={firstRecipient}
                 disabled={!hasRecipients || currentRecipientIndex === 0}
-                className="p-1 hover:bg-slate-100 rounded disabled:opacity-30 disabled:pointer-events-none cursor-pointer text-slate-700"
+                className="p-0.5 hover:bg-slate-100 rounded disabled:opacity-30 disabled:pointer-events-none cursor-pointer text-slate-700"
                 title="First Record"
               >
-                <span className="text-[10px] font-bold">|◀</span>
+                <span className="text-[9px] font-bold">|◀</span>
               </button>
               <button
                 onClick={prevRecipient}
                 disabled={!hasRecipients || currentRecipientIndex === 0}
-                className="p-1 hover:bg-slate-100 rounded disabled:opacity-30 disabled:pointer-events-none cursor-pointer text-slate-700"
+                className="p-0.5 hover:bg-slate-100 rounded disabled:opacity-30 disabled:pointer-events-none cursor-pointer text-slate-700"
                 title="Previous Record"
               >
-                <span className="text-[10px] font-bold">◀</span>
+                <span className="text-[9px] font-bold">◀</span>
               </button>
 
               <input
@@ -811,31 +877,31 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                     setCurrentRecipientIndex(Math.max(0, Math.min(recipients.length - 1, val - 1)));
                   }
                 }}
-                className="w-10 text-center font-mono text-xs border border-slate-200 rounded py-0.5 focus:outline-none focus:border-[#185ABD] disabled:bg-slate-100 disabled:text-slate-400"
+                className="w-9 text-center font-mono text-[11px] border border-slate-200 rounded py-0.5 focus:outline-none focus:border-[#185ABD] disabled:bg-slate-100 disabled:text-slate-400"
                 title="Go to Record"
               />
 
               <button
                 onClick={nextRecipient}
                 disabled={!hasRecipients || currentRecipientIndex >= recipients.length - 1}
-                className="p-1 hover:bg-slate-100 rounded disabled:opacity-30 disabled:pointer-events-none cursor-pointer text-slate-700"
+                className="p-0.5 hover:bg-slate-100 rounded disabled:opacity-30 disabled:pointer-events-none cursor-pointer text-slate-700"
                 title="Next Record"
               >
-                <span className="text-[10px] font-bold">▶</span>
+                <span className="text-[9px] font-bold">▶</span>
               </button>
               <button
                 onClick={lastRecipient}
                 disabled={!hasRecipients || currentRecipientIndex >= recipients.length - 1}
-                className="p-1 hover:bg-slate-100 rounded disabled:opacity-30 disabled:pointer-events-none cursor-pointer text-slate-700"
+                className="p-0.5 hover:bg-slate-100 rounded disabled:opacity-30 disabled:pointer-events-none cursor-pointer text-slate-700"
                 title="Last Record"
               >
-                <span className="text-[10px] font-bold">▶|</span>
+                <span className="text-[9px] font-bold">▶|</span>
               </button>
             </div>
-            <span className="text-[9px] text-slate-500 font-mono">
+            <span className="text-[9px] text-slate-500 font-mono truncate max-w-[125px] text-center">
               {hasRecipients
-                ? `${recipients[currentRecipientIndex]?.firstName || 'Record'} ${recipients[currentRecipientIndex]?.lastName || ''} (${currentRecipientIndex + 1} of ${recipients.length})`
-                : 'No recipients loaded'}
+                ? `${recipients[currentRecipientIndex]?.firstName || 'Record'} (${currentRecipientIndex + 1}/${recipients.length})`
+                : 'No recipients'}
             </span>
           </div>
 
@@ -844,28 +910,32 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
             <button
               onClick={() => hasRecipients && setFindRecipientDialogOpen(true)}
               disabled={!hasRecipients}
-              className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded text-[11px] select-none transition ${
+              className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] select-none transition ${
                 hasRecipients
                   ? 'hover:bg-slate-200 text-slate-700 cursor-pointer'
                   : 'opacity-40 text-slate-400 cursor-not-allowed hover:bg-transparent'
               }`}
               title={hasRecipients ? 'Find Recipient: Search for a specific recipient' : 'No recipient list found.'}
             >
-              <FindRecipientRibbonIcon />
+              <div className="w-[14px] h-[14px] flex items-center justify-center shrink-0 [&>svg]:w-[14px] [&>svg]:h-[14px]">
+                <FindRecipientRibbonIcon />
+              </div>
               <span>Find Recipient</span>
             </button>
             <button
               onClick={() => hasRecipients && setCheckErrorsDialogOpen(true)}
               disabled={!hasRecipients}
-              className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded text-[11px] select-none transition ${
+              className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] select-none transition ${
                 hasRecipients
                   ? 'hover:bg-slate-200 text-slate-700 cursor-pointer'
                   : 'opacity-40 text-slate-400 cursor-not-allowed hover:bg-transparent'
               }`}
               title={hasRecipients ? 'Check for Errors: Test and complete the mail merge while reporting any issues' : 'No recipient list found.'}
             >
-              <CheckErrorsRibbonIcon />
-              <span>Check for Errors</span>
+              <div className="w-[14px] h-[14px] flex items-center justify-center shrink-0 [&>svg]:w-[14px] [&>svg]:h-[14px]">
+                <CheckErrorsRibbonIcon />
+              </div>
+              <span>Check Errors</span>
             </button>
           </div>
         </div>
@@ -880,7 +950,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
             <button
               onClick={() => hasRecipients && toggleMenu('finishMerge')}
               disabled={!hasRecipients}
-              className={`flex flex-col items-center justify-center p-1.5 min-w-[62px] h-[64px] rounded select-none transition ${
+              className={`flex flex-col items-center justify-center p-1 min-w-[56px] h-[64px] rounded select-none transition ${
                 !hasRecipients
                   ? 'opacity-40 text-slate-400 cursor-not-allowed hover:bg-transparent'
                   : activeMenu === 'finishMerge'
@@ -894,8 +964,8 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               }
             >
               <FinishMergeRibbonIcon />
-              <div className="flex items-center gap-0.5 mt-1">
-                <span className="text-[10px] font-medium leading-tight">Finish & Merge</span>
+              <div className="flex items-center gap-0.5 mt-0.5">
+                <span className="text-[10px] font-medium leading-tight text-center">Finish & Merge</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
               </div>
             </button>
@@ -914,7 +984,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                   </div>
                   <div>
                     <div className="font-semibold text-slate-800">Edit Individual Documents...</div>
-                    <div className="text-[10px] text-slate-400">Generate a combined multi-page document</div>
+                    <div className="text-[10px] text-slate-400">Generate a new document containing all merged copies</div>
                   </div>
                 </button>
                 <button
@@ -929,7 +999,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                   </div>
                   <div>
                     <div className="font-semibold text-slate-800">Print Documents...</div>
-                    <div className="text-[10px] text-slate-400">Send all merged documents to the printer</div>
+                    <div className="text-[10px] text-slate-400">Send merged copies directly to printer or PDF</div>
                   </div>
                 </button>
                 <button
@@ -939,7 +1009,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                   }}
                   className="w-full text-left px-3 py-2 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
                 >
-                  <div className="w-4 h-4 rounded bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-[10px]">
+                  <div className="w-4 h-4 rounded bg-violet-100 text-violet-700 flex items-center justify-center font-bold text-[10px]">
                     3
                   </div>
                   <div>

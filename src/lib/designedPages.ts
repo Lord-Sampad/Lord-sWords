@@ -319,7 +319,7 @@ export const DESIGNED_PAGES: DesignedPageLayout[] = [
  * If the document already contains a cover page, it replaces it.
  */
 export function insertCoverPageAtBeginning(currentContent: string, coverHtml: string): string {
-  const coverRegex = /<div\s+data-cover-page="true"[\s\S]*?<\/div>\s*<hr[^>]*data-page-break="true"[^>]*>\s*(<p><br\/?><\/p>)?/i;
+  const coverRegex = /<div\s+data-cover-page="true"[\s\S]*?<\/div>\s*(?:<hr[^>]*data-page-break="true"[^>]*>|<div[^>]*class="[^"]*page-break[^"]*"[^>]*><\/div>)?\s*(<p><br\/?><\/p>)?/i;
   if (coverRegex.test(currentContent)) {
     return currentContent.replace(coverRegex, coverHtml);
   }
@@ -330,7 +330,7 @@ export function insertCoverPageAtBeginning(currentContent: string, coverHtml: st
  * Removes the cover page if one exists.
  */
 export function removeCoverPage(currentContent: string): string {
-  const coverRegex = /<div\s+data-cover-page="true"[\s\S]*?<\/div>\s*<hr[^>]*data-page-break="true"[^>]*>\s*(<p><br\/?><\/p>)?/i;
+  const coverRegex = /<div\s+data-cover-page="true"[\s\S]*?<\/div>\s*(?:<hr[^>]*data-page-break="true"[^>]*>|<div[^>]*class="[^"]*page-break[^"]*"[^>]*><\/div>)?\s*(<p><br\/?><\/p>)?/i;
   return currentContent.replace(coverRegex, '');
 }
 

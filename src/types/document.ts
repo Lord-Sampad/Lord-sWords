@@ -2,6 +2,7 @@ export type RibbonTab =
   | 'file'
   | 'home'
   | 'insert'
+  | 'draw'
   | 'design'
   | 'layout'
   | 'references'
@@ -12,8 +13,7 @@ export type RibbonTab =
   | 'table_design'
   | 'smartart_design'
   | 'chart_design'
-  | 'picture_format'
-  | 'drawing_tools';
+  | 'picture_format';
 
 export interface CitationSource {
   id: string;
@@ -312,6 +312,45 @@ export interface TrackedRevision {
   runIdx?: number;
   charOffset?: number;
   _lastUpdated?: number;
+}
+
+// Draw Tab & Inking Types (Word Parity)
+export type DrawToolType =
+  | 'select'
+  | 'lasso'
+  | 'eraser'
+  | 'pen'
+  | 'red_pen'
+  | 'galaxy_pen'
+  | 'pencil'
+  | 'highlighter'
+  | 'action_pen';
+
+export interface DrawPenItem {
+  id: string;
+  name: string;
+  tool: DrawToolType;
+  color: string;
+  width: number;
+  effect: 'none' | 'galaxy' | 'rainbow' | 'gold';
+  opacity: number;
+}
+
+export interface DrawnStrokePoint {
+  x: number;
+  y: number;
+  pressure?: number;
+}
+
+export interface DrawnStroke {
+  id: string;
+  tool: DrawToolType;
+  color: string;
+  width: number;
+  effect?: 'none' | 'galaxy' | 'rainbow' | 'gold';
+  opacity?: number;
+  points: DrawnStrokePoint[];
+  pageIndex: number;
 }
 
 

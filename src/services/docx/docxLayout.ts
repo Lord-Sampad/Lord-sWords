@@ -514,6 +514,13 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
       let colWidths: number[] = [];
       if (tbl.col_widths_px && tbl.col_widths_px.length === numCols) {
         colWidths = [...tbl.col_widths_px];
+      } else if (
+        tbl.rows.length > 0 &&
+        tbl.rows[0].cells.length === numCols &&
+        tbl.rows[0].cells.some((c) => c.width_px || (c.width_twips && c.width_twips !== 2880))
+      ) {
+        colWidths = tbl.rows[0].cells.map((c) => c.width_px || (c.width_twips ? twipsToPx(c.width_twips) : columnWidthPx / numCols));
+        tbl.col_widths_px = [...colWidths];
       } else {
         const defaultColW = columnWidthPx / numCols;
         colWidths = Array(numCols).fill(defaultColW);
@@ -985,9 +992,32 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
       let curLineWidth = 0;
       let curLineMaxFontSize = 14;
 
-      const isFirstLine = lines.length === 0;
-      let effectiveMaxWidth = columnWidthPx - indentLeft - indentRight - padX * 2 - (isFirstLine ? firstLineIndent : 0);
-      effectiveMaxWidth = Math.max(100, effectiveMaxWidth);
+      // Drop Cap metrics (ECMA-376 w:framePr Word parity)
+      const hasDropCap = (p.drop_cap === 'drop' || p.drop_cap === 'margin') && !p.is_code_block && !p.list_type;
+      const dropRunIdx = hasDropCap ? p.runs.findIndex((r) => Boolean(r.text && r.text.length > 0)) : -1;
+      const dropChar = (dropRunIdx >= 0 && p.runs[dropRunIdx]?.text) ? (Array.from(p.runs[dropRunIdx].text)[0] || '') : '';
+      const dropCharLen = dropChar.length;
+      const isDropCapActive = Boolean(hasDropCap && dropRunIdx >= 0 && dropCharLen > 0);
+      const linesToDrop = Math.max(2, Math.min(10, p.drop_cap_lines || 3));
+      const dropFirstRun = isDropCapActive ? p.runs[dropRunIdx] : null;
+      const dropBodyFontPt = dropFirstRun?.font_size_pt || 11;
+      const dropBodyLineH = ptToPx(dropBodyFontPt) * lineMultiplier;
+      const dropFontPt = Math.max(dropBodyFontPt * 1.5, Math.round(dropBodyFontPt * linesToDrop * 1.05));
+      const dropFontPx = ptToPx(dropFontPt);
+      const dropFontFamily = p.drop_cap_font || dropFirstRun?.font_family || 'Calibri';
+      const dropCharW = isDropCapActive
+        ? Math.max(12, measureText(dropChar, dropFontFamily, dropFontPt, dropFirstRun?.bold, dropFirstRun?.italic))
+        : 0;
+      const dropGapPx = isDropCapActive ? (ptToPx(p.drop_cap_distance_pt || 0) + (p.drop_cap === 'drop' ? 6 : 8)) : 0;
+      const dropIndentPx = (isDropCapActive && p.drop_cap === 'drop') ? (dropCharW + dropGapPx) : 0;
+
+      const computeMaxWidthForLine = (lineIdx: number): number => {
+        const lineDropOffset = (isDropCapActive && p.drop_cap === 'drop' && lineIdx < linesToDrop) ? dropIndentPx : 0;
+        const flIndent = lineIdx === 0 ? firstLineIndent : 0;
+        return Math.max(60, columnWidthPx - indentLeft - indentRight - padX * 2 - flIndent - lineDropOffset);
+      };
+
+      let effectiveMaxWidth = computeMaxWidthForLine(0);
 
       for (let rIdx = 0; rIdx < p.runs.length; rIdx++) {
         const run = p.runs[rIdx];
@@ -997,8 +1027,9 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         const effectiveFontSizePt = Math.max(6, Math.round(run.font_size_pt * scale));
         const fontSizePx = ptToPx(effectiveFontSizePt);
         const runFontFamily = p.is_code_block ? (run.font_family || 'Consolas') : (run.font_family || 'Calibri');
-        const text = run.text;
-        let charStart = 0;
+        const isDropRun = isDropCapActive && rIdx === dropRunIdx;
+        const text = isDropRun ? run.text.slice(dropCharLen) : run.text;
+        let charStart = isDropRun ? dropCharLen : 0;
 
         if (text.length === 0) {
           curLineFrags.push({
@@ -1006,7 +1037,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             text: '',
             block_idx: blockIdx,
             run_idx: rIdx,
-            char_start: 0,
+            char_start: charStart,
             width: 0,
             fontSizePx,
           });
@@ -1053,7 +1084,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             curLineFrags = [];
             curLineWidth = 0;
             curLineMaxFontSize = fontSizePx;
-            effectiveMaxWidth = Math.max(100, columnWidthPx - indentLeft - indentRight);
+            effectiveMaxWidth = computeMaxWidthForLine(lines.length);
           }
 
           const lineSegment = textLines[lIdx];
@@ -1089,7 +1120,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
               curLineFrags = [];
               curLineWidth = 0;
               curLineMaxFontSize = 14;
-              effectiveMaxWidth = Math.max(100, columnWidthPx - indentLeft - indentRight);
+              effectiveMaxWidth = computeMaxWidthForLine(lines.length);
             }
 
             curLineFrags.push({
@@ -1129,7 +1160,8 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
       const boxLeft = colLeft + indentLeft;
       const boxRight = colLeft + columnWidthPx - indentRight;
       const boxWidth = Math.max(80, boxRight - boxLeft);
-      const totalLinesHeight = lines.reduce((acc, l) => acc + l.height, 0);
+      const dropMinHeight = isDropCapActive ? (linesToDrop * dropBodyLineH) : 0;
+      const totalLinesHeight = Math.max(dropMinHeight, lines.reduce((acc, l) => acc + l.height, 0));
       const totalBoxHeight = isBoxed ? (totalLinesHeight + padY * 2) : totalLinesHeight;
 
       if (cursorY + totalBoxHeight > marginTopPx + totalContentHeight) {
@@ -1188,13 +1220,46 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         }
       }
 
+      if (isDropCapActive && dropFirstRun && dropChar) {
+        const dropColLeft = getColumnLeft(currentColumn);
+        const dropX = p.drop_cap === 'margin'
+          ? Math.max(12, dropColLeft + indentLeft - dropCharW - dropGapPx)
+          : (dropColLeft + indentLeft + padX + firstLineIndent);
+        const dropBaselineY = cursorY + padY + dropFontPx * 0.80;
+        currentPage.items.push({
+          type: 'Text',
+          id: `${dropFirstRun.id}-dropcap`,
+          x: dropX,
+          y: dropBaselineY,
+          text: dropChar,
+          font_family: dropFontFamily,
+          font_size_px: dropFontPx,
+          bold: dropFirstRun.bold,
+          italic: dropFirstRun.italic,
+          underline: dropFirstRun.underline,
+          strikethrough: dropFirstRun.strikethrough,
+          subscript: false,
+          superscript: false,
+          is_code_block: Boolean(p.is_code_block),
+          color: dropFirstRun.color,
+          highlight: dropFirstRun.highlight,
+          text_effect: dropFirstRun.text_effect || null,
+          block_idx: blockIdx,
+          run_idx: dropRunIdx,
+          char_start: 0,
+          width_px: dropCharW,
+          height_px: dropFontPx * 1.1,
+        });
+      }
+
       let lineCursorY = cursorY + padY;
       for (let lIdx = 0; lIdx < lines.length; lIdx++) {
         const line = lines[lIdx];
 
-        let lineX = colLeft + indentLeft + padX + (lIdx === 0 ? firstLineIndent : 0);
+        const lineDropOffset = (isDropCapActive && p.drop_cap === 'drop' && lIdx < linesToDrop) ? dropIndentPx : 0;
+        let lineX = getColumnLeft(currentColumn) + indentLeft + padX + (lIdx === 0 ? firstLineIndent : 0) + lineDropOffset;
 
-        const availWidth = columnWidthPx - indentLeft - indentRight - padX * 2 - (lIdx === 0 ? firstLineIndent : 0);
+        const availWidth = columnWidthPx - indentLeft - indentRight - padX * 2 - (lIdx === 0 ? firstLineIndent : 0) - lineDropOffset;
         if (line.align === 'center') {
           lineX += Math.max(0, (availWidth - line.width) / 2);
         } else if (line.align === 'right') {

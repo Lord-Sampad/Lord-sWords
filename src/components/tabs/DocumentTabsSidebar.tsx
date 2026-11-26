@@ -48,7 +48,17 @@ export const DocumentTabsSidebar: React.FC = () => {
         ...(result.metadata?.margins ? { margins: result.metadata.margins } : {}),
         ...(result.metadata?.orientation ? { orientation: result.metadata.orientation } : {}),
         ...(result.metadata?.pageSize ? { pageSize: result.metadata.pageSize as any } : {}),
+        ...(result.metadata?.columns ? { columns: result.metadata.columns } : {}),
+        ...(result.metadata?.columnLineBetween !== undefined ? { columnLineBetween: result.metadata.columnLineBetween } : {}),
+        ...(result.metadata?.headerText !== undefined ? { headerText: result.metadata.headerText, showHeader: true } : {}),
+        ...(result.metadata?.footerText !== undefined ? { footerText: result.metadata.footerText, showFooter: true } : {}),
+        ...(result.metadata?.pageNumberFormat ? { pageNumberFormat: result.metadata.pageNumberFormat } : {}),
+        ...(result.metadata?.pageNumberPosition ? { pageNumberPosition: result.metadata.pageNumberPosition } : {}),
+        ...(result.metadata?.pageBorder ? { pageBorder: result.metadata.pageBorder } : {}),
       });
+      if (result.metadata?.isProtected) {
+        useDocumentStore.getState().setDocumentProtected(true);
+      }
     } catch (err: any) {
       console.error('Failed to open document file:', err);
       useDocumentStore.getState().showMessageBox({

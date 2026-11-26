@@ -17,6 +17,9 @@ import {
   generateChartHtml,
   DEFAULT_SMARTART_ITEMS,
 } from '../lib/graphicsGenerators';
+import { findChartType } from '../lib/chartTypes';
+import { findShapeDefinition, renderShapeSvg, SHAPE_DEFINITIONS } from '../lib/shapeLibrary';
+import { buildSignatureLineHtml, SignatureLineConfig } from '../lib/signatureLine';
 
 export type { HistoryEntry, SearchMatchHighlight, SearchResultInfo };
 
@@ -197,7 +200,7 @@ export interface ImageItem {
 export interface IllustrationItem {
   type: 'Illustration';
   id: string;
-  illustrationType: 'smartart' | 'chart' | 'drawing' | 'icon' | 'equation';
+  illustrationType: 'smartart' | 'chart' | 'drawing' | 'icon' | 'equation' | 'shape';
   x: number;
   y: number;
   width: number;
@@ -412,6 +415,10 @@ export const TauriDocxService = {
 
   toggleCodeBlock(language?: string): PageDisplayList[] {
     return localEngine.toggleCodeBlock(language);
+  },
+
+  getActiveDropCap(): { mode: 'none' | 'drop' | 'margin'; lines: number; distancePt: number; font: string } {
+    return localEngine.getActiveDropCap();
   },
 
   async hitTest(pageIdx: number, x: number, y: number): Promise<CaretRect> {
@@ -956,9 +963,10 @@ export const TauriDocxService = {
   async resetSmartArt(id?: string): Promise<PageDisplayList[]> {
     return localEngine.updateSmartArt(id, 'basic_list', 'colorful', DEFAULT_SMARTART_ITEMS);
   },
-  async insertChart(type: string = 'column', title: string = 'Sales Performance'): Promise<PageDisplayList[]> {
-    const defaultCategories = ['Q1', 'Q2', 'Q3', 'Q4'];
-    const defaultSeries = [
+  async insertChart(type: string = 'column', title: string = 'Sales Performance', initialData?: any): Promise<PageDisplayList[]> {
+    const def = findChartType(type);
+    const defaultCategories = initialData?.categories || def?.defaultData?.categories || ['Q1', 'Q2', 'Q3', 'Q4'];
+    const defaultSeries = initialData?.series || def?.defaultData?.series || [
       { name: 'Series 1', values: [4.3, 2.5, 3.5, 4.5], color: '#4472C4' },
       { name: 'Series 2', values: [2.4, 4.4, 1.8, 2.8], color: '#ED7D31' },
       { name: 'Series 3', values: [2.0, 2.0, 3.0, 5.0], color: '#A5A5A5' },
@@ -1017,6 +1025,94 @@ export const TauriDocxService = {
   },
   async updateActiveDrawing(updates?: any, id?: string): Promise<PageDisplayList[]> {
     return localEngine.updateDrawing(id, updates);
+  },
+  async insertSignatureLine(
+    config: SignatureLineConfig,
+    width: number = 340,
+    height: number = 136
+  ): Promise<PageDisplayList[]> {
+    const payload: SignatureLineConfig = { ...config, kind: 'signature_line' };
+    const html = buildSignatureLineHtml(payload, width, height);
+    const block = {
+      id: `sigline-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      illustrationType: 'drawing' as const,
+      html,
+      width_px: width,
+      height_px: height,
+      data: payload,
+    };
+    return localEngine.insertIllustration(block);
+  },
+  async updateSignatureLine(id: string, config: SignatureLineConfig): Promise<PageDisplayList[]> {
+    const ill = localEngine.getIllustration(id);
+    const w = ill?.width_px || 340;
+    const h = ill?.height_px || 136;
+    const payload: SignatureLineConfig = { ...config, kind: 'signature_line' };
+    const html = buildSignatureLineHtml(payload, w, h);
+    return localEngine.updateIllustration(id, { html, data: payload });
+  },
+  async insertShape(
+    shapeId: string,
+    options: {
+      fill?: string;
+      stroke?: string;
+      strokeWidth?: number;
+      text?: string;
+      width?: number;
+      height?: number;
+      shadow?: boolean;
+      x?: number;
+      y?: number;
+      wrapMode?: 'inline' | 'square' | 'tight' | 'top_bottom' | 'behind' | 'in_front';
+      customPoints?: { x: number; y: number }[];
+    } = {}
+  ): Promise<PageDisplayList[]> {
+    const shape = findShapeDefinition(shapeId) || SHAPE_DEFINITIONS[0];
+    const w = options.width || shape.defaultWidth;
+    const h = options.height || shape.defaultHeight;
+    const fill = options.fill || '#4472C4';
+    const stroke = options.stroke || '#2F5597';
+    const strokeWidth = options.strokeWidth !== undefined ? options.strokeWidth : 1.5;
+    const text = options.text !== undefined ? options.text : (shape.defaultText || '');
+    const shadow = options.shadow ?? true;
+
+    const svgHtml = renderShapeSvg(shape, {
+      width: w,
+      height: h,
+      fill,
+      stroke,
+      strokeWidth,
+      text,
+      shadow,
+      customPoints: options.customPoints,
+    });
+
+    const block = {
+      id: `shape-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      illustrationType: 'shape' as const,
+      html: `<div class="doc-shape-wrapper" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">${svgHtml}</div>`,
+      width_px: w,
+      height_px: h,
+      vectorSvg: svgHtml,
+      ...(options.wrapMode ? { wrapMode: options.wrapMode } : {}),
+      ...(options.x !== undefined || options.y !== undefined ? { position: { x: options.x, y: options.y } } : {}),
+      data: {
+        shapeId: shape.id,
+        shapeName: shape.name,
+        prst: shape.prst,
+        category: shape.category,
+        fill,
+        stroke,
+        strokeWidth,
+        text,
+        shadow,
+        ...(options.customPoints ? { customPoints: options.customPoints } : {}),
+      },
+    };
+    return localEngine.insertIllustration(block);
+  },
+  async updateActiveShape(updates?: any, id?: string): Promise<PageDisplayList[]> {
+    return localEngine.updateIllustration(id || '', updates || {});
   },
   async deleteIllustration(id: string): Promise<PageDisplayList[]> {
     return localEngine.deleteIllustration(id);

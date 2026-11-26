@@ -2,6 +2,8 @@ import React from 'react';
 import { RotateCw, Move, Trash2 } from 'lucide-react';
 import { IllustrationItem } from '../../services/tauriDocxService';
 import { useDocumentStore } from '../../store/documentStore';
+import { findShapeDefinition, getDefaultShapeEditPoints, SHAPE_DEFINITIONS } from '../../lib/shapeLibrary';
+import { TauriDocxService } from '../../services/tauriDocxService';
 
 interface CanvasIllustrationItemProps {
   ill: IllustrationItem;
@@ -35,6 +37,45 @@ export const CanvasIllustrationItem: React.FC<CanvasIllustrationItemProps> = ({
   const displayW = isResizingThis ? resizingIllustration.width : ill.width;
   const displayH = isResizingThis ? resizingIllustration.height : ill.height;
   const currentDisplayIll = { ...ill, x: displayX, y: displayY, width: displayW, height: displayH };
+  const isShapeEditPointsActive = useDocumentStore((s) => s.isShapeEditPointsActive);
+
+  const handleEditPointMouseDown = (
+    e: React.MouseEvent,
+    ptIdx: number,
+    pts: { x: number; y: number }[]
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origPt = pts[ptIdx];
+    const safeW = Math.max(20, displayW);
+    const safeH = Math.max(20, displayH);
+
+    const onMove = (ev: MouseEvent) => {
+      const dxPct = ((ev.clientX - startX) / safeW) * 100;
+      const dyPct = ((ev.clientY - startY) / safeH) * 100;
+      const updatedPts = pts.map((p, i) =>
+        i === ptIdx
+          ? {
+              x: Math.max(0, Math.min(100, Math.round((origPt.x + dxPct) * 10) / 10)),
+              y: Math.max(0, Math.min(100, Math.round((origPt.y + dyPct) * 10) / 10)),
+            }
+          : p
+      );
+      const updated = TauriDocxService.getEngine().updateIllustration(ill.id, {
+        data: { ...(ill.data || {}), customPoints: updatedPts },
+      });
+      window.dispatchEvent(new CustomEvent('docx-pages-updated', { detail: { pages: updated } }));
+    };
+
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
 
   return (
     <div
@@ -62,6 +103,12 @@ export const CanvasIllustrationItem: React.FC<CanvasIllustrationItemProps> = ({
       onClick={(e) => {
         e.stopPropagation();
         onSelect(ill);
+      }}
+      onDoubleClick={(e) => {
+        if (ill.data?.kind === 'signature_line') {
+          e.stopPropagation();
+          useDocumentStore.getState().setSignatureLineDialogOpen(true, 'sign', ill.id);
+        }
       }}
     >
       {/* Render HTML Graphic */}
@@ -149,6 +196,24 @@ export const CanvasIllustrationItem: React.FC<CanvasIllustrationItemProps> = ({
             onMouseDown={(e) => onResizeStart(e, currentDisplayIll, 'w')}
           />
 
+          {/* Interactive Shape Vertex Edit Points (when Edit Points mode is active) */}
+          {ill.illustrationType === 'shape' && isShapeEditPointsActive && (() => {
+            const shapeDef = findShapeDefinition(ill.data?.shapeId || ill.data?.prst) || SHAPE_DEFINITIONS[0];
+            const pts: { x: number; y: number }[] =
+              Array.isArray(ill.data?.customPoints) && ill.data.customPoints.length >= 2
+                ? ill.data.customPoints
+                : getDefaultShapeEditPoints(shapeDef);
+            return pts.map((pt, idx) => (
+              <div
+                key={`ep-${idx}`}
+                onMouseDown={(e) => handleEditPointMouseDown(e, idx, pts)}
+                className="absolute w-2.5 h-2.5 -ml-1.25 -mt-1.25 bg-slate-900 border border-white rounded-none cursor-crosshair z-50 shadow-sm pointer-events-auto hover:scale-125 transition-transform"
+                style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
+                title={`Drag vertex #${idx + 1} to reshape`}
+              />
+            ));
+          })()}
+
           {/* Floating Quick Action Toolbar - positioned collision-free from rotation handle */}
           <div
             className={`absolute flex items-center gap-1.5 bg-white dark:bg-[#252526] text-slate-700 dark:text-slate-200 px-2.5 py-1 rounded-md shadow-lg pointer-events-auto select-none text-[11px] border border-slate-200/90 dark:border-slate-700 whitespace-nowrap z-50 transition-opacity duration-150 ${
@@ -184,24 +249,49 @@ export const CanvasIllustrationItem: React.FC<CanvasIllustrationItemProps> = ({
               </button>
             )}
             {ill.illustrationType === 'chart' && (
+              <>
+                <button
+                  onClick={() => {
+                    useDocumentStore.getState().setActiveTab('chart_design');
+                    useDocumentStore.getState().setInsertChartModalOpen(true, 'change');
+                  }}
+                  className="px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded text-[11px] text-[#185ABD] dark:text-[#60A5FA] font-medium transition cursor-pointer"
+                  title="Change Chart Type (Word Gallery)"
+                >
+                  Change Type
+                </button>
+                <button
+                  onClick={() => {
+                    useDocumentStore.getState().setActiveTab('chart_design');
+                    useDocumentStore.getState().setChartDataEditorOpen(true);
+                  }}
+                  className="px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded text-[11px] text-[#185ABD] dark:text-[#60A5FA] font-medium transition cursor-pointer"
+                  title="Edit Chart Data in Grid"
+                >
+                  Edit Data
+                </button>
+              </>
+            )}
+            {ill.illustrationType === 'shape' && (
               <button
-                onClick={() => {
-                  useDocumentStore.getState().setActiveTab('chart_design');
-                  useDocumentStore.getState().setChartDataEditorOpen(true);
-                }}
-                className="px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded text-[11px] text-[#185ABD] dark:text-[#60A5FA] font-medium transition cursor-pointer"
-                title="Edit Chart Data in Grid"
+                onClick={() => useDocumentStore.getState().toggleShapeEditPoints()}
+                className={`px-1.5 py-0.5 rounded text-[11px] font-medium transition cursor-pointer ${
+                  isShapeEditPointsActive
+                    ? 'bg-blue-100 dark:bg-blue-900/60 text-[#185ABD] dark:text-blue-300'
+                    : 'hover:bg-slate-100 dark:hover:bg-slate-700 text-[#185ABD] dark:text-[#60A5FA]'
+                }`}
+                title="Toggle draggable shape vertex Edit Points"
               >
-                Edit Data
+                {isShapeEditPointsActive ? 'Done Points' : 'Edit Points'}
               </button>
             )}
-            {ill.illustrationType === 'drawing' && (
+            {ill.illustrationType === 'drawing' && ill.data?.kind === 'signature_line' && (
               <button
-                onClick={() => useDocumentStore.getState().setActiveTab('drawing_tools')}
-                className="px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded text-[11px] text-[#185ABD] dark:text-[#60A5FA] font-medium transition cursor-pointer"
-                title="Format Drawing Tools"
+                onClick={() => useDocumentStore.getState().setSignatureLineDialogOpen(true, 'sign', ill.id)}
+                className="px-1.5 py-0.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded text-[11px] text-[#185ABD] dark:text-[#60A5FA] font-semibold transition cursor-pointer"
+                title="Sign or Edit Signature Line"
               >
-                Drawing Tools
+                {ill.data?.isSigned ? 'Update Signature...' : 'Sign...'}
               </button>
             )}
             {ill.illustrationType === ('equation' as any) && (

@@ -103,7 +103,8 @@ export interface DocumentCanvasHandle {
   groupElements: (ungroup?: boolean) => void;
   // SmartArt, Chart & Icons
   insertSmartArt: (layout?: string, theme?: string) => void;
-  insertChart: (type?: string) => void;
+  insertChart: (type?: string, initialData?: any) => void;
+  insertShape?: (shapeId: string, options?: any) => void;
   insertIcon: (svgHtml: string) => void;
   updateActiveSmartArt: (layout?: string, theme?: string) => void;
   updateSmartArtItems: (items: SmartArtItem[]) => void;
@@ -123,6 +124,8 @@ export interface DocumentCanvasHandle {
   resetSmartArt: () => void;
   insertDrawing?: (dataUrl: string, width?: number, height?: number, drawingData?: any) => void;
   updateActiveDrawing?: (updates?: any) => void;
+  insertSignatureLine?: (config: any, width?: number, height?: number) => void;
+  updateSignatureLine?: (id: string, config: any) => void;
   deleteActiveIllustration?: () => void;
   // Picture Format
   applyPictureStyle: (styleId: string) => void;

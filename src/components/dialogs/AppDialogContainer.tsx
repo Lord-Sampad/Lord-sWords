@@ -13,6 +13,7 @@ import { PageSetupDialog } from './PageSetupDialog';
 import { ColumnsDialog } from './ColumnsDialog';
 import { IconLibraryModal } from './IconLibraryModal';
 import { ChartDataModal } from './ChartDataModal';
+import { InsertChartModal } from './InsertChartModal';
 import { PictureCropDialog } from './PictureCropDialog';
 import { WatermarkDialog } from './WatermarkDialog';
 import { PageBorderDialog } from './PageBorderDialog';
@@ -41,6 +42,10 @@ import { InsertTableDialog } from './InsertTableDialog';
 import { InsertPictureUrlDialog } from './InsertPictureUrlDialog';
 import { CommentModal } from './CommentModal';
 import { CaptionDialog } from './CaptionDialog';
+import { DropCapDialog } from './DropCapDialog';
+import { DateTimeDialog } from './DateTimeDialog';
+import { SignatureLineDialog } from './SignatureLineDialog';
+import { EncryptDocumentDialog } from './EncryptDocumentDialog';
 import { SmartLookupModal } from './SmartLookupModal';
 import { DataImportModal } from './DataImportModal';
 import { AccessibilityDialog } from '../review/AccessibilityDialog';
@@ -67,6 +72,8 @@ export interface AppDialogContainerProps {
   onInsertLink: (url: string, displayText?: string, openNewTab?: boolean) => void;
   onInsertIcon: (svgHtml: string) => void;
   onApplyChartData: (categories: string[], series: any[]) => void;
+  onInsertChart?: (type: string, data?: any) => void;
+  onUpdateChartType?: (type: string) => void;
   onApplyPictureCrop: (type: string, value?: any) => void;
   onUpdateSmartArtItems: (items: any) => void;
   onSelectSmartArtLayout: (layout: any) => void;
@@ -75,6 +82,9 @@ export interface AppDialogContainerProps {
   onInsertPicture?: (url: string) => void;
   onInsertComment?: (commentText: string, author: string) => void;
   onInsertHtml?: (html: string) => void;
+  onApplyDropCap?: (config: { mode: 'none' | 'drop' | 'margin'; lines: number; distancePt: number; font: string }) => void;
+  onInsertSignatureLine?: (config: any) => void;
+  onUpdateSignatureLine?: (id: string, config: any) => void;
   onInsertWord?: (word: string) => void;
   selectedText?: string;
   onReplaceSelection?: (html: string) => void;
@@ -97,6 +107,8 @@ export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
   onInsertLink,
   onInsertIcon,
   onApplyChartData,
+  onInsertChart,
+  onUpdateChartType,
   onApplyPictureCrop,
   onUpdateSmartArtItems,
   onSelectSmartArtLayout,
@@ -105,6 +117,9 @@ export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
   onInsertPicture,
   onInsertComment,
   onInsertHtml,
+  onApplyDropCap,
+  onInsertSignatureLine,
+  onUpdateSignatureLine,
   onInsertWord,
   selectedText,
   onReplaceSelection,
@@ -156,6 +171,7 @@ export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
       <ColumnsDialog />
       <IconLibraryModal onInsertIcon={onInsertIcon} />
       <ChartDataModal onApplyChartData={onApplyChartData} />
+      <InsertChartModal onInsertChart={onInsertChart} onUpdateChartType={onUpdateChartType} />
       <PictureCropDialog onApplyCrop={onApplyPictureCrop} />
       <CaptionDialog
         isOpen={isCaptionDialogOpen}
@@ -189,6 +205,27 @@ export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
 
       {/* Universal Spreadsheet Data Import Modal */}
       <DataImportModal onInsertHtml={onInsertHtml} onApplyChartData={onApplyChartData} />
+
+      {/* Insert Text Group Dialogs (Drop Cap & Date/Time) */}
+      <DropCapDialog
+        onApplyDropCap={(cfg) => {
+          onApplyDropCap?.(cfg);
+        }}
+      />
+      <DateTimeDialog
+        onInsertDate={(html) => {
+          onInsertHtml?.(html);
+        }}
+      />
+      <SignatureLineDialog
+        onInsertSignatureLine={(cfg) => {
+          onInsertSignatureLine?.(cfg);
+        }}
+        onUpdateSignatureLine={(id, cfg) => {
+          onUpdateSignatureLine?.(id, cfg);
+        }}
+      />
+      <EncryptDocumentDialog />
 
       {/* Review Tab Dialogs */}
       <AccessibilityDialog />

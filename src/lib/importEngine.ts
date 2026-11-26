@@ -9,6 +9,16 @@ export interface ImportResult {
     margins?: { top: number; right: number; bottom: number; left: number };
     orientation?: 'portrait' | 'landscape';
     pageSize?: string;
+    columns?: number;
+    columnLineBetween?: boolean;
+    headerText?: string;
+    showHeader?: boolean;
+    footerText?: string;
+    showFooter?: boolean;
+    pageNumberFormat?: 'none' | 'number_only' | 'page_x' | 'page_x_of_y' | 'dashes' | 'roman';
+    pageNumberPosition?: 'left' | 'center' | 'right';
+    isProtected?: boolean;
+    pageBorder?: any;
   };
 }
 

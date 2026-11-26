@@ -99,6 +99,375 @@ function getElStyle(el: any): Record<string, string> {
   return res;
 }
 
+function extractBorderColor(borderVal?: string): string | null {
+  if (!borderVal) return null;
+  const hexMatch = borderVal.match(/#[0-9a-fA-F]{3,8}/);
+  if (hexMatch) return hexMatch[0];
+  const rgbMatch = borderVal.match(/rgba?\([^)]+\)/i);
+  if (rgbMatch) return rgbMatch[0];
+  const namedMatch = borderVal.match(/\b(blue|red|green|yellow|slate|gray|black|white|darkblue|teal|indigo)\b/i);
+  if (namedMatch) return namedMatch[0];
+  return null;
+}
+
+function extractBorderWidthPt(borderVal?: string): number {
+  if (!borderVal) return 1;
+  const pxMatch = borderVal.match(/(\d+(?:\.\d+)?)\s*px/i);
+  if (pxMatch) {
+    const px = parseFloat(pxMatch[1]);
+    return Math.max(1, Math.round(px * 0.75));
+  }
+  const ptMatch = borderVal.match(/(\d+(?:\.\d+)?)\s*pt/i);
+  if (ptMatch) {
+    return Math.max(1, Math.round(parseFloat(ptMatch[1])));
+  }
+  return 1;
+}
+
+function extractRunsFromNodes(nodes: Node[], inherited?: Partial<Run>): Run[] {
+  const runs: Run[] = [];
+  for (const child of nodes) {
+    if (child.nodeType === 3) {
+      const txt = child.textContent || '';
+      if (txt) {
+        const run = createDefaultRun(txt);
+        if (inherited) Object.assign(run, inherited);
+        runs.push(run);
+      }
+    } else if (child.nodeType === 1) {
+      const cEl = child as HTMLElement;
+      const cTag = (cEl.tagName || '').toLowerCase();
+      if (cTag === 'br') {
+        runs.push(createDefaultRun('\n'));
+        continue;
+      }
+      const cStyle = getElStyle(cEl);
+      const currentStyle: Partial<Run> = { ...(inherited || {}) };
+      if (
+        cTag === 'strong' ||
+        cTag === 'b' ||
+        cStyle.fontWeight === 'bold' ||
+        parseInt(cStyle.fontWeight || '0', 10) >= 600
+      ) {
+        currentStyle.bold = true;
+      }
+      if (cTag === 'em' || cTag === 'i' || cStyle.fontStyle === 'italic') {
+        currentStyle.italic = true;
+      }
+      if (cTag === 'u' || cStyle.textDecoration?.includes('underline')) {
+        currentStyle.underline = true;
+      }
+      if (cTag === 's' || cTag === 'del' || cTag === 'strike' || cStyle.textDecoration?.includes('line-through')) {
+        currentStyle.strikethrough = true;
+      }
+      if (cTag === 'sub') currentStyle.subscript = true;
+      if (cTag === 'sup') currentStyle.superscript = true;
+      if (cTag === 'a') {
+        currentStyle.underline = true;
+        currentStyle.color = '#185ABD';
+        currentStyle.link_url = cEl.getAttribute('href') || '';
+      }
+      if (cStyle.color) currentStyle.color = cStyle.color;
+      if (cStyle.backgroundColor && cStyle.backgroundColor !== 'transparent') {
+        currentStyle.highlight = cStyle.backgroundColor;
+      }
+      if (cStyle.fontFamily) {
+        currentStyle.font_family = cStyle.fontFamily.replace(/['"]/g, '').split(',')[0].trim();
+      }
+      if (cStyle.fontSize) {
+        const fs = parseFloat(cStyle.fontSize);
+        if (!isNaN(fs)) {
+          currentStyle.font_size_pt = cStyle.fontSize.includes('px') ? Math.round(fs * 0.75) : Math.round(fs);
+        }
+      }
+      if (cEl.childNodes && cEl.childNodes.length > 0) {
+        runs.push(...extractRunsFromNodes(Array.from(cEl.childNodes), currentStyle));
+      } else if (cEl.textContent) {
+        const r = createDefaultRun(cEl.textContent);
+        Object.assign(r, currentStyle);
+        runs.push(r);
+      }
+    }
+  }
+  return runs;
+}
+
+function extractRunsFromElement(el: HTMLElement, inherited?: Partial<Run>): Run[] {
+  return extractRunsFromNodes(Array.from(el.childNodes || []), inherited);
+}
+
+function parseBlockToParagraph(el: HTMLElement, inheritedCellBg?: string | null): Paragraph {
+  const p = createDefaultParagraph('');
+  const tag = (el.tagName || '').toLowerCase();
+  if (tag === 'h1') {
+    p.heading_level = 1;
+  } else if (tag === 'h2') {
+    p.heading_level = 2;
+  } else if (tag === 'h3') {
+    p.heading_level = 3;
+  } else if (tag === 'h4') {
+    p.heading_level = 4;
+  } else if (tag === 'h5') {
+    p.heading_level = 5;
+  } else if (tag === 'h6') {
+    p.heading_level = 6;
+  }
+
+  const style = getElStyle(el);
+  if (style.textAlign === 'center') p.alignment = 'center';
+  else if (style.textAlign === 'right') p.alignment = 'right';
+  else if (style.textAlign === 'justify') p.alignment = 'justify';
+
+  if (style.marginTop) {
+    const mt = parseFloat(style.marginTop);
+    if (!isNaN(mt)) p.spacing_before_twips = Math.round(mt * 15);
+  }
+  if (style.marginBottom) {
+    const mb = parseFloat(style.marginBottom);
+    if (!isNaN(mb)) p.spacing_after_twips = Math.round(mb * 15);
+  }
+  if (style.paddingLeft || style.marginLeft) {
+    const pl = parseFloat(style.paddingLeft || style.marginLeft);
+    if (!isNaN(pl)) p.indent_left_twips = Math.round(pl * 15);
+  }
+
+  // Borders & left accent
+  if (style.borderLeft && style.borderLeft !== 'none') {
+    p.border_edges = { left: true, top: false, bottom: false, right: false };
+    p.border = 'left';
+    p.border_color = extractBorderColor(style.borderLeft) || style.borderLeftColor || '#185ABD';
+    p.border_width_pt = extractBorderWidthPt(style.borderLeft) || 3;
+  } else if (style.border && style.border !== 'none') {
+    p.border = 'box';
+    p.border_edges = { left: true, right: true, top: true, bottom: true };
+    p.border_color = extractBorderColor(style.border) || style.borderColor || '#CBD5E1';
+    p.border_width_pt = extractBorderWidthPt(style.border) || 1;
+  }
+
+  if (style.backgroundColor && style.backgroundColor !== 'transparent') {
+    p.background_color = style.backgroundColor;
+  } else if (inheritedCellBg && inheritedCellBg !== 'transparent') {
+    p.background_color = inheritedCellBg;
+  }
+
+  if (style.padding || style.paddingLeft) {
+    const pad = parseFloat(style.paddingLeft || style.padding || '0');
+    if (!isNaN(pad) && pad > 0) p.padding_pt = Math.round(pad * 0.75);
+  }
+
+  const defaultFontSize = p.heading_level === 1 ? 24 : p.heading_level === 2 ? 18 : p.heading_level === 3 ? 14 : 11;
+  const initialRunStyle: Partial<Run> = {};
+  if (p.heading_level) {
+    initialRunStyle.bold = true;
+    initialRunStyle.font_size_pt = defaultFontSize;
+    initialRunStyle.color = p.heading_level === 1 ? '#0F172A' : '#185ABD';
+  }
+  if (style.fontSize) {
+    const fs = parseFloat(style.fontSize);
+    if (!isNaN(fs)) {
+      initialRunStyle.font_size_pt = style.fontSize.includes('px') ? Math.round(fs * 0.75) : Math.round(fs);
+    }
+  }
+  if (style.fontWeight === 'bold' || parseInt(style.fontWeight || '0', 10) >= 600) {
+    initialRunStyle.bold = true;
+  }
+  if (style.color) {
+    initialRunStyle.color = style.color;
+  }
+
+  p.runs = extractRunsFromElement(el, initialRunStyle);
+  if (p.runs.length === 0) {
+    p.runs = [createDefaultRun('')];
+  }
+  return p;
+}
+
+function parseCellToParagraphs(td: HTMLElement, inheritedCellBg?: string | null): Paragraph[] {
+  const paragraphs: Paragraph[] = [];
+  const childNodes = Array.from(td.childNodes || []);
+  let currentInlineGroup: Node[] = [];
+
+  const flushInline = () => {
+    if (currentInlineGroup.length > 0) {
+      const hasContent = currentInlineGroup.some(
+        (n) => n.nodeType === 1 || (n.textContent && n.textContent.trim().length > 0)
+      );
+      if (hasContent) {
+        const p = createDefaultParagraph('');
+        if (inheritedCellBg && inheritedCellBg !== 'transparent') {
+          p.background_color = inheritedCellBg;
+        }
+        p.runs = extractRunsFromNodes(currentInlineGroup);
+        if (p.runs.length > 0) {
+          paragraphs.push(p);
+        }
+      }
+      currentInlineGroup = [];
+    }
+  };
+
+  const processNode = (node: Node) => {
+    if (node.nodeType === 3) {
+      if (node.textContent && node.textContent.trim().length > 0) {
+        currentInlineGroup.push(node);
+      }
+    } else if (node.nodeType === 1) {
+      const el = node as HTMLElement;
+      const tag = (el.tagName || '').toLowerCase();
+
+      if (
+        tag === 'p' ||
+        tag === 'h1' ||
+        tag === 'h2' ||
+        tag === 'h3' ||
+        tag === 'h4' ||
+        tag === 'h5' ||
+        tag === 'h6' ||
+        tag === 'blockquote'
+      ) {
+        flushInline();
+        const p = parseBlockToParagraph(el, inheritedCellBg);
+        paragraphs.push(p);
+      } else if (tag === 'ul' || tag === 'ol') {
+        flushInline();
+        const listType: 'bullet' | 'number' = tag === 'ol' ? 'number' : 'bullet';
+        const lis = Array.from(el.children || []).filter((c: any) => (c.tagName || '').toLowerCase() === 'li');
+        for (const li of lis) {
+          const liEl = li as HTMLElement;
+          const p = createDefaultParagraph('');
+          p.list_type = listType;
+          p.list_level = 0;
+          p.indent_left_twips = 360;
+          p.runs = extractRunsFromElement(liEl);
+          if (p.runs.length === 0) p.runs = [createDefaultRun('')];
+          paragraphs.push(p);
+        }
+      } else if (tag === 'table') {
+        flushInline();
+        // Inner nested table (e.g. Callout box or small metadata table)
+        const innerTrs = Array.from(el.querySelectorAll('tr'));
+        for (const itr of innerTrs) {
+          const itds = Array.from(itr.querySelectorAll('th, td'));
+          for (const itd of itds) {
+            const itdEl = itd as HTMLElement;
+            const itdStyle = getElStyle(itdEl);
+            const tblStyle = getElStyle(el);
+            const calloutBg = itdStyle.backgroundColor || tblStyle.backgroundColor || '#F8FAFC';
+            const calloutBorderLeft = itdStyle.borderLeft || tblStyle.borderLeft;
+
+            const p = createDefaultParagraph('');
+            p.background_color = calloutBg !== 'transparent' ? calloutBg : '#F8FAFC';
+            if (calloutBorderLeft && calloutBorderLeft !== 'none') {
+              p.border_edges = { left: true, top: false, bottom: false, right: false };
+              p.border = 'left';
+              p.border_color = extractBorderColor(calloutBorderLeft) || '#185ABD';
+              p.border_width_pt = extractBorderWidthPt(calloutBorderLeft) || 3;
+            }
+            p.padding_pt = 8;
+            p.runs = extractRunsFromElement(itdEl);
+            if (p.runs.length > 0) {
+              paragraphs.push(p);
+            }
+          }
+        }
+      } else if (tag === 'div' || tag === 'section') {
+        const subChildren = Array.from(el.childNodes || []);
+        const hasSubBlocks = subChildren.some(
+          (c: any) =>
+            c.nodeType === 1 &&
+            ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'table', 'div'].includes(
+              (c.tagName || '').toLowerCase()
+            )
+        );
+        if (hasSubBlocks) {
+          flushInline();
+          for (const sc of subChildren) {
+            processNode(sc);
+          }
+        } else {
+          flushInline();
+          const p = parseBlockToParagraph(el, inheritedCellBg);
+          paragraphs.push(p);
+        }
+      } else if (tag === 'hr') {
+        flushInline();
+        const p = createDefaultParagraph('');
+        p.border = 'bottom';
+        p.border_edges = { top: false, bottom: true, left: false, right: false };
+        p.border_color = '#E2E8F0';
+        p.border_width_pt = 1;
+        p.runs = [createDefaultRun('')];
+        paragraphs.push(p);
+      } else {
+        currentInlineGroup.push(node);
+      }
+    }
+  };
+
+  for (const node of childNodes) {
+    processNode(node);
+  }
+  flushInline();
+
+  if (paragraphs.length === 0) {
+    paragraphs.push(createDefaultParagraph(td.textContent || ''));
+  }
+
+  return paragraphs;
+}
+
+function flattenContainerNodes(nodes: Node[], blockTagNames: Set<string>): Node[] {
+  const result: Node[] = [];
+  for (const node of nodes) {
+    if (node.nodeType === 1) {
+      const el = node as HTMLElement;
+      const tag = (el.tagName || '').toLowerCase();
+      const isIllustration =
+        hasCls(el, 'doc-illustration') ||
+        hasCls(el, 'smartart-container') ||
+        hasCls(el, 'chart-container') ||
+        hasCls(el, 'doc-drawing-wrapper') ||
+        hasCls(el, 'doc-math-equation') ||
+        el.hasAttribute('data-illustration-type') ||
+        hasCls(el, 'page-break') ||
+        hasCls(el, 'column-break') ||
+        hasCls(el, 'docx-page-break-divider') ||
+        hasCls(el, 'doc-code-block') ||
+        el.hasAttribute('data-code-block') ||
+        tag === 'pre' ||
+        tag === 'img' ||
+        tag === 'table';
+
+      if (
+        !isIllustration &&
+        (tag === 'div' || tag === 'section' || tag === 'article' || tag === 'main' || tag === 'header' || tag === 'footer')
+      ) {
+        const children = Array.from(el.childNodes || []);
+        const hasBlockChildren = children.some((c: any) => {
+          if (c.nodeType !== 1) return false;
+          const ct = (c.tagName || '').toLowerCase();
+          return (
+            blockTagNames.has(ct) ||
+            ct === 'table' ||
+            ct === 'hr' ||
+            ct === 'img' ||
+            hasCls(c, 'doc-illustration') ||
+            hasCls(c, 'page-break')
+          );
+        });
+
+        if (hasBlockChildren) {
+          const subNodes = flattenContainerNodes(children, blockTagNames);
+          result.push(...subNodes);
+          continue;
+        }
+      }
+    }
+    result.push(node);
+  }
+  return result;
+}
+
 export function htmlToDocx(html: string, title: string = 'Untitled document'): DocxDocument {
   const doc = createCleanDocument();
   doc.title = title;
@@ -132,7 +501,7 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
     'article', 'blockquote', 'hr', 'pre'
   ]);
 
-  const normalizedNodes: Node[] = [];
+  const rawNormalizedNodes: Node[] = [];
   let inlineGroup: Node[] = [];
 
   const flushInlineGroup = () => {
@@ -147,7 +516,7 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
           for (const n of inlineGroup) {
             p.appendChild(n);
           }
-          normalizedNodes.push(p);
+          rawNormalizedNodes.push(p);
         }
       }
       inlineGroup = [];
@@ -177,11 +546,14 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
         inlineGroup.push(node as Node);
       } else {
         flushInlineGroup();
-        normalizedNodes.push(node as Node);
+        rawNormalizedNodes.push(node as Node);
       }
     }
   }
   flushInlineGroup();
+
+  // Recursively unwrap top-level containers (like cover-page div wrappers) so inner tables/headings are exposed
+  const normalizedNodes = flattenContainerNodes(rawNormalizedNodes, blockTagNames);
 
   for (const node of normalizedNodes) {
     if (node.nodeType === 1) {
@@ -190,21 +562,152 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
 
       if (tag === 'table') {
         const rows: TableRow[] = [];
-        const trs = findAll(el, 'tr');
-        for (const tr of trs) {
+        const tableStyle = getElStyle(el);
+        const isBorderless =
+          tableStyle.border === 'none' ||
+          tableStyle.borderStyle === 'none' ||
+          el.getAttribute('border') === '0' ||
+          el.getAttribute('border') === 'none' ||
+          hasCls(el, 'borderless');
+
+        // Extract direct child tr elements
+        const directTrs: HTMLElement[] = [];
+        for (const child of Array.from(el.children || [])) {
+          const cTag = (child as HTMLElement).tagName?.toLowerCase();
+          if (cTag === 'tr') {
+            directTrs.push(child as HTMLElement);
+          } else if (cTag === 'tbody' || cTag === 'thead' || cTag === 'tfoot') {
+            for (const subChild of Array.from((child as HTMLElement).children || [])) {
+              if ((subChild as HTMLElement).tagName?.toLowerCase() === 'tr') {
+                directTrs.push(subChild as HTMLElement);
+              }
+            }
+          }
+        }
+        const effectiveTrs = directTrs.length > 0 ? directTrs : findAll(el, 'tr');
+
+        // Determine column count from the first row
+        let numCols = 1;
+        if (effectiveTrs.length > 0) {
+          const firstRowCells = Array.from(effectiveTrs[0].children || []).filter((c: any) => {
+            const ct = (c.tagName || '').toLowerCase();
+            return ct === 'th' || ct === 'td';
+          });
+          const count = firstRowCells.reduce((sum: number, cell: any) => {
+            const span = parseInt(cell.getAttribute('colspan') || '1', 10);
+            return sum + (isNaN(span) ? 1 : span);
+          }, 0);
+          if (count > 0) numCols = count;
+        }
+
+        // Calculate column widths in px (based on 624px standard usable page content width)
+        const totalContentWidthPx = 624;
+        const colWidths: number[] = [];
+        if (effectiveTrs.length > 0) {
+          const firstRowCells = Array.from(effectiveTrs[0].children || []).filter((c: any) => {
+            const ct = (c.tagName || '').toLowerCase();
+            return ct === 'th' || ct === 'td';
+          });
+
+          let specifiedTotalPx = 0;
+          let unspecCount = 0;
+          const rawColWidths: (number | null)[] = [];
+
+          for (const c of firstRowCells) {
+            const cEl = c as HTMLElement;
+            const cStyle = getElStyle(cEl);
+            const wAttr = cStyle.width || cEl.getAttribute('width') || '';
+            let resolvedPx: number | null = null;
+            if (wAttr.includes('%')) {
+              const pct = parseFloat(wAttr);
+              if (!isNaN(pct)) resolvedPx = Math.round((pct / 100) * totalContentWidthPx);
+            } else if (wAttr.includes('px')) {
+              const px = parseFloat(wAttr);
+              if (!isNaN(px)) resolvedPx = Math.round(px);
+            } else if (wAttr && !isNaN(parseFloat(wAttr))) {
+              resolvedPx = Math.round(parseFloat(wAttr));
+            }
+
+            if (resolvedPx !== null && resolvedPx > 0) {
+              rawColWidths.push(resolvedPx);
+              specifiedTotalPx += resolvedPx;
+            } else {
+              rawColWidths.push(null);
+              unspecCount++;
+            }
+          }
+
+          const remainingPx = Math.max(0, totalContentWidthPx - specifiedTotalPx);
+          const defaultPerUnspec = unspecCount > 0 ? Math.round(remainingPx / unspecCount) : Math.round(totalContentWidthPx / numCols);
+
+          for (let i = 0; i < numCols; i++) {
+            const w = rawColWidths[i];
+            colWidths.push(w !== null && w !== undefined ? w : defaultPerUnspec);
+          }
+        } else {
+          for (let i = 0; i < numCols; i++) {
+            colWidths.push(Math.round(totalContentWidthPx / numCols));
+          }
+        }
+
+        for (const tr of effectiveTrs) {
           const cells: TableCell[] = [];
-          const tds = findAll(tr, 'th, td');
-          for (const td of tds) {
-            const el = td as HTMLElement;
-            const colSpan = parseInt(el.getAttribute('colspan') || '1', 10);
-            const rowSpan = parseInt(el.getAttribute('rowspan') || '1', 10);
+          const directTds = Array.from(tr.children || []).filter((c: any) => {
+            const ct = (c.tagName || '').toLowerCase();
+            return ct === 'th' || ct === 'td';
+          }) as HTMLElement[];
+          const effectiveTds = directTds.length > 0 ? directTds : (findAll(tr, 'th, td') as HTMLElement[]);
+
+          let currentColIdx = 0;
+          for (const td of effectiveTds) {
+            const tdStyle = getElStyle(td);
+            const colSpan = parseInt(td.getAttribute('colspan') || '1', 10);
+            const rowSpan = parseInt(td.getAttribute('rowspan') || '1', 10);
+            const effectiveColSpan = isNaN(colSpan) ? 1 : colSpan;
+            const effectiveRowSpan = isNaN(rowSpan) ? 1 : rowSpan;
+
+            // Calculate cell width from column widths
+            let cellWidthPx = 0;
+            for (let s = 0; s < effectiveColSpan; s++) {
+              cellWidthPx += colWidths[currentColIdx + s] || Math.round(totalContentWidthPx / numCols);
+            }
+            currentColIdx += effectiveColSpan;
+
+            const cellShading = tdStyle.backgroundColor || td.getAttribute('bgcolor') || null;
+            const shading = cellShading !== 'transparent' ? cellShading : null;
+
+            // Extract cell border styling (especially left sidebar accents)
+            let border_edges: { top?: boolean; bottom?: boolean; left?: boolean; right?: boolean } | null = null;
+            let border_color: string | undefined = undefined;
+            let border_width_pt: number | undefined = undefined;
+
+            if (tdStyle.borderLeft && tdStyle.borderLeft !== 'none') {
+              border_edges = { left: true, top: false, bottom: false, right: false };
+              border_color = extractBorderColor(tdStyle.borderLeft) || '#185ABD';
+              border_width_pt = extractBorderWidthPt(tdStyle.borderLeft) || 3;
+            }
+            if (tdStyle.borderRight && tdStyle.borderRight !== 'none') {
+              border_edges = { ...(border_edges || { top: false, bottom: false, left: false }), right: true };
+              if (!border_color) border_color = extractBorderColor(tdStyle.borderRight) || '#E2E8F0';
+              if (!border_width_pt) border_width_pt = extractBorderWidthPt(tdStyle.borderRight) || 2;
+            }
+            if (isBorderless && !border_edges) {
+              border_edges = { top: false, bottom: false, left: false, right: false };
+            }
+
+            const cellParagraphs = parseCellToParagraphs(td, shading);
+
             cells.push({
               id: `cell-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-              paragraphs: [createDefaultParagraph(td.textContent || '')],
-              width_twips: 2880,
-              shading: el.style.backgroundColor || null,
-              col_span: isNaN(colSpan) ? 1 : colSpan,
-              row_span: isNaN(rowSpan) ? 1 : rowSpan,
+              paragraphs: cellParagraphs,
+              width_twips: Math.round(cellWidthPx * 15),
+              width_px: cellWidthPx,
+              shading,
+              border_color,
+              border_width_pt,
+              border_edges,
+              col_span: effectiveColSpan,
+              row_span: effectiveRowSpan,
             });
           }
           if (cells.length > 0) {
@@ -214,13 +717,26 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
             });
           }
         }
+
         if (rows.length > 0) {
+          let style_preset = 'plain_grid';
+          if (isBorderless) style_preset = 'borderless';
+          else if (tableStyle.border && tableStyle.border.includes('double')) style_preset = 'double';
+          else if (hasCls(el, 'table-dark')) style_preset = 'dark_slate';
+          else if (hasCls(el, 'table-light')) style_preset = 'light_grid';
+
           doc.body.push({
             type: 'table',
             data: {
-              id: `tbl-${Date.now()}`,
+              id: el.getAttribute('id') || `tbl-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
               rows,
-              alignment: 'left',
+              alignment: (tableStyle.textAlign === 'center' || el.getAttribute('align') === 'center') ? 'center' : 'left',
+              style_preset,
+              col_widths_px: colWidths,
+              style_options: {
+                headerRow: !isBorderless && effectiveTrs.length > 1,
+                bandedRows: !isBorderless && effectiveTrs.length > 2,
+              },
             },
           });
         }
@@ -522,7 +1038,23 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
                     if (cTag === 'strong' || cTag === 'b' || cStyle.fontWeight === 'bold') currentStyle.bold = true;
                     if (cTag === 'em' || cTag === 'i' || cStyle.fontStyle === 'italic') currentStyle.italic = true;
                     if (cTag === 'u' || cStyle.textDecoration?.includes('underline')) currentStyle.underline = true;
-                    if (cTag === 's' || cTag === 'del' || cTag === 'strike' || cStyle.textDecoration?.includes('line-through')) currentStyle.strikethrough = true;
+                    if (cTag === 'ins' || hasCls(cEl, 'doc-tracked-insert')) {
+              currentStyle.revision_type = 'insert';
+              currentStyle.revision_id = cEl.getAttribute('data-revision-id') || `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+              currentStyle.revision_author = cEl.getAttribute('data-author') || 'Author';
+              currentStyle.revision_date = cEl.getAttribute('data-date') || '';
+              currentStyle.underline = true;
+              currentStyle.color = '#059669';
+            }
+            if (hasCls(cEl, 'doc-tracked-delete') || (cTag === 'del' && cEl.hasAttribute('data-revision-id'))) {
+              currentStyle.revision_type = 'delete';
+              currentStyle.revision_id = cEl.getAttribute('data-revision-id') || `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+              currentStyle.revision_author = cEl.getAttribute('data-author') || 'Author';
+              currentStyle.revision_date = cEl.getAttribute('data-date') || '';
+              currentStyle.strikethrough = true;
+              currentStyle.color = '#E11D48';
+            }
+            if (cTag === 's' || cTag === 'del' || cTag === 'strike' || cStyle.textDecoration?.includes('line-through')) currentStyle.strikethrough = true;
                     if (cTag === 'sub') currentStyle.subscript = true;
                     if (cTag === 'sup') currentStyle.superscript = true;
                     if (cTag === 'a') {
@@ -609,6 +1141,13 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
       }
 
       const pStyle = getElStyle(el);
+      const dropCapAttr = el.getAttribute('data-drop-cap');
+      if (dropCapAttr === 'drop' || dropCapAttr === 'margin') {
+        p.drop_cap = dropCapAttr;
+        p.drop_cap_lines = parseInt(el.getAttribute('data-drop-cap-lines') || '3', 10) || 3;
+        p.drop_cap_distance_pt = parseFloat(el.getAttribute('data-drop-cap-distance') || '0') || 0;
+        p.drop_cap_font = el.getAttribute('data-drop-cap-font') || null;
+      }
       if (pStyle.textAlign === 'center') p.alignment = 'center';
       else if (pStyle.textAlign === 'right') p.alignment = 'right';
       else if (pStyle.textAlign === 'justify') p.alignment = 'justify';
@@ -633,8 +1172,23 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
         const ti = parseFloat(pStyle.textIndent);
         if (!isNaN(ti)) p.first_line_twips = Math.round(ti * 15);
       }
+      if (pStyle.borderLeft && pStyle.borderLeft !== 'none') {
+        p.border_edges = { left: true, top: false, bottom: false, right: false };
+        p.border = 'left';
+        p.border_color = extractBorderColor(pStyle.borderLeft) || '#185ABD';
+        p.border_width_pt = extractBorderWidthPt(pStyle.borderLeft) || 3;
+      } else if (pStyle.border && pStyle.border !== 'none') {
+        p.border = 'box';
+        p.border_edges = { left: true, right: true, top: true, bottom: true };
+        p.border_color = extractBorderColor(pStyle.border) || '#CBD5E1';
+        p.border_width_pt = extractBorderWidthPt(pStyle.border) || 1;
+      }
       if (pStyle.backgroundColor && pStyle.backgroundColor !== 'transparent') {
         p.background_color = pStyle.backgroundColor;
+      }
+      if (pStyle.padding || pStyle.paddingLeft) {
+        const pad = parseFloat(pStyle.paddingLeft || pStyle.padding || '0');
+        if (!isNaN(pad) && pad > 0) p.padding_pt = Math.round(pad * 0.75);
       }
 
       const runs: Run[] = [];
@@ -686,6 +1240,10 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
             if (hasCls(cEl, 'doc-bookmark') || cEl.hasAttribute('data-bookmark-name')) {
               currentStyle.bookmark_name = cEl.getAttribute('data-bookmark-name') || cEl.id.replace('bookmark-', '') || 'bookmark';
             }
+            if (hasCls(cEl, 'doc-date-field') || cEl.hasAttribute('data-date-format')) {
+              currentStyle.date_format = cEl.getAttribute('data-date-format') || 'M/d/yyyy';
+              currentStyle.date_auto_update = cEl.getAttribute('data-auto-update') === 'true';
+            }
             if (hasCls(cEl, 'doc-comment-highlight') || cEl.hasAttribute('data-comment')) {
               const commentText = cEl.getAttribute('data-comment') || '';
               const author = cEl.getAttribute('data-author') || 'Reviewer';
@@ -702,6 +1260,22 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
               };
               currentStyle.comment_id = commentId;
               currentStyle.highlight = '#FEF08A';
+            }
+            if (cTag === 'ins' || hasCls(cEl, 'doc-tracked-insert')) {
+              currentStyle.revision_type = 'insert';
+              currentStyle.revision_id = cEl.getAttribute('data-revision-id') || `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+              currentStyle.revision_author = cEl.getAttribute('data-author') || 'Author';
+              currentStyle.revision_date = cEl.getAttribute('data-date') || '';
+              currentStyle.underline = true;
+              currentStyle.color = '#059669';
+            }
+            if (hasCls(cEl, 'doc-tracked-delete') || (cTag === 'del' && cEl.hasAttribute('data-revision-id'))) {
+              currentStyle.revision_type = 'delete';
+              currentStyle.revision_id = cEl.getAttribute('data-revision-id') || `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+              currentStyle.revision_author = cEl.getAttribute('data-author') || 'Author';
+              currentStyle.revision_date = cEl.getAttribute('data-date') || '';
+              currentStyle.strikethrough = true;
+              currentStyle.color = '#E11D48';
             }
             if (cTag === 's' || cTag === 'del' || cTag === 'strike' || cStyle.textDecoration?.includes('line-through')) currentStyle.strikethrough = true;
             if (cTag === 'sub') currentStyle.subscript = true;
@@ -823,109 +1397,133 @@ export function docxToHtml(doc: DocxDocument): string {
     }
 
     if (block.type === 'table') {
+      const isBorderless = block.data.style_preset === 'borderless' || !block.data.style_preset;
+      const borderAttr = isBorderless ? 'border="0"' : 'border="1"';
+      const tblStyle = `width: 100%; border-collapse: collapse;${isBorderless ? ' border: none;' : ''}`;
       const rowsHtml = block.data.rows
         .map((r) => {
           const cellsHtml = r.cells
             .filter((c) => !c.is_merged)
             .map((c) => {
-              const cText = c.paragraphs
-                .flatMap((p) => p.runs.map((rn) => rn.text))
-                .join(' ');
-              const bg = c.shading ? `background-color: ${c.shading};` : '';
-              const w = c.width_px ? `width: ${c.width_px}px;` : '';
-              const styleAttr = bg || w ? ` style="${bg} ${w}"` : '';
+              const innerHtml = c.paragraphs
+                .map((cp) => renderParagraphToHtml(cp, doc))
+                .join('');
+              const cellStyles: string[] = [];
+              if (c.shading) cellStyles.push(`background-color: ${c.shading};`);
+              if (c.width_px) cellStyles.push(`width: ${c.width_px}px;`);
+              if (c.border_edges?.left && !c.border_edges?.top) {
+                cellStyles.push(`border-left: ${c.border_width_pt || 3}px solid ${c.border_color || '#185ABD'};`);
+              } else if (c.border_edges?.right && !c.border_edges?.top) {
+                cellStyles.push(`border-right: ${c.border_width_pt || 2}px solid ${c.border_color || '#E2E8F0'};`);
+              } else if (
+                isBorderless &&
+                (!c.border_edges ||
+                  (!c.border_edges.top && !c.border_edges.bottom && !c.border_edges.left && !c.border_edges.right))
+              ) {
+                cellStyles.push('border: none;');
+              }
+              const styleAttr = cellStyles.length > 0 ? ` style="${cellStyles.join(' ')}"` : '';
               const colSpanAttr = c.col_span && c.col_span > 1 ? ` colspan="${c.col_span}"` : '';
               const rowSpanAttr = c.row_span && c.row_span > 1 ? ` rowspan="${c.row_span}"` : '';
-              return `<td${colSpanAttr}${rowSpanAttr}${styleAttr}>${cText}</td>`;
+              return `<td${colSpanAttr}${rowSpanAttr}${styleAttr}>${innerHtml || '<p><br/></p>'}</td>`;
             })
             .join('');
           return `<tr>${cellsHtml}</tr>`;
         })
         .join('');
-      parts.push(`<table border="1" style="border-collapse: collapse; width: 100%;">${rowsHtml}</table>`);
+      parts.push(`<table ${borderAttr} style="${tblStyle}">${rowsHtml}</table>`);
       continue;
     }
 
     if (block.type === 'paragraph') {
-      const p = block.data;
-      if (p.is_code_block) {
-        const codeText = p.runs.map((r) => r.text).join('');
-        const langAttr = p.code_language ? ` data-language="${p.code_language}"` : '';
-        parts.push(
-          `<pre class="doc-code-block" data-code-block="true"${langAttr} style="background-color: ${p.background_color || '#F8FAFC'}; border: 1px solid ${p.border_color || '#CBD5E1'}; border-radius: 4px; padding: 10px 14px; font-family: Consolas, monospace; font-size: 10.5pt; color: #0F172A; white-space: pre-wrap; margin: 8px 0;"><code>${codeText}</code></pre>`
-        );
-        continue;
-      }
-
-      const tag = p.heading_level ? `h${p.heading_level}` : 'p';
-      const listAttrs = p.list_type ? ` data-list-type="${p.list_type}" data-list-level="${p.list_level || 0}"` : '';
-      const pStyles: string[] = [];
-      if (p.alignment && p.alignment !== 'left') pStyles.push(`text-align: ${p.alignment};`);
-      if (p.spacing_before_twips !== undefined && p.spacing_before_twips > 0) {
-        pStyles.push(`margin-top: ${Math.round(p.spacing_before_twips / 15)}px;`);
-      }
-      if (p.spacing_after_twips !== undefined) {
-        pStyles.push(`margin-bottom: ${Math.round(p.spacing_after_twips / 15)}px;`);
-      }
-      if (p.line_spacing_multiplier && p.line_spacing_multiplier !== 1.15) {
-        pStyles.push(`line-height: ${p.line_spacing_multiplier};`);
-      }
-      if (p.indent_left_twips && p.indent_left_twips > 0) {
-        pStyles.push(`padding-left: ${Math.round(p.indent_left_twips / 15)}px;`);
-      }
-      if (p.first_line_twips && p.first_line_twips !== 0) {
-        pStyles.push(`text-indent: ${Math.round(p.first_line_twips / 15)}px;`);
-      }
-      if (p.background_color) {
-        pStyles.push(`background-color: ${p.background_color};`);
-      }
-      const styleAttr = pStyles.length > 0 ? ` style="${pStyles.join(' ')}"` : '';
-
-      const runsHtml = p.runs
-        .map((r) => {
-          let t = r.text;
-          if (!t) return '';
-          if (r.bold) t = `<strong>${t}</strong>`;
-          if (r.italic) t = `<em>${t}</em>`;
-          if (r.underline) t = `<u>${t}</u>`;
-          if (r.strikethrough) t = `<s>${t}</s>`;
-          if (r.subscript) t = `<sub>${t}</sub>`;
-          if (r.superscript) t = `<sup>${t}</sup>`;
-
-          const styles: string[] = [];
-          if (r.font_family && r.font_family !== 'Calibri') styles.push(`font-family: "${r.font_family}";`);
-          if (r.font_size_pt && r.font_size_pt !== 11) styles.push(`font-size: ${r.font_size_pt}pt;`);
-          if (r.color && r.color !== '#000000') styles.push(`color: ${r.color};`);
-          if (r.highlight) styles.push(`background-color: ${r.highlight};`);
-
-          if (styles.length > 0) {
-            t = `<span style="${styles.join(' ')}">${t}</span>`;
-          }
-          if (r.bookmark_name) {
-            t = `<span id="bookmark-${r.bookmark_name}" data-bookmark-name="${r.bookmark_name}" class="doc-bookmark">${t}</span>`;
-          }
-          if (r.link_url) {
-            t = `<a href="${r.link_url}" class="doc-link" style="color: #185ABD; text-decoration: underline;">${t}</a>`;
-          }
-          if (r.comment_id) {
-            const cMeta = doc.comments ? doc.comments[r.comment_id] : null;
-            const cText = cMeta?.text || '';
-            const cAuthor = cMeta?.author || 'Reviewer';
-            const cDate = cMeta?.date || '';
-            t = `<span class="doc-comment-highlight" data-comment-id="${r.comment_id}" data-comment="${cText}" data-author="${cAuthor}" data-date="${cDate}" style="background-color: #FEF08A; border-bottom: 2px solid #EAB308;">${t}</span>`;
-          }
-          if (r.revision_type === 'insert') {
-            t = `<ins class="doc-tracked-insert" data-revision-id="${r.revision_id}" data-author="${r.revision_author || 'Author'}" data-date="${r.revision_date || ''}" style="color: #059669; text-decoration: underline;">${t}</ins>`;
-          } else if (r.revision_type === 'delete') {
-            t = `<del class="doc-tracked-delete" data-revision-id="${r.revision_id}" data-author="${r.revision_author || 'Author'}" data-date="${r.revision_date || ''}" style="color: #E11D48; text-decoration: line-through;">${t}</del>`;
-          }
-          return t;
-        })
-        .join('');
-
-      parts.push(`<${tag}${listAttrs}${styleAttr}>${runsHtml || '<br/>'}</${tag}>`);
+      parts.push(renderParagraphToHtml(block.data, doc));
     }
   }
 
   return parts.join('');
+}
+
+function renderParagraphToHtml(p: Paragraph, doc: DocxDocument): string {
+  if (p.is_code_block) {
+    const codeText = p.runs.map((r) => r.text).join('');
+    const langAttr = p.code_language ? ` data-language="${p.code_language}"` : '';
+    return `<pre class="doc-code-block" data-code-block="true"${langAttr} style="background-color: ${p.background_color || '#F8FAFC'}; border: 1px solid ${p.border_color || '#CBD5E1'}; border-radius: 4px; padding: 10px 14px; font-family: Consolas, monospace; font-size: 10.5pt; color: #0F172A; white-space: pre-wrap; margin: 8px 0;"><code>${codeText}</code></pre>`;
+  }
+
+  const tag = p.heading_level ? `h${p.heading_level}` : 'p';
+  const listAttrs = p.list_type ? ` data-list-type="${p.list_type}" data-list-level="${p.list_level || 0}"` : '';
+  const dropCapAttrs = (p.drop_cap === 'drop' || p.drop_cap === 'margin')
+    ? ` data-drop-cap="${p.drop_cap}" data-drop-cap-lines="${p.drop_cap_lines || 3}" data-drop-cap-distance="${p.drop_cap_distance_pt || 0}"${p.drop_cap_font ? ` data-drop-cap-font="${p.drop_cap_font}"` : ''}`
+    : '';
+  const pStyles: string[] = [];
+  if (p.alignment && p.alignment !== 'left') pStyles.push(`text-align: ${p.alignment};`);
+  if (p.spacing_before_twips !== undefined && p.spacing_before_twips > 0) {
+    pStyles.push(`margin-top: ${Math.round(p.spacing_before_twips / 15)}px;`);
+  }
+  if (p.spacing_after_twips !== undefined) {
+    pStyles.push(`margin-bottom: ${Math.round(p.spacing_after_twips / 15)}px;`);
+  }
+  if (p.line_spacing_multiplier && p.line_spacing_multiplier !== 1.15) {
+    pStyles.push(`line-height: ${p.line_spacing_multiplier};`);
+  }
+  if (p.indent_left_twips && p.indent_left_twips > 0) {
+    pStyles.push(`padding-left: ${Math.round(p.indent_left_twips / 15)}px;`);
+  }
+  if (p.first_line_twips && p.first_line_twips !== 0) {
+    pStyles.push(`text-indent: ${Math.round(p.first_line_twips / 15)}px;`);
+  }
+  if (p.background_color) {
+    pStyles.push(`background-color: ${p.background_color};`);
+  }
+  if (p.border_edges?.left && !p.border_edges?.top) {
+    pStyles.push(`border-left: ${p.border_width_pt || 3}px solid ${p.border_color || '#185ABD'};`);
+  }
+  const styleAttr = pStyles.length > 0 ? ` style="${pStyles.join(' ')}"` : '';
+
+  const runsHtml = p.runs
+    .map((r) => {
+      let t = r.text;
+      if (!t) return '';
+      if (r.bold) t = `<strong>${t}</strong>`;
+      if (r.italic) t = `<em>${t}</em>`;
+      if (r.underline) t = `<u>${t}</u>`;
+      if (r.strikethrough) t = `<s>${t}</s>`;
+      if (r.subscript) t = `<sub>${t}</sub>`;
+      if (r.superscript) t = `<sup>${t}</sup>`;
+
+      const styles: string[] = [];
+      if (r.font_family && r.font_family !== 'Calibri') styles.push(`font-family: "${r.font_family}";`);
+      if (r.font_size_pt && r.font_size_pt !== 11) styles.push(`font-size: ${r.font_size_pt}pt;`);
+      if (r.color && r.color !== '#000000') styles.push(`color: ${r.color};`);
+      if (r.highlight) styles.push(`background-color: ${r.highlight};`);
+
+      if (styles.length > 0) {
+        t = `<span style="${styles.join(' ')}">${t}</span>`;
+      }
+      if (r.bookmark_name) {
+        t = `<span id="bookmark-${r.bookmark_name}" data-bookmark-name="${r.bookmark_name}" class="doc-bookmark">${t}</span>`;
+      }
+      if (r.date_format) {
+        t = `<span class="doc-date-field" data-date-format="${r.date_format}" data-auto-update="${r.date_auto_update ? 'true' : 'false'}">${t}</span>`;
+      }
+      if (r.link_url) {
+        t = `<a href="${r.link_url}" class="doc-link" style="color: #185ABD; text-decoration: underline;">${t}</a>`;
+      }
+      if (r.comment_id) {
+        const cMeta = doc.comments ? doc.comments[r.comment_id] : null;
+        const cText = cMeta?.text || '';
+        const cAuthor = cMeta?.author || 'Reviewer';
+        const cDate = cMeta?.date || '';
+        t = `<span class="doc-comment-highlight" data-comment-id="${r.comment_id}" data-comment="${cText}" data-author="${cAuthor}" data-date="${cDate}" style="background-color: #FEF08A; border-bottom: 2px solid #EAB308;">${t}</span>`;
+      }
+      if (r.revision_type === 'insert') {
+        t = `<ins class="doc-tracked-insert" data-revision-id="${r.revision_id}" data-author="${r.revision_author || 'Author'}" data-date="${r.revision_date || ''}" style="color: #059669; text-decoration: underline;">${t}</ins>`;
+      } else if (r.revision_type === 'delete') {
+        t = `<del class="doc-tracked-delete" data-revision-id="${r.revision_id}" data-author="${r.revision_author || 'Author'}" data-date="${r.revision_date || ''}" style="color: #E11D48; text-decoration: line-through;">${t}</del>`;
+      }
+      return t;
+    })
+    .join('');
+
+  return `<${tag}${listAttrs}${dropCapAttrs}${styleAttr}>${runsHtml || '<br/>'}</${tag}>`;
 }

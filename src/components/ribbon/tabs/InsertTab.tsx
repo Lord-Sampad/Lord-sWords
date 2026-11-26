@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   ChevronDown,
   Check,
@@ -10,8 +10,16 @@ import {
   Code,
   Trash2,
   Layout,
+  BarChart2,
+  FileText,
+  FilePlus2,
+  SlidersHorizontal,
+  PenTool,
+  FileSignature,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { TauriDocxService } from '../../../services/tauriDocxService';
+import { importDocumentFile } from '../../../lib/importEngine';
 import {
   CoverPageIcon,
   BlankPageIcon,
@@ -19,7 +27,6 @@ import {
   ColumnBreakRibbonIcon,
   TableGridIcon,
   PictureIcon,
-  DrawingIcon,
   StockIconsIllustrationIcon,
   SmartArtIllustrationIcon,
   ChartIllustrationIcon,
@@ -31,6 +38,10 @@ import {
   PageNumbersIcon,
   TextBoxIcon,
   WordArtIcon,
+  DropCapIcon,
+  DateTimeIcon,
+  TextFromFileIcon,
+  SignatureIcon,
   EquationIcon,
   SymbolOmegaIcon,
   EmojiFaceIcon,
@@ -54,15 +65,16 @@ export interface InsertTabProps {
   onInsertTextBox?: (style?: string) => void;
   onInsertWordArt?: (preset?: string) => void;
   onInsertCodeBlock?: (codeText?: string, language?: string) => void;
+  onInsertSignatureLine?: (config: any) => void;
   onInsertImage: () => void;
   onInsertLink: () => void;
   onPageBreak?: (style?: 'dotted' | 'solid') => void;
   onInsertHtml?: (html: string) => void;
-  onInsertChart?: () => void;
+  onInsertChart?: (type?: string) => void;
   onInsertColumnBreak?: (options?: any) => void;
   onPreviewWordArt?: (preset: string) => void;
   onRevertPreview?: () => void;
-  onOpenDrawingModal: () => void;
+  onOpenDrawingModal?: () => void;
   onOpenOnlineVideoModal: () => void;
   onOpenStockImagesModal: () => void;
   onOpenBookmarksModal: () => void;
@@ -82,6 +94,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
   onInsertTextBox,
   onInsertWordArt,
   onInsertCodeBlock,
+  onInsertSignatureLine,
   onInsertImage,
   onInsertLink,
   onPageBreak,
@@ -90,7 +103,6 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
   onInsertColumnBreak,
   onPreviewWordArt,
   onRevertPreview,
-  onOpenDrawingModal,
   onOpenOnlineVideoModal,
   onOpenStockImagesModal,
   onOpenBookmarksModal,
@@ -112,13 +124,31 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
 
   const handleInsertCoverPage = (coverHtml: string) => {
     const newContent = insertCoverPageAtBeginning(content, coverHtml);
+    const newDocId = `doc-${Date.now()}`;
     setContent(newContent);
+    useDocumentStore.setState((s) => ({
+      metadata: { ...s.metadata, id: newDocId },
+      documentTabs: (s.documentTabs || []).map((t) => (t.id === s.activeTabId ? { ...t, id: newDocId, content: newContent } : t)),
+      activeTabId: newDocId,
+    }));
+    try {
+      TauriDocxService.loadHtml(newContent, metadata.title || 'Document');
+    } catch {}
     closeAllMenus();
   };
 
   const handleRemoveCoverPage = () => {
     const newContent = removeCoverPage(content);
+    const newDocId = `doc-${Date.now()}`;
     setContent(newContent);
+    useDocumentStore.setState((s) => ({
+      metadata: { ...s.metadata, id: newDocId },
+      documentTabs: (s.documentTabs || []).map((t) => (t.id === s.activeTabId ? { ...t, id: newDocId, content: newContent } : t)),
+      activeTabId: newDocId,
+    }));
+    try {
+      TauriDocxService.loadHtml(newContent, metadata.title || 'Document');
+    } catch {}
     closeAllMenus();
   };
 
@@ -126,7 +156,17 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
     if (onInsertHtml) {
       onInsertHtml(snippetHtml);
     } else {
-      setContent(content + snippetHtml);
+      const newContent = content + snippetHtml;
+      const newDocId = `doc-${Date.now()}`;
+      setContent(newContent);
+      useDocumentStore.setState((s) => ({
+        metadata: { ...s.metadata, id: newDocId },
+        documentTabs: (s.documentTabs || []).map((t) => (t.id === s.activeTabId ? { ...t, id: newDocId, content: newContent } : t)),
+        activeTabId: newDocId,
+      }));
+      try {
+        TauriDocxService.loadHtml(newContent, metadata.title || 'Document');
+      } catch {}
     }
     closeAllMenus();
   };
@@ -150,14 +190,61 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
   const showPageNumberPicker = activeMenu === 'pageNumber';
   const showTextBoxMenu = activeMenu === 'textBox';
   const showWordArtMenu = activeMenu === 'wordArt';
+  const showDropCapMenu = activeMenu === 'dropCap';
+  const showTextFromFileMenu = activeMenu === 'textFromFile';
+  const showSignatureMenu = activeMenu === 'signature';
   const showSymbolMenu = activeMenu === 'symbol';
   const showEmojiPicker = activeMenu === 'emoji';
 
+  const textFileInputRef = useRef<HTMLInputElement>(null);
+  const [objectFileMode, setObjectFileMode] = useState<'text' | 'object'>('text');
+
+  const handleInsertTextFromFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const result = await importDocumentFile(file);
+      let htmlToInsert = result.htmlContent?.trim() || '';
+      if (!htmlToInsert && result.rawText) {
+        htmlToInsert = `<p>${result.rawText.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`;
+      }
+      if (htmlToInsert) {
+        if (objectFileMode === 'object') {
+          const safeTitle = file.name.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const wrappedHtml = `<div class="doc-textbox" style="border: 1px solid #CBD5E1; background-color: #F8FAFC; padding: 10px 14px; margin: 8px 0;"><p><strong>Embedded File: ${safeTitle}</strong></p>${htmlToInsert}</div>`;
+          onInsertHtml ? onInsertHtml(wrappedHtml) : onExecuteCommand('insertHTML', wrappedHtml);
+        } else {
+          onInsertHtml ? onInsertHtml(htmlToInsert) : onExecuteCommand('insertHTML', htmlToInsert);
+        }
+      }
+    } catch (err) {
+      useDocumentStore.getState().showMessageBox({
+        title: 'Insert File Error',
+        message: `Could not read "${file.name}": ${err instanceof Error ? err.message : 'Unsupported file format'}`,
+        type: 'warning',
+      });
+    }
+    closeAllMenus();
+  };
+
+  const applyDropCap = (mode: 'none' | 'drop' | 'margin') => {
+    onExecuteCommand('dropCap', JSON.stringify({ mode, lines: 3, distancePt: 0 }));
+    closeAllMenus();
+  };
+
   return (
             <div className="flex items-center h-full px-1 overflow-visible select-none">
+              <input
+                ref={textFileInputRef}
+                type="file"
+                accept=".docx,.txt,.md,.html,.htm"
+                onChange={handleInsertTextFromFile}
+                className="hidden"
+              />
               {/* GROUP 1: PAGES */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0">
-                <div className="flex items-center gap-1.5 h-[68px]">
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-1 shrink-0">
+                <div className="flex items-center gap-0.5 h-[68px]">
                   {/* Cover Page Dropdown Button */}
                   <div className="relative">
                     <button
@@ -165,7 +252,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                         e.stopPropagation();
                         toggleMenu('coverPage');
                       }}
-                      className={`flex flex-col items-center justify-center min-w-[52px] h-[58px] p-1 rounded transition cursor-pointer group ${
+                      className={`flex flex-col items-center justify-center min-w-[44px] h-[58px] p-1 rounded transition cursor-pointer group ${
                         showCoverPageMenu
                           ? 'bg-blue-50 border-brand-primary text-brand-primary'
                           : 'hover:bg-slate-100 hover:border-slate-300 border border-transparent text-slate-700'
@@ -173,7 +260,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                       title="Cover Page: Insert a fully formatted cover page or designed side element"
                     >
                       <CoverPageIcon />
-                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD] flex items-center gap-0.5">
+                      <span className="text-[10px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD] flex items-center gap-0.5">
                         Cover<br />Page
                         <ChevronDown className="w-2.5 h-2.5 mt-2" />
                       </span>
@@ -329,23 +416,22 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                     )}
                   </div>
 
-                  {/* Blank Page Button */}
-                  <button
-                    onClick={() => {
-                      closeAllMenus();
-                      if (onInsertBlankPage) onInsertBlankPage();
-                    }}
-                    className="flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
-                    title="Insert Blank Page: Add a new blank page to your document"
-                  >
-                    <BlankPageIcon />
-                    <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
-                      Blank<br />Page
-                    </span>
-                  </button>
+                  {/* 3-row compact stack: Blank Page, Page Break & Column Break */}
+                  <div className="flex flex-col justify-between h-[60px] py-0.5">
+                    <button
+                      onClick={() => {
+                        closeAllMenus();
+                        if (onInsertBlankPage) onInsertBlankPage();
+                      }}
+                      className="flex items-center gap-1 px-1.5 py-0.5 hover:bg-slate-200/80 rounded text-[10.5px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
+                      title="Insert Blank Page: Add a new blank page to your document"
+                    >
+                      <span className="w-4 h-4 flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4">
+                        <BlankPageIcon />
+                      </span>
+                      <span className="font-medium whitespace-nowrap">Blank Page</span>
+                    </button>
 
-                  {/* 2-row compact stack: Page Break & Column Break */}
-                  <div className="flex flex-col justify-between h-[58px] py-0.5">
                     {/* Page Break Split Button (Dotted / Solid Divider) */}
                     <div className="relative flex items-center">
                       <button
@@ -353,10 +439,12 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                           closeAllMenus();
                           onPageBreak?.('dotted');
                         }}
-                        className="flex items-center gap-1.5 px-2 py-1 rounded-l hover:bg-slate-200/80 text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
+                        className="flex items-center gap-1 px-1.5 py-0.5 rounded-l hover:bg-slate-200/80 text-[10.5px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
                         title="Insert Page Break (Dotted Divider)"
                       >
-                        <PageBreakIcon />
+                        <span className="w-4 h-4 flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4">
+                          <PageBreakIcon />
+                        </span>
                         <span className="font-medium whitespace-nowrap">Page Break</span>
                       </button>
                       <button
@@ -364,7 +452,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                           e.stopPropagation();
                           toggleMenu('pageBreak');
                         }}
-                        className="p-1 hover:bg-slate-200/80 rounded-r text-slate-500 hover:text-slate-800 transition cursor-pointer"
+                        className="p-0.5 hover:bg-slate-200/80 rounded-r text-slate-500 hover:text-slate-800 transition cursor-pointer"
                         title="Choose Page Break Divider Style"
                       >
                         <ChevronDown className="w-2.5 h-2.5" />
@@ -410,10 +498,12 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                             label: columnBreakLabel.trim() || undefined,
                           });
                         }}
-                        className="flex items-center gap-1.5 px-2 py-1 rounded-l hover:bg-slate-200/80 text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
+                        className="flex items-center gap-1 px-1.5 py-0.5 rounded-l hover:bg-slate-200/80 text-[10.5px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
                         title="Insert Column Break (Text following break begins in next column)"
                       >
-                        <ColumnBreakRibbonIcon />
+                        <span className="w-4 h-4 flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4">
+                          <ColumnBreakRibbonIcon />
+                        </span>
                         <span className="font-medium whitespace-nowrap">Column Break</span>
                       </button>
                       <button
@@ -421,7 +511,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                           e.stopPropagation();
                           toggleMenu('columnBreak');
                         }}
-                        className="p-1 hover:bg-slate-200/80 rounded-r text-slate-500 hover:text-slate-800 transition cursor-pointer"
+                        className="p-0.5 hover:bg-slate-200/80 rounded-r text-slate-500 hover:text-slate-800 transition cursor-pointer"
                         title="Choose & Customize Column Break Style and Spacing"
                       >
                         <ChevronDown className="w-2.5 h-2.5" />
@@ -543,14 +633,14 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
               </div>
 
               {/* GROUP 2: TABLES (Clean Empty Table Grid) */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0 relative">
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-1.5 shrink-0 relative">
                 <div className="relative">
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       toggleMenu('table');
                     }}
-                    className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                    className={`flex flex-col items-center justify-center min-w-[44px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
                       showTablePicker ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
                     }`}
                     title="Insert Empty Table Grid"
@@ -631,8 +721,8 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
               </div>
 
               {/* GROUP 3: ILLUSTRATIONS & MEDIA */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0">
-                <div className="flex items-center gap-1.5 h-[68px]">
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-1 shrink-0">
+                <div className="flex items-center gap-0.5 h-[68px]">
                   {/* Picture Split Button & Dropdown */}
                   <div className="relative">
                     <button
@@ -640,7 +730,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                         e.stopPropagation();
                         toggleMenu('picture');
                       }}
-                      className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                      className={`flex flex-col items-center justify-center min-w-[44px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
                         showPictureMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
                       }`}
                       title="Insert Picture"
@@ -703,18 +793,6 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                     )}
                   </div>
 
-                  {/* Drawing large button */}
-                  <button
-                    onClick={() => onOpenDrawingModal()}
-                    className="flex flex-col items-center justify-center min-w-[48px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
-                    title="Drawing Canvas and Custom Shapes"
-                  >
-                    <DrawingIcon />
-                    <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
-                      Drawing
-                    </span>
-                  </button>
-
                   {/* Vertical 3-button stack: Icons, SmartArt, Chart */}
                   <div className="flex flex-col justify-between h-[58px] py-0.5">
                     {/* Icons Button */}
@@ -723,7 +801,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                         closeAllMenus();
                         setIconLibraryOpen(true);
                       }}
-                      className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
+                      className="flex items-center gap-1 px-1.5 py-0.5 hover:bg-slate-200/80 rounded text-[10.5px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
                       title="Insert Icons from Stock Icon Library"
                     >
                       <StockIconsIllustrationIcon />
@@ -736,7 +814,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                         closeAllMenus();
                         setSmartArtGalleryOpen(true);
                       }}
-                      className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
+                      className="flex items-center gap-1 px-1.5 py-0.5 hover:bg-slate-200/80 rounded text-[10.5px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
                       title="Choose and Insert SmartArt Graphic"
                     >
                       <SmartArtIllustrationIcon />
@@ -748,10 +826,10 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                       <button
                         onClick={() => {
                           closeAllMenus();
-                          if (onInsertChart) onInsertChart();
+                          useDocumentStore.getState().setInsertChartModalOpen(true, 'insert');
                         }}
-                        className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
-                        title="Insert Chart and Open Chart Design Tab"
+                        className="flex items-center gap-1 px-1.5 py-0.5 hover:bg-slate-200/80 rounded text-[10.5px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
+                        title="Insert Chart: Column, Line, Pie, Bar, Area, Stock, Scatter, Radar, or Combo"
                       >
                         <ChartIllustrationIcon />
                         <span className="font-medium">Chart</span>
@@ -761,8 +839,8 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                           e.stopPropagation();
                           toggleMenu('chartMenu');
                         }}
-                        className="px-1 py-0.5 hover:bg-slate-200/80 rounded text-slate-500 hover:text-slate-800 transition cursor-pointer"
-                        title="Chart Options"
+                        className="px-0.5 py-0.5 hover:bg-slate-200/80 rounded text-slate-500 hover:text-slate-800 transition cursor-pointer"
+                        title="Chart Gallery Options"
                       >
                         <ChevronDown className="w-2.5 h-2.5" />
                       </button>
@@ -770,23 +848,33 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                       {activeMenu === 'chartMenu' && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="absolute top-full left-0 mt-1 bg-white border border-slate-300 rounded shadow-xl z-50 py-1 w-52 text-slate-700 text-xs animate-in fade-in zoom-in-95 duration-100"
+                          className="absolute top-full left-0 mt-1 bg-white border border-slate-300 rounded shadow-xl z-50 py-1 w-56 text-slate-700 text-xs animate-in fade-in zoom-in-95 duration-100"
                         >
                           <button
                             onClick={() => {
                               closeAllMenus();
-                              if (onInsertChart) onInsertChart();
+                              useDocumentStore.getState().setInsertChartModalOpen(true, 'insert');
+                            }}
+                            className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer font-medium text-brand-primary"
+                          >
+                            <BarChart2 className="w-3.5 h-3.5" />
+                            <span>Insert Chart Gallery...</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              closeAllMenus();
+                              if (onInsertChart) onInsertChart('column');
                             }}
                             className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
                           >
-                            <span>Insert Standard Chart</span>
+                            <span>Quick Clustered Column</span>
                           </button>
                           <button
                             onClick={() => {
                               closeAllMenus();
                               useDocumentStore.getState().setDataImportModalOpen(true, 'chart');
                             }}
-                            className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 text-emerald-700 font-medium cursor-pointer"
+                            className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 text-emerald-700 font-medium cursor-pointer border-t border-slate-100"
                           >
                             <FileSpreadsheet className="w-3.5 h-3.5 text-[#107C41]" />
                             <span>Chart from Spreadsheet...</span>
@@ -799,11 +887,11 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                   {/* Online Video Button */}
                   <button
                     onClick={() => onOpenOnlineVideoModal()}
-                    className="flex flex-col items-center justify-center min-w-[46px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                    className="flex flex-col items-center justify-center min-w-[42px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
                     title="Insert Online Video (YouTube, Vimeo, MP4)"
                   >
                     <OnlineVideoIcon />
-                    <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                    <span className="text-[10px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
                       Online<br />Video
                     </span>
                   </button>
@@ -813,9 +901,9 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                 </span>
               </div>
 
-              {/* GROUP 4: LINKS & BOOKMARKS */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0 relative">
-                <div className="flex flex-col justify-between h-[58px] py-0.5">
+              {/* GROUP 4: LINKS */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-1 shrink-0 relative">
+                <div className="flex flex-col justify-center gap-1 h-[58px] py-0.5">
                   {/* Hyperlink Dropdown */}
                   <div className="relative">
                     <button
@@ -823,12 +911,14 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                         e.stopPropagation();
                         toggleMenu('link');
                       }}
-                      className={`flex items-center gap-1.5 px-2 py-1 rounded hover:bg-slate-200/80 text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer ${
+                      className={`flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-slate-200/80 text-[10.5px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer ${
                         showLinkMenu ? 'bg-slate-100 ring-1 ring-blue-300' : ''
                       }`}
                       title="Insert Hyperlink (Ctrl+K)"
                     >
-                      <LinkChainIcon />
+                      <span className="w-4 h-4 flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4">
+                        <LinkChainIcon />
+                      </span>
                       <span className="font-medium whitespace-nowrap">Link</span>
                       <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
                     </button>
@@ -836,14 +926,14 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                     {showLinkMenu && (
                       <div
                         onClick={(e) => e.stopPropagation()}
-                        className="absolute top-full left-0 mt-1 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-56 animate-in fade-in duration-100 text-slate-800 text-xs"
+                        className="absolute top-full left-0 mt-1 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-1.5 z-50 w-56 animate-in fade-in duration-100 text-slate-800 dark:text-slate-200 text-xs"
                       >
                         <button
                           onClick={() => {
                             closeAllMenus();
                             onInsertLink();
                           }}
-                          className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between"
+                          className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 rounded flex items-center justify-between"
                         >
                           <span className="font-medium">Insert Hyperlink...</span>
                           <span className="text-[10px] text-slate-400 font-mono">Ctrl+K</span>
@@ -853,7 +943,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                             closeAllMenus();
                             onOpenBookmarksModal();
                           }}
-                          className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 rounded flex items-center justify-between"
+                          className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 rounded flex items-center justify-between"
                         >
                           <span>Link to Bookmark...</span>
                         </button>
@@ -864,10 +954,12 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                   {/* Bookmark Button */}
                   <button
                     onClick={() => onOpenBookmarksModal()}
-                    className="flex items-center gap-1.5 px-2 py-1 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
+                    className="flex items-center gap-1 px-1.5 py-0.5 hover:bg-slate-200/80 rounded text-[10.5px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
                     title="Bookmark Specific Locations"
                   >
-                    <BookmarksIcon />
+                    <span className="w-4 h-4 flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4">
+                      <BookmarksIcon />
+                    </span>
                     <span className="font-medium whitespace-nowrap">Bookmark</span>
                   </button>
                 </div>
@@ -876,25 +968,27 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                 </span>
               </div>
 
-              {/* GROUP 5: COMMENTS */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0">
-                <button
-                  onClick={() => onOpenCommentModal()}
-                  className="flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
-                  title="Add a New Comment"
-                >
-                  <NewCommentIcon />
-                  <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
-                    New<br />Comment
-                  </span>
-                </button>
+              {/* GROUP 4B: COMMENTS (Big Button) */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-1 shrink-0 relative">
+                <div className="flex items-center justify-center h-[68px]">
+                  <button
+                    onClick={() => onOpenCommentModal()}
+                    className="flex flex-col items-center justify-center min-w-[44px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                    title="Add a New Comment"
+                  >
+                    <NewCommentIcon />
+                    <span className="text-[10px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                      Comment
+                    </span>
+                  </button>
+                </div>
                 <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
                   Comments
                 </span>
               </div>
 
-              {/* GROUP 6: HEADER & FOOTER */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0 relative">
+              {/* GROUP 5: HEADER & FOOTER */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-1 shrink-0 relative">
                 <div className="flex flex-col justify-between h-[58px] py-0.5">
                   {/* Header & Footer Button */}
                   <button
@@ -902,10 +996,12 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                       closeAllMenus();
                       onOpenHeaderFooterModal();
                     }}
-                    className="flex items-center gap-1.5 px-2 py-1 rounded hover:bg-slate-200/80 text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
+                    className="flex items-center gap-1 px-1.5 py-1 rounded hover:bg-slate-200/80 text-[10.5px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
                     title="Configure Document Header and Footer"
                   >
-                    <HeaderFooterIcon />
+                    <span className="w-4 h-4 flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4">
+                      <HeaderFooterIcon />
+                    </span>
                     <span className="font-medium whitespace-nowrap">Header & Footer</span>
                   </button>
 
@@ -916,10 +1012,12 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                         closeAllMenus();
                         setPageNumberModalOpen(true);
                       }}
-                      className="flex items-center gap-1.5 px-2 py-1 rounded-l hover:bg-slate-200/80 text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
+                      className="flex items-center gap-1 px-1.5 py-1 rounded-l hover:bg-slate-200/80 text-[10.5px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
                       title="Open Page Number Settings Dialog"
                     >
-                      <PageNumbersIcon />
+                      <span className="w-4 h-4 flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4">
+                        <PageNumbersIcon />
+                      </span>
                       <span className="font-medium whitespace-nowrap">Page Number</span>
                     </button>
                     <button
@@ -927,7 +1025,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                         e.stopPropagation();
                         toggleMenu('pageNumber');
                       }}
-                      className={`p-1 hover:bg-slate-200 rounded-r text-slate-500 hover:text-slate-800 transition cursor-pointer ${
+                      className={`p-0.5 hover:bg-slate-200 rounded-r text-slate-500 hover:text-slate-800 transition cursor-pointer ${
                         showPageNumberPicker ? 'bg-slate-200' : ''
                       }`}
                       title="Page Number Placement Options"
@@ -1028,9 +1126,9 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                 </span>
               </div>
 
-              {/* GROUP 7: TEXT */}
-              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-2 shrink-0 relative">
-                <div className="flex items-center gap-1.5 h-[68px]">
+              {/* GROUP 6: TEXT */}
+              <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] px-1 shrink-0 relative">
+                <div className="flex items-center gap-0.5 h-[68px]">
                   {/* Text Box Button & Dropdown */}
                   <div className="relative">
                     <button
@@ -1038,15 +1136,15 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                         e.stopPropagation();
                         toggleMenu('textBox');
                       }}
-                      className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                      className={`flex flex-col items-center justify-center min-w-[40px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
                         showTextBoxMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
                       }`}
                       title="Insert Text Box"
                     >
                       <TextBoxIcon />
-                      <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
-                        <span>Text Box</span>
-                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      <span className="text-[10px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                        <span>Text<br />Box</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500 mt-2" />
                       </span>
                     </button>
 
@@ -1113,7 +1211,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                           e.stopPropagation();
                           toggleMenu('wordArt');
                         }}
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded hover:bg-slate-200/80 text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer ${
+                        className={`flex items-center gap-1 px-1.5 py-1 rounded hover:bg-slate-200/80 text-[10.5px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer ${
                           showWordArtMenu ? 'bg-slate-100 ring-1 ring-blue-300' : ''
                         }`}
                         title="Insert WordArt (Stylized Typography)"
@@ -1174,12 +1272,253 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                         }
                         closeAllMenus();
                       }}
-                      className="flex items-center gap-1.5 px-2 py-1 hover:bg-slate-200/80 rounded text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
+                      className="flex items-center gap-1 px-1.5 py-1 hover:bg-slate-200/80 rounded text-[10.5px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer"
                       title="Insert Monospace Code Block"
                     >
                       <Code className="w-3.5 h-3.5 text-indigo-600" />
                       <span className="font-medium whitespace-nowrap">Code Block</span>
                     </button>
+                  </div>
+
+                  {/* Drop Cap Button & Dropdown (MS Word Parity + OpenXML w:framePr) */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('dropCap');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[42px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showDropCapMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Drop Cap: Create a large capital letter at the beginning of a paragraph"
+                    >
+                      <DropCapIcon />
+                      <span className="text-[10px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                        <span>Drop<br />Cap</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500 mt-2" />
+                      </span>
+                    </button>
+
+                    {showDropCapMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-14 right-0 bg-white border border-slate-300 rounded-lg shadow-2xl p-2 z-50 w-56 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <span className="text-[10px] font-semibold text-slate-400 block mb-1.5 uppercase tracking-wider px-1">
+                          Drop Cap Style
+                        </span>
+                        <div className="space-y-1">
+                          <button
+                            onClick={() => applyDropCap('none')}
+                            className="w-full text-left px-2 py-1.5 hover:bg-slate-100 rounded flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <div className="w-8 h-7 border border-slate-300 rounded bg-slate-50 flex flex-col justify-center gap-0.5 px-1">
+                              <div className="h-0.5 bg-slate-500 w-full" />
+                              <div className="h-0.5 bg-slate-500 w-full" />
+                              <div className="h-0.5 bg-slate-500 w-3/4" />
+                            </div>
+                            <div>
+                              <span className="font-semibold block text-xs">None</span>
+                              <span className="text-[10px] text-slate-400">Remove drop cap</span>
+                            </div>
+                          </button>
+                          <button
+                            onClick={() => applyDropCap('drop')}
+                            className="w-full text-left px-2 py-1.5 hover:bg-blue-50 hover:text-[#185ABD] rounded flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <div className="w-8 h-7 border border-slate-300 rounded bg-white flex items-center px-1 gap-0.5">
+                              <span className="text-sm font-bold text-[#185ABD] leading-none">A</span>
+                              <div className="flex-1 flex flex-col gap-0.5">
+                                <div className="h-0.5 bg-slate-500 w-full" />
+                                <div className="h-0.5 bg-slate-500 w-full" />
+                              </div>
+                            </div>
+                            <div>
+                              <span className="font-semibold block text-xs">Dropped</span>
+                              <span className="text-[10px] text-slate-400">Wrapped inside paragraph</span>
+                            </div>
+                          </button>
+                          <button
+                            onClick={() => applyDropCap('margin')}
+                            className="w-full text-left px-2 py-1.5 hover:bg-blue-50 hover:text-[#185ABD] rounded flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <div className="w-8 h-7 border border-slate-300 rounded bg-white flex items-center px-0.5 gap-1">
+                              <span className="text-xs font-bold text-[#185ABD] leading-none">A</span>
+                              <div className="flex-1 flex flex-col gap-0.5 border-l border-dashed border-slate-300 pl-0.5">
+                                <div className="h-0.5 bg-slate-500 w-full" />
+                                <div className="h-0.5 bg-slate-500 w-full" />
+                                <div className="h-0.5 bg-slate-500 w-full" />
+                              </div>
+                            </div>
+                            <div>
+                              <span className="font-semibold block text-xs">In Margin</span>
+                              <span className="text-[10px] text-slate-400">Positioned in left margin</span>
+                            </div>
+                          </button>
+                        </div>
+                        <div className="mt-1.5 pt-1.5 border-t border-slate-200">
+                          <button
+                            onClick={() => {
+                              closeAllMenus();
+                              useDocumentStore.getState().setDropCapDialogOpen(true);
+                            }}
+                            className="w-full text-left px-2 py-1.5 hover:bg-blue-50 text-[#185ABD] font-semibold rounded flex items-center gap-2 cursor-pointer"
+                          >
+                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                            <span>Drop Cap Options...</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Date & Time Button */}
+                  <button
+                    onClick={() => {
+                      closeAllMenus();
+                      useDocumentStore.getState().setDateTimeDialogOpen(true);
+                    }}
+                    className="flex flex-col items-center justify-center min-w-[44px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                    title="Insert Date & Time (Static text or OpenXML DATE field)"
+                  >
+                    <DateTimeIcon />
+                    <span className="text-[10px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                      Date &amp;<br />Time
+                    </span>
+                  </button>
+
+                  {/* Text from File / Object Button & Dropdown */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('textFromFile');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[48px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showTextFromFileMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Text from File / Object: Insert contents from another document or text file"
+                    >
+                      <TextFromFileIcon />
+                      <span className="text-[10px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                        <span>Text from<br />File</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500 mt-2" />
+                      </span>
+                    </button>
+
+                    {showTextFromFileMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-14 right-0 bg-white border border-slate-300 rounded-lg shadow-2xl p-1.5 z-50 w-56 text-slate-800 text-xs animate-in fade-in duration-100"
+                      >
+                        <button
+                          onClick={() => {
+                            setObjectFileMode('text');
+                            closeAllMenus();
+                            textFileInputRef.current?.click();
+                          }}
+                          className="w-full text-left px-2.5 py-2 hover:bg-blue-50 hover:text-[#185ABD] rounded flex items-center gap-2 cursor-pointer"
+                        >
+                          <FileText className="w-4 h-4 text-[#185ABD]" />
+                          <div>
+                            <span className="block font-semibold">Text from File...</span>
+                            <span className="text-[10px] text-slate-400">Insert .docx, .txt, .md, or .html</span>
+                          </div>
+                        </button>
+                        <button
+                          onClick={() => {
+                            setObjectFileMode('object');
+                            closeAllMenus();
+                            textFileInputRef.current?.click();
+                          }}
+                          className="w-full text-left px-2.5 py-2 hover:bg-slate-100 rounded flex items-center gap-2 border-t border-slate-100 mt-1 cursor-pointer"
+                        >
+                          <FilePlus2 className="w-4 h-4 text-slate-600" />
+                          <div>
+                            <span className="block font-medium">Embedded Object...</span>
+                            <span className="text-[10px] text-slate-400">Insert inside framed callout</span>
+                          </div>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Signature Line Button & Dropdown */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('signature');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[44px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                        showSignatureMenu ? 'bg-slate-100 border-slate-300 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Insert Signature Line or Sign Document"
+                    >
+                      <SignatureIcon />
+                      <span className="text-[10px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
+                        <span>Signature</span>
+                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
+                      </span>
+                    </button>
+
+                    {showSignatureMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-14 right-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded-lg shadow-2xl p-1.5 z-50 w-60 text-slate-800 dark:text-slate-200 text-xs animate-in fade-in duration-100"
+                      >
+                        <button
+                          onClick={() => {
+                            closeAllMenus();
+                            useDocumentStore.getState().setSignatureLineDialogOpen(true, 'setup', null);
+                          }}
+                          className="w-full text-left px-2.5 py-2 hover:bg-blue-50 dark:hover:bg-slate-700/60 hover:text-[#185ABD] dark:hover:text-blue-400 rounded flex items-center gap-2 cursor-pointer"
+                        >
+                          <FileSignature className="w-4 h-4 text-[#185ABD] shrink-0" />
+                          <div>
+                            <span className="block font-semibold">Add Signature Line...</span>
+                            <span className="text-[10px] text-slate-400">Configure signer, title &amp; OpenXML field</span>
+                          </div>
+                        </button>
+                        <button
+                          onClick={() => {
+                            closeAllMenus();
+                            const activeId = useDocumentStore.getState().activeIllustrationId;
+                            const activeIll = activeId
+                              ? TauriDocxService.getEngine().getIllustration(activeId)
+                              : undefined;
+                            const targetSigId =
+                              activeIll?.data?.kind === 'signature_line' ? activeIll.id : null;
+                            useDocumentStore.getState().setSignatureLineDialogOpen(true, 'sign', targetSigId);
+                          }}
+                          className="w-full text-left px-2.5 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/60 rounded flex items-center gap-2 cursor-pointer"
+                        >
+                          <PenTool className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <div>
+                            <span className="block font-medium">Sign Document...</span>
+                            <span className="text-[10px] text-slate-400">Draw handwritten ink or type signature</span>
+                          </div>
+                        </button>
+                        <div className="border-t border-slate-100 dark:border-slate-700 mt-1 pt-1">
+                          <button
+                            onClick={() => {
+                              closeAllMenus();
+                              onInsertSignatureLine?.({
+                                kind: 'signature_line',
+                                suggestedSigner: 'Authorized Signatory',
+                                suggestedSignerTitle: 'Signature & Date',
+                                showSignDate: true,
+                                allowComments: true,
+                                isSigned: false,
+                              });
+                            }}
+                            className="w-full text-left px-2.5 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 rounded text-xs font-medium cursor-pointer"
+                          >
+                            Insert Quick Signature Block
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
                 <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
@@ -1187,17 +1526,17 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                 </span>
               </div>
 
-              {/* GROUP 8: SYMBOLS (Equation + Symbol & Emoji) */}
-              <div className="flex flex-col items-center justify-between h-full px-2 shrink-0 relative">
-                <div className="flex items-center gap-1.5 h-[68px]">
+              {/* GROUP 7: SYMBOLS (Equation + Symbol & Emoji) */}
+              <div className="flex flex-col items-center justify-between h-full px-1 shrink-0 relative">
+                <div className="flex items-center gap-0.5 h-[68px]">
                   {/* Equation Button */}
                   <button
                     onClick={() => onOpenEquationModal()}
-                    className="flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                    className="flex flex-col items-center justify-center min-w-[44px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
                     title="Insert Mathematical Equation"
                   >
                     <EquationIcon />
-                    <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                    <span className="text-[10px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
                       Equation
                     </span>
                   </button>
@@ -1211,7 +1550,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                           e.stopPropagation();
                           toggleMenu('symbol');
                         }}
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded hover:bg-slate-200/80 text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer ${
+                        className={`flex items-center gap-1 px-1.5 py-1 rounded hover:bg-slate-200/80 text-[10.5px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer ${
                           showSymbolMenu ? 'bg-slate-100 ring-1 ring-blue-300' : ''
                         }`}
                         title="Insert Special Characters and Symbols"
@@ -1224,7 +1563,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                       {showSymbolMenu && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="absolute top-full left-0 mt-1 bg-white border border-slate-300 rounded shadow-2xl p-2.5 z-50 w-60 animate-in fade-in duration-100 text-slate-800 text-xs"
+                          className="absolute top-full right-0 mt-1 bg-white border border-slate-300 rounded shadow-2xl p-2.5 z-50 w-60 animate-in fade-in duration-100 text-slate-800 text-xs"
                         >
                           <span className="text-[10px] font-semibold text-slate-400 block mb-1.5 uppercase">
                             Quick Symbols:
@@ -1266,7 +1605,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                           e.stopPropagation();
                           toggleMenu('emoji');
                         }}
-                        className={`flex items-center gap-1.5 px-2 py-1 rounded hover:bg-slate-200/80 text-[11px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer ${
+                        className={`flex items-center gap-1 px-1.5 py-1 rounded hover:bg-slate-200/80 text-[10.5px] font-sans text-slate-700 hover:text-[#185ABD] transition cursor-pointer ${
                           showEmojiPicker ? 'bg-slate-100 ring-1 ring-blue-300' : ''
                         }`}
                         title="Insert Emojis"

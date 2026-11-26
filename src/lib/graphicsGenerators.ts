@@ -496,173 +496,26 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#039;');
 }
 
+import { generateChartHtml as renderChartHtml } from './chartRenderer';
+
 export function generateChartHtml(
-  type: 'column' | 'bar' | 'line' | 'pie' | 'doughnut' | 'area' = 'column',
+  type: string = 'column',
   title = 'Sales Performance',
   showLegend = true,
   legendPos = 'right',
   showDataLabels = false,
   widthPt = 425.2,
   heightPt = 212.6,
-  data?: { categories: string[]; series: { name: string; values: number[]; color: string }[] }
+  data?: any
 ): string {
-  const categories = data?.categories || ['Q1', 'Q2', 'Q3', 'Q4'];
-  const series = data?.series || [
-    { name: 'Series 1', values: [4.3, 2.5, 3.5, 4.5], color: '#4472C4' },
-    { name: 'Series 2', values: [2.4, 4.4, 1.8, 2.8], color: '#ED7D31' },
-    { name: 'Series 3', values: [2.0, 2.0, 3.0, 5.0], color: '#A5A5A5' },
-  ];
-
-  const maxVal = Math.max(...series.flatMap((s) => s.values), 6);
-
-  // SVG dimensions
-  const svgWidth = Math.round(widthPt * 1.33); // approx pt to px
-  const svgHeight = Math.round(heightPt * 1.33);
-  const padLeft = 40;
-  const padBottom = 35;
-  const padTop = title ? 35 : 15;
-  const padRight = showLegend && legendPos === 'right' ? 95 : 20;
-
-  const plotW = Math.max(100, svgWidth - padLeft - padRight);
-  const plotH = Math.max(80, svgHeight - padTop - padBottom);
-
-  let chartContent = '';
-
-  if (type === 'column') {
-    const groupW = plotW / categories.length;
-    const barW = Math.max(6, (groupW * 0.7) / series.length);
-
-    categories.forEach((cat, cIdx) => {
-      const groupX = padLeft + cIdx * groupW + groupW * 0.15;
-      series.forEach((s, sIdx) => {
-        const val = s.values[cIdx] || 0;
-        const barH = (val / maxVal) * plotH;
-        const x = groupX + sIdx * barW;
-        const y = padTop + plotH - barH;
-        chartContent += `
-          <rect x="${x}" y="${y}" width="${barW - 1}" height="${barH}" rx="1" fill="${s.color}" />
-          ${showDataLabels ? `<text x="${x + barW / 2}" y="${y - 3}" text-anchor="middle" font-size="9" fill="#475569">${val}</text>` : ''}
-        `;
-      });
-      // Category x-axis label
-      chartContent += `<text x="${padLeft + cIdx * groupW + groupW / 2}" y="${padTop + plotH + 16}" text-anchor="middle" font-size="10" fill="#64748B">${cat}</text>`;
-    });
-  } else if (type === 'bar') {
-    const groupH = plotH / categories.length;
-    const barH = Math.max(6, (groupH * 0.7) / series.length);
-
-    categories.forEach((cat, cIdx) => {
-      const groupY = padTop + cIdx * groupH + groupH * 0.15;
-      series.forEach((s, sIdx) => {
-        const val = s.values[cIdx] || 0;
-        const barW = (val / maxVal) * plotW;
-        const y = groupY + sIdx * barH;
-        chartContent += `
-          <rect x="${padLeft}" y="${y}" width="${barW}" height="${barH - 1}" rx="1" fill="${s.color}" />
-          ${showDataLabels ? `<text x="${padLeft + barW + 4}" y="${y + barH - 2}" font-size="9" fill="#475569">${val}</text>` : ''}
-        `;
-      });
-      chartContent += `<text x="${padLeft - 6}" y="${groupY + groupH / 2}" text-anchor="end" font-size="10" fill="#64748B">${cat}</text>`;
-    });
-  } else if (type === 'line' || type === 'area') {
-    const stepX = plotW / Math.max(1, categories.length - 1);
-    series.forEach((s) => {
-      const pts = categories.map((_, cIdx) => {
-        const val = s.values[cIdx] || 0;
-        const x = padLeft + cIdx * stepX;
-        const y = padTop + plotH - (val / maxVal) * plotH;
-        return `${x},${y}`;
-      }).join(' ');
-
-      if (type === 'area') {
-        const areaPts = `${padLeft},${padTop + plotH} ${pts} ${padLeft + (categories.length - 1) * stepX},${padTop + plotH}`;
-        chartContent += `<polygon points="${areaPts}" fill="${s.color}" opacity="0.25" />`;
-      }
-
-      chartContent += `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="2.5" />`;
-      categories.forEach((_, cIdx) => {
-        const val = s.values[cIdx] || 0;
-        const x = padLeft + cIdx * stepX;
-        const y = padTop + plotH - (val / maxVal) * plotH;
-        chartContent += `<circle cx="${x}" cy="${y}" r="3.5" fill="#FFFFFF" stroke="${s.color}" stroke-width="2" />`;
-      });
-    });
-
-    categories.forEach((cat, cIdx) => {
-      chartContent += `<text x="${padLeft + cIdx * stepX}" y="${padTop + plotH + 16}" text-anchor="middle" font-size="10" fill="#64748B">${cat}</text>`;
-    });
-  } else if (type === 'pie' || type === 'doughnut') {
-    const cx = padLeft + plotW / 2;
-    const cy = padTop + plotH / 2;
-    const radius = Math.min(plotW, plotH) / 2.2;
-    const innerRadius = type === 'doughnut' ? radius * 0.55 : 0;
-
-    const s = series[0] || { values: [30, 20, 25, 25] };
-    const total = s.values.reduce((a, b) => a + b, 0) || 1;
-    let startAngle = 0;
-
-    categories.forEach((_, cIdx) => {
-      const sliceVal = s.values[cIdx] || 1;
-      const angle = (sliceVal / total) * 2 * Math.PI;
-      const endAngle = startAngle + angle;
-
-      const x1 = cx + radius * Math.cos(startAngle);
-      const y1 = cy + radius * Math.sin(startAngle);
-      const x2 = cx + radius * Math.cos(endAngle);
-      const y2 = cy + radius * Math.sin(endAngle);
-
-      const largeArc = angle > Math.PI ? 1 : 0;
-      const color = series[cIdx % series.length]?.color || '#4472C4';
-
-      if (type === 'doughnut') {
-        const ix1 = cx + innerRadius * Math.cos(endAngle);
-        const iy1 = cy + innerRadius * Math.sin(endAngle);
-        const ix2 = cx + innerRadius * Math.cos(startAngle);
-        const iy2 = cy + innerRadius * Math.sin(startAngle);
-        chartContent += `<path d="M ${x1} ${y1} A ${radius} ${radius} 0 ${largeArc} 1 ${x2} ${y2} L ${ix1} ${iy1} A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${ix2} ${iy2} Z" fill="${color}" stroke="#FFFFFF" stroke-width="1.5" />`;
-      } else {
-        chartContent += `<path d="M ${cx} ${cy} L ${x1} ${y1} A ${radius} ${radius} 0 ${largeArc} 1 ${x2} ${y2} Z" fill="${color}" stroke="#FFFFFF" stroke-width="1.5" />`;
-      }
-      startAngle = endAngle;
-    });
-  }
-
-  // Legend HTML / SVG
-  let legendSvg = '';
-  if (showLegend) {
-    if (legendPos === 'right') {
-      const legX = svgWidth - padRight + 12;
-      series.forEach((s, idx) => {
-        const legY = padTop + 15 + idx * 18;
-        legendSvg += `
-          <rect x="${legX}" y="${legY}" width="10" height="10" rx="1.5" fill="${s.color}" />
-          <text x="${legX + 15}" y="${legY + 9}" font-size="10" fill="#475569">${s.name}</text>
-        `;
-      });
-    } else {
-      // Top or Bottom
-      const legY = legendPos === 'top' ? 18 : svgHeight - 8;
-      const itemSpacing = plotW / series.length;
-      series.forEach((s, idx) => {
-        const legX = padLeft + idx * itemSpacing;
-        legendSvg += `
-          <rect x="${legX}" y="${legY - 9}" width="10" height="10" rx="1.5" fill="${s.color}" />
-          <text x="${legX + 14}" y="${legY}" font-size="10" fill="#475569">${s.name}</text>
-        `;
-      });
-    }
-  }
-
-  return `
-<div class="docx-chart-container my-4 p-3 bg-white border border-slate-200 rounded-lg shadow-sm select-none inline-block" data-chart="true" data-type="${type}" contenteditable="false" style="width: ${widthPt}pt; height: ${heightPt}pt;">
-  <svg width="100%" height="100%" viewBox="0 0 ${svgWidth} ${svgHeight}" preserveAspectRatio="xMidYMid meet" class="w-full h-full">
-    ${title ? `<text x="${svgWidth / 2}" y="20" text-anchor="middle" font-size="13" font-weight="600" fill="#1E293B">${title}</text>` : ''}
-    <!-- Gridlines -->
-    <line x1="${padLeft}" y1="${padTop}" x2="${padLeft + plotW}" y2="${padTop}" stroke="#E2E8F0" stroke-dasharray="2 2" />
-    <line x1="${padLeft}" y1="${padTop + plotH / 2}" x2="${padLeft + plotW}" y2="${padTop + plotH / 2}" stroke="#E2E8F0" stroke-dasharray="2 2" />
-    <line x1="${padLeft}" y1="${padTop + plotH}" x2="${padLeft + plotW}" y2="${padTop + plotH}" stroke="#CBD5E1" stroke-width="1.2" />
-    ${chartContent}
-    ${legendSvg}
-  </svg>
-</div>`;
+  return renderChartHtml(
+    type,
+    title,
+    showLegend,
+    legendPos,
+    showDataLabels,
+    widthPt,
+    heightPt,
+    data
+  );
 }

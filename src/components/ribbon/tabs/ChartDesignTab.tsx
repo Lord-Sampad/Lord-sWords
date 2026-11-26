@@ -10,6 +10,8 @@ import {
   RotateCw,
   Layers,
   FileSpreadsheet,
+  BarChart2,
+  ExternalLink,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 
@@ -291,40 +293,72 @@ export const ChartDesignTab: React.FC<ChartDesignTabProps> = React.memo(({
         </span>
       </div>
 
-      {/* GROUP 3: TYPE (Change Chart Type Dropdown) */}
+      {/* GROUP 3: TYPE (Change Chart Type Dropdown & Full Gallery Modal) */}
       <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0 relative">
         <div className="flex items-center justify-center h-[68px]">
+          <button
+            onClick={() => {
+              closeAllMenus();
+              useDocumentStore.getState().setInsertChartModalOpen(true, 'change');
+            }}
+            className="flex flex-col items-center justify-center min-w-[62px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+            title="Change Chart Type: Open Word Chart Gallery Dialog"
+          >
+            <div className="w-7 h-7 rounded bg-[#185ABD] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition">
+              <BarChart2 className="w-4 h-4 text-white" />
+            </div>
+            <div className="flex items-center gap-0.5 mt-1">
+              <span className="text-[10.5px] leading-tight font-sans font-medium group-hover:text-[#185ABD]">
+                Change Type
+              </span>
+            </div>
+          </button>
+
           <button
             onClick={(e) => {
               e.stopPropagation();
               toggleMenu('chartType');
             }}
-            className="flex flex-col items-center justify-center min-w-[62px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
-            title="Switch Chart Visualization Type"
+            className="h-[58px] px-1 hover:bg-slate-100 rounded flex items-center justify-center text-slate-500 hover:text-slate-800 transition cursor-pointer"
+            title="Quick Switch Chart Type"
           >
-            <div className="w-7 h-7 rounded bg-[#185ABD] text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition">
-              <span className="text-sm">📊</span>
-            </div>
-            <div className="flex items-center gap-0.5 mt-1">
-              <span className="text-[10.5px] leading-tight font-sans font-medium group-hover:text-[#185ABD]">
-                Type
-              </span>
-              <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
-            </div>
+            <ChevronDown className="w-3 h-3" />
           </button>
 
           {showChartTypeMenu && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="absolute top-16 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-44 text-slate-800 text-xs animate-in fade-in duration-100"
+              className="absolute top-16 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-52 text-slate-800 text-xs animate-in fade-in duration-100 max-h-80 overflow-y-auto"
             >
+              <button
+                onClick={() => {
+                  closeAllMenus();
+                  useDocumentStore.getState().setInsertChartModalOpen(true, 'change');
+                }}
+                className="w-full text-left px-2 py-1.5 hover:bg-blue-50 rounded flex items-center justify-between cursor-pointer font-semibold text-[#185ABD] border-b border-slate-200 mb-1"
+              >
+                <div className="flex items-center gap-2">
+                  <BarChart2 className="w-3.5 h-3.5" />
+                  <span>All Chart Types...</span>
+                </div>
+                <ExternalLink className="w-3 h-3" />
+              </button>
+
               {[
                 { id: 'column', label: 'Clustered Column', icon: '📊' },
-                { id: 'bar', label: 'Clustered Bar', icon: '📉' },
-                { id: 'line', label: 'Line with Markers', icon: '📈' },
-                { id: 'pie', label: '2D Pie Chart', icon: '🥧' },
+                { id: 'stacked_column', label: 'Stacked Column', icon: '📊' },
+                { id: '3d_clustered_column', label: '3-D Clustered Column', icon: '🧊' },
+                { id: 'line', label: 'Line', icon: '📈' },
+                { id: 'line_markers', label: 'Line with Markers', icon: '📈' },
+                { id: 'pie', label: '2-D Pie Chart', icon: '🥧' },
+                { id: '3d_pie', label: '3-D Pie Chart', icon: '🥧' },
                 { id: 'doughnut', label: 'Doughnut Chart', icon: '🍩' },
+                { id: 'bar', label: 'Clustered Bar', icon: '📉' },
                 { id: 'area', label: 'Area Chart', icon: '📉' },
+                { id: 'stock_hlc', label: 'High-Low-Close Stock', icon: '🕯️' },
+                { id: 'scatter_smooth_markers', label: 'XY Scatter (Smooth)', icon: '⚬' },
+                { id: 'radar', label: 'Radar Chart', icon: '🕸️' },
+                { id: 'combo_column_line', label: 'Combo (Column + Line)', icon: '📊' },
               ].map((ct) => {
                 const isCurrent = (chartType || 'column') === ct.id;
                 return (
@@ -339,10 +373,10 @@ export const ChartDesignTab: React.FC<ChartDesignTabProps> = React.memo(({
                     }`}
                   >
                     <div className="flex items-center gap-2">
-                      <span>{ct.icon}</span>
-                      <span>{ct.label}</span>
+                      <span className="text-xs">{ct.icon}</span>
+                      <span className="truncate">{ct.label}</span>
                     </div>
-                    {isCurrent && <Check className="w-4 h-4 text-[#185ABD]" />}
+                    {isCurrent && <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />}
                   </button>
                 );
               })}

@@ -300,25 +300,14 @@ class ParallelServicePipeline {
    * High-speed non-blocking snapshot capture, history compression, and state management
    */
   public fastClone<T>(obj: T): T {
-    const startTime = performance.now();
-    this.updateService('srv_undo_redo', { state: 'running' });
-    let cloned: T;
     try {
       if (typeof structuredClone === 'function') {
-        cloned = structuredClone(obj);
-      } else {
-        cloned = JSON.parse(JSON.stringify(obj));
+        return structuredClone(obj);
       }
+      return JSON.parse(JSON.stringify(obj));
     } catch {
-      cloned = JSON.parse(JSON.stringify(obj));
+      return JSON.parse(JSON.stringify(obj));
     }
-    const durationMs = Math.max(1, Math.round(performance.now() - startTime));
-    this.updateService('srv_undo_redo', {
-      state: 'completed',
-      durationMs,
-      lastRunTimestamp: Date.now(),
-    });
-    return cloned;
   }
 
   public recordSnapshotMetrics(label: string, stackDepth: number) {

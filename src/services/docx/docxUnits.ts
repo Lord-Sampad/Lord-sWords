@@ -123,7 +123,12 @@ export function measureText(
   const width = measureCtx.measureText(text).width;
 
   if (textMeasureCache.size >= MAX_MEASURE_CACHE_SIZE) {
-    textMeasureCache.clear();
+    // Incremental eviction preserves warm cache hit rate instead of stalling layout on full clear
+    let removed = 0;
+    for (const k of textMeasureCache.keys()) {
+      textMeasureCache.delete(k);
+      if (++removed >= 3000) break;
+    }
   }
   textMeasureCache.set(cacheKey, width);
 

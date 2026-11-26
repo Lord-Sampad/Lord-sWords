@@ -49,6 +49,7 @@ import { OutlineView } from './OutlineView';
 import { DraftView } from './DraftView';
 import { CanvasCommentItem } from './CanvasCommentItem';
 import { CanvasIllustrationItem } from './CanvasIllustrationItem';
+import { DrawingCanvasOverlay } from './DrawingCanvasOverlay';
 import { evaluateMergeText } from '../../lib/mailMergeEngine';
 import { LearningToolsRibbonIcon } from '../icons/OfficeIcons';
 import { BookOpen, Trash2, Move, RotateCw, MessageSquare, X, ChevronLeft, ChevronRight, Sparkles, Check } from 'lucide-react';
@@ -869,7 +870,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
         } catch (err) {
           console.warn('syncContentFromPages failed:', err);
         }
-      }, 200);
+      }, 320);
     },
     [setContent]
   );
@@ -901,6 +902,20 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       }
     };
   }, []);
+
+  // Synchronize canvas when external ribbon or overlay actions (e.g., DrawTab Change Shape, Edit Points, Ink-to-Shape) update illustrations
+  useEffect(() => {
+    const handlePagesUpdated = (e: any) => {
+      const updated = e?.detail?.pages || TauriDocxService.getEngine(splitTabId).pages;
+      if (Array.isArray(updated)) {
+        setPages([...updated]);
+        syncContentFromPages(updated, true);
+        triggerRefreshHistory(false);
+      }
+    };
+    window.addEventListener('docx-pages-updated', handlePagesUpdated);
+    return () => window.removeEventListener('docx-pages-updated', handlePagesUpdated);
+  }, [splitTabId, syncContentFromPages, triggerRefreshHistory]);
 
   // Initial Load & layout refresh
   const refreshPages = useCallback(async () => {
@@ -1081,6 +1096,13 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       }
 
       const pageMisspelledBoxes: WordBoundingBox[] = [];
+      const lightBackgroundBlocks = new Set<number>();
+      for (let i = 0; i < page.items.length; i++) {
+        const it = page.items[i];
+        if (it.type === 'Rect' && it.block_idx !== undefined && it.fill_color && it.fill_color !== 'transparent') {
+          lightBackgroundBlocks.add(it.block_idx);
+        }
+      }
 
       // PASS 1: Backgrounds, containers, lines, borders, and images (Layer 1)
       for (const item of page.items) {
@@ -1656,9 +1678,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
           }
 
           // Container contrast check: keep text dark inside light boxes even in dark canvas mode
-          const hasLightBackground = page.items.some(
-            (it) => it.type === 'Rect' && it.block_idx === item.block_idx && it.fill_color && it.fill_color !== 'transparent'
-          );
+          const hasLightBackground = lightBackgroundBlocks.has(item.block_idx);
           let textColor = item.color;
           if (item.comment_id) {
             textColor = '#78350F';
@@ -2033,7 +2053,6 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       setIsSmartArtActive(false);
       setIsChartActive(false);
       setIsPictureActive(false);
-      setActiveTab('drawing_tools');
       if (ill.data?.fill) setDrawingFillColor(ill.data.fill);
       if (ill.data?.stroke) setDrawingStrokeColor(ill.data.stroke);
       if (ill.data?.strokeWidth) setDrawingStrokeWidth(ill.data.strokeWidth);
@@ -2088,8 +2107,9 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       setIsSmartArtActive(false);
       setIsChartActive(false);
       setIsDrawingActive(false);
+      useDocumentStore.getState().setShapeEditPointsActive(false);
       const curTab = useDocumentStore.getState().activeTab;
-      if (curTab === 'smartart_design' || curTab === 'chart_design' || curTab === 'drawing_tools') {
+      if (curTab === 'smartart_design' || curTab === 'chart_design') {
         setActiveTab('insert');
       }
     }
@@ -3677,6 +3697,12 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       handleDeleteIllustration(activeIllustrationId);
       return;
     }
+    const curSelectedStrokes = useDocumentStore.getState().selectedStrokeIds;
+    if (curSelectedStrokes.length > 0 && (e.key === 'Delete' || e.key === 'Backspace')) {
+      e.preventDefault();
+      useDocumentStore.getState().deleteDrawnStrokes(curSelectedStrokes);
+      return;
+    }
     if (e.ctrlKey || e.metaKey) {
       const key = e.key.toLowerCase();
       if (key === 'z') {
@@ -4600,6 +4626,9 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
         setPages([...res.pages]);
         setCaret(TauriDocxService.getEngine().getCaretRect());
         syncFormatting(res.formatting);
+        if (command === 'dropCap') {
+          syncContentFromPages(res.pages);
+        }
         useDocumentStore.getState().refreshHistory();
         requestAnimationFrame(() => {
           res.pages.forEach((p, idx) => {
@@ -5680,8 +5709,8 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       useDocumentStore.getState().refreshHistory();
     },
 
-    insertChart: async (type?: string) => {
-      const updated = await TauriDocxService.insertChart(type);
+    insertChart: async (type?: string, initialData?: any) => {
+      const updated = await TauriDocxService.insertChart(type, undefined, initialData);
       setPages([...updated]);
       const ill = updated.flatMap((p) => p.items).find((it): it is IllustrationItem => it.type === 'Illustration' && it.illustrationType === 'chart');
       if (ill) setActiveIllustrationId(ill.id);
@@ -5689,6 +5718,29 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       setIsSmartArtActive(false);
       setIsDrawingActive(false);
       setActiveTab('chart_design');
+      setCaret(TauriDocxService.getEngine().getCaretRect());
+      syncContentFromPages(updated);
+      setIsCaretVisible(true);
+      requestAnimationFrame(() => {
+        updated.forEach((p, idx) => {
+          const c = canvasRefs.current[idx];
+          if (c) renderPageCanvas(p, c);
+        });
+      });
+      useDocumentStore.getState().refreshHistory();
+    },
+
+    insertShape: async (shapeId: string, options?: any) => {
+      const updated = await TauriDocxService.insertShape(shapeId, options);
+      setPages([...updated]);
+      const ill = updated
+        .flatMap((p) => p.items)
+        .filter((it): it is IllustrationItem => it.type === 'Illustration' && it.illustrationType === 'shape')
+        .pop();
+      if (ill) setActiveIllustrationId(ill.id);
+      setIsDrawingActive(true);
+      setIsChartActive(false);
+      setIsSmartArtActive(false);
       setCaret(TauriDocxService.getEngine().getCaretRect());
       syncContentFromPages(updated);
       setIsCaretVisible(true);
@@ -5709,7 +5761,6 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       setIsDrawingActive(true);
       setIsSmartArtActive(false);
       setIsChartActive(false);
-      setActiveTab('drawing_tools');
       setCaret(TauriDocxService.getEngine().getCaretRect());
       syncContentFromPages(updated);
       setIsCaretVisible(true);
@@ -5833,6 +5884,39 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       const updated = await TauriDocxService.updateActiveDrawing(updates, activeId || undefined);
       setPages([...updated]);
       syncContentFromPages(updated);
+    },
+
+    insertSignatureLine: async (config: any, width: number = 340, height: number = 136) => {
+      const updated = await TauriDocxService.insertSignatureLine(config, width, height);
+      setPages([...updated]);
+      const inserted = updated
+        .flatMap((p) => p.items)
+        .filter((it): it is IllustrationItem => it.type === 'Illustration' && it.data?.kind === 'signature_line')
+        .pop();
+      if (inserted) setActiveIllustrationId(inserted.id);
+      setCaret(TauriDocxService.getEngine().getCaretRect());
+      syncContentFromPages(updated);
+      setIsCaretVisible(true);
+      requestAnimationFrame(() => {
+        updated.forEach((p, idx) => {
+          const c = canvasRefs.current[idx];
+          if (c) renderPageCanvas(p, c);
+        });
+      });
+      useDocumentStore.getState().refreshHistory();
+    },
+
+    updateSignatureLine: async (id: string, config: any) => {
+      const updated = await TauriDocxService.updateSignatureLine(id, config);
+      setPages([...updated]);
+      syncContentFromPages(updated);
+      requestAnimationFrame(() => {
+        updated.forEach((p, idx) => {
+          const c = canvasRefs.current[idx];
+          if (c) renderPageCanvas(p, c);
+        });
+      });
+      useDocumentStore.getState().refreshHistory();
     },
 
     deleteActiveIllustration: async () => {
@@ -6657,9 +6741,6 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
                 <canvas
                   ref={(el) => {
                     canvasRefs.current[idx] = el;
-                    if (el) {
-                      renderPageCanvas(page, el);
-                    }
                   }}
                   className="absolute inset-0 block pointer-events-none"
                 />
@@ -6873,6 +6954,14 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
                       onResizeStart={handleIllustrationResize}
                     />
                   ))}
+
+                {/* Real-time Inking Overlay & Word Stencil Ruler (Draw Tab Parity) */}
+                <DrawingCanvasOverlay
+                  pageIndex={idx}
+                  width={page.width_px}
+                  height={page.height_px}
+                  scale={zoomFactor}
+                />
 
                 {/* SmartArt Interactive Overlay */}
                 {smartArtOverlay && smartArtOverlay.pageIndex === idx && (

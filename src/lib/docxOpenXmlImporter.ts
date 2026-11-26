@@ -11,6 +11,8 @@
 
 import JSZip from 'jszip';
 import { generateChartHtml, generateSmartArtHtml } from './graphicsGenerators';
+import { findShapeDefinition, renderShapeSvg } from './shapeLibrary';
+import { buildSignatureLineHtml, SignatureLineConfig } from './signatureLine';
 
 export interface OpenXmlImportResult {
   title: string;
@@ -20,7 +22,34 @@ export interface OpenXmlImportResult {
     margins?: { top: number; right: number; bottom: number; left: number };
     orientation?: 'portrait' | 'landscape';
     pageSize?: string;
+    columns?: number;
+    columnLineBetween?: boolean;
+    headerText?: string;
+    showHeader?: boolean;
+    footerText?: string;
+    showFooter?: boolean;
+    pageNumberFormat?: 'none' | 'number_only' | 'page_x' | 'page_x_of_y' | 'dashes' | 'roman';
+    pageNumberPosition?: 'left' | 'center' | 'right';
+    isProtected?: boolean;
+    pageBorder?: {
+      enabled: boolean;
+      style: string;
+      lineStyle: string;
+      color: string;
+      widthPt: number;
+      edges: { top: boolean; bottom: boolean; left: boolean; right: boolean };
+      artStyle: string;
+      distancePt: number;
+      applyTo: 'all_pages' | 'first_page' | 'except_first';
+    };
   };
+}
+
+interface CommentMeta {
+  id: string;
+  author: string;
+  date: string;
+  text: string;
 }
 
 interface Relationship {
@@ -170,11 +199,17 @@ function findChild(parent: Element | Document, tag: string): Element | null {
  */
 function findDescendants(parent: Element | Document, tag: string): Element[] {
   const lowerTag = tag.toLowerCase();
-  const all = Array.from(parent.getElementsByTagName('*'));
-  return all.filter((el) => {
+  const suffix = ':' + lowerTag;
+  const all = parent.getElementsByTagName('*');
+  const results: Element[] = [];
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i];
     const name = (el.localName || el.nodeName).toLowerCase();
-    return name === lowerTag || name.endsWith(':' + lowerTag);
-  });
+    if (name === lowerTag || name.endsWith(suffix)) {
+      results.push(el);
+    }
+  }
+  return results;
 }
 
 /**
@@ -228,89 +263,135 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
     }
   }
 
-  // 2. Extract Media Files (word/media/*) to base64 Data URLs
+  // 2. Extract Media Files (word/media/*) in parallel for fast loading
   const mediaMap = new Map<string, string>();
-  for (const [path, file] of Object.entries(zip.files)) {
-    if (path.startsWith('word/media/') && !file.dir) {
-      const ext = path.split('.').pop()?.toLowerCase() || 'png';
-      const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' :
-                   ext === 'svg' ? 'image/svg+xml' :
-                   ext === 'gif' ? 'image/gif' :
-                   ext === 'webp' ? 'image/webp' : 'image/png';
-      const base64 = await file.async('base64');
-      const dataUrl = `data:${mime};base64,${base64}`;
-      mediaMap.set(path, dataUrl);
-      mediaMap.set(path.replace(/^word\//, ''), dataUrl);
-    }
-  }
+  await Promise.all(
+    Object.entries(zip.files)
+      .filter(([path, file]) => path.startsWith('word/media/') && !file.dir)
+      .map(async ([path, file]) => {
+        const ext = path.split('.').pop()?.toLowerCase() || 'png';
+        const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' :
+                     ext === 'svg' ? 'image/svg+xml' :
+                     ext === 'gif' ? 'image/gif' :
+                     ext === 'webp' ? 'image/webp' : 'image/png';
+        const base64 = await file.async('base64');
+        const dataUrl = `data:${mime};base64,${base64}`;
+        mediaMap.set(path, dataUrl);
+        mediaMap.set(path.replace(/^word\//, ''), dataUrl);
+      })
+  );
 
-  // 3. Pre-parse Chart Files (word/charts/chart*.xml)
+  // 3. Pre-parse Chart Files (word/charts/chart*.xml) in parallel
   const chartModels = new Map<string, ChartDataModel>();
-  for (const [path, file] of Object.entries(zip.files)) {
-    if (path.startsWith('word/charts/') && path.endsWith('.xml')) {
-      try {
-        const chartXmlText = await file.async('text');
-        const chartDoc = parseXmlDocument(chartXmlText);
-        const model = parseChartXml(chartDoc);
-        chartModels.set(path, model);
-        chartModels.set(path.replace(/^word\//, ''), model);
-      } catch (err) {
-        console.warn('Failed to parse chart XML in:', path, err);
-      }
-    }
-  }
+  await Promise.all(
+    Object.entries(zip.files)
+      .filter(([path]) => path.startsWith('word/charts/') && path.endsWith('.xml'))
+      .map(async ([path, file]) => {
+        try {
+          const chartXmlText = await file.async('text');
+          const chartDoc = parseXmlDocument(chartXmlText);
+          const model = parseChartXml(chartDoc);
+          chartModels.set(path, model);
+          chartModels.set(path.replace(/^word\//, ''), model);
+        } catch (err) {
+          console.warn('Failed to parse chart XML in:', path, err);
+        }
+      })
+  );
 
-  // 4. Pre-parse Diagram Files (word/diagrams/data*.xml)
+  // 4. Pre-parse Diagram Files (word/diagrams/data*.xml) in parallel
   const diagramModels = new Map<string, SmartArtDataModel>();
-  for (const [path, file] of Object.entries(zip.files)) {
-    if (path.startsWith('word/diagrams/') && path.endsWith('.xml') && path.includes('data')) {
-      try {
-        const diagramXmlText = await file.async('text');
-        const diagDoc = parseXmlDocument(diagramXmlText);
-        const model = parseDiagramXml(diagDoc);
+  await Promise.all(
+    Object.entries(zip.files)
+      .filter(([path]) => path.startsWith('word/diagrams/') && path.endsWith('.xml') && path.includes('data'))
+      .map(async ([path, file]) => {
+        try {
+          const diagramXmlText = await file.async('text');
+          const diagDoc = parseXmlDocument(diagramXmlText);
+          const model = parseDiagramXml(diagDoc);
 
-        // Check companion layout file for exact layout style
-        const layoutPath = path.replace('data', 'layout');
-        const layoutFile = zip.file(layoutPath) || zip.file(layoutPath.replace(/^word\//, ''));
-        if (layoutFile) {
-          const lXml = await layoutFile.async('text');
-          const uidMatch = lXml.match(/uniqueId="[^"]*layout\/([^"]+)"/i) || lXml.match(/title="([^"]+)"/i);
-          if (uidMatch && uidMatch[1]) {
-            model.layout = uidMatch[1].replace(/-/g, '_').toLowerCase();
+          const layoutPath = path.replace('data', 'layout');
+          const layoutFile = zip.file(layoutPath) || zip.file(layoutPath.replace(/^word\//, ''));
+          if (layoutFile) {
+            const lXml = await layoutFile.async('text');
+            const uidMatch = lXml.match(/uniqueId="[^"]*layout\/([^"]+)"/i) || lXml.match(/title="([^"]+)"/i);
+            if (uidMatch && uidMatch[1]) {
+              model.layout = uidMatch[1].replace(/-/g, '_').toLowerCase();
+            }
           }
-        }
 
-        // Check companion colors file for exact color theme
-        const colorsPath = path.replace('data', 'colors');
-        const colorsFile = zip.file(colorsPath) || zip.file(colorsPath.replace(/^word\//, ''));
-        if (colorsFile) {
-          const cXml = await colorsFile.async('text');
-          const uidMatch = cXml.match(/uniqueId="[^"]*colors\/([^"]+)"/i) || cXml.match(/title="([^"]+)"/i);
-          if (uidMatch && uidMatch[1]) {
-            model.theme = uidMatch[1].replace(/-/g, '_').toLowerCase();
+          const colorsPath = path.replace('data', 'colors');
+          const colorsFile = zip.file(colorsPath) || zip.file(colorsPath.replace(/^word\//, ''));
+          if (colorsFile) {
+            const cXml = await colorsFile.async('text');
+            const uidMatch = cXml.match(/uniqueId="[^"]*colors\/([^"]+)"/i) || cXml.match(/title="([^"]+)"/i);
+            if (uidMatch && uidMatch[1]) {
+              model.theme = uidMatch[1].replace(/-/g, '_').toLowerCase();
+            }
           }
+
+          diagramModels.set(path, model);
+          diagramModels.set(path.replace(/^word\//, ''), model);
+        } catch (err) {
+          console.warn('Failed to parse diagram XML in:', path, err);
         }
+      })
+  );
 
-        diagramModels.set(path, model);
-        diagramModels.set(path.replace(/^word\//, ''), model);
-      } catch (err) {
-        console.warn('Failed to parse diagram XML in:', path, err);
-      }
-    }
-  }
-
-  // 4b. Parse numbering definitions (word/numbering.xml)
-  let numberingDefs: NumberingDefs = defaultNumberingDefs;
-  const numFile = zip.file('word/numbering.xml');
-  if (numFile) {
+  // 4a. Parse Comments (word/comments.xml)
+  const commentsMap = new Map<string, CommentMeta>();
+  const commentsFile = zip.file('word/comments.xml');
+  if (commentsFile) {
     try {
-      const numXmlText = await numFile.async('text');
-      const numDoc = parseXmlDocument(numXmlText);
-      numberingDefs = parseNumberingXml(numDoc);
+      const cXmlText = await commentsFile.async('text');
+      const cDoc = parseXmlDocument(cXmlText);
+      const commentEls = findDescendants(cDoc, 'comment');
+      for (const cEl of commentEls) {
+        const cid = getAttr(cEl, 'id');
+        if (cid !== null) {
+          const author = getAttr(cEl, 'author') || 'Reviewer';
+          const date = getAttr(cEl, 'date') || '';
+          const tNodes = findDescendants(cEl, 't');
+          const text = tNodes.map((t) => t.textContent || '').join(' ').trim();
+          commentsMap.set(cid, { id: cid, author, date, text });
+        }
+      }
     } catch (err) {
-      console.warn('Failed to parse numbering XML in docx:', err);
+      console.warn('Failed to parse comments XML in docx:', err);
     }
   }
+
+  // 4b. Parse numbering definitions (word/numbering.xml) and protection settings (word/settings.xml)
+  let numberingDefs: NumberingDefs = defaultNumberingDefs;
+  let isProtected = false;
+  const numFile = zip.file('word/numbering.xml');
+  const settingsFile = zip.file('word/settings.xml');
+  await Promise.all([
+    numFile
+      ? numFile.async('text').then((numXmlText) => {
+          try {
+            numberingDefs = parseNumberingXml(parseXmlDocument(numXmlText));
+          } catch (err) {
+            console.warn('Failed to parse numbering XML in docx:', err);
+          }
+        })
+      : Promise.resolve(),
+    settingsFile
+      ? settingsFile.async('text').then((settingsXmlText) => {
+          try {
+            const settingsDoc = parseXmlDocument(settingsXmlText);
+            const prot = findDescendant(settingsDoc, 'documentProtection');
+            if (prot) {
+              const edit = getAttr(prot, 'edit');
+              const enforcement = getAttr(prot, 'enforcement');
+              if (edit === 'readOnly' || enforcement === '1' || enforcement === 'true') {
+                isProtected = true;
+              }
+            }
+          } catch {}
+        })
+      : Promise.resolve(),
+  ]);
 
   // 5. Parse word/document.xml
   const docFile = zip.file('word/document.xml');
@@ -321,10 +402,19 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
   const docXmlText = await docFile.async('text');
   const docXml = parseXmlDocument(docXmlText);
 
-  // Extract Section Properties (margins, orientation, page sizes)
+  // Extract Section Properties (margins, orientation, page sizes, columns, page borders, headers/footers)
   let margins = { top: 1, right: 1, bottom: 1, left: 1 };
   let orientation: 'portrait' | 'landscape' = 'portrait';
   let pageSize = 'letter';
+  let columns = 1;
+  let columnLineBetween = false;
+  let headerText = '';
+  let showHeader = false;
+  let footerText = '';
+  let showFooter = false;
+  let pageNumberFormat: 'none' | 'number_only' | 'page_x' | 'page_x_of_y' | 'dashes' | 'roman' = 'none';
+  let pageNumberPosition: 'left' | 'center' | 'right' = 'right';
+  let pageBorder: OpenXmlImportResult['metadata'] extends { pageBorder?: infer PB } ? PB : any = undefined;
 
   const sectPr = findDescendant(docXml, 'sectPr');
   if (sectPr) {
@@ -345,10 +435,109 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
     if (pgSz) {
       const orient = getAttr(pgSz, 'orient') || 'portrait';
       orientation = orient === 'landscape' ? 'landscape' : 'portrait';
-      const w = parseInt(getAttr(pgSz, 'w') || '12240', 10);
-      if (w === 11906) pageSize = 'a4';
-      else if (w === 12240) pageSize = 'letter';
-      else if (w === 12240) pageSize = 'legal';
+      const rawW = parseInt(getAttr(pgSz, 'w') || '12240', 10);
+      const rawH = parseInt(getAttr(pgSz, 'h') || '15840', 10);
+      const minDim = Math.min(rawW, rawH);
+      const maxDim = Math.max(rawW, rawH);
+      if (Math.abs(minDim - 11906) < 120 && Math.abs(maxDim - 16838) < 120) pageSize = 'a4';
+      else if (Math.abs(minDim - 12240) < 120 && Math.abs(maxDim - 20160) < 120) pageSize = 'legal';
+      else if (Math.abs(minDim - 10440) < 120) pageSize = 'executive';
+      else if (Math.abs(minDim - 8390) < 120) pageSize = 'a5';
+      else if (Math.abs(minDim - 16838) < 120) pageSize = 'a3';
+      else if (Math.abs(minDim - 10006) < 120) pageSize = 'b5';
+      else pageSize = 'letter';
+    }
+
+    const colsEl = findDescendant(sectPr, 'cols');
+    if (colsEl) {
+      const numCols = parseInt(getAttr(colsEl, 'num') || '1', 10);
+      if (numCols > 1) {
+        columns = Math.min(4, numCols);
+        const sep = getAttr(colsEl, 'sep');
+        columnLineBetween = sep === '1' || sep === 'true';
+      }
+    }
+
+    const pgBorders = findDescendant(sectPr, 'pgBorders');
+    if (pgBorders) {
+      const topB = findChild(pgBorders, 'top');
+      const btmB = findChild(pgBorders, 'bottom');
+      const lftB = findChild(pgBorders, 'left');
+      const rgtB = findChild(pgBorders, 'right');
+      const sample = topB || btmB || lftB || rgtB;
+      if (sample && getAttr(sample, 'val') !== 'none' && getAttr(sample, 'val') !== 'nil') {
+        const val = getAttr(sample, 'val') || 'single';
+        const colorHex = getAttr(sample, 'color') || '000000';
+        const szEighths = parseInt(getAttr(sample, 'sz') || '12', 10);
+        const spacePt = parseInt(getAttr(sample, 'space') || '18', 10);
+        const display = getAttr(pgBorders, 'display');
+        pageBorder = {
+          enabled: true,
+          style: 'box',
+          lineStyle: val === 'dotted' ? 'dotted' : val === 'dashed' ? 'dashed' : val === 'double' ? 'double' : 'solid',
+          color: colorHex === 'auto' ? '#000000' : `#${colorHex.replace(/^#/, '')}`,
+          widthPt: Math.max(0.5, Math.round((szEighths / 8) * 10) / 10),
+          edges: {
+            top: Boolean(topB && getAttr(topB, 'val') !== 'none'),
+            bottom: Boolean(btmB && getAttr(btmB, 'val') !== 'none'),
+            left: Boolean(lftB && getAttr(lftB, 'val') !== 'none'),
+            right: Boolean(rgtB && getAttr(rgtB, 'val') !== 'none'),
+          },
+          artStyle: 'none',
+          distancePt: spacePt,
+          applyTo: display === 'firstPage' ? 'first_page' : display === 'notFirstPage' ? 'except_first' : 'all_pages',
+        };
+      }
+    }
+
+    // Parse Header / Footer XML references
+    const headerRef = findChild(sectPr, 'headerReference');
+    if (headerRef) {
+      const rId = getAttr(headerRef, 'id');
+      const rel = rId ? relsMap.get(rId) : null;
+      const hFile = rel ? zip.file(rel.target) || zip.file(`word/${rel.target.replace(/^word\//, '')}`) : null;
+      if (hFile) {
+        try {
+          const hDoc = parseXmlDocument(await hFile.async('text'));
+          const txt = findDescendants(hDoc, 't').map((t) => t.textContent || '').join(' ').trim();
+          if (txt) {
+            headerText = txt;
+            showHeader = true;
+          }
+        } catch {}
+      }
+    }
+
+    const footerRef = findChild(sectPr, 'footerReference');
+    if (footerRef) {
+      const rId = getAttr(footerRef, 'id');
+      const rel = rId ? relsMap.get(rId) : null;
+      const fFile = rel ? zip.file(rel.target) || zip.file(`word/${rel.target.replace(/^word\//, '')}`) : null;
+      if (fFile) {
+        try {
+          const fXmlText = await fFile.async('text');
+          const fDoc = parseXmlDocument(fXmlText);
+          const hasPage = /\bPAGE\b/i.test(fXmlText);
+          const hasNumPages = /\bNUMPAGES\b/i.test(fXmlText);
+          if (hasPage && hasNumPages) pageNumberFormat = 'page_x_of_y';
+          else if (hasPage) pageNumberFormat = /\bPage\b/i.test(fXmlText) ? 'page_x' : 'number_only';
+          const jcEl = findDescendant(fDoc, 'jc');
+          const jcVal = getAttr(jcEl, 'val');
+          if (jcVal === 'center') pageNumberPosition = 'center';
+          else if (jcVal === 'left' || jcVal === 'start') pageNumberPosition = 'left';
+          else pageNumberPosition = 'right';
+
+          const rawFText = findDescendants(fDoc, 't')
+            .map((t) => t.textContent || '')
+            .join('')
+            .replace(/Page\s*\d*\s*(of\s*\d*)?/gi, '')
+            .trim();
+          if (rawFText) {
+            footerText = rawFText;
+            showFooter = true;
+          }
+        } catch {}
+      }
     }
   }
 
@@ -360,6 +549,7 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
 
   const htmlParts: string[] = [];
   const textRunsAccum: string[] = [];
+  let pendingDropCap: { mode: 'drop' | 'margin'; lines: number; distancePt: number; font: string; char: string } | null = null;
 
   const children = Array.from(body.childNodes);
   for (const node of children) {
@@ -369,14 +559,53 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
 
     // A. Paragraphs
     if (tagName === 'p') {
-      const pHtml = processParagraphElement(el, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum, numberingDefs);
+      const pPrEl = findChild(el, 'pPr');
+      const framePrEl = pPrEl ? findChild(pPrEl, 'framePr') : null;
+      const dropCapAttr = framePrEl ? getAttr(framePrEl, 'dropCap') : null;
+      if (dropCapAttr === 'drop' || dropCapAttr === 'margin') {
+        const lines = Math.max(2, Math.min(10, parseInt(getAttr(framePrEl, 'lines') || '3', 10) || 3));
+        const hSpaceTwips = parseInt(getAttr(framePrEl, 'hSpace') || '0', 10) || 0;
+        const tEls = findDescendants(el, 't');
+        const dcText = tEls.map((t) => t.textContent || '').join('');
+        const rFontsEl = findDescendant(el, 'rFonts');
+        const dcFont = (rFontsEl ? getAttr(rFontsEl, 'ascii') || getAttr(rFontsEl, 'hAnsi') : '') || '';
+        if (dcText) {
+          pendingDropCap = {
+            mode: dropCapAttr,
+            lines,
+            distancePt: Math.round((hSpaceTwips / 20) * 10) / 10,
+            font: dcFont,
+            char: dcText,
+          };
+          continue;
+        }
+      }
+
+      let pHtml = processParagraphElement(el, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum, numberingDefs, commentsMap);
+      if (pendingDropCap && pHtml) {
+        const dc = pendingDropCap;
+        pendingDropCap = null;
+        if (pHtml.startsWith('<p')) {
+          const dcAttrs = ` data-drop-cap="${dc.mode}" data-drop-cap-lines="${dc.lines}" data-drop-cap-distance="${dc.distancePt}"${dc.font ? ` data-drop-cap-font="${escapeHtml(dc.font)}"` : ''}`;
+          pHtml = pHtml.replace(/^<p([^>]*)>/, `<p$1${dcAttrs}>${escapeHtml(dc.char)}`);
+        } else {
+          htmlParts.push(`<p>${escapeHtml(dc.char)}</p>`);
+        }
+      }
       if (pHtml) htmlParts.push(pHtml);
     }
     // B. Tables
     else if (tagName === 'tbl') {
-      const tblHtml = processTableElement(el, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum, numberingDefs);
+      if (pendingDropCap) {
+        htmlParts.push(`<p>${escapeHtml(pendingDropCap.char)}</p>`);
+        pendingDropCap = null;
+      }
+      const tblHtml = processTableElement(el, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum, numberingDefs, commentsMap);
       if (tblHtml) htmlParts.push(tblHtml);
     }
+  }
+  if (pendingDropCap) {
+    htmlParts.push(`<p>${escapeHtml(pendingDropCap.char)}</p>`);
   }
 
   const htmlContent = htmlParts.join('');
@@ -390,6 +619,12 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
       margins,
       orientation,
       pageSize,
+      ...(columns > 1 ? { columns, columnLineBetween } : {}),
+      ...(showHeader ? { headerText, showHeader } : {}),
+      ...(showFooter ? { footerText, showFooter } : {}),
+      ...(pageNumberFormat !== 'none' ? { pageNumberFormat, pageNumberPosition } : {}),
+      ...(isProtected ? { isProtected } : {}),
+      ...(pageBorder ? { pageBorder } : {}),
     },
   };
 }
@@ -530,7 +765,8 @@ function processParagraphElement(
   chartModels: Map<string, ChartDataModel>,
   diagramModels: Map<string, SmartArtDataModel>,
   textRunsAccum: string[],
-  numberingDefs: NumberingDefs = defaultNumberingDefs
+  numberingDefs: NumberingDefs = defaultNumberingDefs,
+  commentsMap: Map<string, CommentMeta> = new Map()
 ): string {
   // Check if paragraph contains text runs
   const allT = findDescendants(pEl, 't');
@@ -710,7 +946,7 @@ function processParagraphElement(
       }
     }
 
-    const tElements = findChildren(rEl, 't');
+    const tElements = [...findChildren(rEl, 't'), ...findChildren(rEl, 'delText')];
     let text = tElements.map((t) => t.textContent || '').join('');
     if (findChild(rEl, 'tab')) {
       text = '    ' + text;
@@ -796,27 +1032,160 @@ function processParagraphElement(
     return content;
   };
 
+  let activeCommentId: string | null = null;
+  let inComplexField = false;
+  let inFieldResult = false;
+  let fieldInstr = '';
+  let fieldResultHtml: string[] = [];
+
+  const pushSpanPiece = (htmlPiece: string) => {
+    if (!htmlPiece) return;
+    if (activeCommentId) {
+      const cMeta = commentsMap.get(activeCommentId);
+      const cText = escapeHtml(cMeta?.text || 'Comment');
+      const cAuthor = escapeHtml(cMeta?.author || 'Reviewer');
+      const cDate = escapeHtml(cMeta?.date || '');
+      spanParts.push(
+        `<span class="doc-comment-highlight" data-comment-id="comment-${escapeHtml(activeCommentId)}" data-comment="${cText}" data-author="${cAuthor}" data-date="${cDate}" style="background-color: #FEF08A; border-bottom: 2px solid #EAB308;">${htmlPiece}</span>`
+      );
+    } else {
+      spanParts.push(htmlPiece);
+    }
+  };
+
+  const renderFieldInstr = (instr: string, fallbackHtml: string): string => {
+    const upper = instr.toUpperCase().trim();
+    if (upper.includes('MERGEFIELD')) {
+      const m = instr.match(/MERGEFIELD\s+"?([^"\s\\*]+)"?/i);
+      const fieldName = m ? m[1] : 'Field';
+      return `<span class="docx-merge-field" data-merge-field="${escapeHtml(fieldName)}" style="background-color: rgba(199, 224, 244, 0.75); color: #1e3a8a; padding: 1px 4px; border-radius: 2px;">«${escapeHtml(fieldName)}»</span>`;
+    }
+    if (upper.startsWith('NEXT')) {
+      return `<span class="docx-merge-field docx-rule-next" data-merge-rule="NextRecord" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«NextRecord»</span>`;
+    }
+    if (upper.includes('MERGEREC')) {
+      return `<span class="docx-merge-field" data-merge-field="MergeRecordNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeRecordNumber»</span>`;
+    }
+    if (upper.includes('MERGESEQ')) {
+      return `<span class="docx-merge-field" data-merge-field="MergeSequenceNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeSequenceNumber»</span>`;
+    }
+    if (upper.startsWith('IF ')) {
+      const ruleStr = instr.replace(/^IF\s+/i, '').trim();
+      return `<span class="docx-merge-field docx-rule-if" data-merge-rule="IF" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«IF:${escapeHtml(ruleStr)}»</span>`;
+    }
+    if (upper.startsWith('DATE') || upper.startsWith('TIME')) {
+      const fmtMatch = instr.match(/\\@\s*"([^"]+)"/i);
+      const fmt = fmtMatch ? fmtMatch[1] : 'M/d/yyyy';
+      const plain = fallbackHtml.replace(/<[^>]+>/g, '').trim() || new Date().toLocaleDateString();
+      return `<span class="doc-date-field" data-date-format="${escapeHtml(fmt)}" data-auto-update="true">${escapeHtml(plain)}</span>`;
+    }
+    if (upper.startsWith('HYPERLINK')) {
+      const urlMatch = instr.match(/HYPERLINK\s+"([^"]+)"/i);
+      const href = urlMatch ? urlMatch[1] : '#';
+      return `<a href="${escapeHtml(href)}" class="doc-link" style="color: #185ABD; text-decoration: underline;">${fallbackHtml || escapeHtml(href)}</a>`;
+    }
+    return fallbackHtml;
+  };
+
   const pChildren = Array.from(pEl.childNodes || []);
   pChildren.forEach((childNode) => {
     if (childNode.nodeType !== 1) return;
     const cEl = childNode as Element;
     const nodeName = (cEl.localName || cEl.nodeName).toLowerCase();
 
-    // 1. Regular Run: <w:r>
+    // Comment range tracking (<w:commentRangeStart> / <w:commentRangeEnd>)
+    if (nodeName === 'commentrangestart' || nodeName.endsWith(':commentrangestart')) {
+      activeCommentId = getAttr(cEl, 'id');
+      return;
+    }
+    if (nodeName === 'commentrangeend' || nodeName.endsWith(':commentrangeend')) {
+      activeCommentId = null;
+      return;
+    }
+
+    // Tracked Insertion (<w:ins>)
+    if (nodeName === 'ins' || nodeName.endsWith(':ins')) {
+      const revId = getAttr(cEl, 'id') || `rev-${Date.now()}`;
+      const author = escapeHtml(getAttr(cEl, 'author') || 'Author');
+      const date = escapeHtml(getAttr(cEl, 'date') || '');
+      const inner = findChildren(cEl, 'r').map(processRun).join('');
+      if (inner) {
+        pushSpanPiece(
+          `<ins class="doc-tracked-insert" data-revision-id="ins-${escapeHtml(revId)}" data-author="${author}" data-date="${date}" style="color: #059669; text-decoration: underline;">${inner}</ins>`
+        );
+      }
+      return;
+    }
+
+    // Tracked Deletion (<w:del>)
+    if (nodeName === 'del' || nodeName.endsWith(':del')) {
+      const revId = getAttr(cEl, 'id') || `rev-${Date.now()}`;
+      const author = escapeHtml(getAttr(cEl, 'author') || 'Author');
+      const date = escapeHtml(getAttr(cEl, 'date') || '');
+      const inner = findChildren(cEl, 'r').map(processRun).join('');
+      if (inner) {
+        pushSpanPiece(
+          `<del class="doc-tracked-delete" data-revision-id="del-${escapeHtml(revId)}" data-author="${author}" data-date="${date}" style="color: #E11D48; text-decoration: line-through;">${inner}</del>`
+        );
+      }
+      return;
+    }
+
+    // 1. Regular Run: <w:r> (including Word multi-run complex fields <w:fldChar>)
     if (nodeName === 'r' || nodeName.endsWith(':r')) {
+      const fldChar = findChild(cEl, 'fldChar');
+      if (fldChar) {
+        const fldType = getAttr(fldChar, 'fldCharType');
+        if (fldType === 'begin') {
+          inComplexField = true;
+          inFieldResult = false;
+          fieldInstr = '';
+          fieldResultHtml = [];
+          return;
+        }
+        if (fldType === 'separate' && inComplexField) {
+          inFieldResult = true;
+          return;
+        }
+        if (fldType === 'end' && inComplexField) {
+          const rendered = renderFieldInstr(fieldInstr, fieldResultHtml.join(''));
+          inComplexField = false;
+          inFieldResult = false;
+          fieldInstr = '';
+          fieldResultHtml = [];
+          pushSpanPiece(rendered);
+          return;
+        }
+      }
+
+      if (inComplexField) {
+        if (!inFieldResult) {
+          const instrEl = findChild(cEl, 'instrText');
+          if (instrEl && instrEl.textContent) {
+            fieldInstr += instrEl.textContent;
+          }
+          return;
+        } else {
+          const res = processRun(cEl);
+          if (res) fieldResultHtml.push(res);
+          return;
+        }
+      }
+
       const res = processRun(cEl);
-      if (res) spanParts.push(res);
+      if (res) pushSpanPiece(res);
       return;
     }
 
     // 2. Hyperlink: <w:hyperlink r:id="...">
     if (nodeName === 'hyperlink' || nodeName.endsWith(':hyperlink')) {
       const rId = getAttr(cEl, 'id');
+      const anchor = getAttr(cEl, 'anchor');
       const rel = rId ? relsMap.get(rId) : null;
-      const targetUrl = rel?.target || '#';
+      const targetUrl = rel?.target || (anchor ? `#bookmark-${anchor}` : '#');
       const innerRuns = findChildren(cEl, 'r');
       const linkContent = innerRuns.map(processRun).join('');
-      spanParts.push(`<a href="${targetUrl}" class="doc-link" style="color: #185ABD; text-decoration: underline;">${linkContent || targetUrl}</a>`);
+      pushSpanPiece(`<a href="${targetUrl}" class="doc-link" style="color: #185ABD; text-decoration: underline;">${linkContent || targetUrl}</a>`);
       return;
     }
 
@@ -824,7 +1193,7 @@ function processParagraphElement(
     if (nodeName === 'bookmarkstart' || nodeName.endsWith(':bookmarkstart')) {
       const bmName = getAttr(cEl, 'name');
       if (bmName && !bmName.startsWith('_')) {
-        spanParts.push(`<span id="bookmark-${bmName}" data-bookmark-name="${bmName}" class="doc-bookmark" style="background: #EFF6FF; color: #185ABD; border: 1px solid #BFDBFE; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-family: monospace; display: inline-flex; align-items: center; gap: 2px;">🔖 ${bmName}</span>`);
+        pushSpanPiece(`<span id="bookmark-${bmName}" data-bookmark-name="${bmName}" class="doc-bookmark" style="background: #EFF6FF; color: #185ABD; border: 1px solid #BFDBFE; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-family: monospace; display: inline-flex; align-items: center; gap: 2px;">🔖 ${bmName}</span>`);
       }
       return;
     }
@@ -836,30 +1205,39 @@ function processParagraphElement(
       if (upperInstr.includes('MERGEFIELD')) {
         const m = instr.match(/MERGEFIELD\s+"?([^"\s\\*]+)"?/i);
         const fieldName = m ? m[1] : 'Field';
-        spanParts.push(`<span class="docx-merge-field" data-merge-field="${fieldName}" style="background-color: rgba(199, 224, 244, 0.75); color: #1e3a8a; padding: 1px 4px; border-radius: 2px;">«${fieldName}»</span>`);
+        pushSpanPiece(`<span class="docx-merge-field" data-merge-field="${fieldName}" style="background-color: rgba(199, 224, 244, 0.75); color: #1e3a8a; padding: 1px 4px; border-radius: 2px;">«${fieldName}»</span>`);
         return;
       }
       if (upperInstr.startsWith('NEXT')) {
-        spanParts.push(`<span class="docx-merge-field docx-rule-next" data-merge-rule="NextRecord" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«NextRecord»</span>`);
+        pushSpanPiece(`<span class="docx-merge-field docx-rule-next" data-merge-rule="NextRecord" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«NextRecord»</span>`);
         return;
       }
       if (upperInstr.includes('MERGEREC')) {
-        spanParts.push(`<span class="docx-merge-field" data-merge-field="MergeRecordNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeRecordNumber»</span>`);
+        pushSpanPiece(`<span class="docx-merge-field" data-merge-field="MergeRecordNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeRecordNumber»</span>`);
         return;
       }
       if (upperInstr.includes('MERGESEQ')) {
-        spanParts.push(`<span class="docx-merge-field" data-merge-field="MergeSequenceNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeSequenceNumber»</span>`);
+        pushSpanPiece(`<span class="docx-merge-field" data-merge-field="MergeSequenceNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeSequenceNumber»</span>`);
         return;
       }
       if (upperInstr.startsWith('IF ')) {
         const ruleStr = instr.replace(/^IF\s+/i, '').trim();
-        spanParts.push(`<span class="docx-merge-field docx-rule-if" data-merge-rule="IF" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«IF:${ruleStr}»</span>`);
+        pushSpanPiece(`<span class="docx-merge-field docx-rule-if" data-merge-rule="IF" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«IF:${ruleStr}»</span>`);
+        return;
+      }
+      if (upperInstr.startsWith('DATE') || upperInstr.startsWith('TIME')) {
+        const fmtMatch = instr.match(/\\@\s*"([^"]+)"/i);
+        const fmt = fmtMatch ? fmtMatch[1] : 'M/d/yyyy';
+        const innerRuns = findChildren(cEl, 'r');
+        const innerText = innerRuns.map((r) => findDescendants(r, 't').map((t) => t.textContent || '').join('')).join('') || new Date().toLocaleDateString();
+        textRunsAccum.push(innerText);
+        pushSpanPiece(`<span class="doc-date-field" data-date-format="${escapeHtml(fmt)}" data-auto-update="true">${escapeHtml(innerText)}</span>`);
         return;
       }
       const innerRuns = findChildren(cEl, 'r');
       const innerContent = innerRuns.map(processRun).join('');
       if (innerContent) {
-        spanParts.push(innerContent);
+        pushSpanPiece(innerContent);
       }
       return;
     }
@@ -1085,6 +1463,58 @@ function processDrawingElement(
   // Case D: DrawingML Shape / WordprocessingShape (<wps:wsp> or <a:sp>) or WordprocessingCanvas (<wpc:wpc>)
   const shapeEl = findDescendant(drawing, 'wsp') || findDescendant(drawing, 'sp') || findDescendant(drawing, 'wpc');
   if (shapeEl) {
+    const prstGeom = findDescendant(drawing, 'prstGeom');
+    const prst = prstGeom ? getAttr(prstGeom, 'prst') : null;
+    if (prst) {
+      const shapeDef = findShapeDefinition(prst);
+      if (shapeDef) {
+        let fill = '#4472C4';
+        let stroke = '#2F5597';
+        let strokeWidth = 1.5;
+        const solidFill = findDescendant(drawing, 'solidFill');
+        const srgbClr = solidFill ? findDescendant(solidFill, 'srgbClr') : null;
+        if (srgbClr) {
+          const val = getAttr(srgbClr, 'val');
+          if (val) fill = `#${val}`;
+        }
+        const ln = findDescendant(drawing, 'ln');
+        if (ln) {
+          const lnW = getAttr(ln, 'w');
+          if (lnW) strokeWidth = Math.max(1, Math.round(parseInt(lnW, 10) / 12700));
+          const lnFill = findDescendant(ln, 'srgbClr');
+          if (lnFill) {
+            const val = getAttr(lnFill, 'val');
+            if (val) stroke = `#${val}`;
+          }
+        }
+        const tEl = findDescendant(drawing, 't');
+        const shapeText = tEl ? tEl.textContent || '' : '';
+
+        const svg = renderShapeSvg(shapeDef, {
+          width: widthPx,
+          height: heightPx,
+          fill,
+          stroke,
+          strokeWidth,
+          text: shapeText,
+        });
+        const illId = `shape-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const dataStr = encodeURIComponent(
+          JSON.stringify({
+            shapeId: shapeDef.id,
+            shapeName: shapeDef.name,
+            prst: shapeDef.prst,
+            category: shapeDef.category,
+            fill,
+            stroke,
+            strokeWidth,
+            text: shapeText,
+          })
+        );
+        return `<div class="doc-illustration doc-shape-wrapper" data-illustration-type="shape" data-illustration-id="${illId}" data-illustration-data="${dataStr}" ${commonDataAttrs} style="width: ${widthPx}px; height: ${heightPx}px; margin: 16px auto;">${svg}</div>`;
+      }
+    }
+
     const blip = findDescendant(drawing, 'blip');
     const embedId = getAttr(blip, 'embed') || '';
     const rel = relsMap.get(embedId);
@@ -1128,6 +1558,47 @@ function processPictElement(
   relsMap: Map<string, Relationship>,
   mediaMap: Map<string, string>
 ): string | null {
+  const sigLine = findDescendant(pict, 'signatureline');
+  if (sigLine) {
+    const suggestedSigner =
+      getAttr(sigLine, 'suggestedsigner') ||
+      sigLine.getAttribute('o:suggestedsigner') ||
+      'Signer Name';
+    const suggestedSignerTitle =
+      getAttr(sigLine, 'suggestedsigner2') ||
+      sigLine.getAttribute('o:suggestedsigner2') ||
+      '';
+    const suggestedSignerEmail =
+      getAttr(sigLine, 'suggestedsigneremail') ||
+      sigLine.getAttribute('o:suggestedsigneremail') ||
+      '';
+    const instructions =
+      getAttr(sigLine, 'signinginstructions') ||
+      sigLine.getAttribute('o:signinginstructions') ||
+      '';
+    const showSignDateAttr =
+      getAttr(sigLine, 'showsigndate') || sigLine.getAttribute('o:showsigndate');
+    const allowCommentsAttr =
+      getAttr(sigLine, 'allowcomments') || sigLine.getAttribute('o:allowcomments');
+
+    const cfg: SignatureLineConfig = {
+      kind: 'signature_line',
+      suggestedSigner,
+      suggestedSignerTitle,
+      suggestedSignerEmail,
+      instructions,
+      showSignDate: showSignDateAttr !== 'f' && showSignDateAttr !== 'false' && showSignDateAttr !== '0',
+      allowComments: allowCommentsAttr === 't' || allowCommentsAttr === 'true' || allowCommentsAttr === '1',
+      isSigned: false,
+    };
+    const w = 340;
+    const h = 136;
+    const html = buildSignatureLineHtml(cfg, w, h);
+    const dataStr = encodeURIComponent(JSON.stringify(cfg));
+    const illId = `sigline-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    return `<div class="doc-illustration doc-drawing-wrapper" data-illustration-type="drawing" data-illustration-id="${illId}" data-illustration-data="${dataStr}" style="width: ${w}px; height: ${h}px; margin: 16px auto;">${html}</div>`;
+  }
+
   const imgData = findDescendant(pict, 'imagedata');
   if (imgData) {
     const id = getAttr(imgData, 'id') || '';
@@ -1152,7 +1623,8 @@ function processTableElement(
   chartModels: Map<string, ChartDataModel>,
   diagramModels: Map<string, SmartArtDataModel>,
   textRunsAccum: string[],
-  numberingDefs: NumberingDefs = defaultNumberingDefs
+  numberingDefs: NumberingDefs = defaultNumberingDefs,
+  commentsMap: Map<string, CommentMeta> = new Map()
 ): string {
   const tblPr = findChild(tblEl, 'tblPr');
   let tblAlignment = 'center';
@@ -1173,19 +1645,32 @@ function processTableElement(
     });
   }
 
-  const rows: string[] = [];
   const trElements = findChildren(tblEl, 'tr');
+  interface ParsedCell {
+    cellTag: string;
+    colSpan: number;
+    rowSpan: number;
+    style: string;
+    innerHtml: string;
+    gridCol: number;
+    vMerge: 'restart' | 'continue' | null;
+    skip?: boolean;
+  }
+  const parsedRows: ParsedCell[][] = [];
+  const activeVMergeOwner = new Map<number, ParsedCell>();
 
   trElements.forEach((tr, rIdx) => {
     const isHeader = Boolean(findChild(tr, 'tblHeader')) || rIdx === 0;
-    const cells: string[] = [];
+    const rowCells: ParsedCell[] = [];
     const tcElements = findChildren(tr, 'tc');
+    let gridCol = 0;
 
-    tcElements.forEach((tc, cIdx) => {
+    tcElements.forEach((tc) => {
       const tcPr = findChild(tc, 'tcPr');
       let bgColor = '';
-      let cellWidthPx = gridColWidths[cIdx] || 120;
+      let cellWidthPx = gridColWidths[gridCol] || 120;
       let colSpan = 1;
+      let vMergeState: 'restart' | 'continue' | null = null;
       let vAlignCss = 'vertical-align: top;';
       let borderCss = 'border: 1px solid #CBD5E1;';
 
@@ -1207,6 +1692,11 @@ function processTableElement(
         const gridSpan = parseInt(getAttr(findChild(tcPr, 'gridSpan'), 'val') || '1', 10);
         if (gridSpan > 1) {
           colSpan = gridSpan;
+        }
+        const vMergeEl = findChild(tcPr, 'vMerge');
+        if (vMergeEl) {
+          const vVal = getAttr(vMergeEl, 'val');
+          vMergeState = vVal === 'restart' ? 'restart' : 'continue';
         }
 
         const vAlign = getAttr(findChild(tcPr, 'vAlign'), 'val');
@@ -1241,11 +1731,6 @@ function processTableElement(
         bgColor = '#F3F2F1';
       }
 
-      const pElements = findChildren(tc, 'p');
-      const cellParagraphs = pElements.map((p) =>
-        processParagraphElement(p, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum, numberingDefs)
-      );
-
       const cellStyles: string[] = [
         borderCss,
         'padding: 8px 12px;',
@@ -1254,14 +1739,63 @@ function processTableElement(
       ];
       if (bgColor) cellStyles.push(`background-color: ${bgColor};`);
 
-      const colSpanAttr = colSpan > 1 ? ` colspan="${colSpan}"` : '';
-      const cellTag = isHeader ? 'th' : 'td';
-      cells.push(`<${cellTag}${colSpanAttr} style="${cellStyles.join(' ')}">${cellParagraphs.join('') || '&nbsp;'}</${cellTag}>`);
+      if (vMergeState === 'continue') {
+        const owner = activeVMergeOwner.get(gridCol);
+        if (owner) {
+          owner.rowSpan += 1;
+          rowCells.push({
+            cellTag: isHeader ? 'th' : 'td',
+            colSpan,
+            rowSpan: 1,
+            style: cellStyles.join(' '),
+            innerHtml: '',
+            gridCol,
+            vMerge: 'continue',
+            skip: true,
+          });
+          gridCol += colSpan;
+          return;
+        }
+      }
+
+      const pElements = findChildren(tc, 'p');
+      const cellParagraphs = pElements.map((p) =>
+        processParagraphElement(p, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum, numberingDefs, commentsMap)
+      );
+
+      const cellObj: ParsedCell = {
+        cellTag: isHeader ? 'th' : 'td',
+        colSpan,
+        rowSpan: 1,
+        style: cellStyles.join(' '),
+        innerHtml: cellParagraphs.join('') || '&nbsp;',
+        gridCol,
+        vMerge: vMergeState,
+      };
+      if (vMergeState === 'restart') {
+        activeVMergeOwner.set(gridCol, cellObj);
+      } else {
+        activeVMergeOwner.delete(gridCol);
+      }
+      rowCells.push(cellObj);
+      gridCol += colSpan;
     });
 
-    if (cells.length > 0) {
-      rows.push(`<tr>${cells.join('')}</tr>`);
+    if (rowCells.length > 0) {
+      parsedRows.push(rowCells);
     }
+  });
+
+  const rows = parsedRows.map((rowCells) => {
+    const cellsHtml = rowCells
+      .filter((c) => !c.skip)
+      .map((c) => {
+        const colSpanAttr = c.colSpan > 1 ? ` colspan="${c.colSpan}"` : '';
+        const rowSpanAttr = c.rowSpan > 1 ? ` rowspan="${c.rowSpan}"` : '';
+        return `<${c.cellTag}${colSpanAttr}${rowSpanAttr} style="${c.style}">${c.innerHtml}</${c.cellTag}>`;
+      })
+      .join('');
+    return `<tr>${cellsHtml}</tr>`;
   });
 
   const tblStyles = [

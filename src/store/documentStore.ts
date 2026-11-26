@@ -23,6 +23,9 @@ import {
   AddressBlockConfig,
   GreetingLineConfig,
   TrackedRevision,
+  DrawToolType,
+  DrawPenItem,
+  DrawnStroke,
 } from '../types/document';
 import { DOCUMENT_TEMPLATES } from '../lib/templates';
 import { DESIGNED_PAGES } from '../lib/designedPages';
@@ -267,6 +270,20 @@ interface DocumentState {
   setSmartLookupOpen: (open: boolean, query?: string) => void;
   isInsertTableDialogOpen: boolean;
   setInsertTableDialogOpen: (open: boolean) => void;
+  isDropCapDialogOpen: boolean;
+  setDropCapDialogOpen: (open: boolean) => void;
+  isDateTimeDialogOpen: boolean;
+  setDateTimeDialogOpen: (open: boolean) => void;
+  isSignatureLineDialogOpen: boolean;
+  signatureLineMode: 'setup' | 'sign';
+  signatureLineTargetId: string | null;
+  setSignatureLineDialogOpen: (
+    open: boolean,
+    mode?: 'setup' | 'sign',
+    targetId?: string | null
+  ) => void;
+  isEncryptDialogOpen: boolean;
+  setEncryptDialogOpen: (open: boolean) => void;
   isInsertPictureUrlDialogOpen: boolean;
   setInsertPictureUrlDialogOpen: (open: boolean) => void;
   isDataImportModalOpen: boolean;
@@ -355,6 +372,9 @@ interface DocumentState {
   isDocumentProtected: boolean;
   documentProtectionPassword?: string;
   setDocumentProtected: (isProtected: boolean, password?: string) => void;
+  isDocumentEncrypted: boolean;
+  documentEncryptionHash: string;
+  setDocumentEncryption: (isEncrypted: boolean, hash?: string) => void;
   isRestrictEditingDialogOpen: boolean;
   setRestrictEditingDialogOpen: (open: boolean) => void;
   isCompareDialogOpen: boolean;
@@ -374,6 +394,8 @@ interface DocumentState {
   setMailMergeType: (type: MailMergeType) => void;
   recipients: RecipientItem[];
   setRecipients: (recipients: RecipientItem[]) => void;
+  recipientColumns: string[] | null;
+  setRecipientColumns: (columns: string[] | null) => void;
   addRecipient: (recipient: RecipientItem) => void;
   updateRecipient: (id: string, updates: Partial<RecipientItem>) => void;
   deleteRecipient: (id: string) => void;
@@ -574,8 +596,8 @@ interface DocumentState {
   // Chart Design & State
   isChartActive: boolean;
   setIsChartActive: (active: boolean) => void;
-  chartType: 'column' | 'bar' | 'line' | 'pie' | 'doughnut' | 'area';
-  setChartType: (type: 'column' | 'bar' | 'line' | 'pie' | 'doughnut' | 'area') => void;
+  chartType: string;
+  setChartType: (type: string) => void;
   chartTitle: string;
   setChartTitle: (title: string) => void;
   chartShowLegend: boolean;
@@ -589,8 +611,11 @@ interface DocumentState {
   setChartDimensions: (w: number, h: number) => void;
   isChartDataEditorOpen: boolean;
   setChartDataEditorOpen: (open: boolean) => void;
-  chartData: { categories: string[]; series: { name: string; values: number[]; color: string }[] };
-  setChartData: (data: { categories: string[]; series: { name: string; values: number[]; color: string }[] }) => void;
+  isInsertChartModalOpen: boolean;
+  insertChartModalMode: 'insert' | 'change';
+  setInsertChartModalOpen: (open: boolean, mode?: 'insert' | 'change') => void;
+  chartData: { categories: string[]; series: any[] };
+  setChartData: (data: { categories: string[]; series: any[] }) => void;
 
   // Illustration & Drawing State
   activeIllustrationId: string | null;
@@ -605,6 +630,52 @@ interface DocumentState {
   setDrawingStrokeWidth: (width: number) => void;
   drawingEffect: string;
   setDrawingEffect: (effect: string) => void;
+
+  // Draw Tab & Inking State (MS Word Parity)
+  isDrawModeActive: boolean;
+  setIsDrawModeActive: (active: boolean) => void;
+  activeDrawTool: DrawToolType;
+  setActiveDrawTool: (tool: DrawToolType) => void;
+  activeDrawPenId: string;
+  selectDrawPen: (pen: DrawPenItem) => void;
+  updateDrawPen: (id: string, updates: Partial<DrawPenItem>) => void;
+  eraserMode: 'partial' | 'stroke';
+  setEraserMode: (mode: 'partial' | 'stroke') => void;
+  eraserSize: number;
+  setEraserSize: (size: number) => void;
+  selectedStrokeIds: string[];
+  setSelectedStrokeIds: (ids: string[]) => void;
+  isShapeEditPointsActive: boolean;
+  setShapeEditPointsActive: (active: boolean) => void;
+  toggleShapeEditPoints: () => void;
+  penColor: string;
+  setPenColor: (color: string) => void;
+  penWidth: number;
+  setPenWidth: (width: number) => void;
+  penEffect: 'none' | 'galaxy' | 'rainbow' | 'gold';
+  setPenEffect: (effect: 'none' | 'galaxy' | 'rainbow' | 'gold') => void;
+  penOpacity: number;
+  setPenOpacity: (opacity: number) => void;
+  isRulerActive: boolean;
+  setIsRulerActive: (active: boolean) => void;
+  toggleStencilRuler: () => void;
+  rulerAngle: number;
+  setRulerAngle: (angle: number) => void;
+  rulerPosition: { x: number; y: number };
+  setRulerPosition: (pos: { x: number; y: number }) => void;
+  inkToShapeEnabled: boolean;
+  setInkToShapeEnabled: (enabled: boolean) => void;
+  drawnStrokes: DrawnStroke[];
+  addDrawnStroke: (stroke: DrawnStroke) => void;
+  clearDrawnStrokes: (pageIndex?: number) => void;
+  deleteDrawnStroke: (id: string) => void;
+  deleteDrawnStrokes: (ids: string[]) => void;
+  replacePageStrokes: (pageIndex: number, strokes: DrawnStroke[]) => void;
+  updateStrokesById: (ids: string[], updater: (s: DrawnStroke) => DrawnStroke) => void;
+  drawPens: DrawPenItem[];
+  addDrawPen: (pen: DrawPenItem) => void;
+  removeDrawPen: (id: string) => void;
+  insertShape: (shapeId: string, options?: any) => Promise<void>;
 
   // Auto-Save Configuration & State
   isAutoSaveEnabled: boolean;
@@ -1274,6 +1345,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isReviewingPaneOpen: false,
   isDocumentProtected: false,
   documentProtectionPassword: '',
+  isDocumentEncrypted: false,
+  documentEncryptionHash: '',
   isRestrictEditingDialogOpen: false,
   isCompareDialogOpen: false,
   isAccessibilityDialogOpen: false,
@@ -1586,6 +1659,21 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setSmartLookupOpen: (open, query = '') => set({ isSmartLookupOpen: open, smartLookupQuery: query }),
   isInsertTableDialogOpen: false,
   setInsertTableDialogOpen: (open) => set({ isInsertTableDialogOpen: open }),
+  isDropCapDialogOpen: false,
+  setDropCapDialogOpen: (open) => set({ isDropCapDialogOpen: open }),
+  isDateTimeDialogOpen: false,
+  setDateTimeDialogOpen: (open) => set({ isDateTimeDialogOpen: open }),
+  isSignatureLineDialogOpen: false,
+  signatureLineMode: 'setup',
+  signatureLineTargetId: null,
+  setSignatureLineDialogOpen: (open, mode = 'setup', targetId = null) =>
+    set({
+      isSignatureLineDialogOpen: open,
+      signatureLineMode: mode,
+      signatureLineTargetId: targetId,
+    }),
+  isEncryptDialogOpen: false,
+  setEncryptDialogOpen: (open) => set({ isEncryptDialogOpen: open }),
   isInsertPictureUrlDialogOpen: false,
   setInsertPictureUrlDialogOpen: (open) => set({ isInsertPictureUrlDialogOpen: open }),
   isDataImportModalOpen: false,
@@ -1935,7 +2023,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       activeTab: !isChartActive && s.activeTab === 'chart_design' ? 'home' : s.activeTab,
     })),
   chartType: 'column',
-  setChartType: (chartType) => set({ chartType }),
+  setChartType: (chartType: string) => set({ chartType }),
   chartTitle: 'Sales Performance',
   setChartTitle: (chartTitle: string) => set({ chartTitle }),
   chartShowLegend: true,
@@ -1949,6 +2037,10 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setChartDimensions: (chartWidthPt: number, chartHeightPt: number) => set({ chartWidthPt, chartHeightPt }),
   isChartDataEditorOpen: false,
   setChartDataEditorOpen: (isChartDataEditorOpen: boolean) => set({ isChartDataEditorOpen }),
+  isInsertChartModalOpen: false,
+  insertChartModalMode: 'insert',
+  setInsertChartModalOpen: (isInsertChartModalOpen: boolean, mode: 'insert' | 'change' = 'insert') =>
+    set({ isInsertChartModalOpen, insertChartModalMode: mode }),
   chartData: {
     categories: ['Q1', 'Q2', 'Q3', 'Q4'],
     series: [
@@ -1957,17 +2049,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       { name: 'Series 3', values: [2.0, 2.0, 3.0, 5.0], color: '#A5A5A5' },
     ],
   },
-  setChartData: (chartData) => set({ chartData }),
+  setChartData: (chartData: any) => set({ chartData }),
 
   // Illustration & Drawing State
   activeIllustrationId: null,
   setActiveIllustrationId: (activeIllustrationId: string | null) => set({ activeIllustrationId }),
   isDrawingActive: false,
-  setIsDrawingActive: (isDrawingActive: boolean) =>
-    set((s) => ({
-      isDrawingActive,
-      activeTab: !isDrawingActive && s.activeTab === 'drawing_tools' ? 'insert' : s.activeTab,
-    })),
+  setIsDrawingActive: (isDrawingActive: boolean) => set({ isDrawingActive }),
   drawingFillColor: '#FFFFFF',
   setDrawingFillColor: (drawingFillColor: string) => set({ drawingFillColor }),
   drawingStrokeColor: '#0078D4',
@@ -1976,6 +2064,189 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setDrawingStrokeWidth: (drawingStrokeWidth: number) => set({ drawingStrokeWidth }),
   drawingEffect: 'none',
   setDrawingEffect: (drawingEffect: string) => set({ drawingEffect }),
+
+  // Draw Tab & Inking State Implementations
+  isDrawModeActive: false,
+  setIsDrawModeActive: (isDrawModeActive: boolean) =>
+    set((s) => ({
+      isDrawModeActive,
+      selectedStrokeIds: isDrawModeActive ? s.selectedStrokeIds : [],
+    })),
+  activeDrawTool: 'select' as DrawToolType,
+  activeDrawPenId: 'pen_black',
+  eraserMode: 'partial',
+  setEraserMode: (eraserMode: 'partial' | 'stroke') => set({ eraserMode }),
+  eraserSize: 16,
+  setEraserSize: (eraserSize: number) => set({ eraserSize }),
+  selectedStrokeIds: [],
+  setSelectedStrokeIds: (selectedStrokeIds: string[]) => set({ selectedStrokeIds }),
+  isShapeEditPointsActive: false,
+  setShapeEditPointsActive: (isShapeEditPointsActive: boolean) => set({ isShapeEditPointsActive }),
+  toggleShapeEditPoints: () => set((s) => ({ isShapeEditPointsActive: !s.isShapeEditPointsActive })),
+  setActiveDrawTool: (activeDrawTool: DrawToolType) => {
+    set((state) => {
+      const matchedPen = state.drawPens.find((p) => p.id === state.activeDrawPenId && p.tool === activeDrawTool)
+        || state.drawPens.find((p) => p.tool === activeDrawTool);
+      return {
+        activeDrawTool,
+        isDrawModeActive: activeDrawTool !== 'select',
+        selectedStrokeIds: activeDrawTool === 'lasso' ? state.selectedStrokeIds : [],
+        activeDrawPenId: matchedPen ? matchedPen.id : state.activeDrawPenId,
+        penColor:
+          matchedPen?.color ||
+          (activeDrawTool === 'red_pen'
+            ? '#E81123'
+            : activeDrawTool === 'pencil'
+            ? '#5A626A'
+            : activeDrawTool === 'highlighter'
+            ? '#FFF100'
+            : activeDrawTool === 'action_pen'
+            ? '#0078D4'
+            : activeDrawTool === 'galaxy_pen'
+            ? '#9B51E0'
+            : state.penColor),
+        penWidth:
+          matchedPen?.width ??
+          (activeDrawTool === 'highlighter'
+            ? 12
+            : activeDrawTool === 'galaxy_pen'
+            ? 3
+            : activeDrawTool === 'eraser'
+            ? state.eraserSize
+            : state.penWidth),
+        penEffect: matchedPen?.effect ?? (activeDrawTool === 'galaxy_pen' ? 'galaxy' : 'none'),
+        penOpacity: matchedPen?.opacity ?? (activeDrawTool === 'highlighter' ? 0.45 : 1),
+      };
+    });
+  },
+  selectDrawPen: (pen: DrawPenItem) =>
+    set({
+      activeDrawTool: pen.tool,
+      activeDrawPenId: pen.id,
+      isDrawModeActive: true,
+      selectedStrokeIds: [],
+      penColor: pen.color,
+      penWidth: pen.width,
+      penEffect: pen.effect,
+      penOpacity: pen.opacity,
+    }),
+  updateDrawPen: (id: string, updates: Partial<DrawPenItem>) =>
+    set((s) => {
+      const nextPens = s.drawPens.map((p) => (p.id === id ? { ...p, ...updates } : p));
+      const isActive = s.activeDrawPenId === id;
+      return {
+        drawPens: nextPens,
+        ...(isActive && updates.color !== undefined ? { penColor: updates.color } : {}),
+        ...(isActive && updates.width !== undefined ? { penWidth: updates.width } : {}),
+        ...(isActive && updates.effect !== undefined ? { penEffect: updates.effect } : {}),
+        ...(isActive && updates.opacity !== undefined ? { penOpacity: updates.opacity } : {}),
+      };
+    }),
+  penColor: '#000000',
+  setPenColor: (penColor: string) =>
+    set((s) => ({
+      penColor,
+      drawPens: s.drawPens.map((p) => (p.id === s.activeDrawPenId ? { ...p, color: penColor } : p)),
+    })),
+  penWidth: 2,
+  setPenWidth: (penWidth: number) =>
+    set((s) => ({
+      penWidth,
+      drawPens: s.drawPens.map((p) => (p.id === s.activeDrawPenId ? { ...p, width: penWidth } : p)),
+    })),
+  penEffect: 'none',
+  setPenEffect: (penEffect: 'none' | 'galaxy' | 'rainbow' | 'gold') =>
+    set((s) => ({
+      penEffect,
+      drawPens: s.drawPens.map((p) => (p.id === s.activeDrawPenId ? { ...p, effect: penEffect } : p)),
+    })),
+  penOpacity: 1,
+  setPenOpacity: (penOpacity: number) => set({ penOpacity }),
+  isRulerActive: false,
+  setIsRulerActive: (isRulerActive: boolean) => set({ isRulerActive }),
+  toggleStencilRuler: () => set((s) => ({ isRulerActive: !s.isRulerActive })),
+  rulerAngle: 0,
+  setRulerAngle: (rulerAngle: number) => set({ rulerAngle }),
+  rulerPosition: { x: 180, y: 220 },
+  setRulerPosition: (rulerPosition: { x: number; y: number }) => set({ rulerPosition }),
+  inkToShapeEnabled: false,
+  setInkToShapeEnabled: (inkToShapeEnabled: boolean) => set({ inkToShapeEnabled }),
+  drawnStrokes: [],
+  addDrawnStroke: (stroke: DrawnStroke) =>
+    set((s) => ({ drawnStrokes: [...s.drawnStrokes, stroke] })),
+  clearDrawnStrokes: (pageIndex?: number) =>
+    set((s) => ({
+      drawnStrokes:
+        pageIndex !== undefined ? s.drawnStrokes.filter((st) => st.pageIndex !== pageIndex) : [],
+      selectedStrokeIds: [],
+    })),
+  deleteDrawnStroke: (id: string) =>
+    set((s) => ({
+      drawnStrokes: s.drawnStrokes.filter((st) => st.id !== id),
+      selectedStrokeIds: s.selectedStrokeIds.filter((sid) => sid !== id),
+    })),
+  deleteDrawnStrokes: (ids: string[]) =>
+    set((s) => {
+      const idSet = new Set(ids);
+      return {
+        drawnStrokes: s.drawnStrokes.filter((st) => !idSet.has(st.id)),
+        selectedStrokeIds: s.selectedStrokeIds.filter((sid) => !idSet.has(sid)),
+      };
+    }),
+  replacePageStrokes: (pageIndex: number, strokes: DrawnStroke[]) =>
+    set((s) => ({
+      drawnStrokes: [...s.drawnStrokes.filter((st) => st.pageIndex !== pageIndex), ...strokes],
+    })),
+  updateStrokesById: (ids: string[], updater: (s: DrawnStroke) => DrawnStroke) =>
+    set((s) => {
+      const idSet = new Set(ids);
+      return {
+        drawnStrokes: s.drawnStrokes.map((st) => (idSet.has(st.id) ? updater(st) : st)),
+      };
+    }),
+  drawPens: [
+    { id: 'pen_black', name: 'Black Pen', tool: 'pen', color: '#000000', width: 2, effect: 'none', opacity: 1 },
+    { id: 'pen_red', name: 'Red Pen', tool: 'red_pen', color: '#E81123', width: 2, effect: 'none', opacity: 1 },
+    { id: 'pen_galaxy', name: 'Galaxy Pen', tool: 'galaxy_pen', color: '#9B51E0', width: 3, effect: 'galaxy', opacity: 1 },
+    { id: 'pen_pencil', name: 'Pencil', tool: 'pencil', color: '#5A626A', width: 1.5, effect: 'none', opacity: 0.85 },
+    { id: 'pen_highlighter', name: 'Highlighter', tool: 'highlighter', color: '#FFF100', width: 12, effect: 'none', opacity: 0.45 },
+    { id: 'pen_action', name: 'Action Pen', tool: 'action_pen', color: '#0078D4', width: 2, effect: 'none', opacity: 1 },
+  ],
+  addDrawPen: (pen: DrawPenItem) =>
+    set((s) => ({
+      drawPens: [...s.drawPens, pen],
+      activeDrawPenId: pen.id,
+      activeDrawTool: pen.tool,
+      isDrawModeActive: true,
+      penColor: pen.color,
+      penWidth: pen.width,
+      penEffect: pen.effect,
+      penOpacity: pen.opacity,
+    })),
+  removeDrawPen: (id: string) =>
+    set((s) => {
+      const remaining = s.drawPens.filter((p) => p.id !== id);
+      const nextActive = s.activeDrawPenId === id ? remaining[0] : undefined;
+      return {
+        drawPens: remaining,
+        ...(nextActive
+          ? {
+              activeDrawPenId: nextActive.id,
+              activeDrawTool: nextActive.tool,
+              penColor: nextActive.color,
+              penWidth: nextActive.width,
+              penEffect: nextActive.effect,
+              penOpacity: nextActive.opacity,
+            }
+          : {}),
+      };
+    }),
+  insertShape: async (shapeId: string, options?: any) => {
+    const updated = await TauriDocxService.insertShape(shapeId, options);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('docx-pages-updated', { detail: { pages: updated } }));
+    }
+  },
 
   setColumns: (
     columns: number,
@@ -2341,6 +2612,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   },
   setDocumentProtected: (isProtected: boolean, password?: string) =>
     set({ isDocumentProtected: isProtected, documentProtectionPassword: password || '' }),
+  setDocumentEncryption: (isEncrypted: boolean, hash?: string) =>
+    set({
+      isDocumentEncrypted: isEncrypted,
+      documentEncryptionHash: hash || '',
+      hasUnsavedChanges: true,
+    }),
   setRestrictEditingDialogOpen: (open: boolean) => set({ isRestrictEditingDialogOpen: open }),
   setCompareDialogOpen: (open: boolean) => set({ isCompareDialogOpen: open }),
   setAccessibilityDialogOpen: (open: boolean) => set({ isAccessibilityDialogOpen: open }),
@@ -2388,6 +2665,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       : (template ? template.htmlContent : (designedPage ? designedPage.htmlContent : '<p><br/></p>'));
     const stats = computeStats(cleanContent);
     const newDocId = `doc-${Date.now()}`;
+
+    // Immediately synchronize the native engine with the template's table and paragraph layout
+    try {
+      TauriDocxService.loadHtml(cleanContent, resolvedName);
+    } catch (e) {
+      console.warn('TauriDocxService.loadHtml failed in loadTemplate:', e);
+    }
 
     if (isBlank) {
       set({
@@ -2553,6 +2837,16 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         ),
         activeTabId: newDocId,
       });
+      try {
+        localStorage.setItem(
+          STORAGE_KEY_CURRENT,
+          JSON.stringify({
+            metadata: get().metadata,
+            content: cleanContent,
+            savedAt: new Date().toISOString(),
+          })
+        );
+      } catch (e) {}
     }
   },
 
@@ -2940,6 +3234,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setMailMergeType: (mailMergeType) => set({ mailMergeType }),
   recipients: [],
   setRecipients: (recipients) => set({ recipients }),
+  recipientColumns: null,
+  setRecipientColumns: (recipientColumns) => set({ recipientColumns }),
   addRecipient: (recipient) => set((s) => ({ recipients: [...s.recipients, recipient] })),
   updateRecipient: (id, updates) =>
     set((s) => ({
@@ -3071,6 +3367,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   loadSampleContacts: () =>
     set({
       recipients: SAMPLE_CORPORATE_CONTACTS,
+      recipientColumns: ['firstName', 'lastName', 'company', 'address1', 'city', 'state', 'zipCode', 'email', 'phone'],
       currentRecipientIndex: 0,
     }),
 

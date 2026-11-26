@@ -6,6 +6,8 @@ import {
   generateChartHtml,
   DEFAULT_SMARTART_ITEMS,
 } from '../../../lib/graphicsGenerators';
+import { findShapeDefinition, renderShapeSvg, SHAPE_DEFINITIONS } from '../../../lib/shapeLibrary';
+import { buildSignatureLineHtml } from '../../../lib/signatureLine';
 import { DocxTableEngine } from './docxTableEngine';
 
 export class DocxMediaEngine extends DocxTableEngine {
@@ -303,6 +305,10 @@ export class DocxMediaEngine extends DocxTableEngine {
           h
         );
       } else if (ill.illustrationType === 'chart' && ill.data) {
+        const cData = ill.data.chartData || {
+          categories: ill.data.categories,
+          series: ill.data.series,
+        };
         ill.html = generateChartHtml(
           ill.data.type || 'column',
           ill.data.title,
@@ -311,8 +317,23 @@ export class DocxMediaEngine extends DocxTableEngine {
           ill.data.showDataLabels,
           pxToPt(w),
           pxToPt(h),
-          ill.data.data
+          cData
         );
+      } else if (ill.illustrationType === 'drawing' && ill.data?.kind === 'signature_line') {
+        ill.html = buildSignatureLineHtml(ill.data, w, h);
+      } else if (ill.illustrationType === 'shape' && ill.data) {
+        const shapeDef = findShapeDefinition(ill.data.shapeId || ill.data.prst) || SHAPE_DEFINITIONS[0];
+        const svg = renderShapeSvg(shapeDef, {
+          width: w,
+          height: h,
+          fill: ill.data.fill,
+          stroke: ill.data.stroke,
+          strokeWidth: ill.data.strokeWidth,
+          text: ill.data.text,
+          shadow: ill.data.shadow,
+          customPoints: ill.data.customPoints,
+        });
+        ill.html = `<div class="doc-shape-wrapper" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">${svg}</div>`;
       }
       this.refreshLayout();
     }

@@ -228,82 +228,82 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({ isOpen, onClose, onI
         {/* Toolbar */}
         <div className="bg-slate-50 border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-3 text-xs dark:bg-[#252526] dark:border-slate-700">
           {/* Tools */}
-          <div className="flex items-center gap-1 bg-white p-1 rounded border border-slate-200 shadow-2xs">
+          <div className="flex items-center gap-1 bg-white dark:bg-[#1E1E1E] p-1 rounded border border-slate-200 dark:border-slate-700 shadow-2xs">
             <button
               onClick={() => setTool('pen')}
-              className={`p-1.5 rounded transition flex items-center gap-1 cursor-pointer ${tool === 'pen' ? 'bg-blue-50 border border-[#185ABD] text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 hover:bg-slate-100'}`}
+              className={`p-1.5 rounded transition flex items-center gap-1 cursor-pointer ${tool === 'pen' ? 'bg-blue-50 dark:bg-blue-950/60 border border-[#185ABD] dark:border-blue-500 text-[#185ABD] dark:text-blue-300 font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60'}`}
               title="Pen"
             >
-              {tool === 'pen' ? <Check className="w-3.5 h-3.5 text-[#185ABD]" /> : <Pen className="w-3.5 h-3.5" />}
+              {tool === 'pen' ? <Check className="w-3.5 h-3.5 text-[#185ABD] dark:text-blue-300" /> : <Pen className="w-3.5 h-3.5" />}
               <span>Pen</span>
             </button>
             <button
               onClick={() => setTool('brush')}
-              className={`p-1.5 rounded transition flex items-center gap-1 cursor-pointer ${tool === 'brush' ? 'bg-blue-50 border border-[#185ABD] text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 hover:bg-slate-100'}`}
+              className={`p-1.5 rounded transition flex items-center gap-1 cursor-pointer ${tool === 'brush' ? 'bg-blue-50 dark:bg-blue-950/60 border border-[#185ABD] dark:border-blue-500 text-[#185ABD] dark:text-blue-300 font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60'}`}
               title="Brush"
             >
-              {tool === 'brush' ? <Check className="w-3.5 h-3.5 text-[#185ABD]" /> : <Paintbrush className="w-3.5 h-3.5" />}
+              {tool === 'brush' ? <Check className="w-3.5 h-3.5 text-[#185ABD] dark:text-blue-300" /> : <Paintbrush className="w-3.5 h-3.5" />}
               <span>Brush</span>
             </button>
             <button
               onClick={() => setTool('highlighter')}
-              className={`p-1.5 rounded transition flex items-center gap-1 cursor-pointer ${tool === 'highlighter' ? 'bg-blue-50 border border-[#185ABD] text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 hover:bg-slate-100'}`}
+              className={`p-1.5 rounded transition flex items-center gap-1 cursor-pointer ${tool === 'highlighter' ? 'bg-blue-50 dark:bg-blue-950/60 border border-[#185ABD] dark:border-blue-500 text-[#185ABD] dark:text-blue-300 font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60'}`}
               title="Highlighter"
             >
-              {tool === 'highlighter' ? <Check className="w-3.5 h-3.5 text-[#185ABD]" /> : <span className="font-bold text-amber-500">H</span>}
+              {tool === 'highlighter' ? <Check className="w-3.5 h-3.5 text-[#185ABD] dark:text-blue-300" /> : <span className="font-bold text-amber-500">H</span>}
               <span>Marker</span>
             </button>
             <button
               onClick={() => setTool('eraser')}
-              className={`p-1.5 rounded transition flex items-center gap-1 cursor-pointer ${tool === 'eraser' ? 'bg-rose-50 border border-rose-500 text-rose-700 font-semibold ring-1 ring-rose-300' : 'text-slate-600 hover:bg-slate-100'}`}
+              className={`p-1.5 rounded transition flex items-center gap-1 cursor-pointer ${tool === 'eraser' ? 'bg-rose-50 dark:bg-rose-950/60 border border-rose-500 text-rose-700 dark:text-rose-300 font-semibold ring-1 ring-rose-300' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60'}`}
               title="Eraser"
             >
-              {tool === 'eraser' ? <Check className="w-3.5 h-3.5 text-rose-600" /> : <Eraser className="w-3.5 h-3.5" />}
+              {tool === 'eraser' ? <Check className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" /> : <Eraser className="w-3.5 h-3.5" />}
               <span>Eraser</span>
             </button>
           </div>
 
           {/* Shapes */}
-          <div className="flex items-center gap-1 bg-white p-1 rounded border border-slate-200 shadow-2xs">
+          <div className="flex items-center gap-1 bg-white dark:bg-[#1E1E1E] p-1 rounded border border-slate-200 dark:border-slate-700 shadow-2xs">
             <button
               onClick={() => setTool('line')}
-              className={`p-1.5 rounded transition cursor-pointer flex items-center gap-1 ${tool === 'line' ? 'bg-blue-50 border border-[#185ABD] text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 hover:bg-slate-100'}`}
+              className={`p-1.5 rounded transition cursor-pointer flex items-center gap-1 ${tool === 'line' ? 'bg-blue-50 dark:bg-blue-950/60 border border-[#185ABD] dark:border-blue-500 text-[#185ABD] dark:text-blue-300 font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60'}`}
               title="Line"
             >
-              {tool === 'line' ? <Check className="w-3.5 h-3.5 text-[#185ABD]" /> : <Minus className="w-3.5 h-3.5" />}
+              {tool === 'line' ? <Check className="w-3.5 h-3.5 text-[#185ABD] dark:text-blue-300" /> : <Minus className="w-3.5 h-3.5" />}
             </button>
             <button
               onClick={() => setTool('arrow')}
-              className={`p-1.5 rounded transition cursor-pointer flex items-center gap-1 ${tool === 'arrow' ? 'bg-blue-50 border border-[#185ABD] text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 hover:bg-slate-100'}`}
+              className={`p-1.5 rounded transition cursor-pointer flex items-center gap-1 ${tool === 'arrow' ? 'bg-blue-50 dark:bg-blue-950/60 border border-[#185ABD] dark:border-blue-500 text-[#185ABD] dark:text-blue-300 font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60'}`}
               title="Arrow"
             >
-              {tool === 'arrow' ? <Check className="w-3.5 h-3.5 text-[#185ABD]" /> : <ArrowRight className="w-3.5 h-3.5" />}
+              {tool === 'arrow' ? <Check className="w-3.5 h-3.5 text-[#185ABD] dark:text-blue-300" /> : <ArrowRight className="w-3.5 h-3.5" />}
             </button>
             <button
               onClick={() => setTool('rect')}
-              className={`p-1.5 rounded transition cursor-pointer flex items-center gap-1 ${tool === 'rect' ? 'bg-blue-50 border border-[#185ABD] text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 hover:bg-slate-100'}`}
+              className={`p-1.5 rounded transition cursor-pointer flex items-center gap-1 ${tool === 'rect' ? 'bg-blue-50 dark:bg-blue-950/60 border border-[#185ABD] dark:border-blue-500 text-[#185ABD] dark:text-blue-300 font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60'}`}
               title="Rectangle"
             >
-              {tool === 'rect' ? <Check className="w-3.5 h-3.5 text-[#185ABD]" /> : <Square className="w-3.5 h-3.5" />}
+              {tool === 'rect' ? <Check className="w-3.5 h-3.5 text-[#185ABD] dark:text-blue-300" /> : <Square className="w-3.5 h-3.5" />}
             </button>
             <button
               onClick={() => setTool('circle')}
-              className={`p-1.5 rounded transition cursor-pointer flex items-center gap-1 ${tool === 'circle' ? 'bg-blue-50 border border-[#185ABD] text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 hover:bg-slate-100'}`}
+              className={`p-1.5 rounded transition cursor-pointer flex items-center gap-1 ${tool === 'circle' ? 'bg-blue-50 dark:bg-blue-950/60 border border-[#185ABD] dark:border-blue-500 text-[#185ABD] dark:text-blue-300 font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60'}`}
               title="Circle / Ellipse"
             >
-              {tool === 'circle' ? <Check className="w-3.5 h-3.5 text-[#185ABD]" /> : <Circle className="w-3.5 h-3.5" />}
+              {tool === 'circle' ? <Check className="w-3.5 h-3.5 text-[#185ABD] dark:text-blue-300" /> : <Circle className="w-3.5 h-3.5" />}
             </button>
             <button
               onClick={() => setTool('star')}
-              className={`p-1.5 rounded transition cursor-pointer flex items-center gap-1 ${tool === 'star' ? 'bg-blue-50 border border-[#185ABD] text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 hover:bg-slate-100'}`}
+              className={`p-1.5 rounded transition cursor-pointer flex items-center gap-1 ${tool === 'star' ? 'bg-blue-50 dark:bg-blue-950/60 border border-[#185ABD] dark:border-blue-500 text-[#185ABD] dark:text-blue-300 font-semibold ring-1 ring-[#185ABD]/20' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60'}`}
               title="Star Shape"
             >
-              {tool === 'star' ? <Check className="w-3.5 h-3.5 text-[#185ABD]" /> : <Star className="w-3.5 h-3.5" />}
+              {tool === 'star' ? <Check className="w-3.5 h-3.5 text-[#185ABD] dark:text-blue-300" /> : <Star className="w-3.5 h-3.5" />}
             </button>
           </div>
 
           {/* Color Palette */}
-          <div className="flex items-center gap-1 bg-white p-1 rounded border border-slate-200 shadow-2xs">
+          <div className="flex items-center gap-1 bg-white dark:bg-[#1E1E1E] p-1 rounded border border-slate-200 dark:border-slate-700 shadow-2xs">
             {colors.map((c) => (
               <button
                 key={c}
@@ -325,13 +325,13 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({ isOpen, onClose, onI
           </div>
 
           {/* Stroke Width */}
-          <div className="flex items-center gap-1.5 text-slate-600 font-medium">
+          <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-medium">
             <span>Size:</span>
             {[2, 4, 8, 14].map((w) => (
               <button
                 key={w}
                 onClick={() => setLineWidth(w)}
-                className={`w-6 h-6 rounded flex items-center justify-center border transition ${lineWidth === w ? 'border-[#185ABD] bg-blue-50 text-[#185ABD] font-bold' : 'border-slate-200 hover:bg-slate-100'}`}
+                className={`w-6 h-6 rounded flex items-center justify-center border transition cursor-pointer ${lineWidth === w ? 'border-[#185ABD] dark:border-blue-500 bg-blue-50 dark:bg-blue-950/60 text-[#185ABD] dark:text-blue-300 font-bold' : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700/60'}`}
               >
                 {w}
               </button>
@@ -343,14 +343,14 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({ isOpen, onClose, onI
             <button
               onClick={undo}
               disabled={history.length <= 1}
-              className="p-1.5 text-slate-600 hover:bg-slate-200 rounded disabled:opacity-30 disabled:hover:bg-transparent"
+              className="p-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 rounded disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
               title="Undo Stroke"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={clearCanvas}
-              className="p-1.5 text-rose-600 hover:bg-rose-50 rounded"
+              className="p-1.5 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded cursor-pointer"
               title="Clear Canvas"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -359,7 +359,7 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({ isOpen, onClose, onI
         </div>
 
         {/* Canvas Area */}
-        <div className="p-4 bg-slate-100 flex items-center justify-center overflow-auto">
+        <div className="p-4 bg-slate-100 dark:bg-[#161616] flex items-center justify-center overflow-auto">
           <canvas
             ref={canvasRef}
             width={720}

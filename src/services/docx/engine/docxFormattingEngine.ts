@@ -343,6 +343,10 @@ export class DocxFormattingEngine extends DocxEditingEngine {
         p.indent_right_twips = 0;
         p.heading_level = null;
         p.list_type = null;
+        p.drop_cap = null;
+      }
+      else if (command === 'dropCap') {
+        this.applyDropCapToParagraph(p, value);
       }
 
       const isStartBlock = bIdx === start.block_idx;
@@ -642,12 +646,16 @@ export class DocxFormattingEngine extends DocxEditingEngine {
             run.text_effect = value === 'none' ? null : (value as any);
           }
           break;
+        case 'dropCap':
+          this.applyDropCapToParagraph(p, value);
+          break;
         case 'clearFormatting':
           p.alignment = 'left';
           p.indent_left_twips = 0;
           p.indent_right_twips = 0;
           p.heading_level = null;
           p.list_type = null;
+          p.drop_cap = null;
           if (run) applyToRun(run);
           break;
         default:
@@ -1159,6 +1167,61 @@ export class DocxFormattingEngine extends DocxEditingEngine {
       this.refreshLayout();
     }
     return this.pages;
+  }
+
+  // -------------------------------------------------------------
+  // Drop Cap Helpers (OpenXML w:framePr Compliant)
+  // -------------------------------------------------------------
+  public applyDropCapToParagraph(p: Paragraph, value: string = 'drop'): void {
+    let mode: 'none' | 'drop' | 'margin' = 'drop';
+    let lines = 3;
+    let distancePt = 0;
+    let font: string | null = null;
+
+    if (value && value.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(value);
+        mode = parsed.mode === 'margin' ? 'margin' : parsed.mode === 'none' ? 'none' : 'drop';
+        if (typeof parsed.lines === 'number' && !isNaN(parsed.lines)) {
+          lines = Math.max(1, Math.min(10, Math.round(parsed.lines)));
+        }
+        if (typeof parsed.distancePt === 'number' && !isNaN(parsed.distancePt)) {
+          distancePt = Math.max(0, Math.min(72, parsed.distancePt));
+        }
+        if (parsed.font && typeof parsed.font === 'string') {
+          font = parsed.font;
+        }
+      } catch {}
+    } else if (value === 'none' || value === 'drop' || value === 'margin') {
+      mode = value;
+    }
+
+    if (mode === 'none') {
+      p.drop_cap = null;
+      p.drop_cap_lines = undefined;
+      p.drop_cap_distance_pt = undefined;
+      p.drop_cap_font = null;
+    } else {
+      p.drop_cap = mode;
+      p.drop_cap_lines = lines;
+      p.drop_cap_distance_pt = distancePt;
+      p.drop_cap_font = font;
+    }
+  }
+
+  public getActiveDropCap(): { mode: 'none' | 'drop' | 'margin'; lines: number; distancePt: number; font: string } {
+    const block = this.document.body[this.caret.block_idx];
+    if (block && block.type === 'paragraph') {
+      const p = block.data;
+      const defaultFont = p.runs?.[0]?.font_family || 'Calibri';
+      return {
+        mode: p.drop_cap === 'drop' || p.drop_cap === 'margin' ? p.drop_cap : 'none',
+        lines: p.drop_cap_lines || 3,
+        distancePt: p.drop_cap_distance_pt || 0,
+        font: p.drop_cap_font || defaultFont,
+      };
+    }
+    return { mode: 'none', lines: 3, distancePt: 0, font: 'Calibri' };
   }
 
   // -------------------------------------------------------------

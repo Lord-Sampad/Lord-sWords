@@ -82,6 +82,8 @@ export interface Run {
   bookmark_name?: string | null;
   comment_id?: string | null;
   placeholder?: string | null;
+  date_format?: string | null;
+  date_auto_update?: boolean;
   revision_id?: string | null;
   revision_type?: 'insert' | 'delete' | 'format' | null;
   revision_author?: string | null;
@@ -127,6 +129,10 @@ export interface Paragraph {
   is_caption?: boolean;
   caption_label?: string;
   is_bibliography?: boolean;
+  drop_cap?: 'none' | 'drop' | 'margin' | null;
+  drop_cap_lines?: number;
+  drop_cap_distance_pt?: number;
+  drop_cap_font?: string | null;
 }
 
 export interface TableCell {
@@ -195,7 +201,7 @@ export interface ImageBlock {
 
 export interface IllustrationBlock {
   id: string;
-  illustrationType: 'smartart' | 'chart' | 'drawing' | 'icon' | 'equation';
+  illustrationType: 'smartart' | 'chart' | 'drawing' | 'icon' | 'equation' | 'shape';
   html: string;
   width_px: number;
   height_px: number;
