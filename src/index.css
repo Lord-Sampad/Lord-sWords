@@ -1434,3 +1434,134 @@
 .dark .office-ribbon [class*="absolute"] svg.text-\[\#185ABD\] {
   color: var(--option-active-text) !important;
 }
+
+/* ==========================================================================
+   Smooth Fluid Motion & Animation Suite (Windows 11 Fluent / Modern Office)
+   ========================================================================== */
+
+@keyframes smoothSlideInRight {
+  from {
+    transform: translateX(100%);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes smoothSlideOutRight {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+@keyframes smoothSlideInLeft {
+  from {
+    transform: translateX(-100%);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes smoothSlideOutLeft {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+}
+
+@keyframes smoothFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes smoothModalPop {
+  0% {
+    transform: scale(0.96) translateY(6px);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes smoothDropdownPop {
+  0% {
+    transform: scale(0.97) translateY(-4px);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes smoothMessageSlideUp {
+  0% {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* Fluid UI Animation Classes */
+.anim-drawer-right {
+  animation: smoothSlideInRight 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.anim-drawer-left {
+  animation: smoothSlideInLeft 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.anim-modal-pop {
+  animation: smoothModalPop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.anim-dropdown {
+  animation: smoothDropdownPop 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transform-origin: top;
+  will-change: transform, opacity;
+}
+
+.anim-message {
+  animation: smoothMessageSlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.anim-fade {
+  animation: smoothFadeIn 180ms ease-out forwards;
+}
+
+/* Smooth Interactive Transitions */
+.transition-drawer {
+  transition: width 280ms cubic-bezier(0.16, 1, 0.3, 1), transform 280ms cubic-bezier(0.16, 1, 0.3, 1), opacity 220ms ease-out;
+  will-change: width, transform;
+}
+
+.transition-dock-item {
+  transition: all 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}

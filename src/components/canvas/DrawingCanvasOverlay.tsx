@@ -69,8 +69,10 @@ export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = React.m
     updateStrokesById,
     insertShape,
     currentPage,
+    pendingShapeToDraw,
   } = useDocumentStore(
     useShallow((s) => ({
+      pendingShapeToDraw: s.pendingShapeToDraw,
       isDrawModeActive: s.isDrawModeActive,
       activeDrawTool: s.activeDrawTool,
       penColor: s.penColor,
@@ -318,7 +320,7 @@ export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = React.m
           width: recognized.bounds.width,
           height: recognized.bounds.height,
           stroke: penColor,
-          fill: `${penColor}22`,
+          fill: 'none',
           strokeWidth: Math.max(1.5, penWidth),
           wrapMode: 'in_front',
         });
@@ -432,7 +434,7 @@ export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = React.m
     return color || '#000000';
   };
 
-  const isOverlayInteractive = isDrawModeActive && activeDrawTool !== 'select';
+  const isOverlayInteractive = !pendingShapeToDraw && isDrawModeActive && activeDrawTool !== 'select';
   const selectedSet = useMemo(() => new Set(selectedStrokeIds), [selectedStrokeIds]);
 
   const handleConvertSelectionToShape = () => {
@@ -447,7 +449,7 @@ export const DrawingCanvasOverlay: React.FC<DrawingCanvasOverlayProps> = React.m
       width: Math.max(48, Math.round(selectionBounds.width)),
       height: Math.max(32, Math.round(selectionBounds.height)),
       stroke: firstColor,
-      fill: `${firstColor}22`,
+      fill: 'none',
       wrapMode: 'in_front',
     });
     deleteDrawnStrokes(pageSelectedStrokes.map((s) => s.id));

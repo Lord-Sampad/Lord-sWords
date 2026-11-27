@@ -137,8 +137,8 @@ export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
         </nav>
 
         <div className="text-[10px] text-white/50 px-3 pt-3 flex items-center gap-1.5">
-          <img src="/app-icon.png" alt="Lord's Word" className="w-3.5 h-3.5 object-contain opacity-90" />
-          <span>Lord's Word</span>
+          <img src="/app-icon.png" alt="Signet Word" className="w-3.5 h-3.5 object-contain opacity-90" />
+          <span>Signet Word</span>
         </div>
       </div>
     </div>

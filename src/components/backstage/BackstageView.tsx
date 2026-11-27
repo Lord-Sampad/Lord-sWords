@@ -258,7 +258,7 @@ export const BackstageView: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-backstage-sidebar-bg flex text-white select-none overflow-hidden no-print font-sans">
+    <div className="fixed inset-0 z-50 bg-backstage-sidebar-bg flex text-white select-none overflow-hidden no-print font-sans anim-fade">
       {/* Top-Right Windows Window Controls: Minimize, Maximize/Restore, Close */}
       <div
         className="absolute top-0 right-0 z-50 flex items-center h-8 no-print select-none"
@@ -310,7 +310,10 @@ export const BackstageView: React.FC = () => {
       />
 
       {/* 2. MAIN CONTENT STAGE */}
-      <div className="flex-1 bg-backstage-content-bg text-surface-text p-8 overflow-y-auto relative">
+      <div
+        key={backstageActiveSection}
+        className="flex-1 bg-backstage-content-bg text-surface-text p-8 overflow-y-auto relative animate-in fade-in-50 slide-in-from-left-2 duration-200"
+      >
         {/* Hidden File Input for Open */}
         <input
           type="file"

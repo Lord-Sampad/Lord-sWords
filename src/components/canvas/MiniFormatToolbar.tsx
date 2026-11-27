@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ChevronDown, Check, Strikethrough, AlignLeft, AlignCenter, AlignRight, TableCellsMerge } from 'lucide-react';
+import { ChevronDown, Check, Strikethrough, AlignLeft, AlignCenter, AlignRight, TableCellsMerge, Pin } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
 export interface MiniFormatToolbarProps {
@@ -187,7 +187,16 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
   onOpenStylesPane,
   onMergeCells,
 }) => {
-  const { activeFormatting, isFormatPainterActive, setStylesPaneOpen, canMergeTableCells } = useDocumentStore();
+  const {
+    activeFormatting,
+    isFormatPainterActive,
+    setStylesPaneOpen,
+    canMergeTableCells,
+    recentFonts,
+    pinnedFonts,
+    addRecentFont,
+    togglePinFont,
+  } = useDocumentStore();
 
   const [activeMenu, setActiveMenu] = useState<
     'none' | 'fontFamily' | 'fontSize' | 'highlight' | 'fontColor' | 'bullets' | 'numbering' | 'styles'
@@ -241,6 +250,24 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
   const currentFont = activeFormatting.fontName || 'Times New Roman';
   const currentSize = activeFormatting.fontSize ? activeFormatting.fontSize.replace('pt', '') : '12';
 
+  const isFontActive = (font: string) => {
+    const cur = (activeFormatting.fontName || 'Times New Roman').replace(' (Body)', '').trim().toLowerCase();
+    const target = font.replace(' (Body)', '').trim().toLowerCase();
+    return cur === target;
+  };
+
+  const isFontPinned = (font: string) => {
+    const target = font.replace(' (Body)', '').trim().toLowerCase();
+    return pinnedFonts.some((p) => p.replace(' (Body)', '').trim().toLowerCase() === target);
+  };
+
+  const handleSelectFont = (font: string) => {
+    const cleanFont = font.replace(' (Body)', '').trim();
+    addRecentFont(cleanFont);
+    onExecuteCommand('fontName', cleanFont);
+    closeMenu();
+  };
+
   return (
     <div
       ref={toolbarRef}
@@ -279,35 +306,164 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
 
             {activeMenu === 'fontFamily' && (
               <div
-                className="absolute top-6 left-0 z-60 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl py-1 w-48 max-h-56 overflow-y-auto text-xs text-slate-800 dark:text-slate-100 animate-in fade-in duration-100"
+                className="absolute top-6 left-0 z-60 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl py-1 w-56 max-h-60 overflow-y-auto text-xs text-slate-800 dark:text-slate-100 animate-in fade-in duration-100"
                 onMouseDown={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
                 }}
               >
+                {/* Pinned Fonts */}
+                {pinnedFonts.length > 0 && (
+                  <>
+                    <div className="flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                      <Pin className="w-2.5 h-2.5 fill-current rotate-45 text-[#185ABD] dark:text-blue-400" />
+                      <span>Pinned</span>
+                    </div>
+                    {pinnedFonts.map((font) => {
+                      const active = isFontActive(font);
+                      return (
+                        <div
+                          key={`pinned-${font}`}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                          }}
+                          onClick={() => handleSelectFont(font)}
+                          className="group/font w-full text-left px-2 py-1.5 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:text-[#185ABD] dark:hover:text-blue-400 flex items-center justify-between text-xs transition-colors cursor-pointer"
+                        >
+                          <span className="truncate flex-1" style={{ fontFamily: font.replace(' (Body)', '') }}>
+                            {font}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0 ml-1.5">
+                            {active && (
+                              <Check className="w-3.5 h-3.5 text-[#185ABD] dark:text-blue-400 shrink-0" />
+                            )}
+                            <button
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                              }}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                togglePinFont(font);
+                              }}
+                              title="Unpin font"
+                              className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-[#185ABD] dark:text-blue-400 transition"
+                            >
+                              <Pin className="w-3 h-3 fill-current rotate-45" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <div className="my-1 border-t border-slate-200 dark:border-slate-700" />
+                  </>
+                )}
+
+                {/* Recently Used Fonts */}
+                {recentFonts.length > 0 && (
+                  <>
+                    <div className="px-2 py-0.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                      Recently Used
+                    </div>
+                    {recentFonts.slice(0, 5).map((font) => {
+                      const active = isFontActive(font);
+                      const pinned = isFontPinned(font);
+                      return (
+                        <div
+                          key={`recent-${font}`}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                          }}
+                          onClick={() => handleSelectFont(font)}
+                          className="group/font w-full text-left px-2 py-1.5 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:text-[#185ABD] dark:hover:text-blue-400 flex items-center justify-between text-xs transition-colors cursor-pointer"
+                        >
+                          <span className="truncate flex-1" style={{ fontFamily: font.replace(' (Body)', '') }}>
+                            {font}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0 ml-1.5">
+                            {active && (
+                              <Check className="w-3.5 h-3.5 text-[#185ABD] dark:text-blue-400 shrink-0" />
+                            )}
+                            <button
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                              }}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                togglePinFont(font);
+                              }}
+                              title={pinned ? 'Unpin font' : 'Pin font'}
+                              className={`p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition ${
+                                pinned
+                                  ? 'text-[#185ABD] dark:text-blue-400 opacity-100'
+                                  : 'text-slate-400 opacity-0 group-hover/font:opacity-100'
+                              }`}
+                            >
+                              <Pin className={`w-3 h-3 ${pinned ? 'fill-current rotate-45' : ''}`} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <div className="my-1 border-t border-slate-200 dark:border-slate-700" />
+                  </>
+                )}
+
+                {/* All Fonts */}
                 <div className="px-2 py-0.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
-                  Font Family
+                  All Fonts
                 </div>
-                {FONT_FAMILIES.map((font) => (
-                  <button
-                    key={font}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }}
-                    onClick={() => {
-                      onExecuteCommand('fontName', font.replace(' (Body)', ''));
-                      closeMenu();
-                    }}
-                    className="w-full text-left px-2 py-1.5 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:text-[#185ABD] dark:hover:text-blue-400 flex items-center justify-between text-xs transition-colors cursor-pointer"
-                    style={{ fontFamily: font.replace(' (Body)', '') }}
-                  >
-                    <span>{font}</span>
-                    {currentFont.toLowerCase() === font.replace(' (Body)', '').toLowerCase() && (
-                      <Check className="w-3.5 h-3.5 text-[#185ABD] dark:text-blue-400 shrink-0" />
-                    )}
-                  </button>
-                ))}
+                {FONT_FAMILIES.map((font) => {
+                  const active = isFontActive(font);
+                  const pinned = isFontPinned(font);
+                  return (
+                    <div
+                      key={`all-${font}`}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                      onClick={() => handleSelectFont(font)}
+                      className="group/font w-full text-left px-2 py-1.5 hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:text-[#185ABD] dark:hover:text-blue-400 flex items-center justify-between text-xs transition-colors cursor-pointer"
+                    >
+                      <span className="truncate flex-1" style={{ fontFamily: font.replace(' (Body)', '') }}>
+                        {font}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0 ml-1.5">
+                        {active && (
+                          <Check className="w-3.5 h-3.5 text-[#185ABD] dark:text-blue-400 shrink-0" />
+                        )}
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                          }}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            togglePinFont(font);
+                          }}
+                          title={pinned ? 'Unpin font' : 'Pin font'}
+                          className={`p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition ${
+                            pinned
+                              ? 'text-[#185ABD] dark:text-blue-400 opacity-100'
+                              : 'text-slate-400 opacity-0 group-hover/font:opacity-100'
+                          }`}
+                        >
+                          <Pin className={`w-3 h-3 ${pinned ? 'fill-current rotate-45' : ''}`} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

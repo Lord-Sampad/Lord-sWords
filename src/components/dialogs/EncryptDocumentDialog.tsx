@@ -2,9 +2,9 @@ import React, { useState } from 'react';
 import { X, Lock, Unlock, ShieldCheck, KeyRound, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 
-async function hashPassword(password: string): Promise<string> {
+async function hashPassword(password: string, prefix = 'signet-word'): Promise<string> {
   if (typeof crypto !== 'undefined' && crypto.subtle) {
-    const data = new TextEncoder().encode(`lord-swords::${password}`);
+    const data = new TextEncoder().encode(`${prefix}::${password}`);
     const digest = await crypto.subtle.digest('SHA-256', data);
     return Array.from(new Uint8Array(digest))
       .map((b) => b.toString(16).padStart(2, '0'))
@@ -76,7 +76,8 @@ export const EncryptDocumentDialog: React.FC = () => {
   const handleDecrypt = async (e: React.FormEvent) => {
     e.preventDefault();
     const digest = await hashPassword(unlockPassword);
-    if (documentEncryptionHash && digest !== documentEncryptionHash) {
+    const legacyDigest = await hashPassword(unlockPassword, 'lord-swords');
+    if (documentEncryptionHash && digest !== documentEncryptionHash && legacyDigest !== documentEncryptionHash) {
       setErrorMessage('Incorrect encryption password. Unable to decrypt document.');
       return;
     }

@@ -1,7 +1,6 @@
 import React from 'react';
 import { FindReplaceDialog } from './FindReplaceDialog';
 import { WordCountDialog } from './WordCountDialog';
-import { NativeDesktopModal } from './NativeDesktopModal';
 import { PageNumberDialog } from './PageNumberDialog';
 import { FontDialog } from './FontDialog';
 import { ParagraphDialog } from './ParagraphDialog';
@@ -56,10 +55,23 @@ import { useDocumentStore } from '../../store/documentStore';
 import { TauriDocxService } from '../../services/tauriDocxService';
 
 export interface AppDialogContainerProps {
-  onFind: (query: string, matchCase: boolean, forward?: boolean) => void;
+  onFind: (
+    query: string,
+    matchCase: boolean,
+    forward?: boolean,
+    wholeWord?: boolean,
+    useWildcards?: boolean
+  ) => void;
   onFindNext?: (forward: boolean) => void;
   onClearSearch?: () => void;
-  onReplace: (findText: string, replaceText: string, replaceAll: boolean, matchCase: boolean) => void;
+  onReplace: (
+    findText: string,
+    replaceText: string,
+    replaceAll: boolean,
+    matchCase: boolean,
+    wholeWord?: boolean,
+    useWildcards?: boolean
+  ) => { count: number } | void | number;
   onApplyFontSettings: (settings: any) => void;
   onApplyParagraphSettings: (settings: any) => void;
   onApplyStyle: (styleName: string) => void;
@@ -149,7 +161,6 @@ export const AppDialogContainer: React.FC<AppDialogContainerProps> = ({
       )}
       <FindReplaceDialog onFind={onFind} onFindNext={onFindNext} onClearSearch={onClearSearch} onReplace={onReplace} />
       <WordCountDialog />
-      <NativeDesktopModal />
       <PageNumberDialog />
       <FontDialog onApplyFontSettings={onApplyFontSettings} />
       <ParagraphDialog onApplyParagraphSettings={onApplyParagraphSettings} />

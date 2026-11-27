@@ -104,7 +104,7 @@ export const ReviewingPane: React.FC = () => {
   };
 
   return (
-    <div className="w-80 h-full bg-surface-primary border-l border-surface-border flex flex-col z-30 shadow-xl select-none animate-in slide-in-from-right duration-200 text-surface-text">
+    <div className="w-80 h-full bg-surface-primary border-l border-surface-border flex flex-col z-30 shadow-2xl select-none anim-drawer-right text-surface-text">
       {/* Header */}
       <div className="h-10 px-3 border-b border-surface-border bg-surface-secondary flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">

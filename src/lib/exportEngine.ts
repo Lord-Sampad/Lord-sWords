@@ -288,6 +288,7 @@ function flattenBlockElements(nodes: Element[]): Element[] {
       hasCls(node, 'smartart-container') ||
       hasCls(node, 'chart-container') ||
       hasCls(node, 'doc-drawing-wrapper') ||
+      hasCls(node, 'doc-shape-wrapper') ||
       hasCls(node, 'doc-textbox') ||
       node.hasAttribute('data-illustration-type');
 
@@ -1065,6 +1066,7 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
       hasCls(child, 'smartart-container') ||
       hasCls(child, 'chart-container') ||
       hasCls(child, 'doc-drawing-wrapper') ||
+      hasCls(child, 'doc-shape-wrapper') ||
       child.hasAttribute('data-illustration-type') ||
       (tagName === 'img' && (child.getAttribute('alt') || '').startsWith('__ILLUSTRATION__:'));
 
@@ -1073,7 +1075,8 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
         (isEquation ? 'equation' :
          hasCls(child, 'smartart-container') ? 'smartart' :
          hasCls(child, 'chart-container') ? 'chart' :
-         hasCls(child, 'doc-drawing-wrapper') ? 'drawing' : 'smartart')) as 'smartart' | 'chart' | 'drawing' | 'icon' | 'equation';
+         hasCls(child, 'doc-drawing-wrapper') ? 'drawing' :
+         hasCls(child, 'doc-shape-wrapper') ? 'shape' : 'smartart')) as 'smartart' | 'chart' | 'drawing' | 'icon' | 'equation' | 'shape';
 
       const illId = child.getAttribute('data-illustration-id') || (isEquation ? `eq-${Date.now()}` : `ill-${Date.now()}`);
       let illData: any = null;

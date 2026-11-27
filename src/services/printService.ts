@@ -72,6 +72,10 @@ export interface PrintOptions {
   currentPage?: number;
   copies?: number;
   pageNumberPosition?: 'left' | 'center' | 'right';
+  collation?: 'collated' | 'uncollated';
+  pagesPerSheet?: 1 | 2 | 4 | 6;
+  colorMode?: 'color' | 'grayscale';
+  includeComments?: boolean;
 }
 
 function drawWavySquiggle(
@@ -1168,13 +1172,59 @@ export async function printDocument(options: PrintOptions = {}): Promise<boolean
     `);
   }
 
-  const copiesCount = Math.max(1, Math.min(99, options.copies || 1));
-  let allSheets = sheets;
-  if (copiesCount > 1) {
-    allSheets = [];
-    for (let c = 0; c < copiesCount; c++) {
-      allSheets.push(...sheets);
+  // Handle N-up (pages per sheet) composition
+  const pagesPerSheet = options.pagesPerSheet || 1;
+  let finalSheets: string[] = [];
+
+  if (pagesPerSheet === 2) {
+    for (let s = 0; s < sheets.length; s += 2) {
+      const pageA = sheets[s];
+      const pageB = sheets[s + 1] || '';
+      finalSheets.push(`
+        <div class="print-page-sheet print-nup-2" style="position:relative;width:100%;height:100vh;display:flex;flex-direction:${orientation === 'landscape' ? 'row' : 'column'};align-items:center;justify-content:center;gap:12px;padding:16px;box-sizing:border-box;page-break-after:always;break-after:page;page-break-inside:avoid;overflow:hidden;">
+          <div style="flex:1;max-width:100%;max-height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+            ${pageA}
+          </div>
+          ${pageB ? `
+          <div style="flex:1;max-width:100%;max-height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+            ${pageB}
+          </div>` : '<div style="flex:1;"></div>'}
+        </div>
+      `);
     }
+  } else if (pagesPerSheet === 4) {
+    for (let s = 0; s < sheets.length; s += 4) {
+      const chunk = sheets.slice(s, s + 4);
+      finalSheets.push(`
+        <div class="print-page-sheet print-nup-4" style="position:relative;width:100%;height:100vh;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:8px;padding:12px;box-sizing:border-box;page-break-after:always;break-after:page;page-break-inside:avoid;overflow:hidden;">
+          ${chunk.map((item) => `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;">${item}</div>`).join('')}
+          ${Array.from({ length: Math.max(0, 4 - chunk.length) }).map(() => '<div></div>').join('')}
+        </div>
+      `);
+    }
+  } else {
+    finalSheets = sheets;
+  }
+
+  // Handle copies and collation
+  const copiesCount = Math.max(1, Math.min(99, options.copies || 1));
+  let allSheets: string[] = [];
+  if (copiesCount > 1) {
+    if (options.collation === 'uncollated') {
+      // Uncollated: Repeat each sheet copiesCount times
+      for (const sheet of finalSheets) {
+        for (let c = 0; c < copiesCount; c++) {
+          allSheets.push(sheet);
+        }
+      }
+    } else {
+      // Collated (default): Repeat entire document sequence copiesCount times
+      for (let c = 0; c < copiesCount; c++) {
+        allSheets.push(...finalSheets);
+      }
+    }
+  } else {
+    allSheets = finalSheets;
   }
 
   // Create isolated hidden iframe
@@ -1193,7 +1243,22 @@ export async function printDocument(options: PrintOptions = {}): Promise<boolean
     return false;
   }
 
-  const pageSizeRule = pageSize === 'a4' ? 'a4' : pageSize === 'legal' ? 'legal' : 'letter';
+  const pageSizeRule =
+    pageSize === 'a4'
+      ? 'a4'
+      : pageSize === 'legal'
+      ? 'legal'
+      : pageSize === 'executive'
+      ? '7.25in 10.5in'
+      : pageSize === 'a3'
+      ? 'a3'
+      : pageSize === 'b5'
+      ? 'b5'
+      : pageSize === 'a5'
+      ? 'a5'
+      : 'letter';
+
+  const isGrayscale = options.colorMode === 'grayscale';
 
   // Inherit all active style tags and KaTeX/font links from main window
   const headStyles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
@@ -1236,6 +1301,7 @@ export async function printDocument(options: PrintOptions = {}): Promise<boolean
         box-sizing: border-box !important;
         position: relative !important;
         overflow: hidden !important;
+        ${isGrayscale ? '-webkit-filter: grayscale(100%) contrast(105%) !important; filter: grayscale(100%) contrast(105%) !important;' : ''}
       }
       .print-page-sheet:last-child {
         page-break-after: avoid !important;
@@ -1256,6 +1322,7 @@ export async function printDocument(options: PrintOptions = {}): Promise<boolean
       break-after: page;
       page-break-inside: avoid;
       break-inside: avoid;
+      ${isGrayscale ? '-webkit-filter: grayscale(100%) contrast(105%); filter: grayscale(100%) contrast(105%);' : ''}
     }
     .print-page-sheet:last-child {
       page-break-after: avoid;

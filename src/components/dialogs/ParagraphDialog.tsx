@@ -64,8 +64,8 @@ export const ParagraphDialog: React.FC<ParagraphDialogProps> = ({ onApplyParagra
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none animate-in fade-in duration-100 no-print">
-      <div className="bg-dialog-bg text-dialog-text border border-dialog-border rounded-lg shadow-2xl w-full max-w-lg overflow-hidden text-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 select-none anim-fade backdrop-blur-xs no-print">
+      <div className="bg-dialog-bg text-dialog-text border border-dialog-border rounded-lg shadow-2xl w-full max-w-lg overflow-hidden text-xs anim-modal-pop">
         {/* Titlebar */}
         <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-2.5 flex items-center justify-between select-none">
           <div className="flex items-center gap-2">

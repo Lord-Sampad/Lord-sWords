@@ -574,6 +574,10 @@ export class DocxSelectionEngine extends DocxBaseEngine {
         is_code_block: Boolean(block.data.is_code_block),
         list_level: block.data.list_level || 0,
         list_type: block.data.list_type || null,
+        indent_left_inches: block.data.indent_left_twips ? Math.round((block.data.indent_left_twips / 1440) * 10) / 10 : 0,
+        indent_right_inches: block.data.indent_right_twips ? Math.round((block.data.indent_right_twips / 1440) * 10) / 10 : 0,
+        spacing_before_pt: block.data.spacing_before_twips !== undefined ? Math.round(block.data.spacing_before_twips / 20) : 0,
+        spacing_after_pt: block.data.spacing_after_twips !== undefined ? Math.round(block.data.spacing_after_twips / 20) : 8,
       };
     }
 

@@ -19,8 +19,8 @@ export const WordCountDialog: React.FC = () => {
   const lines = Math.max(1, Math.ceil(wordCount / 12));
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 select-none animate-in fade-in duration-100 no-print">
-      <div className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-full max-w-sm overflow-hidden text-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 select-none anim-fade backdrop-blur-xs no-print">
+      <div className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-full max-w-sm overflow-hidden text-xs anim-modal-pop">
         {/* Titlebar */}
         <div className="bg-dialog-header-bg text-dialog-header-text border-b border-dialog-border px-4 py-2.5 flex items-center justify-between select-none">
           <div className="flex items-center gap-2">

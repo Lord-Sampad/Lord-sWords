@@ -1,8 +1,10 @@
 /**
  * templates.ts
  * Microsoft Word-compatible functional templates with structured placeholder controls
- * and clean layout designs (sidebars, banners, tables) without hardcoded dummy data.
+ * and clean layout designs (sidebars, banners, tables) with functional drawing objects (shapes).
  */
+
+import { createDrawingShapeIllustrationHtml } from './shapeLibrary';
 
 export interface DocumentTemplate {
   id: string;
@@ -31,13 +33,38 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     category: 'Business & Reports',
     badge: 'Designed Cover',
     accentColor: '#185ABD',
-    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px;">
+    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px; position: relative;">
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Proposal Sidebar Stripe',
+  width: 28,
+  height: 980,
+  x: 48,
+  y: 36,
+  wrapMode: 'behind',
+  fill: '#185ABD',
+  stroke: 'none',
+  isCoverPageItem: true,
+})}
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'round_rect',
+  shapeName: 'Proposal Organization Badge',
+  width: 150,
+  height: 32,
+  x: 104,
+  y: 64,
+  wrapMode: 'behind',
+  fill: '#EFF6FF',
+  stroke: '#185ABD',
+  strokeWidth: 1.2,
+  isCoverPageItem: true,
+})}
 <table style="width: 100%; border-collapse: collapse; border: none;">
   <tr>
-    <td style="width: 14%; background-color: #185ABD; vertical-align: top; border: none; padding: 20px 8px;">
-      <p style="font-size: 9pt; color: #93C5FD; font-weight: bold; text-align: center; letter-spacing: 2px; margin: 0;">PROPOSAL</p>
+    <td style="width: 12%; vertical-align: top; border: none; padding: 20px 8px;">
+      <p style="font-size: 8.5pt; color: #FFFFFF; font-weight: bold; text-align: center; letter-spacing: 2px; margin: 40px 0 0 0;">PROPOSAL</p>
     </td>
-    <td style="width: 86%; vertical-align: top; border: none; padding: 36px 30px;">
+    <td style="width: 88%; vertical-align: top; border: none; padding: 36px 30px;">
       <p style="font-size: 11pt; color: #185ABD; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 0 16px 0;">[COMPANY / CLIENT NAME]</p>
       <h1 style="font-size: 32pt; font-weight: 800; color: #0F172A; line-height: 1.15; margin: 0 0 12px 0;">[PROPOSAL TITLE]</h1>
       <p style="font-size: 14pt; color: #64748B; font-weight: 500; margin: 0 0 32px 0;">[Strategic Project Proposal &amp; Implementation Plan]</p>
@@ -175,10 +202,34 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     category: 'Business & Reports',
     badge: 'Executive Band',
     accentColor: '#0F766E',
-    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px;">
+    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px; position: relative;">
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Report Header Ribbon',
+  width: 816,
+  height: 120,
+  x: 0,
+  y: 0,
+  wrapMode: 'behind',
+  fill: '#0F766E',
+  stroke: 'none',
+  isCoverPageItem: true,
+})}
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Accent Amber Stripe',
+  width: 816,
+  height: 5,
+  x: 0,
+  y: 120,
+  wrapMode: 'behind',
+  fill: '#F59E0B',
+  stroke: 'none',
+  isCoverPageItem: true,
+})}
 <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px; border: none;">
   <tr>
-    <td style="background-color: #0F766E; padding: 24px 30px; border: none; border-bottom: 4px solid #F59E0B;">
+    <td style="padding: 24px 30px; border: none;">
       <p style="font-size: 10pt; color: #99F6E4; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 0 6px 0;">[ORGANIZATION / PROGRAM OFFICE]</p>
       <h1 style="font-size: 28pt; font-weight: 800; color: #FFFFFF; line-height: 1.15; margin: 0;">[PROJECT NAME] — STATUS REPORT</h1>
       <p style="font-size: 12pt; color: #CCFBF1; margin: 6px 0 0 0;">Reporting Period: [Start Date] – [End Date]</p>
@@ -277,7 +328,18 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     category: 'Letters',
     badge: 'Formal',
     accentColor: '#185ABD',
-    htmlContent: `<table style="width: 100%; border-collapse: collapse; margin-bottom: 24px; border: none;">
+    htmlContent: `${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Letterhead Accent Stripe',
+  width: 672,
+  height: 4,
+  x: 72,
+  y: 36,
+  wrapMode: 'behind',
+  fill: '#185ABD',
+  stroke: 'none',
+})}
+<table style="width: 100%; border-collapse: collapse; margin-bottom: 24px; border: none;">
   <tr>
     <td style="width: 60%; vertical-align: top; border: none;">
       <h1 style="font-size: 20pt; font-weight: 800; color: #185ABD; margin: 0 0 4px 0; letter-spacing: -0.5px;">[YOUR COMPANY NAME]</h1>
@@ -585,7 +647,18 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     category: 'Invoices & Billing',
     badge: 'Finance',
     accentColor: '#166534',
-    htmlContent: `<table style="width: 100%; border-collapse: collapse; margin-bottom: 24px; border: none;">
+    htmlContent: `${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Invoice Header Ribbon',
+  width: 672,
+  height: 6,
+  x: 72,
+  y: 36,
+  wrapMode: 'behind',
+  fill: '#166534',
+  stroke: 'none',
+})}
+<table style="width: 100%; border-collapse: collapse; margin-bottom: 24px; border: none;">
   <tr>
     <td style="width: 60%; vertical-align: top; border: none;">
       <h1 style="font-size: 22pt; font-weight: 800; color: #166534; margin: 0 0 4px 0;">[YOUR COMPANY NAME]</h1>

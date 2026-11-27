@@ -65,8 +65,15 @@ export class NativeDocxEngine extends DocxReferenceEngine {
   private activeSearchIndex: number = -1;
   private currentSearchQuery: string = '';
   private currentMatchCase: boolean = false;
+  private currentWholeWord: boolean = false;
+  private currentUseWildcards: boolean = false;
 
-  public searchDocument(query: string, matchCase: boolean = false): SearchResultInfo {
+  public searchDocument(
+    query: string,
+    matchCase: boolean = false,
+    wholeWord: boolean = false,
+    useWildcards: boolean = false
+  ): SearchResultInfo {
     if (!query || !query.trim()) {
       this.clearSearchHighlights();
       return { total: 0, activeIndex: -1, matches: [] };
@@ -74,7 +81,31 @@ export class NativeDocxEngine extends DocxReferenceEngine {
 
     this.currentSearchQuery = query;
     this.currentMatchCase = matchCase;
-    const q = matchCase ? query : query.toLowerCase();
+    this.currentWholeWord = wholeWord;
+    this.currentUseWildcards = useWildcards;
+
+    let pattern = query;
+    if (useWildcards) {
+      try {
+        new RegExp(pattern);
+      } catch (_) {
+        pattern = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+      }
+    } else {
+      pattern = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    if (wholeWord) {
+      pattern = `\\b(?:${pattern})\\b`;
+    }
+
+    let regex: RegExp;
+    try {
+      regex = new RegExp(pattern, matchCase ? 'g' : 'gi');
+    } catch (_) {
+      regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'g' : 'gi');
+    }
+
     const matches: SearchMatchHighlight[] = [];
     let matchIdx = 0;
 
@@ -82,14 +113,17 @@ export class NativeDocxEngine extends DocxReferenceEngine {
       const page = this.pages[pIdx];
       for (const item of page.items) {
         if (item.type !== 'Text' || !item.text) continue;
-        const textToSearch = matchCase ? item.text : item.text.toLowerCase();
-        let searchFrom = 0;
-        while (searchFrom < textToSearch.length) {
-          const idx = textToSearch.indexOf(q, searchFrom);
-          if (idx === -1) break;
+        regex.lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = regex.exec(item.text)) !== null) {
+          const idx = match.index;
+          const matchText = match[0];
+          if (matchText.length === 0) {
+            regex.lastIndex++;
+            continue;
+          }
 
           const beforeText = item.text.slice(0, idx);
-          const matchText = item.text.slice(idx, idx + query.length);
           const fontPt = pxToPt(item.font_size_px);
           const offsetX = measureText(beforeText, item.font_family, fontPt, item.bold, item.italic);
           const matchW = measureText(matchText, item.font_family, fontPt, item.bold, item.italic);
@@ -105,11 +139,9 @@ export class NativeDocxEngine extends DocxReferenceEngine {
             block_idx: item.block_idx,
             run_idx: item.run_idx,
             char_start: (item.char_start || 0) + idx,
-            length: query.length,
+            length: matchText.length,
             table_cell: item.table_cell,
           });
-
-          searchFrom = idx + Math.max(1, query.length);
         }
       }
     }
@@ -163,7 +195,12 @@ export class NativeDocxEngine extends DocxReferenceEngine {
   public findNextMatch(forward: boolean = true): { total: number; activeIndex: number; activeMatch?: SearchMatchHighlight; caret?: CaretRect } {
     if (this.searchMatches.length === 0) {
       if (this.currentSearchQuery) {
-        const res = this.searchDocument(this.currentSearchQuery, this.currentMatchCase);
+        const res = this.searchDocument(
+          this.currentSearchQuery,
+          this.currentMatchCase,
+          this.currentWholeWord,
+          this.currentUseWildcards
+        );
         return { total: res.total, activeIndex: res.activeIndex, activeMatch: res.matches[res.activeIndex], caret: res.caret };
       }
       return { total: 0, activeIndex: -1 };
@@ -190,6 +227,9 @@ export class NativeDocxEngine extends DocxReferenceEngine {
     this.searchMatches = [];
     this.activeSearchIndex = -1;
     this.currentSearchQuery = '';
+    this.currentMatchCase = false;
+    this.currentWholeWord = false;
+    this.currentUseWildcards = false;
   }
 
   public getSearchHighlights(): SearchMatchHighlight[] {
@@ -200,14 +240,26 @@ export class NativeDocxEngine extends DocxReferenceEngine {
     return this.activeSearchIndex;
   }
 
-  public findText(query: string, matchCase: boolean = false, forward: boolean = true): { found: boolean; caret?: CaretRect; total?: number; activeIndex?: number } {
+  public findText(
+    query: string,
+    matchCase: boolean = false,
+    forward: boolean = true,
+    wholeWord: boolean = false,
+    useWildcards: boolean = false
+  ): { found: boolean; caret?: CaretRect; total?: number; activeIndex?: number } {
     if (!query) {
       this.clearSearchHighlights();
       return { found: false, total: 0, activeIndex: -1 };
     }
 
-    if (query !== this.currentSearchQuery || matchCase !== this.currentMatchCase || this.searchMatches.length === 0) {
-      const res = this.searchDocument(query, matchCase);
+    if (
+      query !== this.currentSearchQuery ||
+      matchCase !== this.currentMatchCase ||
+      wholeWord !== this.currentWholeWord ||
+      useWildcards !== this.currentUseWildcards ||
+      this.searchMatches.length === 0
+    ) {
+      const res = this.searchDocument(query, matchCase, wholeWord, useWildcards);
       if (res.total > 0) {
         if (!forward && res.total > 1) {
           this.findNextMatch(false);
@@ -226,21 +278,54 @@ export class NativeDocxEngine extends DocxReferenceEngine {
     };
   }
 
-  public replaceText(findText: string, replaceText: string, replaceAll: boolean = false, matchCase: boolean = false): { count: number; pages: PageDisplayList[] } {
+  public replaceText(
+    findText: string,
+    replaceText: string,
+    replaceAll: boolean = false,
+    matchCase: boolean = false,
+    wholeWord: boolean = false,
+    useWildcards: boolean = false
+  ): { count: number; pages: PageDisplayList[] } {
     if (!findText) return { count: 0, pages: this.pages };
     this.pushUndoSnapshot(replaceAll ? 'Replace All' : 'Replace Text');
 
     let count = 0;
-    const flags = matchCase ? (replaceAll ? 'g' : '') : (replaceAll ? 'gi' : 'i');
-    const escaped = findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(escaped, flags);
+    let pattern = findText;
+    if (useWildcards) {
+      try {
+        new RegExp(pattern);
+      } catch (_) {
+        pattern = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+      }
+    } else {
+      pattern = findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    if (wholeWord) {
+      pattern = `\\b(?:${pattern})\\b`;
+    }
+
+    let regex: RegExp;
+    try {
+      regex = new RegExp(pattern, matchCase ? (replaceAll ? 'g' : '') : (replaceAll ? 'gi' : 'i'));
+    } catch (_) {
+      regex = new RegExp(
+        findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+        matchCase ? (replaceAll ? 'g' : '') : (replaceAll ? 'gi' : 'i')
+      );
+    }
+
+    const countRegex = new RegExp(pattern, matchCase ? 'g' : 'gi');
 
     const replaceInParagraph = (p: Paragraph): boolean => {
       let replaced = false;
       for (const run of p.runs) {
         if (regex.test(run.text)) {
+          const runMatches = run.text.match(countRegex);
+          if (runMatches) {
+            count += replaceAll ? runMatches.length : 1;
+          }
           run.text = run.text.replace(regex, replaceText);
-          count++;
           replaced = true;
           if (!replaceAll) return true;
         }
@@ -263,22 +348,23 @@ export class NativeDocxEngine extends DocxReferenceEngine {
         }
       }
       this.refreshLayout();
-      this.searchDocument(findText, matchCase);
+      this.searchDocument(findText, matchCase, wholeWord, useWildcards);
     } else {
       const selText = this.getSelectedText();
-      const isMatch = matchCase ? selText === findText : selText.toLowerCase() === findText.toLowerCase();
+      const testRegex = new RegExp(`^${pattern}$`, matchCase ? '' : 'i');
+      const isMatch = testRegex.test(selText);
       if (isMatch) {
         this.insertText(replaceText);
         count = 1;
       } else {
-        const found = this.findText(findText, matchCase, true);
+        const found = this.findText(findText, matchCase, true, wholeWord, useWildcards);
         if (found.found) {
           this.insertText(replaceText);
           count = 1;
         }
       }
       this.refreshLayout();
-      this.searchDocument(findText, matchCase);
+      this.searchDocument(findText, matchCase, wholeWord, useWildcards);
     }
 
     return { count, pages: this.pages };

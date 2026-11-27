@@ -592,19 +592,28 @@ export default function App() {
   };
 
   // Find & Replace Handlers
-  const handleFind = useCallback((query: string, matchCase: boolean, forward: boolean = true) => {
-    if (!query) {
-      canvasRef.current?.clearSearch?.();
-      return;
-    }
-    if (canvasRef.current?.findText) {
-      canvasRef.current.findText(query, matchCase, forward);
-    } else if (typeof window !== 'undefined' && 'find' in window) {
-      // Browser native window.find
-      // @ts-ignore
-      window.find(query, matchCase, false, true, false, false, false);
-    }
-  }, []);
+  const handleFind = useCallback(
+    (
+      query: string,
+      matchCase: boolean,
+      forward: boolean = true,
+      wholeWord: boolean = false,
+      useWildcards: boolean = false
+    ) => {
+      if (!query) {
+        canvasRef.current?.clearSearch?.();
+        return;
+      }
+      if (canvasRef.current?.findText) {
+        canvasRef.current.findText(query, matchCase, forward, wholeWord, useWildcards);
+      } else if (typeof window !== 'undefined' && 'find' in window) {
+        // Browser native window.find
+        // @ts-ignore
+        window.find(query, matchCase, false, true, wholeWord, false, false);
+      }
+    },
+    []
+  );
 
   const handleFindNext = useCallback((forward: boolean = true) => {
     if (canvasRef.current?.findNext) {
@@ -616,28 +625,51 @@ export default function App() {
     canvasRef.current?.clearSearch?.();
   }, []);
 
-  const handleReplace = useCallback((findText: string, replaceText: string, replaceAll: boolean, matchCase: boolean) => {
-    if (!findText) return;
+  const handleReplace = useCallback(
+    (
+      findText: string,
+      replaceText: string,
+      replaceAll: boolean,
+      matchCase: boolean,
+      wholeWord: boolean = false,
+      useWildcards: boolean = false
+    ): { count: number } => {
+      if (!findText) return { count: 0 };
 
-    if (canvasRef.current?.replaceText) {
-      canvasRef.current.replaceText(findText, replaceText, replaceAll, matchCase);
-    } else if (replaceAll) {
-      const flags = matchCase ? 'g' : 'gi';
-      const escaped = findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(escaped, flags);
-      const docContent = useDocumentStore.getState().content;
-      const newContent = docContent.replace(regex, replaceText);
-      setContent(newContent);
-    } else {
-      // Replace single instance
-      const flags = matchCase ? '' : 'i';
-      const escaped = findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(escaped, flags);
-      const docContent = useDocumentStore.getState().content;
-      const newContent = docContent.replace(regex, replaceText);
-      setContent(newContent);
-    }
-  }, [setContent]);
+      if (canvasRef.current?.replaceText) {
+        const res = canvasRef.current.replaceText(findText, replaceText, replaceAll, matchCase, wholeWord, useWildcards);
+        return typeof res === 'object' && res !== null && 'count' in res ? res : { count: Number(res) || 0 };
+      } else {
+        let pattern = findText;
+        if (useWildcards) {
+          try {
+            new RegExp(pattern);
+          } catch (_) {
+            pattern = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+          }
+        } else {
+          pattern = findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        }
+        if (wholeWord) {
+          pattern = `\\b(?:${pattern})\\b`;
+        }
+        const flags = matchCase ? (replaceAll ? 'g' : '') : (replaceAll ? 'gi' : 'i');
+        const regex = new RegExp(pattern, flags);
+        const docContent = useDocumentStore.getState().content;
+        let count = 0;
+        if (replaceAll) {
+          const matches = docContent.match(new RegExp(pattern, matchCase ? 'g' : 'gi'));
+          count = matches ? matches.length : 0;
+        } else {
+          count = regex.test(docContent) ? 1 : 0;
+        }
+        const newContent = docContent.replace(regex, replaceText);
+        setContent(newContent);
+        return { count };
+      }
+    },
+    [setContent]
+  );
 
   const handleInsertHtml = (html: string) => {
     if (html.includes('doc-drawing-wrapper') || html.includes('Drawing Canvas')) {
@@ -726,7 +758,11 @@ export default function App() {
   };
 
   const handleInsertShape = (shapeId: string, options?: any) => {
-    canvasRef.current?.insertShape?.(shapeId, options);
+    if (options && (options.x !== undefined || options.y !== undefined || options.width !== undefined)) {
+      canvasRef.current?.insertShape?.(shapeId, options);
+    } else {
+      useDocumentStore.getState().setPendingShapeToDraw(shapeId);
+    }
   };
 
   const handleInsertIcon = (svgHtml: string) => {
@@ -1093,8 +1129,8 @@ export default function App() {
           {isReviewingPaneOpen && <ReviewingPane />}
         </Suspense>
 
-        {/* Right Collapsible Documents & Outline Sidebar */}
-        {!isReadMode && <DocumentTabsSidebar />}
+        {/* Right Collapsible Documents & Outline Sidebar (hidden when Copilot is open) */}
+        {!isReadMode && !isCopilotOpen && <DocumentTabsSidebar />}
       </div>
 
       {/* 5. Office 365 Status Bar */}

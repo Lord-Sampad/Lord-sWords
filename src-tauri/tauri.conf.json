@@ -1,8 +1,8 @@
 {
   "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-cli/schema.json",
-  "productName": "Lord's Word",
+  "productName": "Signet Word",
   "version": "1.0.0",
-  "identifier": "com.lordsword.app",
+  "identifier": "com.signetword.app",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:3000",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Lord's Word",
+        "title": "Signet Word",
         "width": 1280,
         "height": 840,
         "minWidth": 900,
@@ -29,7 +29,7 @@
       },
       {
         "label": "splashscreen",
-        "title": "Lord's Word",
+        "title": "Signet Word",
         "url": "splashscreen.html",
         "width": 580,
         "height": 324,
@@ -59,20 +59,20 @@
     "fileAssociations": [
       {
         "ext": ["docx"],
-        "name": "Lord's Word Document",
-        "description": "Lord's Word Document",
+        "name": "Signet Word Document",
+        "description": "Signet Word Document",
         "role": "Editor"
       },
       {
         "ext": ["odt"],
-        "name": "Lord's Word OpenDocument Text",
-        "description": "Lord's Word OpenDocument Text",
+        "name": "Signet Word OpenDocument Text",
+        "description": "Signet Word OpenDocument Text",
         "role": "Editor"
       },
       {
         "ext": ["dotx"],
-        "name": "Lord's Word Template",
-        "description": "Lord's Word Template",
+        "name": "Signet Word Template",
+        "description": "Signet Word Template",
         "role": "Editor"
       }
     ],
@@ -81,7 +81,14 @@
       "digestAlgorithm": "sha256",
       "timestampUrl": "",
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "perMachine",
+        "languages": ["English"],
+        "displayLanguageSelector": false,
+        "startMenuFolder": "Signet Word",
+        "installerHooks": "installer/signet_word.nsh",
+        "compression": "lzma",
+        "headerImage": "installer/banner.bmp",
+        "sidebarImage": "installer/dialog.bmp"
       },
       "wix": {
         "language": "en-US"

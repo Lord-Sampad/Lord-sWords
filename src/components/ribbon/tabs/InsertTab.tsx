@@ -132,7 +132,8 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
       activeTabId: newDocId,
     }));
     try {
-      TauriDocxService.loadHtml(newContent, metadata.title || 'Document');
+      const updated = TauriDocxService.loadHtml(newContent, metadata.title || 'Document');
+      window.dispatchEvent(new CustomEvent('docx-pages-updated', { detail: { pages: updated } }));
     } catch {}
     closeAllMenus();
   };
@@ -147,7 +148,8 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
       activeTabId: newDocId,
     }));
     try {
-      TauriDocxService.loadHtml(newContent, metadata.title || 'Document');
+      const updated = TauriDocxService.loadHtml(newContent, metadata.title || 'Document');
+      window.dispatchEvent(new CustomEvent('docx-pages-updated', { detail: { pages: updated } }));
     } catch {}
     closeAllMenus();
   };

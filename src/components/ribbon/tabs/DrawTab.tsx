@@ -14,6 +14,10 @@ import {
   Palette,
   X,
   PenTool,
+  PaintBucket,
+  Layers,
+  Combine,
+  Split,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -107,6 +111,12 @@ export const DrawTab: React.FC<DrawTabProps> = ({
     currentPage,
     activeIllustrationId,
     setActiveIllustrationId,
+    selectedIllustrationIds,
+    groupSelectedShapes,
+    ungroupSelectedShape,
+    mergeSelectedShapes,
+    setShapeFillColor,
+    setShapeStrokeColor,
     isShapeEditPointsActive,
     setShapeEditPointsActive,
     toggleShapeEditPoints,
@@ -147,6 +157,12 @@ export const DrawTab: React.FC<DrawTabProps> = ({
       currentPage: s.currentPage,
       activeIllustrationId: s.activeIllustrationId,
       setActiveIllustrationId: s.setActiveIllustrationId,
+      selectedIllustrationIds: s.selectedIllustrationIds,
+      groupSelectedShapes: s.groupSelectedShapes,
+      ungroupSelectedShape: s.ungroupSelectedShape,
+      mergeSelectedShapes: s.mergeSelectedShapes,
+      setShapeFillColor: s.setShapeFillColor,
+      setShapeStrokeColor: s.setShapeStrokeColor,
       isShapeEditPointsActive: s.isShapeEditPointsActive,
       setShapeEditPointsActive: s.setShapeEditPointsActive,
       toggleShapeEditPoints: s.toggleShapeEditPoints,
@@ -174,6 +190,17 @@ export const DrawTab: React.FC<DrawTabProps> = ({
   const showInkToTextPopover = activeMenu === 'drawInkToText';
   const showQuickColorMenu = activeMenu === 'drawQuickColorMenu';
   const showQuickThicknessMenu = activeMenu === 'drawQuickThicknessMenu';
+  const showShapeFillMenu = activeMenu === 'drawShapeFillMenu';
+  const showShapeOutlineMenu = activeMenu === 'drawShapeOutlineMenu';
+  const showMergeShapesMenu = activeMenu === 'drawMergeShapesMenu';
+
+  const eng = TauriDocxService.getEngine();
+  const activeIll = activeIllustrationId ? eng.getIllustration(activeIllustrationId) : undefined;
+  const isCurrentGroup = Boolean(
+    activeIll?.data?.isGroup ||
+    activeIll?.data?.kind === 'group' ||
+    (activeIll?.data?.kind === 'merged' && activeIll?.data?.sourceChildren)
+  );
 
   const penColors = [
     '#000000',
@@ -297,7 +324,7 @@ export const DrawTab: React.FC<DrawTabProps> = ({
     if (onInsertShape) {
       onInsertShape(shapeId);
     } else {
-      insertShape(shapeId);
+      useDocumentStore.getState().setPendingShapeToDraw(shapeId);
     }
     setShapeGalleryMode('insert');
     closeAllMenus();
@@ -1356,7 +1383,7 @@ export const DrawTab: React.FC<DrawTabProps> = ({
                     width: Math.max(48, Math.round(bounds.width)),
                     height: Math.max(32, Math.round(bounds.height)),
                     stroke: firstColor,
-                    fill: `${firstColor}22`,
+                    fill: 'none',
                     wrapMode: 'in_front',
                   });
                   deleteDrawnStrokes(selected.map((s) => s.id));
@@ -1555,6 +1582,321 @@ export const DrawTab: React.FC<DrawTabProps> = ({
         </div>
         <span className="text-[10px] text-slate-400 dark:text-ribbon-text-muted font-normal mt-auto text-center pb-0.5">
           Insert Shapes
+        </span>
+      </div>
+
+      {/* ======================================================== */}
+      {/* GROUP 6: SHAPE FORMAT (Shape Fill, Outline, Merge, Group) */}
+      {/* ======================================================== */}
+      <div className="flex flex-col items-center justify-between h-full px-2 border-r border-[#E1DFDD] dark:border-ribbon-border shrink-0 relative">
+        <div className="flex items-center gap-1.5 h-[68px] py-0.5">
+          {/* Shape Fill Button with Palette Dropdown */}
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleMenu('drawShapeFillMenu');
+              }}
+              className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded border transition cursor-pointer select-none ${
+                showShapeFillMenu
+                  ? 'bg-[#E5F1FB] dark:bg-ribbon-btn-active border-[#70B0E0] dark:border-blue-500 text-[#0078D4] dark:text-blue-300 shadow-xs'
+                  : 'hover:bg-slate-100 dark:hover:bg-ribbon-btn-hover border-transparent text-slate-700 dark:text-ribbon-text'
+              }`}
+              title="Shape Fill (Fill selected shape with solid color, or outline only)"
+            >
+              <div className="flex flex-col items-center justify-center w-7 h-7 relative">
+                <PaintBucket className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                <span
+                  className="w-5 h-1 rounded-full mt-0.5 border border-slate-300 dark:border-slate-600"
+                  style={{ backgroundColor: activeIll?.data?.fill && activeIll.data.fill !== 'none' ? activeIll.data.fill : 'transparent' }}
+                />
+              </div>
+              <div className="flex items-center gap-0.5 mt-0.5">
+                <span className="text-[10px] leading-tight text-center">Shape Fill</span>
+                <ChevronDown className="w-2.5 h-2.5 text-slate-500 dark:text-slate-400" />
+              </div>
+            </button>
+
+            {showShapeFillMenu && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute top-full left-0 mt-1 bg-white dark:bg-surface-primary border border-slate-300 dark:border-surface-border rounded-lg shadow-2xl p-2.5 z-50 w-52 font-sans text-slate-800 dark:text-surface-text animate-in fade-in duration-100"
+              >
+                <button
+                  onClick={() => {
+                    setShapeFillColor('none');
+                    closeAllMenus();
+                  }}
+                  className="w-full text-left px-2 py-1 mb-2 rounded hover:bg-slate-100 dark:hover:bg-surface-hover flex items-center justify-between text-xs"
+                >
+                  <span className="font-medium">No Fill (Outline only)</span>
+                  {(!activeIll?.data?.fill || activeIll?.data?.fill === 'none') && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                </button>
+
+                <div className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1 px-1">
+                  Standard Colors
+                </div>
+                <div className="grid grid-cols-5 gap-1 mb-2.5 px-1">
+                  {['#FFFFFF', '#000000', '#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47', '#C00000', '#7030A0'].map((c) => (
+                    <button
+                      key={c}
+                      onClick={() => {
+                        setShapeFillColor(c);
+                        closeAllMenus();
+                      }}
+                      className="w-7 h-7 rounded border border-slate-300 dark:border-slate-600 hover:scale-110 transition cursor-pointer"
+                      style={{ backgroundColor: c }}
+                      title={c}
+                    />
+                  ))}
+                </div>
+
+                <div className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1 px-1">
+                  Theme Palette
+                </div>
+                <div className="grid grid-cols-5 gap-1 mb-2 px-1">
+                  {['#F2F2F2', '#D9E1F2', '#FCE4D6', '#FFF2CC', '#E2EFDA', '#D9D9D9', '#B4C6E7', '#F8CBAD', '#FFE699', '#C6E0B4'].map((c) => (
+                    <button
+                      key={c}
+                      onClick={() => {
+                        setShapeFillColor(c);
+                        closeAllMenus();
+                      }}
+                      className="w-7 h-7 rounded border border-slate-300 dark:border-slate-600 hover:scale-110 transition cursor-pointer"
+                      style={{ backgroundColor: c }}
+                      title={c}
+                    />
+                  ))}
+                </div>
+
+                <label className="flex items-center justify-between text-xs px-2 py-1.5 rounded hover:bg-slate-100 dark:hover:bg-surface-hover cursor-pointer relative overflow-hidden">
+                  <span>More Fill Colors...</span>
+                  <input
+                    type="color"
+                    defaultValue={activeIll?.data?.fill && activeIll.data.fill !== 'none' ? activeIll.data.fill : '#4472C4'}
+                    onChange={(e) => {
+                      setShapeFillColor(e.target.value);
+                    }}
+                    className="w-6 h-6 cursor-pointer opacity-0 absolute right-1"
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+
+          {/* Shape Outline Button with Palette Dropdown */}
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleMenu('drawShapeOutlineMenu');
+              }}
+              className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded border transition cursor-pointer select-none ${
+                showShapeOutlineMenu
+                  ? 'bg-[#E5F1FB] dark:bg-ribbon-btn-active border-[#70B0E0] dark:border-blue-500 text-[#0078D4] dark:text-blue-300 shadow-xs'
+                  : 'hover:bg-slate-100 dark:hover:bg-ribbon-btn-hover border-transparent text-slate-700 dark:text-ribbon-text'
+              }`}
+              title="Shape Outline (Outline color & stroke weight)"
+            >
+              <div className="flex flex-col items-center justify-center w-7 h-7 relative">
+                <Square className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                <span
+                  className="w-5 h-1 rounded-full mt-0.5 border border-slate-300 dark:border-slate-600"
+                  style={{ backgroundColor: activeIll?.data?.stroke || '#0078D4' }}
+                />
+              </div>
+              <div className="flex items-center gap-0.5 mt-0.5">
+                <span className="text-[10px] leading-tight text-center">Outline</span>
+                <ChevronDown className="w-2.5 h-2.5 text-slate-500 dark:text-slate-400" />
+              </div>
+            </button>
+
+            {showShapeOutlineMenu && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute top-full left-0 mt-1 bg-white dark:bg-surface-primary border border-slate-300 dark:border-surface-border rounded-lg shadow-2xl p-2.5 z-50 w-52 font-sans text-slate-800 dark:text-surface-text animate-in fade-in duration-100"
+              >
+                <button
+                  onClick={() => {
+                    setShapeStrokeColor('none');
+                    closeAllMenus();
+                  }}
+                  className="w-full text-left px-2 py-1 mb-2 rounded hover:bg-slate-100 dark:hover:bg-surface-hover flex items-center justify-between text-xs"
+                >
+                  <span className="font-medium">No Outline</span>
+                  {activeIll?.data?.stroke === 'none' && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                </button>
+
+                <div className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1 px-1">
+                  Outline Colors
+                </div>
+                <div className="grid grid-cols-5 gap-1 mb-2.5 px-1">
+                  {['#000000', '#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47', '#C00000', '#7030A0', '#FFFFFF'].map((c) => (
+                    <button
+                      key={c}
+                      onClick={() => {
+                        setShapeStrokeColor(c);
+                        closeAllMenus();
+                      }}
+                      className="w-7 h-7 rounded border border-slate-300 dark:border-slate-600 hover:scale-110 transition cursor-pointer"
+                      style={{ backgroundColor: c }}
+                      title={c}
+                    />
+                  ))}
+                </div>
+
+                <div className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1 px-1">
+                  Stroke Weight
+                </div>
+                <div className="flex flex-col gap-0.5 px-1 mb-1">
+                  {[0.5, 1, 1.5, 2, 3, 4.5, 6].map((w) => (
+                    <button
+                      key={w}
+                      onClick={() => {
+                        setShapeStrokeColor(activeIll?.data?.stroke || '#0078D4', w);
+                        closeAllMenus();
+                      }}
+                      className="flex items-center justify-between px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-surface-hover text-xs cursor-pointer"
+                    >
+                      <span>{w} pt</span>
+                      <div
+                        className="bg-slate-700 dark:bg-slate-300 rounded-full"
+                        style={{ width: 60, height: Math.max(1, Math.min(6, w)) }}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Merge Shapes Dropdown */}
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                if (selectedIllustrationIds.length < 2) {
+                  showMessageBox({
+                    title: 'Merge Shapes',
+                    message: 'Please select 2 or more shapes (Hold Shift or Ctrl and click each shape) to merge them.',
+                    type: 'info',
+                  });
+                  return;
+                }
+                toggleMenu('drawMergeShapesMenu');
+              }}
+              className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded border transition cursor-pointer select-none ${
+                showMergeShapesMenu
+                  ? 'bg-[#E5F1FB] dark:bg-ribbon-btn-active border-[#70B0E0] dark:border-blue-500 text-[#0078D4] dark:text-blue-300 shadow-xs'
+                  : selectedIllustrationIds.length >= 2
+                  ? 'hover:bg-slate-100 dark:hover:bg-ribbon-btn-hover border-transparent text-blue-600 dark:text-blue-400'
+                  : 'hover:bg-slate-50 dark:hover:bg-ribbon-btn-hover border-transparent text-slate-400 dark:text-slate-500 opacity-60'
+              }`}
+              title={
+                selectedIllustrationIds.length >= 2
+                  ? `Merge ${selectedIllustrationIds.length} selected shapes`
+                  : 'Merge Shapes (Select 2 or more shapes to combine geometry)'
+              }
+            >
+              <div className="flex items-center justify-center w-7 h-7 relative">
+                <Combine className="w-5 h-5" />
+              </div>
+              <div className="flex items-center gap-0.5 mt-0.5">
+                <span className="text-[10px] leading-tight text-center">Merge</span>
+                <ChevronDown className="w-2.5 h-2.5" />
+              </div>
+            </button>
+
+            {showMergeShapesMenu && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute top-full left-0 mt-1 bg-white dark:bg-surface-primary border border-slate-300 dark:border-surface-border rounded-lg shadow-2xl py-1 z-50 min-w-[200px] text-xs text-slate-800 dark:text-surface-text animate-in fade-in duration-100"
+              >
+                <button
+                  onClick={() => {
+                    mergeSelectedShapes('union');
+                    closeAllMenus();
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-surface-hover flex flex-col cursor-pointer"
+                >
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">Union</span>
+                  <span className="text-[10px] text-slate-400">Merge into one unified shape</span>
+                </button>
+                <button
+                  onClick={() => {
+                    mergeSelectedShapes('combine');
+                    closeAllMenus();
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-surface-hover flex flex-col cursor-pointer"
+                >
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">Combine</span>
+                  <span className="text-[10px] text-slate-400">Exclude overlapping regions</span>
+                </button>
+                <button
+                  onClick={() => {
+                    mergeSelectedShapes('intersect');
+                    closeAllMenus();
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-surface-hover flex flex-col cursor-pointer"
+                >
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">Intersect</span>
+                  <span className="text-[10px] text-slate-400">Retain only overlapping area</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Group / Ungroup Button */}
+          <div>
+            {isCurrentGroup ? (
+              <button
+                onClick={() => {
+                  ungroupSelectedShape(activeIllustrationId || undefined);
+                  closeAllMenus();
+                }}
+                className="flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-amber-50 dark:hover:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-400 transition cursor-pointer select-none"
+                title="Ungroup into individual shapes"
+              >
+                <div className="flex items-center justify-center w-7 h-7 relative">
+                  <Split className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                </div>
+                <span className="text-[10px] leading-tight text-center mt-0.5">Ungroup</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  if (selectedIllustrationIds.length < 2) {
+                    showMessageBox({
+                      title: 'Group Shapes',
+                      message: 'Please select 2 or more shapes (Hold Shift or Ctrl and click each shape) to group them.',
+                      type: 'info',
+                    });
+                    return;
+                  }
+                  groupSelectedShapes();
+                  closeAllMenus();
+                }}
+                className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded border transition cursor-pointer select-none ${
+                  selectedIllustrationIds.length >= 2
+                    ? 'hover:bg-blue-50 dark:hover:bg-blue-950/40 border-blue-400 dark:border-blue-600 text-blue-600 dark:text-blue-400'
+                    : 'hover:bg-slate-50 dark:hover:bg-ribbon-btn-hover border-transparent text-slate-400 dark:text-slate-500 opacity-60'
+                }`}
+                title={
+                  selectedIllustrationIds.length >= 2
+                    ? `Group ${selectedIllustrationIds.length} shapes together`
+                    : 'Group Shapes (Select 2 or more shapes to group together)'
+                }
+              >
+                <div className="flex items-center justify-center w-7 h-7 relative">
+                  <Layers className="w-5 h-5" />
+                </div>
+                <span className="text-[10px] leading-tight text-center mt-0.5">Group</span>
+              </button>
+            )}
+          </div>
+        </div>
+        <span className="text-[10px] text-slate-400 dark:text-ribbon-text-muted font-normal mt-auto text-center pb-0.5">
+          Shape Format
         </span>
       </div>
 

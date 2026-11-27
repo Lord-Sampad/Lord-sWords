@@ -18,16 +18,139 @@ import {
   LineNumbersRibbonIcon,
   HyphenationRibbonIcon,
   SelectionPaneRibbonIcon,
-  AlignRibbonIcon,
   GroupRibbonIcon,
   RotateRibbonIcon,
-  PositionRibbonIcon,
-  WrapTextRibbonIcon,
   IndentLeftIcon,
   IndentRightIcon,
   SpacingBeforeIcon,
   SpacingAfterIcon,
+  LayoutWrappingRibbonIcon,
+  LayoutBringForwardRibbonIcon,
+  LayoutSendBackwardRibbonIcon,
+  LayoutAlignRibbonIcon,
 } from '../../icons';
+
+const RibbonDropdownChevron: React.FC = () => (
+  <svg width="7" height="4" viewBox="0 0 7 4" fill="none" className="shrink-0 text-slate-500 dark:text-slate-400">
+    <path d="M1 1L3.5 3L6 1" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+interface ParagraphInputBoxProps {
+  value: number;
+  unit: string;
+  step: number;
+  min: number;
+  max: number;
+  decimals: number;
+  onChange: (val: number) => void;
+  titleIncrement?: string;
+  titleDecrement?: string;
+}
+
+const ParagraphInputBox: React.FC<ParagraphInputBoxProps> = ({
+  value,
+  unit,
+  step,
+  min,
+  max,
+  decimals,
+  onChange,
+  titleIncrement,
+  titleDecrement,
+}) => {
+  const [text, setText] = useState<string>(() => `${value}${unit}`);
+  const [isFocused, setIsFocused] = useState(false);
+
+  React.useEffect(() => {
+    if (!isFocused) {
+      setText(`${value}${unit}`);
+    }
+  }, [value, unit, isFocused]);
+
+  const commitValue = (raw: string) => {
+    const cleaned = raw.replace(/[^\d.-]/g, '');
+    let parsed = parseFloat(cleaned);
+    if (isNaN(parsed)) {
+      parsed = value;
+    }
+    const clamped = Math.max(min, Math.min(max, parsed));
+    const factor = Math.pow(10, decimals);
+    const rounded = Math.round(clamped * factor) / factor;
+    onChange(rounded);
+    setText(`${rounded}${unit}`);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      commitValue(text);
+      (e.target as HTMLInputElement).blur();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = Math.min(max, Math.round((value + step) * Math.pow(10, decimals)) / Math.pow(10, decimals));
+      onChange(next);
+      setText(`${next}${unit}`);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      const next = Math.max(min, Math.round((value - step) * Math.pow(10, decimals)) / Math.pow(10, decimals));
+      onChange(next);
+      setText(`${next}${unit}`);
+    }
+  };
+
+  const stepUp = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const next = Math.min(max, Math.round((value + step) * Math.pow(10, decimals)) / Math.pow(10, decimals));
+    onChange(next);
+    setText(`${next}${unit}`);
+  };
+
+  const stepDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const next = Math.max(min, Math.round((value - step) * Math.pow(10, decimals)) / Math.pow(10, decimals));
+    onChange(next);
+    setText(`${next}${unit}`);
+  };
+
+  return (
+    <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#2A2A2A] px-1 py-0.5 shadow-2xs w-[82px] justify-between focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-400">
+      <input
+        type="text"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onFocus={() => setIsFocused(true)}
+        onBlur={() => {
+          setIsFocused(false);
+          commitValue(text);
+        }}
+        onKeyDown={handleKeyDown}
+        className="w-[52px] text-[11px] font-medium text-slate-800 dark:text-slate-100 bg-transparent outline-none text-right pr-0.5 select-text cursor-text"
+      />
+      <div className="flex flex-col -space-y-0.5 shrink-0">
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={stepUp}
+          className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none cursor-pointer"
+          title={titleIncrement}
+        >
+          ▲
+        </button>
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={stepDown}
+          className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none cursor-pointer"
+          title={titleDecrement}
+        >
+          ▼
+        </button>
+      </div>
+    </div>
+  );
+};
 
 export interface LayoutTabProps {
   activeMenu: string | null;
@@ -632,35 +755,20 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                         <IndentLeftIcon />
                       </div>
                       <span className="text-[11px] text-slate-600 dark:text-slate-300 w-9">Left:</span>
-                      <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#2A2A2A] px-1 py-0.5 shadow-2xs w-20 justify-between">
-                        <span className="text-[11px] font-medium text-slate-800 dark:text-slate-100">
-                          {metadata.leftIndent ? `${metadata.leftIndent}"` : '0"'}
-                        </span>
-                        <div className="flex flex-col -space-y-0.5">
-                          <button
-                            onClick={() => {
-                              const next = Math.min(5, Math.round(((metadata.leftIndent ?? 0) + 0.1) * 10) / 10);
-                              setParagraphIndent({ left: next });
-                              onSetParagraphIndent?.('left', next);
-                            }}
-                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
-                            title="Increase Left Indent by 0.1 inch"
-                          >
-                            ▲
-                          </button>
-                          <button
-                            onClick={() => {
-                              const next = Math.max(0, Math.round(((metadata.leftIndent ?? 0) - 0.1) * 10) / 10);
-                              setParagraphIndent({ left: next });
-                              onSetParagraphIndent?.('left', next);
-                            }}
-                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
-                            title="Decrease Left Indent by 0.1 inch"
-                          >
-                            ▼
-                          </button>
-                        </div>
-                      </div>
+                      <ParagraphInputBox
+                        value={metadata.leftIndent ?? 0}
+                        unit='"'
+                        step={0.1}
+                        min={0}
+                        max={10}
+                        decimals={1}
+                        onChange={(val) => {
+                          setParagraphIndent({ left: val });
+                          onSetParagraphIndent?.('left', val);
+                        }}
+                        titleIncrement="Increase Left Indent by 0.1 inch"
+                        titleDecrement="Decrease Left Indent by 0.1 inch"
+                      />
                     </div>
 
                     {/* Right Indent Row */}
@@ -669,35 +777,20 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                         <IndentRightIcon />
                       </div>
                       <span className="text-[11px] text-slate-600 dark:text-slate-300 w-9">Right:</span>
-                      <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#2A2A2A] px-1 py-0.5 shadow-2xs w-20 justify-between">
-                        <span className="text-[11px] font-medium text-slate-800 dark:text-slate-100">
-                          {metadata.rightIndent ? `${metadata.rightIndent}"` : '0"'}
-                        </span>
-                        <div className="flex flex-col -space-y-0.5">
-                          <button
-                            onClick={() => {
-                              const next = Math.min(5, Math.round(((metadata.rightIndent ?? 0) + 0.1) * 10) / 10);
-                              setParagraphIndent({ right: next });
-                              onSetParagraphIndent?.('right', next);
-                            }}
-                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
-                            title="Increase Right Indent by 0.1 inch"
-                          >
-                            ▲
-                          </button>
-                          <button
-                            onClick={() => {
-                              const next = Math.max(0, Math.round(((metadata.rightIndent ?? 0) - 0.1) * 10) / 10);
-                              setParagraphIndent({ right: next });
-                              onSetParagraphIndent?.('right', next);
-                            }}
-                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
-                            title="Decrease Right Indent by 0.1 inch"
-                          >
-                            ▼
-                          </button>
-                        </div>
-                      </div>
+                      <ParagraphInputBox
+                        value={metadata.rightIndent ?? 0}
+                        unit='"'
+                        step={0.1}
+                        min={0}
+                        max={10}
+                        decimals={1}
+                        onChange={(val) => {
+                          setParagraphIndent({ right: val });
+                          onSetParagraphIndent?.('right', val);
+                        }}
+                        titleIncrement="Increase Right Indent by 0.1 inch"
+                        titleDecrement="Decrease Right Indent by 0.1 inch"
+                      />
                     </div>
                   </div>
 
@@ -711,35 +804,20 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                         <SpacingBeforeIcon />
                       </div>
                       <span className="text-[11px] text-slate-600 dark:text-slate-300 w-11">Before:</span>
-                      <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#2A2A2A] px-1 py-0.5 shadow-2xs w-20 justify-between">
-                        <span className="text-[11px] font-medium text-slate-800 dark:text-slate-100">
-                          {metadata.spacingBefore ? `${metadata.spacingBefore} pt` : '0 pt'}
-                        </span>
-                        <div className="flex flex-col -space-y-0.5">
-                          <button
-                            onClick={() => {
-                              const next = Math.min(72, (metadata.spacingBefore ?? 0) + 6);
-                              setParagraphSpacing({ before: next });
-                              onSetParagraphSpacing?.('before', next);
-                            }}
-                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
-                            title="Increase Paragraph Spacing Before by 6 pt"
-                          >
-                            ▲
-                          </button>
-                          <button
-                            onClick={() => {
-                              const next = Math.max(0, (metadata.spacingBefore ?? 0) - 6);
-                              setParagraphSpacing({ before: next });
-                              onSetParagraphSpacing?.('before', next);
-                            }}
-                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
-                            title="Decrease Paragraph Spacing Before by 6 pt"
-                          >
-                            ▼
-                          </button>
-                        </div>
-                      </div>
+                      <ParagraphInputBox
+                        value={metadata.spacingBefore ?? 0}
+                        unit=" pt"
+                        step={6}
+                        min={0}
+                        max={144}
+                        decimals={0}
+                        onChange={(val) => {
+                          setParagraphSpacing({ before: val });
+                          onSetParagraphSpacing?.('before', val);
+                        }}
+                        titleIncrement="Increase Paragraph Spacing Before by 6 pt"
+                        titleDecrement="Decrease Paragraph Spacing Before by 6 pt"
+                      />
                     </div>
 
                     {/* After Spacing Row */}
@@ -748,35 +826,20 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                         <SpacingAfterIcon />
                       </div>
                       <span className="text-[11px] text-slate-600 dark:text-slate-300 w-11">After:</span>
-                      <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#2A2A2A] px-1 py-0.5 shadow-2xs w-20 justify-between">
-                        <span className="text-[11px] font-medium text-slate-800 dark:text-slate-100">
-                          {metadata.spacingAfter !== undefined ? `${metadata.spacingAfter} pt` : '8 pt'}
-                        </span>
-                        <div className="flex flex-col -space-y-0.5">
-                          <button
-                            onClick={() => {
-                              const next = Math.min(72, (metadata.spacingAfter ?? 8) + 6);
-                              setParagraphSpacing({ after: next });
-                              onSetParagraphSpacing?.('after', next);
-                            }}
-                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
-                            title="Increase Paragraph Spacing After by 6 pt"
-                          >
-                            ▲
-                          </button>
-                          <button
-                            onClick={() => {
-                              const next = Math.max(0, (metadata.spacingAfter ?? 8) - 6);
-                              setParagraphSpacing({ after: next });
-                              onSetParagraphSpacing?.('after', next);
-                            }}
-                            className="hover:text-blue-600 text-slate-400 p-0 text-[8px] leading-none"
-                            title="Decrease Paragraph Spacing After by 6 pt"
-                          >
-                            ▼
-                          </button>
-                        </div>
-                      </div>
+                      <ParagraphInputBox
+                        value={metadata.spacingAfter !== undefined ? metadata.spacingAfter : 8}
+                        unit=" pt"
+                        step={6}
+                        min={0}
+                        max={144}
+                        decimals={0}
+                        onChange={(val) => {
+                          setParagraphSpacing({ after: val });
+                          onSetParagraphSpacing?.('after', val);
+                        }}
+                        titleIncrement="Increase Paragraph Spacing After by 6 pt"
+                        titleDecrement="Decrease Paragraph Spacing After by 6 pt"
+                      />
                     </div>
                   </div>
                 </div>
@@ -794,90 +857,337 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                 </div>
               </div>
 
-              {/* GROUP 3: ARRANGE (SCREENSHOT 3) */}
+              {/* GROUP 3: ARRANGE (MS Word Parity) */}
               <div className="flex flex-col items-center justify-between h-full border-r border-[#E1DFDD] pr-2.5 shrink-0 relative">
-                <div className="flex items-center gap-1.5 h-[68px]">
-                  {/* Selection Pane Large Button (Screenshot 3) */}
-                  <button
-                    onClick={() => {
-                      closeAllMenus();
-                      toggleSelectionPane();
-                    }}
-                    className={`flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
-                      isSelectionPaneOpen ? 'bg-blue-50 border-blue-400 ring-1 ring-blue-300' : 'border-transparent'
-                    }`}
-                    title="Toggle Selection Pane"
-                  >
-                    <SelectionPaneRibbonIcon />
-                    <span className="text-[10px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
-                      Selection<br />Pane
-                    </span>
-                  </button>
+                <div className="flex items-center gap-1 h-[68px]">
+                  {/* 1. Wrapping Ribbon Button */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('layoutWrapText');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[54px] h-[58px] py-1 px-1.5 rounded hover:bg-slate-100 hover:border-slate-300 dark:hover:bg-slate-700/50 dark:hover:border-slate-600 border transition cursor-pointer group ${
+                        showWrapTextMenu ? 'bg-slate-100 dark:bg-slate-700/60 border-slate-300 dark:border-slate-600 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Wrap Text around Objects"
+                    >
+                      <div className="h-[26px] flex items-center justify-center shrink-0 mb-1">
+                        <LayoutWrappingRibbonIcon />
+                      </div>
+                      <div className="flex flex-col items-center justify-center leading-none text-slate-600 dark:text-slate-300 group-hover:text-[#185ABD]">
+                        <span className="text-[11px] font-sans">Wrapping</span>
+                        <span className="mt-1">
+                          <RibbonDropdownChevron />
+                        </span>
+                      </div>
+                    </button>
 
-                  {/* Stack 1: Align, Group, Rotate (Screenshot 3) */}
-                  <div className="flex flex-col justify-center gap-0.5">
-                    {/* Align Dropdown */}
-                    <div className="relative">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleMenu('layoutAlign');
-                        }}
-                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition hover:bg-slate-200 text-slate-700 ${
-                          showAlignMenu ? 'bg-slate-200 font-semibold' : ''
-                        }`}
-                        title="Align Objects"
+                    {showWrapTextMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-16 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-1.5 z-50 w-52 text-slate-800 dark:text-slate-100 text-xs anim-dropdown"
                       >
-                        <AlignRibbonIcon />
-                        <span>Align</span>
-                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
-                      </button>
-
-                      {showAlignMenu && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-48 text-slate-800 text-xs animate-in fade-in duration-100"
+                        <button
+                          onClick={() => {
+                            onWrapTextElement?.('inline');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
                         >
-                          <button
-                            onClick={() => {
-                              onAlignElement?.('left');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Align Left
-                          </button>
-                          <button
-                            onClick={() => {
-                              onAlignElement?.('center');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Align Center
-                          </button>
-                          <button
-                            onClick={() => {
-                              onAlignElement?.('right');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Align Right
-                          </button>
-                          <button
-                            onClick={() => {
-                              onAlignElement?.('justify');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Align Justify
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                          In Line with Text
+                        </button>
+                        <button
+                          onClick={() => {
+                            onWrapTextElement?.('square');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Square
+                        </button>
+                        <button
+                          onClick={() => {
+                            onWrapTextElement?.('tight');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Tight
+                        </button>
+                        <button
+                          onClick={() => {
+                            onWrapTextElement?.('top_bottom');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Top and Bottom
+                        </button>
+                        <button
+                          onClick={() => {
+                            onWrapTextElement?.('behind');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Behind Text
+                        </button>
+                        <button
+                          onClick={() => {
+                            onWrapTextElement?.('in_front');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          In Front of Text
+                        </button>
 
+                        <div className="border-t border-slate-200 dark:border-slate-700 my-1" />
+                        <span className="text-[10px] font-semibold text-slate-400 px-2 py-0.5 block">
+                          Position Presets
+                        </span>
+                        <button
+                          onClick={() => {
+                            onPositionElement?.('top_left');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Top Left
+                        </button>
+                        <button
+                          onClick={() => {
+                            onPositionElement?.('center');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Center
+                        </button>
+                        <button
+                          onClick={() => {
+                            onPositionElement?.('top_right');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Top Right
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 2. Bring Forward Ribbon Button */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('layoutBringForward');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[58px] h-[58px] py-1 px-1.5 rounded hover:bg-slate-100 hover:border-slate-300 dark:hover:bg-slate-700/50 dark:hover:border-slate-600 border transition cursor-pointer group ${
+                        showBringForwardMenu ? 'bg-slate-100 dark:bg-slate-700/60 border-slate-300 dark:border-slate-600 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Bring Object Forward"
+                    >
+                      <div className="h-[26px] flex items-center justify-center shrink-0 mb-1">
+                        <LayoutBringForwardRibbonIcon />
+                      </div>
+                      <div className="flex flex-col items-center justify-center leading-none text-slate-600 dark:text-slate-300 group-hover:text-[#185ABD]">
+                        <span className="text-[11px] font-sans">Bring</span>
+                        <span className="text-[11px] font-sans flex items-center justify-center gap-1 mt-0.5">
+                          <span>Forward</span>
+                          <RibbonDropdownChevron />
+                        </span>
+                      </div>
+                    </button>
+
+                    {showBringForwardMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-16 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-1.5 z-50 w-44 text-slate-800 dark:text-slate-100 text-xs anim-dropdown"
+                      >
+                        <button
+                          onClick={() => {
+                            onBringForwardElement?.(false);
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded flex items-center gap-2"
+                        >
+                          <span>Bring Forward</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            onBringForwardElement?.(true);
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded flex items-center gap-2"
+                        >
+                          <span>Bring to Front</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3. Send Backward Ribbon Button */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('layoutSendBackward');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[62px] h-[58px] py-1 px-1.5 rounded hover:bg-slate-100 hover:border-slate-300 dark:hover:bg-slate-700/50 dark:hover:border-slate-600 border transition cursor-pointer group ${
+                        showSendBackwardMenu ? 'bg-slate-100 dark:bg-slate-700/60 border-slate-300 dark:border-slate-600 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Send Object Backward"
+                    >
+                      <div className="h-[26px] flex items-center justify-center shrink-0 mb-1">
+                        <LayoutSendBackwardRibbonIcon />
+                      </div>
+                      <div className="flex flex-col items-center justify-center leading-none text-slate-600 dark:text-slate-300 group-hover:text-[#185ABD]">
+                        <span className="text-[11px] font-sans">Send</span>
+                        <span className="text-[11px] font-sans flex items-center justify-center gap-1 mt-0.5">
+                          <span>Backward</span>
+                          <RibbonDropdownChevron />
+                        </span>
+                      </div>
+                    </button>
+
+                    {showSendBackwardMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-16 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-1.5 z-50 w-44 text-slate-800 dark:text-slate-100 text-xs anim-dropdown"
+                      >
+                        <button
+                          onClick={() => {
+                            onSendBackwardElement?.(false);
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded flex items-center gap-2"
+                        >
+                          <span>Send Backward</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            onSendBackwardElement?.(true);
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded flex items-center gap-2"
+                        >
+                          <span>Send to Back</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 4. Align Ribbon Button */}
+                  <div className="relative">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMenu('layoutAlign');
+                      }}
+                      className={`flex flex-col items-center justify-center min-w-[48px] h-[58px] py-1 px-1.5 rounded hover:bg-slate-100 hover:border-slate-300 dark:hover:bg-slate-700/50 dark:hover:border-slate-600 border transition cursor-pointer group ${
+                        showAlignMenu ? 'bg-slate-100 dark:bg-slate-700/60 border-slate-300 dark:border-slate-600 ring-1 ring-blue-300' : 'border-transparent'
+                      }`}
+                      title="Align Objects"
+                    >
+                      <div className="h-[26px] flex items-center justify-center shrink-0 mb-1">
+                        <LayoutAlignRibbonIcon />
+                      </div>
+                      <div className="flex flex-col items-center justify-center leading-none text-slate-600 dark:text-slate-300 group-hover:text-[#185ABD]">
+                        <span className="text-[11px] font-sans">Align</span>
+                        <span className="mt-1">
+                          <RibbonDropdownChevron />
+                        </span>
+                      </div>
+                    </button>
+
+                    {showAlignMenu && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute top-16 left-0 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-2xl p-1.5 z-50 w-48 text-slate-800 dark:text-slate-100 text-xs anim-dropdown"
+                      >
+                        <button
+                          onClick={() => {
+                            onAlignElement?.('left');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Align Left
+                        </button>
+                        <button
+                          onClick={() => {
+                            onAlignElement?.('center');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Align Center
+                        </button>
+                        <button
+                          onClick={() => {
+                            onAlignElement?.('right');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Align Right
+                        </button>
+                        <div className="border-t border-slate-100 dark:border-slate-700 my-1" />
+                        <button
+                          onClick={() => {
+                            onAlignElement?.('top');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Align Top
+                        </button>
+                        <button
+                          onClick={() => {
+                            onAlignElement?.('middle');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Align Middle
+                        </button>
+                        <button
+                          onClick={() => {
+                            onAlignElement?.('bottom');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Align Bottom
+                        </button>
+                        <div className="border-t border-slate-100 dark:border-slate-700 my-1" />
+                        <button
+                          onClick={() => {
+                            onAlignElement?.('distribute_h');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Distribute Horizontally
+                        </button>
+                        <button
+                          onClick={() => {
+                            onAlignElement?.('distribute_v');
+                            closeAllMenus();
+                          }}
+                          className="w-full text-left px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                        >
+                          Distribute Vertically
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Compact Stack: Group & Rotate */}
+                  <div className="flex flex-col justify-center gap-0.5 pl-1 border-l border-slate-200">
                     {/* Group Dropdown */}
                     <div className="relative">
                       <button
@@ -996,168 +1306,22 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                     </div>
                   </div>
 
-                  {/* Stack 2: Position, Wrap Text, Layering */}
-                  <div className="flex flex-col justify-center gap-0.5 pl-1 border-l border-slate-200">
-                    {/* Position Dropdown */}
-                    <div className="relative">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleMenu('layoutPosition');
-                        }}
-                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition hover:bg-slate-200 text-slate-700 ${
-                          showPositionMenu ? 'bg-slate-200 font-semibold' : ''
-                        }`}
-                        title="Position with Text Wrapping"
-                      >
-                        <PositionRibbonIcon />
-                        <span>Position</span>
-                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
-                      </button>
-
-                      {showPositionMenu && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-44 text-slate-800 text-xs animate-in fade-in duration-100"
-                        >
-                          <button
-                            onClick={() => {
-                              onPositionElement?.('inline');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            In Line with Text
-                          </button>
-                          <button
-                            onClick={() => {
-                              onPositionElement?.('top_left');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Position in Top Left
-                          </button>
-                          <button
-                            onClick={() => {
-                              onPositionElement?.('center');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Position in Center
-                          </button>
-                          <button
-                            onClick={() => {
-                              onPositionElement?.('top_right');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Position in Top Right
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Wrap Text Dropdown */}
-                    <div className="relative">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleMenu('layoutWrapText');
-                        }}
-                        className={`flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] transition hover:bg-slate-200 text-slate-700 ${
-                          showWrapTextMenu ? 'bg-slate-200 font-semibold' : ''
-                        }`}
-                        title="Wrap Text around Objects"
-                      >
-                        <WrapTextRibbonIcon />
-                        <span>Wrap Text</span>
-                        <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
-                      </button>
-
-                      {showWrapTextMenu && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="absolute top-7 left-0 bg-white border border-slate-300 rounded shadow-2xl p-1.5 z-50 w-48 text-slate-800 text-xs animate-in fade-in duration-100"
-                        >
-                          <button
-                            onClick={() => {
-                              onWrapTextElement?.('inline');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            In Line with Text
-                          </button>
-                          <button
-                            onClick={() => {
-                              onWrapTextElement?.('square');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Square
-                          </button>
-                          <button
-                            onClick={() => {
-                              onWrapTextElement?.('tight');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Tight
-                          </button>
-                          <button
-                            onClick={() => {
-                              onWrapTextElement?.('top_bottom');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Top and Bottom
-                          </button>
-                          <button
-                            onClick={() => {
-                              onWrapTextElement?.('behind');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            Behind Text
-                          </button>
-                          <button
-                            onClick={() => {
-                              onWrapTextElement?.('in_front');
-                              closeAllMenus();
-                            }}
-                            className="w-full text-left px-2 py-1 hover:bg-slate-100 rounded"
-                          >
-                            In Front of Text
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Bring Forward / Send Backward buttons */}
-                    <div className="flex items-center gap-1 px-1">
-                      <button
-                        onClick={() => onBringForwardElement?.(false)}
-                        className="px-1 py-0.5 hover:bg-slate-200 rounded text-[10px] text-slate-600 transition"
-                        title="Bring Forward"
-                      >
-                        Forward
-                      </button>
-                      <button
-                        onClick={() => onSendBackwardElement?.(false)}
-                        className="px-1 py-0.5 hover:bg-slate-200 rounded text-[10px] text-slate-600 transition"
-                        title="Send Backward"
-                      >
-                        Backward
-                      </button>
-                    </div>
-                  </div>
+                  {/* Selection Pane Large Button */}
+                  <button
+                    onClick={() => {
+                      closeAllMenus();
+                      toggleSelectionPane();
+                    }}
+                    className={`flex flex-col items-center justify-center min-w-[50px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border transition cursor-pointer group text-slate-700 ${
+                      isSelectionPaneOpen ? 'bg-blue-50 border-blue-400 ring-1 ring-blue-300' : 'border-transparent'
+                    }`}
+                    title="Toggle Selection Pane"
+                  >
+                    <SelectionPaneRibbonIcon />
+                    <span className="text-[10px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                      Selection<br />Pane
+                    </span>
+                  </button>
                 </div>
 
                 {/* Group Footer Label */}

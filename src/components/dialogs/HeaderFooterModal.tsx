@@ -392,7 +392,7 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({ isOpen, on
                       type="text"
                       value={footerText}
                       onChange={(e) => setFooterText(e.target.value)}
-                      placeholder="e.g. Lord's Word Suite"
+                      placeholder="e.g. Signet Word Suite"
                       className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white dark:bg-[#202020] text-slate-800 dark:text-slate-100 border-slate-300 dark:border-[#383838] outline-none focus:border-[#185ABD]"
                     />
                   </div>

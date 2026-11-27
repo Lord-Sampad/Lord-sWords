@@ -205,7 +205,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
     let defaultThemeName = 'Office';
     let isCustom = false;
     try {
-      const stored = localStorage.getItem('lords_words_default_design');
+      const stored = localStorage.getItem('signet_word_default_design') || localStorage.getItem('lords_words_default_design');
       if (stored) {
         const parsed = JSON.parse(stored);
         const th = OFFICE_THEMES.find((t) => t.id === parsed.theme);
@@ -234,7 +234,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
         effectsTheme: currentEffectsId,
         pageColor: currentPageColor,
       };
-      localStorage.setItem('lords_words_default_design', JSON.stringify(defaultSettings));
+      localStorage.setItem('signet_word_default_design', JSON.stringify(defaultSettings));
       setToastMessage('Design template saved as default for all new documents');
       setTimeout(() => setToastMessage(null), 3000);
     } catch {

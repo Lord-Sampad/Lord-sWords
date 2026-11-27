@@ -87,6 +87,22 @@ export interface OfficeMessageDialogOptions {
   onCancel?: () => void;
 }
 
+export interface Match {
+  id?: string | number;
+  index: number;
+  pageIndex: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  text?: string;
+  isActive: boolean;
+  blockIdx?: number;
+  runIdx?: number;
+  charStart?: number;
+  length?: number;
+}
+
 export interface DocumentTab {
   id: string;
   title: string;
@@ -150,6 +166,7 @@ interface DocumentState {
   isCopilotOpen: boolean;
   isFindReplaceOpen: boolean;
   findReplaceInitialTab?: 'find' | 'replace';
+  findReplaceInitialSearch?: string;
   isStatsOpen: boolean;
   isDesktopModalOpen: boolean;
   isRulerVisible: boolean;
@@ -203,6 +220,8 @@ interface DocumentState {
   replaceQuery: string;
   searchMatchIndex: number;
   searchMatchTotal: number;
+  findMatches: Match[];
+  setFindMatches: (matches: Match[]) => void;
 
   // Formatting state of current cursor selection
   activeFormatting: ActiveFormatting;
@@ -507,7 +526,7 @@ interface DocumentState {
   setActiveTab: (tab: RibbonTab) => void;
   setBackstageOpen: (open: boolean, section?: BackstageSection) => void;
   setCopilotOpen: (open: boolean) => void;
-  setFindReplaceOpen: (open: boolean, tab?: 'find' | 'replace') => void;
+  setFindReplaceOpen: (open: boolean, tab?: 'find' | 'replace', initialSearch?: string) => void;
   setStatsOpen: (open: boolean) => void;
   setDesktopModalOpen: (open: boolean) => void;
   setPageNumberModalOpen: (open: boolean) => void;
@@ -524,6 +543,10 @@ interface DocumentState {
   setSearchMatchInfo: (index: number, total: number) => void;
 
   setActiveFormatting: (formatting: Partial<ActiveFormatting>) => void;
+  recentFonts: string[];
+  pinnedFonts: string[];
+  addRecentFont: (font: string) => void;
+  togglePinFont: (font: string) => void;
 
   // Contextual Table Tools
   isTableActive: boolean;
@@ -620,6 +643,14 @@ interface DocumentState {
   // Illustration & Drawing State
   activeIllustrationId: string | null;
   setActiveIllustrationId: (id: string | null) => void;
+  selectedIllustrationIds: string[];
+  setSelectedIllustrationIds: (ids: string[]) => void;
+  toggleSelectIllustrationId: (id: string, multi?: boolean) => void;
+  groupSelectedShapes: () => Promise<void>;
+  ungroupSelectedShape: (id?: string) => Promise<void>;
+  mergeSelectedShapes: (mode?: 'union' | 'combine' | 'intersect') => Promise<void>;
+  setShapeFillColor: (color: string) => Promise<void>;
+  setShapeStrokeColor: (color: string, width?: number) => Promise<void>;
   isDrawingActive: boolean;
   setIsDrawingActive: (active: boolean) => void;
   drawingFillColor: string;
@@ -630,6 +661,8 @@ interface DocumentState {
   setDrawingStrokeWidth: (width: number) => void;
   drawingEffect: string;
   setDrawingEffect: (effect: string) => void;
+  pendingShapeToDraw: string | null;
+  setPendingShapeToDraw: (shapeId: string | null) => void;
 
   // Draw Tab & Inking State (MS Word Parity)
   isDrawModeActive: boolean;
@@ -698,9 +731,46 @@ interface DocumentState {
   deleteRecentDocument: (id: string) => void;
 }
 
-const STORAGE_KEY_RECENT = 'docuword_recent_docs_v1';
-const STORAGE_KEY_CURRENT = 'docuword_current_doc_v1';
-const STORAGE_KEY_AUTOSAVE_BACKUP = 'docuword_autosave_backup_v1';
+const STORAGE_KEY_RECENT = 'signet_word_recent_docs_v1';
+const STORAGE_KEY_CURRENT = 'signet_word_current_doc_v1';
+const STORAGE_KEY_AUTOSAVE_BACKUP = 'signet_word_autosave_backup_v1';
+const STORAGE_KEY_RECENT_FONTS = 'signet_word_recent_fonts_v1';
+const STORAGE_KEY_PINNED_FONTS = 'signet_word_pinned_fonts_v1';
+const STORAGE_KEY_DEFAULT_DESIGN = 'signet_word_default_design';
+
+function loadInitialRecentFonts(): string[] {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(STORAGE_KEY_RECENT_FONTS) || localStorage.getItem('lords_words_recent_fonts_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.slice(0, 5);
+        }
+      }
+    }
+  } catch (e) {
+    console.error('Failed to load recent fonts:', e);
+  }
+  return ['Aptos', 'Calibri', 'Arial'];
+}
+
+function loadInitialPinnedFonts(): string[] {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(STORAGE_KEY_PINNED_FONTS) || localStorage.getItem('lords_words_pinned_fonts_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed;
+        }
+      }
+    }
+  } catch (e) {
+    console.error('Failed to load pinned fonts:', e);
+  }
+  return ['Calibri'];
+}
 
 // Memoized fast stats computation to optimize typing and formatting on big documents
 let lastStatsHtml = '';
@@ -1359,6 +1429,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   replaceQuery: '',
   searchMatchIndex: -1,
   searchMatchTotal: 0,
+  findMatches: [],
 
   tabStops: [
     { id: 'tab-default-1', positionInches: 0.5, type: 'left' },
@@ -1386,6 +1457,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       hasUnsavedChanges: true,
     });
   },
+
+  recentFonts: loadInitialRecentFonts(),
+  pinnedFonts: loadInitialPinnedFonts(),
 
   activeFormatting: {
     fontName: 'Calibri',
@@ -1755,7 +1829,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       pageColor: '#FFFFFF',
     };
     try {
-      const stored = localStorage.getItem('lords_words_default_design');
+      const stored = localStorage.getItem(STORAGE_KEY_DEFAULT_DESIGN) || localStorage.getItem('lords_words_default_design');
       if (stored) {
         defaults = { ...defaults, ...JSON.parse(stored) };
       }
@@ -1880,8 +1954,16 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   setCopilotOpen: (isCopilotOpen: boolean) => set({ isCopilotOpen }),
 
-  setFindReplaceOpen: (isFindReplaceOpen: boolean, tab: 'find' | 'replace' = 'find') =>
-    set({ isFindReplaceOpen, findReplaceInitialTab: tab }),
+  setFindReplaceOpen: (
+    isFindReplaceOpen: boolean,
+    tab: 'find' | 'replace' = 'find',
+    initialSearch?: string
+  ) =>
+    set({
+      isFindReplaceOpen,
+      findReplaceInitialTab: tab,
+      findReplaceInitialSearch: initialSearch,
+    }),
 
   setStatsOpen: (isStatsOpen: boolean) => set({ isStatsOpen }),
 
@@ -2054,7 +2136,32 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   // Illustration & Drawing State
   activeIllustrationId: null,
-  setActiveIllustrationId: (activeIllustrationId: string | null) => set({ activeIllustrationId }),
+  setActiveIllustrationId: (activeIllustrationId: string | null) =>
+    set({
+      activeIllustrationId,
+      selectedIllustrationIds: activeIllustrationId ? [activeIllustrationId] : [],
+    }),
+  selectedIllustrationIds: [],
+  setSelectedIllustrationIds: (selectedIllustrationIds: string[]) =>
+    set({
+      selectedIllustrationIds,
+      activeIllustrationId:
+        selectedIllustrationIds.length > 0
+          ? selectedIllustrationIds[selectedIllustrationIds.length - 1]
+          : null,
+    }),
+  toggleSelectIllustrationId: (id: string, multi = false) => {
+    const current = get().selectedIllustrationIds;
+    if (!multi) {
+      set({ selectedIllustrationIds: [id], activeIllustrationId: id });
+      return;
+    }
+    const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
+    set({
+      selectedIllustrationIds: next,
+      activeIllustrationId: next.length > 0 ? next[next.length - 1] : null,
+    });
+  },
   isDrawingActive: false,
   setIsDrawingActive: (isDrawingActive: boolean) => set({ isDrawingActive }),
   drawingFillColor: '#FFFFFF',
@@ -2067,6 +2174,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setDrawingEffect: (drawingEffect: string) => set({ drawingEffect }),
 
   // Draw Tab & Inking State Implementations
+  pendingShapeToDraw: null,
+  setPendingShapeToDraw: (pendingShapeToDraw: string | null) => set({ pendingShapeToDraw }),
   isDrawModeActive: false,
   setIsDrawModeActive: (isDrawModeActive: boolean) =>
     set((s) => ({
@@ -2246,6 +2355,72 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     }),
   insertShape: async (shapeId: string, options?: any) => {
     const updated = await TauriDocxService.insertShape(shapeId, options);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('docx-pages-updated', { detail: { pages: updated } }));
+    }
+  },
+  groupSelectedShapes: async () => {
+    const ids = get().selectedIllustrationIds;
+    if (ids.length < 2) return;
+    const updated = await TauriDocxService.groupShapes(ids);
+    const newGroupId =
+      updated
+        .flatMap((p) => p.items)
+        .filter((it): it is typeof it & { id: string } => it.type === 'Illustration' && Boolean((it as any).data?.isGroup || (it as any).data?.kind === 'group'))
+        .map((it) => it.id)
+        .pop() || null;
+    set({
+      selectedIllustrationIds: newGroupId ? [newGroupId] : [],
+      activeIllustrationId: newGroupId,
+    });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('docx-pages-updated', { detail: { pages: updated } }));
+    }
+  },
+  ungroupSelectedShape: async (id?: string) => {
+    const targetId = id || get().activeIllustrationId;
+    if (!targetId) return;
+    const updated = await TauriDocxService.ungroupShape(targetId);
+    set({
+      selectedIllustrationIds: [],
+      activeIllustrationId: null,
+    });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('docx-pages-updated', { detail: { pages: updated } }));
+    }
+  },
+  mergeSelectedShapes: async (mode: 'union' | 'combine' | 'intersect' = 'union') => {
+    const ids = get().selectedIllustrationIds;
+    if (ids.length < 2) return;
+    const updated = await TauriDocxService.mergeShapes(ids, mode);
+    const newMergedId =
+      updated
+        .flatMap((p) => p.items)
+        .filter((it): it is typeof it & { id: string } => it.type === 'Illustration' && (it as any).data?.kind === 'merged')
+        .map((it) => it.id)
+        .pop() || null;
+    set({
+      selectedIllustrationIds: newMergedId ? [newMergedId] : [],
+      activeIllustrationId: newMergedId,
+    });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('docx-pages-updated', { detail: { pages: updated } }));
+    }
+  },
+  setShapeFillColor: async (color: string) => {
+    const ids = get().selectedIllustrationIds;
+    const activeId = get().activeIllustrationId;
+    const targetIds = ids.length > 0 ? ids : (activeId ? [activeId] : []);
+    const updated = await TauriDocxService.updateShapesFill(color, targetIds);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('docx-pages-updated', { detail: { pages: updated } }));
+    }
+  },
+  setShapeStrokeColor: async (color: string, width?: number) => {
+    const ids = get().selectedIllustrationIds;
+    const activeId = get().activeIllustrationId;
+    const targetIds = ids.length > 0 ? ids : (activeId ? [activeId] : []);
+    const updated = await TauriDocxService.updateShapesStroke(color, width, targetIds);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('docx-pages-updated', { detail: { pages: updated } }));
     }
@@ -2655,8 +2830,74 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       return { searchMatchIndex, searchMatchTotal };
     }),
 
+  setFindMatches: (findMatches: Match[]) => set({ findMatches }),
+
   setActiveFormatting: (partial: Partial<ActiveFormatting>) =>
-    set((s) => ({ activeFormatting: { ...s.activeFormatting, ...partial } })),
+    set((s) => {
+      let nextRecent = s.recentFonts;
+      if (partial.fontName) {
+        const cleanFont = partial.fontName.replace(' (Body)', '').trim();
+        if (cleanFont) {
+          const filtered = s.recentFonts.filter(
+            (f) => f.replace(' (Body)', '').trim().toLowerCase() !== cleanFont.toLowerCase()
+          );
+          nextRecent = [cleanFont, ...filtered].slice(0, 5);
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem(STORAGE_KEY_RECENT_FONTS, JSON.stringify(nextRecent));
+            }
+          } catch (_) {}
+        }
+      }
+      return {
+        activeFormatting: { ...s.activeFormatting, ...partial },
+        recentFonts: nextRecent,
+      };
+    }),
+
+  addRecentFont: (font: string) => {
+    if (!font) return;
+    const cleanFont = font.replace(' (Body)', '').trim();
+    if (!cleanFont) return;
+    set((state) => {
+      const filtered = state.recentFonts.filter(
+        (f) => f.replace(' (Body)', '').trim().toLowerCase() !== cleanFont.toLowerCase()
+      );
+      const updated = [cleanFont, ...filtered].slice(0, 5);
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(STORAGE_KEY_RECENT_FONTS, JSON.stringify(updated));
+        }
+      } catch (e) {
+        console.warn('Failed to save recent fonts to localStorage:', e);
+      }
+      return { recentFonts: updated };
+    });
+  },
+
+  togglePinFont: (font: string) => {
+    if (!font) return;
+    const cleanFont = font.replace(' (Body)', '').trim();
+    if (!cleanFont) return;
+    set((state) => {
+      const isPinned = state.pinnedFonts.some(
+        (f) => f.replace(' (Body)', '').trim().toLowerCase() === cleanFont.toLowerCase()
+      );
+      const updated = isPinned
+        ? state.pinnedFonts.filter(
+            (f) => f.replace(' (Body)', '').trim().toLowerCase() !== cleanFont.toLowerCase()
+          )
+        : [...state.pinnedFonts, cleanFont];
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(STORAGE_KEY_PINNED_FONTS, JSON.stringify(updated));
+        }
+      } catch (e) {
+        console.warn('Failed to save pinned fonts to localStorage:', e);
+      }
+      return { pinnedFonts: updated };
+    });
+  },
 
   loadTemplate: (templateId: string) => {
     const template = DOCUMENT_TEMPLATES.find((t) => t.id === templateId);

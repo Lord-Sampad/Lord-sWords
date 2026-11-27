@@ -1,4 +1,4 @@
-import { PageDisplayList } from '../../tauriDocxService';
+import { PageDisplayList, IllustrationItem } from '../../tauriDocxService';
 import { ImageBlock, IllustrationBlock } from '../docxTypes';
 import { pxToPt } from '../docxUnits';
 import {
@@ -6,7 +6,14 @@ import {
   generateChartHtml,
   DEFAULT_SMARTART_ITEMS,
 } from '../../../lib/graphicsGenerators';
-import { findShapeDefinition, renderShapeSvg, SHAPE_DEFINITIONS } from '../../../lib/shapeLibrary';
+import {
+  findShapeDefinition,
+  renderShapeSvg,
+  renderGroupShapeHtml,
+  renderMergedShapeHtml,
+  SHAPE_DEFINITIONS,
+} from '../../../lib/shapeLibrary';
+import { computeMergedShapeGeometry } from '../../../lib/shapeBooleanEngine';
 import { buildSignatureLineHtml } from '../../../lib/signatureLine';
 import { DocxTableEngine } from './docxTableEngine';
 
@@ -322,18 +329,26 @@ export class DocxMediaEngine extends DocxTableEngine {
       } else if (ill.illustrationType === 'drawing' && ill.data?.kind === 'signature_line') {
         ill.html = buildSignatureLineHtml(ill.data, w, h);
       } else if (ill.illustrationType === 'shape' && ill.data) {
-        const shapeDef = findShapeDefinition(ill.data.shapeId || ill.data.prst) || SHAPE_DEFINITIONS[0];
-        const svg = renderShapeSvg(shapeDef, {
-          width: w,
-          height: h,
-          fill: ill.data.fill,
-          stroke: ill.data.stroke,
-          strokeWidth: ill.data.strokeWidth,
-          text: ill.data.text,
-          shadow: ill.data.shadow,
-          customPoints: ill.data.customPoints,
-        });
-        ill.html = `<div class="doc-shape-wrapper" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">${svg}</div>`;
+        if (ill.data.isGroup || ill.data.kind === 'group') {
+          ill.html = renderGroupShapeHtml(ill, w, h);
+        } else if (ill.data.kind === 'merged') {
+          ill.html = renderMergedShapeHtml(ill, w, h);
+        } else {
+          const shapeDef = findShapeDefinition(ill.data.shapeId || ill.data.prst) || SHAPE_DEFINITIONS[0];
+          const svg = renderShapeSvg(shapeDef, {
+            width: w,
+            height: h,
+            fill: ill.data.fill,
+            stroke: ill.data.stroke,
+            strokeWidth: ill.data.strokeWidth,
+            text: ill.data.text,
+            shadow: ill.data.shadow,
+            customPoints: ill.data.customPoints,
+            lineStart: ill.data.lineStart,
+            lineEnd: ill.data.lineEnd,
+          });
+          ill.html = `<div class="doc-shape-wrapper" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">${svg}</div>`;
+        }
       }
       this.refreshLayout();
     }
@@ -554,6 +569,402 @@ export class DocxMediaEngine extends DocxTableEngine {
       }
       this.refreshLayout();
     }
+    return this.pages;
+  }
+
+  public updateShapesFill(color: string, ids?: string[]): PageDisplayList[] {
+    this.pushUndoSnapshot(`Shape Fill: ${color}`);
+    const targetIds = ids && ids.length > 0 ? new Set(ids) : null;
+    let modified = false;
+    for (const b of this.document.body) {
+      if (b.type === 'illustration' && b.data.illustrationType === 'shape') {
+        if (!targetIds || targetIds.has(b.data.id)) {
+          if (!b.data.data) b.data.data = {};
+          b.data.data.fill = color;
+          const w = b.data.width_px || 120;
+          const h = b.data.height_px || 80;
+          if (b.data.data.isGroup || b.data.data.kind === 'group') {
+            b.data.html = renderGroupShapeHtml(b.data, w, h);
+          } else if (b.data.data.kind === 'merged') {
+            b.data.html = renderMergedShapeHtml(b.data, w, h);
+          } else {
+            const shapeDef = findShapeDefinition(b.data.data.shapeId || b.data.data.prst) || SHAPE_DEFINITIONS[0];
+            const svg = renderShapeSvg(shapeDef, {
+              width: w,
+              height: h,
+              fill: color,
+              stroke: b.data.data.stroke,
+              strokeWidth: b.data.data.strokeWidth,
+              text: b.data.data.text,
+              shadow: b.data.data.shadow,
+              customPoints: b.data.data.customPoints,
+            });
+            b.data.html = `<div class="doc-shape-wrapper" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">${svg}</div>`;
+            b.data.vectorSvg = svg;
+          }
+          modified = true;
+        }
+      }
+    }
+    if (modified) {
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public updateShapesStroke(color: string, width?: number, ids?: string[]): PageDisplayList[] {
+    this.pushUndoSnapshot(`Shape Outline: ${color}`);
+    const targetIds = ids && ids.length > 0 ? new Set(ids) : null;
+    let modified = false;
+    for (const b of this.document.body) {
+      if (b.type === 'illustration' && b.data.illustrationType === 'shape') {
+        if (!targetIds || targetIds.has(b.data.id)) {
+          if (!b.data.data) b.data.data = {};
+          b.data.data.stroke = color;
+          if (width !== undefined) {
+            b.data.data.strokeWidth = width;
+          }
+          const w = b.data.width_px || 120;
+          const h = b.data.height_px || 80;
+          if (b.data.data.isGroup || b.data.data.kind === 'group') {
+            b.data.html = renderGroupShapeHtml(b.data, w, h);
+          } else if (b.data.data.kind === 'merged') {
+            b.data.html = renderMergedShapeHtml(b.data, w, h);
+          } else {
+            const shapeDef = findShapeDefinition(b.data.data.shapeId || b.data.data.prst) || SHAPE_DEFINITIONS[0];
+            const svg = renderShapeSvg(shapeDef, {
+              width: w,
+              height: h,
+              fill: b.data.data.fill,
+              stroke: color,
+              strokeWidth: b.data.data.strokeWidth,
+              text: b.data.data.text,
+              shadow: b.data.data.shadow,
+              customPoints: b.data.data.customPoints,
+            });
+            b.data.html = `<div class="doc-shape-wrapper" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">${svg}</div>`;
+            b.data.vectorSvg = svg;
+          }
+          modified = true;
+        }
+      }
+    }
+    if (modified) {
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public groupIllustrations(ids: string[]): PageDisplayList[] {
+    if (!ids || ids.length < 2) return this.pages;
+    const targetBlocks: { index: number; block: IllustrationBlock }[] = [];
+    this.document.body.forEach((b, idx) => {
+      if (b.type === 'illustration' && ids.includes(b.data.id)) {
+        targetBlocks.push({ index: idx, block: b.data });
+      }
+    });
+    if (targetBlocks.length < 2) return this.pages;
+
+    this.pushUndoSnapshot('Group Shapes');
+
+    const itemsMap = new Map<string, { x: number; y: number; width: number; height: number }>();
+    for (const p of this.pages) {
+      for (const it of p.items) {
+        if (it.type === 'Illustration' && ids.includes(it.id)) {
+          itemsMap.set(it.id, { x: it.x, y: it.y, width: it.width, height: it.height });
+        }
+      }
+    }
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    const shapesWithLayout = targetBlocks.map(({ block }) => {
+      const layout = itemsMap.get(block.id) || {
+        x: block.position?.x ?? 72,
+        y: block.position?.y ?? 72,
+        width: block.width_px || 120,
+        height: block.height_px || 80,
+      };
+      minX = Math.min(minX, layout.x);
+      minY = Math.min(minY, layout.y);
+      maxX = Math.max(maxX, layout.x + layout.width);
+      maxY = Math.max(maxY, layout.y + layout.height);
+      return { block, layout };
+    });
+
+    const groupW = Math.max(20, maxX - minX);
+    const groupH = Math.max(20, maxY - minY);
+
+    const children = shapesWithLayout.map(({ block, layout }) => ({
+      id: block.id,
+      relX: (layout.x - minX) / groupW,
+      relY: (layout.y - minY) / groupH,
+      relWidth: layout.width / groupW,
+      relHeight: layout.height / groupH,
+      width_px: layout.width,
+      height_px: layout.height,
+      rotation: block.rotation,
+      flipH: block.flipH,
+      flipV: block.flipV,
+      data: { ...(block.data || {}) },
+    }));
+
+    const groupId = `group-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const groupBlock: IllustrationBlock = {
+      id: groupId,
+      illustrationType: 'shape',
+      width_px: Math.round(groupW),
+      height_px: Math.round(groupH),
+      position: { x: Math.round(minX), y: Math.round(minY) },
+      wrapMode: 'in_front',
+      data: {
+        isGroup: true,
+        kind: 'group',
+        shapeName: 'Grouped Shapes',
+        children,
+        fill: 'none',
+        stroke: '#0078D4',
+        strokeWidth: 1.5,
+      },
+      html: '',
+    };
+    groupBlock.html = renderGroupShapeHtml(groupBlock, groupBlock.width_px, groupBlock.height_px);
+
+    const firstIdx = targetBlocks[0].index;
+    const idsSet = new Set(ids);
+    this.document.body = this.document.body.filter((b) => !(b.type === 'illustration' && idsSet.has((b as any).data.id)));
+    this.document.body.splice(firstIdx, 0, {
+      type: 'illustration',
+      data: groupBlock,
+    });
+
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public ungroupIllustration(id: string): PageDisplayList[] {
+    const idx = this.document.body.findIndex(
+      (b) => b.type === 'illustration' && b.data.id === id
+    );
+    if (idx === -1) return this.pages;
+    const targetEl = this.document.body[idx];
+    if (targetEl.type !== 'illustration') return this.pages;
+    const targetBlock = targetEl.data;
+    const isGroup = targetBlock.data?.isGroup || targetBlock.data?.kind === 'group';
+    const isMergedWithSource = targetBlock.data?.kind === 'merged' && Array.isArray(targetBlock.data?.sourceChildren);
+
+    if (!isGroup && !isMergedWithSource) return this.pages;
+
+    this.pushUndoSnapshot('Ungroup Shapes');
+
+    let groupX = targetBlock.position?.x ?? 72;
+    let groupY = targetBlock.position?.y ?? 72;
+    let groupW = targetBlock.width_px || 120;
+    let groupH = targetBlock.height_px || 80;
+
+    for (const p of this.pages) {
+      for (const it of p.items) {
+        if (it.type === 'Illustration' && it.id === id) {
+          groupX = it.x;
+          groupY = it.y;
+          groupW = it.width;
+          groupH = it.height;
+          break;
+        }
+      }
+    }
+
+    const childrenList = isGroup
+      ? (targetBlock.data?.children || [])
+      : (targetBlock.data?.sourceChildren || []);
+
+    const newBlocks: { type: 'illustration'; data: IllustrationBlock }[] = childrenList.map((child: any) => {
+      const childW = Math.max(10, Math.round((child.relWidth ?? 1) * groupW));
+      const childH = Math.max(10, Math.round((child.relHeight ?? 1) * groupH));
+      const childX = Math.round(groupX + (child.relX ?? 0) * groupW);
+      const childY = Math.round(groupY + (child.relY ?? 0) * groupH);
+      const shapeDef = findShapeDefinition(child.data?.shapeId || child.data?.prst) || SHAPE_DEFINITIONS[0];
+      const fill = child.data?.fill !== undefined ? child.data.fill : (targetBlock.data?.fill || 'none');
+      const stroke = child.data?.stroke || targetBlock.data?.stroke || '#0078D4';
+      const strokeWidth = child.data?.strokeWidth || targetBlock.data?.strokeWidth || 1.5;
+      const text = child.data?.text || '';
+      const svg = renderShapeSvg(shapeDef, {
+        width: childW,
+        height: childH,
+        fill,
+        stroke,
+        strokeWidth,
+        text,
+        shadow: false,
+        customPoints: child.data?.customPoints,
+      });
+
+      const childBlock: IllustrationBlock = {
+        id: child.id || `shape-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        illustrationType: 'shape',
+        width_px: childW,
+        height_px: childH,
+        position: { x: childX, y: childY },
+        wrapMode: 'in_front',
+        rotation: child.rotation,
+        flipH: child.flipH,
+        flipV: child.flipV,
+        data: {
+          ...(child.data || {}),
+          fill,
+          stroke,
+          strokeWidth,
+          text,
+        },
+        html: `<div class="doc-shape-wrapper" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">${svg}</div>`,
+        vectorSvg: svg,
+      };
+
+      return { type: 'illustration', data: childBlock };
+    });
+
+    this.document.body.splice(idx, 1, ...newBlocks);
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public mergeIllustrations(ids: string[], mode: 'union' | 'combine' | 'intersect' = 'union'): PageDisplayList[] {
+    if (!ids || ids.length < 2) return this.pages;
+    const targetBlocks: { index: number; block: IllustrationBlock }[] = [];
+    this.document.body.forEach((b, idx) => {
+      if (b.type === 'illustration' && ids.includes(b.data.id)) {
+        targetBlocks.push({ index: idx, block: b.data });
+      }
+    });
+    if (targetBlocks.length < 2) return this.pages;
+
+    this.pushUndoSnapshot(`Merge Shapes: ${mode}`);
+
+    const itemsMap = new Map<string, { x: number; y: number; width: number; height: number }>();
+    for (const p of this.pages) {
+      for (const it of p.items) {
+        if (it.type === 'Illustration' && ids.includes(it.id)) {
+          itemsMap.set(it.id, { x: it.x, y: it.y, width: it.width, height: it.height });
+        }
+      }
+    }
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    const shapesWithLayout = targetBlocks.map(({ block }) => {
+      const layout = itemsMap.get(block.id) || {
+        x: block.position?.x ?? 72,
+        y: block.position?.y ?? 72,
+        width: block.width_px || 120,
+        height: block.height_px || 80,
+      };
+      minX = Math.min(minX, layout.x);
+      minY = Math.min(minY, layout.y);
+      maxX = Math.max(maxX, layout.x + layout.width);
+      maxY = Math.max(maxY, layout.y + layout.height);
+      return { block, layout };
+    });
+
+    const unionW = Math.max(20, maxX - minX);
+    const unionH = Math.max(20, maxY - minY);
+
+    const paths = shapesWithLayout.map(({ block, layout }) => {
+      const shapeDef = findShapeDefinition(block.data?.shapeId || block.data?.prst) || SHAPE_DEFINITIONS[0];
+      const hasCustom = Array.isArray(block.data?.customPoints) && block.data.customPoints.length >= 2;
+      const d = hasCustom
+        ? block.data.customPoints
+            .map((pt: any, i: number) => `${i === 0 ? 'M' : 'L'} ${((pt.x / 100) * layout.width).toFixed(1)} ${((pt.y / 100) * layout.height).toFixed(1)}`)
+            .join(' ') + (shapeDef.isLineOnly ? '' : ' Z')
+        : shapeDef.generateSvgPath(layout.width, layout.height);
+
+      const vbMatch = (shapeDef.viewBox || '0 0 100 100').match(/[\d.-]+/g);
+      const vbW = vbMatch && vbMatch.length >= 4 ? parseFloat(vbMatch[2]) : 100;
+      const vbH = vbMatch && vbMatch.length >= 4 ? parseFloat(vbMatch[3]) : 100;
+      const effVbW = hasCustom ? layout.width : (vbW || 100);
+      const effVbH = hasCustom ? layout.height : (vbH || 100);
+
+      const scaleX = hasCustom ? 1 : layout.width / effVbW;
+      const scaleY = hasCustom ? 1 : layout.height / effVbH;
+
+      const offsetX = layout.x - minX;
+      const offsetY = layout.y - minY;
+      return {
+        d,
+        offsetX: Math.round(offsetX),
+        offsetY: Math.round(offsetY),
+        scaleX,
+        scaleY,
+        width: layout.width,
+        height: layout.height,
+      };
+    });
+
+    const geomResult = computeMergedShapeGeometry(paths, unionW, unionH, mode);
+
+    const sourceChildren = shapesWithLayout.map(({ block, layout }) => ({
+      id: block.id,
+      shapeId: block.data?.shapeId || block.data?.prst,
+      prst: block.data?.prst,
+      relX: (layout.x - minX) / unionW,
+      relY: (layout.y - minY) / unionH,
+      relWidth: layout.width / unionW,
+      relHeight: layout.height / unionH,
+      width_px: layout.width,
+      height_px: layout.height,
+      rotation: block.rotation,
+      flipH: block.flipH,
+      flipV: block.flipV,
+      data: { ...(block.data || {}) },
+    }));
+
+    const firstBlock = targetBlocks[0].block;
+    const fill = firstBlock.data?.fill || 'none';
+    const stroke = firstBlock.data?.stroke || '#0078D4';
+    const strokeWidth = firstBlock.data?.strokeWidth !== undefined ? firstBlock.data.strokeWidth : 1.5;
+
+    const mergedId = `merged-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const mergedBlock: IllustrationBlock = {
+      id: mergedId,
+      illustrationType: 'shape',
+      width_px: Math.round(unionW),
+      height_px: Math.round(unionH),
+      position: { x: Math.round(minX), y: Math.round(minY) },
+      wrapMode: 'in_front',
+      data: {
+        kind: 'merged',
+        mergeMode: mode,
+        shapeName: `Merged Shapes (${mode})`,
+        fill,
+        stroke,
+        strokeWidth,
+        fillRule: mode === 'combine' ? 'evenodd' : 'nonzero',
+        origWidth: Math.round(unionW),
+        origHeight: Math.round(unionH),
+        viewBox: `0 0 ${Math.round(unionW)} ${Math.round(unionH)}`,
+        unifiedD: geomResult.unifiedD,
+        paths,
+        sourceChildren,
+      },
+      html: '',
+    };
+    mergedBlock.html = renderMergedShapeHtml(mergedBlock, mergedBlock.width_px, mergedBlock.height_px);
+    mergedBlock.vectorSvg = mergedBlock.html;
+
+    const firstIdx = targetBlocks[0].index;
+    const idsSet = new Set(ids);
+    this.document.body = this.document.body.filter((b) => !(b.type === 'illustration' && idsSet.has((b as any).data.id)));
+    this.document.body.splice(firstIdx, 0, {
+      type: 'illustration',
+      data: mergedBlock,
+    });
+
+    this.refreshLayout();
     return this.pages;
   }
 }

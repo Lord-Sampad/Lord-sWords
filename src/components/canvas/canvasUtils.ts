@@ -141,10 +141,23 @@ export interface DocumentCanvasHandle {
   applyPictureCrop: (type: string, value?: any) => void;
   deleteImage?: (id?: string) => void;
   deletePicture?: (id?: string) => void;
-  findText?: (query: string, matchCase?: boolean, forward?: boolean) => boolean;
+  findText?: (
+    query: string,
+    matchCase?: boolean,
+    forward?: boolean,
+    wholeWord?: boolean,
+    useWildcards?: boolean
+  ) => boolean;
   findNext?: (forward?: boolean) => boolean;
   clearSearch?: () => void;
-  replaceText?: (findText: string, replaceText: string, replaceAll?: boolean, matchCase?: boolean) => number;
+  replaceText?: (
+    findText: string,
+    replaceText: string,
+    replaceAll?: boolean,
+    matchCase?: boolean,
+    wholeWord?: boolean,
+    useWildcards?: boolean
+  ) => { count: number } | number;
   replaceWord?: (oldWord: string, newWord: string, replaceAll?: boolean) => void;
   applyFontSettings?: (settings: any) => void;
   applyParagraphSettings?: (settings: any) => void;

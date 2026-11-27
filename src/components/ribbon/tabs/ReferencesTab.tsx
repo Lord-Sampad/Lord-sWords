@@ -71,7 +71,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
   // Helpers to trigger canvas redraw
   const notifyCanvasUpdate = () => {
     // Dispatch custom event to notify canvas and store listeners
-    window.dispatchEvent(new CustomEvent('lordswords:canvas-updated'));
+    window.dispatchEvent(new CustomEvent('signetword:canvas-updated'));
   };
 
   // Group 1: Table of Contents

@@ -75,7 +75,7 @@ export const OutlineView: React.FC<OutlineViewProps> = ({ onClose, onRefresh }) 
     eng.refreshLayout();
     setTotalPages(eng.pages.length);
     setRefreshKey((k) => k + 1);
-    window.dispatchEvent(new CustomEvent('lordswords:canvas-updated'));
+    window.dispatchEvent(new CustomEvent('signetword:canvas-updated'));
     if (onRefresh) onRefresh();
   }, [eng, setTotalPages, onRefresh]);
 

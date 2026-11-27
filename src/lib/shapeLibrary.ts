@@ -2006,39 +2006,234 @@ export const SHAPE_CATEGORY_TITLES: Record<ShapeCategory, string> = {
   lines: 'Lines',
 };
 
+// Helper: Return regular polygon vertices normalized to 0..100
+function regularPolygonVertices(n: number, rotOffset: number = -Math.PI / 2): { x: number; y: number }[] {
+  const cx = 50;
+  const cy = 50;
+  const r = 46;
+  const pts: { x: number; y: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const angle = rotOffset + (i * 2 * Math.PI) / n;
+    pts.push({
+      x: Math.round((cx + r * Math.cos(angle)) * 10) / 10,
+      y: Math.round((cy + r * Math.sin(angle)) * 10) / 10,
+    });
+  }
+  return pts;
+}
+
+// Helper: Return star vertices normalized to 0..100
+function starVertices(points: number, outerR = 46, innerR = 20): { x: number; y: number }[] {
+  const cx = 50;
+  const cy = 50;
+  const pts: { x: number; y: number }[] = [];
+  const total = points * 2;
+  for (let i = 0; i < total; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = -Math.PI / 2 + (i * Math.PI) / points;
+    pts.push({
+      x: Math.round((cx + r * Math.cos(angle)) * 10) / 10,
+      y: Math.round((cy + r * Math.sin(angle)) * 10) / 10,
+    });
+  }
+  return pts;
+}
+
+// Helper: Extract true coordinate vertices directly from any SVG path string
+function extractPointsFromSvgPath(d: string): { x: number; y: number }[] {
+  const pts: { x: number; y: number }[] = [];
+  const cmdRegex = /([MLTCSQAZHV])([^MLTCSQAZHV]*)/gi;
+  let match: RegExpExecArray | null;
+  let curX = 0;
+  let curY = 0;
+
+  while ((match = cmdRegex.exec(d)) !== null) {
+    const cmd = match[1];
+    const upper = cmd.toUpperCase();
+    const isRel = cmd !== upper;
+    const nums = (match[2].match(/[-+]?\d*\.?\d+(?:e[-+]?\d+)?/gi) || []).map(Number);
+
+    if (upper === 'M' || upper === 'L' || upper === 'T') {
+      for (let i = 0; i < nums.length - 1; i += 2) {
+        curX = isRel ? curX + nums[i] : nums[i];
+        curY = isRel ? curY + nums[i + 1] : nums[i + 1];
+        pts.push({ x: Math.round(curX * 10) / 10, y: Math.round(curY * 10) / 10 });
+      }
+    } else if (upper === 'H') {
+      for (const n of nums) {
+        curX = isRel ? curX + n : n;
+        pts.push({ x: Math.round(curX * 10) / 10, y: Math.round(curY * 10) / 10 });
+      }
+    } else if (upper === 'V') {
+      for (const n of nums) {
+        curY = isRel ? curY + n : n;
+        pts.push({ x: Math.round(curX * 10) / 10, y: Math.round(curY * 10) / 10 });
+      }
+    } else if (upper === 'C') {
+      for (let i = 0; i < nums.length - 5; i += 6) {
+        curX = isRel ? curX + nums[i + 4] : nums[i + 4];
+        curY = isRel ? curY + nums[i + 5] : nums[i + 5];
+        pts.push({ x: Math.round(curX * 10) / 10, y: Math.round(curY * 10) / 10 });
+      }
+    } else if (upper === 'Q' || upper === 'S') {
+      for (let i = 0; i < nums.length - 3; i += 4) {
+        curX = isRel ? curX + nums[i + 2] : nums[i + 2];
+        curY = isRel ? curY + nums[i + 3] : nums[i + 3];
+        pts.push({ x: Math.round(curX * 10) / 10, y: Math.round(curY * 10) / 10 });
+      }
+    } else if (upper === 'A') {
+      for (let i = 0; i < nums.length - 6; i += 7) {
+        curX = isRel ? curX + nums[i + 5] : nums[i + 5];
+        curY = isRel ? curY + nums[i + 6] : nums[i + 6];
+        pts.push({ x: Math.round(curX * 10) / 10, y: Math.round(curY * 10) / 10 });
+      }
+    }
+  }
+
+  return pts.filter((p, i) => i === 0 || Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) > 2);
+}
+
 // Returns normalized 0..100 control vertices for Edit Points mode
 export function getDefaultShapeEditPoints(shape: ShapeDefinition): { x: number; y: number }[] {
-  if (shape.isLineOnly) {
+  const id = shape.id;
+  const prst = shape.prst;
+
+  // 1. Lines & Connectors
+  if (shape.isLineOnly || shape.category === 'lines') {
+    if (id === 'line_elbow_connector' || id === 'line_elbow_arrow' || id === 'line_elbow_double_arrow') {
+      return [{ x: 4, y: 15 }, { x: 50, y: 15 }, { x: 50, y: 85 }, { x: 96, y: 85 }];
+    }
+    if (id === 'line_curved_connector' || id === 'line_curved_arrow' || id === 'line_curved_double_arrow') {
+      return [{ x: 4, y: 15 }, { x: 35, y: 15 }, { x: 65, y: 85 }, { x: 96, y: 85 }];
+    }
+    return [{ x: 4, y: 50 }, { x: 96, y: 50 }];
+  }
+
+  // 2. Triangles & Polygons
+  if (id === 'triangle' || prst === 'triangle') {
+    return [{ x: 50, y: 4 }, { x: 96, y: 96 }, { x: 4, y: 96 }];
+  }
+  if (id === 'right_triangle' || prst === 'rtTriangle') {
+    return [{ x: 4, y: 4 }, { x: 96, y: 96 }, { x: 4, y: 96 }];
+  }
+  if (id === 'diamond' || prst === 'diamond') {
+    return [{ x: 50, y: 4 }, { x: 96, y: 50 }, { x: 50, y: 96 }, { x: 4, y: 50 }];
+  }
+  if (id === 'parallelogram' || prst === 'parallelogram') {
+    return [{ x: 22, y: 4 }, { x: 96, y: 4 }, { x: 78, y: 96 }, { x: 4, y: 96 }];
+  }
+  if (id === 'trapezoid' || prst === 'trapezoid') {
+    return [{ x: 24, y: 4 }, { x: 76, y: 4 }, { x: 96, y: 96 }, { x: 4, y: 96 }];
+  }
+  if (id === 'pentagon' || prst === 'pentagon') {
+    return regularPolygonVertices(5);
+  }
+  if (id === 'hexagon' || prst === 'hexagon') {
+    return regularPolygonVertices(6, 0);
+  }
+  if (id === 'heptagon' || prst === 'heptagon') {
+    return regularPolygonVertices(7);
+  }
+  if (id === 'octagon' || prst === 'octagon') {
+    return regularPolygonVertices(8, Math.PI / 8);
+  }
+  if (id === 'decagon' || prst === 'decagon') {
+    return regularPolygonVertices(10);
+  }
+  if (id === 'dodecagon' || prst === 'dodecagon') {
+    return regularPolygonVertices(12);
+  }
+
+  // 3. Arrows
+  if (id === 'arrow_right' || prst === 'rightArrow') {
+    return [{ x: 4, y: 32 }, { x: 60, y: 32 }, { x: 60, y: 10 }, { x: 96, y: 50 }, { x: 60, y: 90 }, { x: 60, y: 68 }, { x: 4, y: 68 }];
+  }
+  if (id === 'arrow_left' || prst === 'leftArrow') {
+    return [{ x: 40, y: 10 }, { x: 4, y: 50 }, { x: 40, y: 90 }, { x: 40, y: 68 }, { x: 96, y: 68 }, { x: 96, y: 32 }, { x: 40, y: 32 }];
+  }
+  if (id === 'arrow_up' || prst === 'upArrow') {
+    return [{ x: 50, y: 4 }, { x: 90, y: 40 }, { x: 68, y: 40 }, { x: 68, y: 96 }, { x: 32, y: 96 }, { x: 32, y: 40 }, { x: 10, y: 40 }];
+  }
+  if (id === 'arrow_down' || prst === 'downArrow') {
+    return [{ x: 32, y: 4 }, { x: 68, y: 4 }, { x: 68, y: 60 }, { x: 90, y: 60 }, { x: 50, y: 96 }, { x: 10, y: 60 }, { x: 32, y: 60 }];
+  }
+  if (id === 'arrow_left_right' || prst === 'leftRightArrow') {
     return [
-      { x: 5, y: 50 },
-      { x: 50, y: 50 },
-      { x: 95, y: 50 },
+      { x: 30, y: 15 }, { x: 4, y: 50 }, { x: 30, y: 85 }, { x: 30, y: 65 },
+      { x: 70, y: 65 }, { x: 70, y: 85 }, { x: 96, y: 50 }, { x: 70, y: 15 },
+      { x: 70, y: 35 }, { x: 30, y: 35 },
     ];
   }
-  if (shape.id === 'triangle' || shape.prst === 'triangle') {
+  if (id === 'arrow_up_down' || prst === 'upDownArrow') {
     return [
-      { x: 50, y: 4 },
-      { x: 96, y: 96 },
-      { x: 4, y: 96 },
+      { x: 50, y: 4 }, { x: 85, y: 30 }, { x: 65, y: 30 }, { x: 65, y: 70 },
+      { x: 85, y: 70 }, { x: 50, y: 96 }, { x: 15, y: 70 }, { x: 35, y: 70 },
+      { x: 35, y: 30 }, { x: 15, y: 30 },
     ];
   }
-  if (shape.id === 'diamond' || shape.prst === 'diamond') {
+  if (id === 'chevron' || prst === 'chevron') {
+    return [{ x: 4, y: 4 }, { x: 64, y: 4 }, { x: 96, y: 50 }, { x: 64, y: 96 }, { x: 4, y: 96 }, { x: 36, y: 50 }];
+  }
+
+  // 4. Stars
+  if (id === 'star_4' || prst === 'star4') {
+    return starVertices(4, 46, 20);
+  }
+  if (id === 'star_5' || prst === 'star5') {
+    return starVertices(5, 46, 22);
+  }
+  if (id === 'star_6' || prst === 'star6') {
+    return starVertices(6, 46, 26);
+  }
+  if (id === 'star_8' || prst === 'star8') {
+    return starVertices(8, 46, 28);
+  }
+  if (id === 'star_12' || prst === 'star12') {
+    return starVertices(12, 46, 32);
+  }
+
+  // 5. Symbols & Badges
+  if (id === 'cross' || prst === 'plus') {
     return [
-      { x: 50, y: 4 },
-      { x: 96, y: 50 },
-      { x: 50, y: 96 },
-      { x: 4, y: 50 },
+      { x: 35, y: 4 }, { x: 65, y: 4 }, { x: 65, y: 35 }, { x: 96, y: 35 },
+      { x: 96, y: 65 }, { x: 65, y: 65 }, { x: 65, y: 96 }, { x: 35, y: 96 },
+      { x: 35, y: 65 }, { x: 4, y: 65 }, { x: 4, y: 35 }, { x: 35, y: 35 },
     ];
   }
+  if (id === 'heart' || prst === 'heart') {
+    return [
+      { x: 50, y: 25 }, { x: 75, y: 5 }, { x: 96, y: 25 }, { x: 90, y: 60 },
+      { x: 50, y: 96 }, { x: 10, y: 60 }, { x: 4, y: 25 }, { x: 25, y: 5 },
+    ];
+  }
+  if (id === 'oval' || id === 'circle' || prst === 'ellipse') {
+    return [
+      { x: 50, y: 4 }, { x: 82, y: 17 }, { x: 96, y: 50 }, { x: 82, y: 83 },
+      { x: 50, y: 96 }, { x: 18, y: 83 }, { x: 4, y: 50 }, { x: 18, y: 17 },
+    ];
+  }
+  if (id === 'round_rect' || prst === 'roundRect') {
+    return [
+      { x: 16, y: 4 }, { x: 84, y: 4 }, { x: 96, y: 16 }, { x: 96, y: 84 },
+      { x: 84, y: 96 }, { x: 16, y: 96 }, { x: 4, y: 84 }, { x: 4, y: 16 },
+    ];
+  }
+
+  // 6. Dynamic Path Extraction Fallback for ANY other shape in the library
+  try {
+    const rawPath = shape.generateSvgPath(100, 100);
+    const parsedPts = extractPointsFromSvgPath(rawPath);
+    if (parsedPts.length >= 3) {
+      return parsedPts;
+    }
+  } catch {}
+
+  // Standard rectangle 4 corners
   return [
     { x: 4, y: 4 },
-    { x: 50, y: 4 },
     { x: 96, y: 4 },
-    { x: 96, y: 50 },
     { x: 96, y: 96 },
-    { x: 50, y: 96 },
     { x: 4, y: 96 },
-    { x: 4, y: 50 },
   ];
 }
 
@@ -2057,6 +2252,8 @@ export function renderShapeSvg(
     fontFamily?: string;
     shadow?: boolean;
     customPoints?: { x: number; y: number }[];
+    lineStart?: { x: number; y: number };
+    lineEnd?: { x: number; y: number };
   } = {}
 ): string {
   const w = options.width || shape.defaultWidth;
@@ -2071,10 +2268,37 @@ export function renderShapeSvg(
   const shadow = options.shadow ?? true;
 
   const filterId = `shadow-${shape.id}-${Math.random().toString(36).slice(2, 6)}`;
-  const filterDef = shadow
+  const filterDef = shadow && !shape.isLineOnly
     ? `<defs><filter id="${filterId}" x="-10%" y="-10%" width="130%" height="130%"><feDropShadow dx="1" dy="2" stdDeviation="2.5" flood-color="#000000" flood-opacity="0.18"/></filter></defs>`
     : '';
 
+  // 1. Line Shapes (Straight line, Arrow, etc.)
+  const isStraightLine =
+    shape.id === 'line_straight' ||
+    shape.id === 'line_arrow' ||
+    shape.id === 'line_double_arrow' ||
+    shape.prst === 'line' ||
+    shape.prst === 'straightConnector1' ||
+    Boolean(options.lineStart || options.lineEnd);
+
+  if (shape.isLineOnly && isStraightLine) {
+    const lx1 = options.lineStart?.x ?? 0;
+    const ly1 = options.lineStart?.y ?? (h <= 4 ? h / 2 : 0);
+    const lx2 = options.lineEnd?.x ?? w;
+    const ly2 = options.lineEnd?.y ?? (h <= 4 ? h / 2 : h);
+    const hasArrowEnd = shape.id.includes('arrow') || shape.prst?.includes('Connector');
+    const hasArrowStart = shape.id.includes('double_arrow');
+    const arrowMarkerId = `arrow-${shape.id}-${Math.random().toString(36).slice(2, 6)}`;
+    const markerDef = hasArrowEnd || hasArrowStart
+      ? `<defs><marker id="${arrowMarkerId}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="${stroke}" /></marker></defs>`
+      : '';
+    const startMarker = hasArrowStart ? `marker-start="url(#${arrowMarkerId})"` : '';
+    const endMarker = hasArrowEnd ? `marker-end="url(#${arrowMarkerId})"` : '';
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" overflow="visible" style="overflow: visible;" class="word-shape-svg word-shape-line" data-shape-id="${shape.id}" data-shape-prst="${shape.prst}">${markerDef}<line x1="${lx1}" y1="${ly1}" x2="${lx2}" y2="${ly2}" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-linecap="round" ${startMarker} ${endMarker} /></svg>`;
+  }
+
+  // 2. Custom Points (Vertex Editing) or Preset Geometry
   const hasCustomPts = Array.isArray(options.customPoints) && options.customPoints.length >= 2;
   const path = hasCustomPts
     ? options.customPoints!
@@ -2092,7 +2316,7 @@ export function renderShapeSvg(
         )}</text>`
       : '';
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${effectiveViewBox}" width="${w}" height="${h}" class="word-shape-svg" data-shape-id="${shape.id}" data-shape-prst="${shape.prst}">${filterDef}<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-linejoin="round" stroke-linecap="round" ${filterAttr} />${innerContent}${textElement}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${effectiveViewBox}" width="${w}" height="${h}" preserveAspectRatio="none" class="word-shape-svg" data-shape-id="${shape.id}" data-shape-prst="${shape.prst}">${filterDef}<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-linejoin="round" stroke-linecap="round" ${filterAttr} />${innerContent}${textElement}</svg>`;
 }
 
 function escapeXml(str: string): string {
@@ -2102,4 +2326,158 @@ function escapeXml(str: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
+}
+
+export interface DrawingShapeIllustrationOptions {
+  id?: string;
+  shapeId: string;
+  shapeName?: string;
+  width: number;
+  height: number;
+  x?: number;
+  y?: number;
+  wrapMode?: 'behind' | 'in_front' | 'square' | 'tight' | 'top_bottom' | 'inline';
+  fill?: string;
+  stroke?: string;
+  strokeWidth?: number;
+  text?: string;
+  textColor?: string;
+  fontSize?: number;
+  fontFamily?: string;
+  rotation?: number;
+  flipH?: boolean;
+  flipV?: boolean;
+  opacity?: number;
+  zIndex?: number;
+  shadow?: boolean;
+  customPoints?: { x: number; y: number }[];
+  isCoverPageItem?: boolean;
+}
+
+export function createDrawingShapeIllustrationHtml(options: DrawingShapeIllustrationOptions): string {
+  const shape = findShapeDefinition(options.shapeId) || SHAPE_DEFINITIONS[0];
+  const id = options.id || `shape-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const w = options.width;
+  const h = options.height;
+  const fill = options.fill !== undefined ? options.fill : 'none';
+  const stroke = options.stroke || 'none';
+  const strokeWidth = options.strokeWidth !== undefined ? options.strokeWidth : 0;
+  const wrapMode = options.wrapMode || 'behind';
+  const x = options.x !== undefined ? options.x : 0;
+  const y = options.y !== undefined ? options.y : 0;
+
+  const svgHtml = renderShapeSvg(shape, {
+    width: w,
+    height: h,
+    fill,
+    stroke,
+    strokeWidth,
+    text: options.text,
+    textColor: options.textColor,
+    fontSize: options.fontSize,
+    fontFamily: options.fontFamily,
+    shadow: options.shadow ?? false,
+    customPoints: options.customPoints,
+  });
+
+  const dataPayload = {
+    shapeId: shape.id,
+    shapeName: options.shapeName || shape.name,
+    prst: shape.prst,
+    category: shape.category,
+    fill,
+    stroke,
+    strokeWidth,
+    text: options.text,
+    textColor: options.textColor,
+    shadow: options.shadow ?? false,
+    isCoverPageItem: options.isCoverPageItem ?? false,
+    ...(options.customPoints ? { customPoints: options.customPoints } : {}),
+  };
+
+  const dataStr = encodeURIComponent(JSON.stringify(dataPayload));
+  const vectorSvgStr = encodeURIComponent(svgHtml);
+  const rotAttr = options.rotation ? ` data-rotation="${options.rotation}"` : '';
+  const flipHAttr = options.flipH ? ' data-flip-h="true"' : '';
+  const flipVAttr = options.flipV ? ' data-flip-v="true"' : '';
+  const marginStyle = (wrapMode === 'behind' || wrapMode === 'in_front') ? 'margin: 0;' : 'margin: 16px auto;';
+
+  return `<div class="doc-illustration doc-shape-wrapper" data-illustration-type="shape" data-illustration-id="${id}" data-illustration-data="${dataStr}" data-wrap="${wrapMode}" data-pos-x="${x}" data-pos-y="${y}"${rotAttr}${flipHAttr}${flipVAttr} data-vector-svg="${vectorSvgStr}" style="width: ${w}px; height: ${h}px; ${marginStyle}"><div class="doc-shape-wrapper" style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">${svgHtml}</div></div>`;
+}
+
+export function renderGroupShapeHtml(blockOrIll: any, w: number, h: number): string {
+  const children = blockOrIll.data?.children || [];
+  const childrenSvg = children.map((c: any) => {
+    const cx = (c.relX ?? 0) * w;
+    const cy = (c.relY ?? 0) * h;
+    const cw = Math.max(10, (c.relWidth ?? 1) * w);
+    const ch = Math.max(10, (c.relHeight ?? 1) * h);
+    const shapeDef = findShapeDefinition(c.data?.shapeId || c.data?.prst) || SHAPE_DEFINITIONS[0];
+    const fill = c.data?.fill || '#4472C4';
+    const stroke = c.data?.stroke || '#2F5597';
+    const strokeWidth = c.data?.strokeWidth !== undefined ? c.data.strokeWidth : 1.5;
+    const text = c.data?.text || '';
+    const rot = c.rotation ? `transform="rotate(${c.rotation} ${cw / 2} ${ch / 2})"` : '';
+    const childSvg = renderShapeSvg(shapeDef, {
+      width: cw,
+      height: ch,
+      fill,
+      stroke,
+      strokeWidth,
+      text,
+      textColor: c.data?.textColor || '#FFFFFF',
+      fontSize: c.data?.fontSize || 12,
+      shadow: false,
+      customPoints: c.data?.customPoints,
+    });
+    return `<g transform="translate(${cx.toFixed(1)}, ${cy.toFixed(1)})" ${rot}>${childSvg}</g>`;
+  }).join('');
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" class="word-shape-svg word-shape-group">${childrenSvg}</svg>`;
+}
+
+export function renderMergedShapeHtml(blockOrIll: any, w: number, h: number): string {
+  const data = blockOrIll.data || {};
+  const fill = data.fill || '#4472C4';
+  const stroke = data.stroke || '#2F5597';
+  const strokeWidth = data.strokeWidth !== undefined ? data.strokeWidth : 1.5;
+  const fillRule = data.fillRule || (data.mergeMode === 'combine' ? 'evenodd' : 'nonzero');
+  const origW = data.origWidth || w || 100;
+  const origH = data.origHeight || h || 100;
+
+  const children = data.sourceChildren || [];
+  if (children.length > 0) {
+    const childrenSvg = children.map((c: any) => {
+      const cx = (c.relX ?? 0) * origW;
+      const cy = (c.relY ?? 0) * origH;
+      const cw = Math.max(10, (c.relWidth ?? 1) * origW);
+      const ch = Math.max(10, (c.relHeight ?? 1) * origH);
+      const shapeDef = findShapeDefinition(c.shapeId || c.prst || c.data?.shapeId) || SHAPE_DEFINITIONS[0];
+      const rot = c.rotation ? `transform="rotate(${c.rotation} ${cw / 2} ${ch / 2})"` : '';
+      const childSvg = renderShapeSvg(shapeDef, {
+        width: cw,
+        height: ch,
+        fill,
+        stroke,
+        strokeWidth,
+        text: '',
+        shadow: false,
+        customPoints: c.data?.customPoints,
+      });
+      return `<g transform="translate(${cx.toFixed(1)}, ${cy.toFixed(1)})" ${rot}>${childSvg}</g>`;
+    }).join('');
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${origW} ${origH}" width="${w}" height="${h}" preserveAspectRatio="none" class="word-shape-svg word-shape-merged"><g fill-rule="${fillRule}">${childrenSvg}</g></svg>`;
+  }
+
+  const paths = data.paths || [];
+  if (paths.length > 0) {
+    const pathsSvg = paths.map((p: any) => {
+      return `<path d="${p.d}" transform="translate(${p.offsetX || 0}, ${p.offsetY || 0}) scale(${p.scaleX || 1}, ${p.scaleY || 1})" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" fill-rule="${fillRule}" stroke-linejoin="round" stroke-linecap="round" />`;
+    }).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${origW} ${origH}" width="${w}" height="${h}" preserveAspectRatio="none" class="word-shape-svg word-shape-merged">${pathsSvg}</svg>`;
+  }
+
+  const unifiedD = data.unifiedD || '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${origW} ${origH}" width="${w}" height="${h}" preserveAspectRatio="none" class="word-shape-svg word-shape-merged"><path d="${unifiedD}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" fill-rule="${fillRule}" stroke-linejoin="round" stroke-linecap="round" /></svg>`;
 }

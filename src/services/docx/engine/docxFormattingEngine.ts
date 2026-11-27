@@ -916,18 +916,56 @@ export class DocxFormattingEngine extends DocxEditingEngine {
     type: 'left' | 'right' | 'first_line' | 'hanging',
     inches: number
   ): PageDisplayList[] {
-    const block = this.document.body[this.caret.block_idx];
-    if (block && block.type === 'paragraph') {
-      const twips = Math.round(inches * 1440);
-      if (type === 'left') {
-        block.data.indent_left_twips = Math.max(0, twips);
-      } else if (type === 'right') {
-        block.data.indent_right_twips = Math.max(0, twips);
-      } else if (type === 'first_line') {
-        block.data.first_line_twips = twips;
-      } else if (type === 'hanging') {
-        block.data.first_line_twips = -Math.abs(twips);
+    this.pushUndoSnapshot('Paragraph Indent');
+    const startB = this.selection ? Math.min(this.selection.start.block_idx, this.selection.end.block_idx) : this.caret.block_idx;
+    const endB = this.selection ? Math.max(this.selection.start.block_idx, this.selection.end.block_idx) : this.caret.block_idx;
+    let modified = false;
+
+    for (let bIdx = startB; bIdx <= endB; bIdx++) {
+      const block = this.document.body[bIdx];
+      if (block && block.type === 'paragraph') {
+        const twips = Math.round(inches * 1440);
+        if (type === 'left') {
+          block.data.indent_left_twips = Math.max(0, twips);
+        } else if (type === 'right') {
+          block.data.indent_right_twips = Math.max(0, twips);
+        } else if (type === 'first_line') {
+          block.data.first_line_twips = twips;
+        } else if (type === 'hanging') {
+          block.data.first_line_twips = -Math.abs(twips);
+        }
+        modified = true;
       }
+    }
+
+    if (modified) {
+      this.refreshLayout();
+    }
+    return this.pages;
+  }
+
+  public setParagraphSpacing(
+    type: 'before' | 'after',
+    valPt: number
+  ): PageDisplayList[] {
+    this.pushUndoSnapshot('Paragraph Spacing');
+    const startB = this.selection ? Math.min(this.selection.start.block_idx, this.selection.end.block_idx) : this.caret.block_idx;
+    const endB = this.selection ? Math.max(this.selection.start.block_idx, this.selection.end.block_idx) : this.caret.block_idx;
+    let modified = false;
+
+    for (let bIdx = startB; bIdx <= endB; bIdx++) {
+      const block = this.document.body[bIdx];
+      if (block && block.type === 'paragraph') {
+        if (type === 'before') {
+          block.data.spacing_before_twips = Math.round(valPt * 20);
+        } else {
+          block.data.spacing_after_twips = Math.round(valPt * 20);
+        }
+        modified = true;
+      }
+    }
+
+    if (modified) {
       this.refreshLayout();
     }
     return this.pages;

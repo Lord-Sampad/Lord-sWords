@@ -238,7 +238,7 @@ export const TranslatorPane: React.FC<TranslatorPaneProps> = ({
   return (
     <div
       style={{ width: `${paneWidth}px` }}
-      className="bg-[#F9FBFD] dark:bg-[#181818] text-slate-800 dark:text-slate-100 border-l border-slate-200 dark:border-slate-800 flex flex-col h-full shadow-2xl z-30 shrink-0 select-none no-print relative transition-[width] duration-75 ease-out animate-in slide-in-from-right duration-200 font-sans"
+      className="bg-[#F9FBFD] dark:bg-[#181818] text-slate-800 dark:text-slate-100 border-l border-slate-200 dark:border-slate-800 flex flex-col h-full shadow-2xl z-30 shrink-0 select-none no-print relative transition-[width] duration-75 ease-out anim-drawer-right font-sans"
     >
       {/* Left resize handle */}
       <div

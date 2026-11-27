@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Save,
   Undo2,
@@ -12,7 +12,39 @@ import {
   Wifi,
   WifiOff,
   Search,
-  FileCode2,
+  FileText,
+  FolderOpen,
+  FilePlus,
+  Share2,
+  Info,
+  Settings,
+  Lock,
+  Replace,
+  Clipboard,
+  Type,
+  AlignLeft,
+  Palette,
+  Table,
+  Image,
+  Bookmark,
+  Link,
+  MessageSquare,
+  Calendar,
+  Columns,
+  Layout,
+  Ruler,
+  Moon,
+  Sun,
+  CheckSquare,
+  Hash,
+  Languages,
+  Sparkles,
+  X,
+  ChevronRight,
+  Sliders,
+  Maximize2,
+  Grid,
+  ZoomIn,
 } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useDocumentStore } from '../../store/documentStore';
@@ -41,8 +73,39 @@ export const WindowsTitlebar: React.FC = () => {
     undoHistory,
     redoHistory,
     refreshHistory,
-    setDesktopModalOpen,
     setExitConfirmOpen,
+    setBackstageOpen,
+    setFindReplaceOpen,
+    setFontDialogOpen,
+    setParagraphDialogOpen,
+    setPageSetupDialogOpen,
+    setStylesPaneOpen,
+    toggleSelectionPane,
+    setBookmarksModalOpen,
+    setLinkModalOpen,
+    setCommentModalOpen,
+    setCaptionDialogOpen,
+    setSmartLookupOpen,
+    setInsertTableDialogOpen,
+    setDropCapDialogOpen,
+    setDateTimeDialogOpen,
+    setSignatureLineDialogOpen,
+    setEncryptDialogOpen,
+    setInsertPictureUrlDialogOpen,
+    setDataImportModalOpen,
+    setStatsOpen,
+    setZoomDialogOpen,
+    setMacrosDialogOpen,
+    setClipboardDialogOpen,
+    toggleDarkCanvas,
+    toggleRuler,
+    toggleGridlines,
+    toggleSpellCheck,
+    toggleTranslatorPane,
+    openNewDocumentTab,
+    setOrientation,
+    setPageSize,
+    setMargins,
   } = useDocumentStore(
     useShallow((s) => ({
       title: s.metadata.title,
@@ -65,8 +128,39 @@ export const WindowsTitlebar: React.FC = () => {
       undoHistory: s.undoHistory,
       redoHistory: s.redoHistory,
       refreshHistory: s.refreshHistory,
-      setDesktopModalOpen: s.setDesktopModalOpen,
       setExitConfirmOpen: s.setExitConfirmOpen,
+      setBackstageOpen: s.setBackstageOpen,
+      setFindReplaceOpen: s.setFindReplaceOpen,
+      setFontDialogOpen: s.setFontDialogOpen,
+      setParagraphDialogOpen: s.setParagraphDialogOpen,
+      setPageSetupDialogOpen: s.setPageSetupDialogOpen,
+      setStylesPaneOpen: s.setStylesPaneOpen,
+      toggleSelectionPane: s.toggleSelectionPane,
+      setBookmarksModalOpen: s.setBookmarksModalOpen,
+      setLinkModalOpen: s.setLinkModalOpen,
+      setCommentModalOpen: s.setCommentModalOpen,
+      setCaptionDialogOpen: s.setCaptionDialogOpen,
+      setSmartLookupOpen: s.setSmartLookupOpen,
+      setInsertTableDialogOpen: s.setInsertTableDialogOpen,
+      setDropCapDialogOpen: s.setDropCapDialogOpen,
+      setDateTimeDialogOpen: s.setDateTimeDialogOpen,
+      setSignatureLineDialogOpen: s.setSignatureLineDialogOpen,
+      setEncryptDialogOpen: s.setEncryptDialogOpen,
+      setInsertPictureUrlDialogOpen: s.setInsertPictureUrlDialogOpen,
+      setDataImportModalOpen: s.setDataImportModalOpen,
+      setStatsOpen: s.setStatsOpen,
+      setZoomDialogOpen: s.setZoomDialogOpen,
+      setMacrosDialogOpen: s.setMacrosDialogOpen,
+      setClipboardDialogOpen: s.setClipboardDialogOpen,
+      toggleDarkCanvas: s.toggleDarkCanvas,
+      toggleRuler: s.toggleRuler,
+      toggleGridlines: s.toggleGridlines,
+      toggleSpellCheck: s.toggleSpellCheck,
+      toggleTranslatorPane: s.toggleTranslatorPane,
+      openNewDocumentTab: s.openNewDocumentTab,
+      setOrientation: s.setOrientation,
+      setPageSize: s.setPageSize,
+      setMargins: s.setMargins,
     }))
   );
   const metadata = React.useMemo(() => ({ title, filePath }), [title, filePath]);
@@ -83,6 +177,607 @@ export const WindowsTitlebar: React.FC = () => {
   const [hoveredRedoIndex, setHoveredRedoIndex] = useState<number | null>(null);
   const undoContainerRef = React.useRef<HTMLDivElement>(null);
   const redoContainerRef = React.useRef<HTMLDivElement>(null);
+
+  // Tell Me / Search command palette state
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedResultIndex, setSelectedResultIndex] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+
+  // Global shortcut listener for Alt+Q and Ctrl+E (Word Tell Me)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        (e.altKey && e.key.toLowerCase() === 'q') ||
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e')
+      ) {
+        e.preventDefault();
+        setIsSearchOpen(true);
+        setTimeout(() => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        }, 50);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Click outside to close search popover
+  useEffect(() => {
+    const handleMouseDown = (e: MouseEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(e.target as Node)
+      ) {
+        setIsSearchOpen(false);
+      }
+    };
+    if (isSearchOpen) {
+      document.addEventListener('mousedown', handleMouseDown);
+    }
+    return () => document.removeEventListener('mousedown', handleMouseDown);
+  }, [isSearchOpen]);
+
+  // Reset selected index when search query changes
+  useEffect(() => {
+    setSelectedResultIndex(0);
+  }, [searchQuery]);
+
+  // Full Word 365 Command Palette Directory
+  const commands = useMemo(() => [
+    // File
+    {
+      id: 'print',
+      title: 'Print Document',
+      description: 'Open full print studio with high-resolution preview & settings',
+      category: 'File' as const,
+      shortcut: 'Ctrl+P',
+      keywords: ['print', 'printer', 'hardcopy', 'paper', 'pdf', 'pages', 'preview', 'copies'],
+      icon: <Printer className="w-3.5 h-3.5 text-blue-500" />,
+      action: () => setBackstageOpen(true, 'print'),
+    },
+    {
+      id: 'save',
+      title: 'Save Document',
+      description: 'Save changes to disk or local storage',
+      category: 'File' as const,
+      shortcut: 'Ctrl+S',
+      keywords: ['save', 'write', 'store', 'disk', 'file'],
+      icon: <Save className="w-3.5 h-3.5 text-emerald-500" />,
+      action: () => saveDocument(),
+    },
+    {
+      id: 'saveas',
+      title: 'Save As',
+      description: 'Save a new copy with different filename or format',
+      category: 'File' as const,
+      shortcut: 'F12',
+      keywords: ['save as', 'duplicate', 'export', 'copy'],
+      icon: <FileText className="w-3.5 h-3.5 text-indigo-500" />,
+      action: () => setBackstageOpen(true, 'save_as'),
+    },
+    {
+      id: 'open',
+      title: 'Open Document',
+      description: 'Open an existing DOCX file from computer',
+      category: 'File' as const,
+      shortcut: 'Ctrl+O',
+      keywords: ['open', 'browse', 'load', 'file', 'read'],
+      icon: <FolderOpen className="w-3.5 h-3.5 text-amber-500" />,
+      action: () => setBackstageOpen(true, 'open'),
+    },
+    {
+      id: 'new',
+      title: 'New Blank Document',
+      description: 'Create a new tabbed document',
+      category: 'File' as const,
+      shortcut: 'Ctrl+N',
+      keywords: ['new', 'blank', 'create', 'add tab'],
+      icon: <FilePlus className="w-3.5 h-3.5 text-cyan-500" />,
+      action: () => openNewDocumentTab(),
+    },
+    {
+      id: 'export_pdf',
+      title: 'Export to PDF',
+      description: 'Export pristine vector PDF document',
+      category: 'File' as const,
+      keywords: ['pdf', 'export', 'download', 'publish'],
+      icon: <Share2 className="w-3.5 h-3.5 text-red-500" />,
+      action: () => setBackstageOpen(true, 'export'),
+    },
+    {
+      id: 'encrypt',
+      title: 'Encrypt Document',
+      description: 'Protect document with AES-256 password encryption',
+      category: 'File' as const,
+      keywords: ['encrypt', 'password', 'lock', 'protect', 'security'],
+      icon: <Lock className="w-3.5 h-3.5 text-amber-500" />,
+      action: () => setEncryptDialogOpen(true),
+    },
+    {
+      id: 'doc_info',
+      title: 'Document Properties',
+      description: 'View file size, word counts, and metadata',
+      category: 'File' as const,
+      keywords: ['info', 'properties', 'stats', 'size', 'author'],
+      icon: <Info className="w-3.5 h-3.5 text-blue-400" />,
+      action: () => setBackstageOpen(true, 'info'),
+    },
+    {
+      id: 'options',
+      title: 'Word Options & Settings',
+      description: 'Configure editor preferences and defaults',
+      category: 'File' as const,
+      keywords: ['options', 'settings', 'preferences', 'config'],
+      icon: <Settings className="w-3.5 h-3.5 text-slate-400" />,
+      action: () => setBackstageOpen(true, 'options'),
+    },
+
+    // Edit
+    {
+      id: 'find',
+      title: 'Find in Document',
+      description: 'Search words and phrases across pages',
+      category: 'Edit' as const,
+      shortcut: 'Ctrl+F',
+      keywords: ['find', 'search', 'lookup', 'text'],
+      icon: <Search className="w-3.5 h-3.5 text-blue-500" />,
+      action: () => setFindReplaceOpen(true, 'find'),
+    },
+    {
+      id: 'replace',
+      title: 'Replace Text',
+      description: 'Find and replace terms with regex or wildcards',
+      category: 'Edit' as const,
+      shortcut: 'Ctrl+H',
+      keywords: ['replace', 'substitute', 'swap', 'change text'],
+      icon: <Replace className="w-3.5 h-3.5 text-emerald-500" />,
+      action: () => setFindReplaceOpen(true, 'replace'),
+    },
+    {
+      id: 'undo',
+      title: 'Undo',
+      description: 'Undo the last editing change',
+      category: 'Edit' as const,
+      shortcut: 'Ctrl+Z',
+      keywords: ['undo', 'revert', 'back'],
+      icon: <Undo2 className="w-3.5 h-3.5 text-amber-500" />,
+      action: () => undo(),
+    },
+    {
+      id: 'redo',
+      title: 'Redo',
+      description: 'Redo the previously undone change',
+      category: 'Edit' as const,
+      shortcut: 'Ctrl+Y',
+      keywords: ['redo', 'repeat', 'forward'],
+      icon: <Redo2 className="w-3.5 h-3.5 text-cyan-500" />,
+      action: () => redo(),
+    },
+    {
+      id: 'clipboard',
+      title: 'Clipboard Manager',
+      description: 'View copied items and paste history',
+      category: 'Edit' as const,
+      keywords: ['clipboard', 'copy', 'paste', 'history'],
+      icon: <Clipboard className="w-3.5 h-3.5 text-violet-500" />,
+      action: () => setClipboardDialogOpen(true),
+    },
+
+    // Format
+    {
+      id: 'font',
+      title: 'Font Settings Dialog',
+      description: 'Configure fonts, sizing, ligatures, and effects',
+      category: 'Format' as const,
+      shortcut: 'Ctrl+D',
+      keywords: ['font', 'typeface', 'size', 'bold', 'italic', 'text color'],
+      icon: <Type className="w-3.5 h-3.5 text-indigo-500" />,
+      action: () => setFontDialogOpen(true),
+    },
+    {
+      id: 'paragraph',
+      title: 'Paragraph Formatting',
+      description: 'Line spacing, indentation, and alignment',
+      category: 'Format' as const,
+      keywords: ['paragraph', 'spacing', 'indent', 'align', 'leading'],
+      icon: <AlignLeft className="w-3.5 h-3.5 text-teal-500" />,
+      action: () => setParagraphDialogOpen(true),
+    },
+    {
+      id: 'styles',
+      title: 'Styles & Formatting Pane',
+      description: 'Manage Heading 1, 2, Title, and custom styles',
+      category: 'Format' as const,
+      keywords: ['styles', 'heading', 'title', 'theme', 'css'],
+      icon: <Palette className="w-3.5 h-3.5 text-pink-500" />,
+      action: () => setStylesPaneOpen(true),
+    },
+
+    // Insert
+    {
+      id: 'table',
+      title: 'Insert Table',
+      description: 'Add rows and columns with grid styling',
+      category: 'Insert' as const,
+      keywords: ['table', 'grid', 'rows', 'columns', 'cell'],
+      icon: <Table className="w-3.5 h-3.5 text-blue-500" />,
+      action: () => setInsertTableDialogOpen(true),
+    },
+    {
+      id: 'picture',
+      title: 'Insert Picture from URL',
+      description: 'Embed images into document flow',
+      category: 'Insert' as const,
+      keywords: ['image', 'picture', 'photo', 'graphic', 'web image'],
+      icon: <Image className="w-3.5 h-3.5 text-emerald-500" />,
+      action: () => setInsertPictureUrlDialogOpen(true),
+    },
+    {
+      id: 'link',
+      title: 'Insert Hyperlink',
+      description: 'Add link to web page or bookmark',
+      category: 'Insert' as const,
+      shortcut: 'Ctrl+K',
+      keywords: ['link', 'url', 'hyperlink', 'anchor'],
+      icon: <Link className="w-3.5 h-3.5 text-sky-500" />,
+      action: () => setLinkModalOpen(true),
+    },
+    {
+      id: 'bookmark',
+      title: 'Insert Bookmark',
+      description: 'Create jump targets inside document',
+      category: 'Insert' as const,
+      keywords: ['bookmark', 'mark', 'location', 'jump'],
+      icon: <Bookmark className="w-3.5 h-3.5 text-purple-500" />,
+      action: () => setBookmarksModalOpen(true),
+    },
+    {
+      id: 'comment',
+      title: 'Add Review Comment',
+      description: 'Insert annotations and notes for reviewers',
+      category: 'Insert' as const,
+      keywords: ['comment', 'note', 'review', 'annotate'],
+      icon: <MessageSquare className="w-3.5 h-3.5 text-amber-500" />,
+      action: () => setCommentModalOpen(true),
+    },
+    {
+      id: 'caption',
+      title: 'Insert Caption',
+      description: 'Add numbered figure or table caption',
+      category: 'Insert' as const,
+      keywords: ['caption', 'label', 'figure', 'table caption'],
+      icon: <Hash className="w-3.5 h-3.5 text-blue-400" />,
+      action: () => setCaptionDialogOpen(true),
+    },
+    {
+      id: 'dropcap',
+      title: 'Insert Drop Cap',
+      description: 'Create large dropped initial capital letter',
+      category: 'Insert' as const,
+      keywords: ['drop cap', 'large letter', 'capital', 'decor'],
+      icon: <Type className="w-3.5 h-3.5 text-indigo-400" />,
+      action: () => setDropCapDialogOpen(true),
+    },
+    {
+      id: 'datetime',
+      title: 'Insert Date & Time',
+      description: 'Insert current timestamp in chosen format',
+      category: 'Insert' as const,
+      keywords: ['date', 'time', 'timestamp', 'now', 'today'],
+      icon: <Calendar className="w-3.5 h-3.5 text-cyan-500" />,
+      action: () => setDateTimeDialogOpen(true),
+    },
+    {
+      id: 'signature',
+      title: 'Signature Line',
+      description: 'Insert a formal digital or printable signature block',
+      category: 'Insert' as const,
+      keywords: ['signature', 'sign', 'autograph', 'line'],
+      icon: <FileText className="w-3.5 h-3.5 text-emerald-400" />,
+      action: () => setSignatureLineDialogOpen(true, 'setup'),
+    },
+    {
+      id: 'dataimport',
+      title: 'Import Data Table',
+      description: 'Import spreadsheet rows from CSV or Excel file',
+      category: 'Insert' as const,
+      keywords: ['csv', 'excel', 'import', 'data', 'spreadsheet'],
+      icon: <Grid className="w-3.5 h-3.5 text-emerald-600" />,
+      action: () => setDataImportModalOpen(true, 'table'),
+    },
+
+    // Layout
+    {
+      id: 'pagesetup',
+      title: 'Page Setup Dialog',
+      description: 'Margins, paper size, columns, and orientation',
+      category: 'Layout' as const,
+      keywords: ['page setup', 'margins', 'paper', 'columns', 'layout'],
+      icon: <Layout className="w-3.5 h-3.5 text-blue-500" />,
+      action: () => setPageSetupDialogOpen(true, 'margins'),
+    },
+    {
+      id: 'margins_normal',
+      title: 'Normal Margins (1")',
+      description: 'Standard 1-inch margins on all sides',
+      category: 'Layout' as const,
+      keywords: ['normal margins', '1 inch', 'standard margins'],
+      icon: <Columns className="w-3.5 h-3.5 text-slate-500" />,
+      action: () => setMargins({ top: 1, bottom: 1, left: 1, right: 1 }),
+    },
+    {
+      id: 'margins_narrow',
+      title: 'Narrow Margins (0.5")',
+      description: 'Compact 0.5-inch margins for more text per page',
+      category: 'Layout' as const,
+      keywords: ['narrow margins', '0.5 inch', 'tight margins'],
+      icon: <Columns className="w-3.5 h-3.5 text-slate-500" />,
+      action: () => setMargins({ top: 0.5, bottom: 0.5, left: 0.5, right: 0.5 }),
+    },
+    {
+      id: 'margins_wide',
+      title: 'Wide Margins (1.5")',
+      description: 'Spacious 1.5-inch margins for reading comfort',
+      category: 'Layout' as const,
+      keywords: ['wide margins', 'spacious', 'book margins'],
+      icon: <Columns className="w-3.5 h-3.5 text-slate-500" />,
+      action: () => setMargins({ top: 1, bottom: 1, left: 1.5, right: 1.5 }),
+    },
+    {
+      id: 'orient_portrait',
+      title: 'Portrait Orientation',
+      description: 'Standard vertical page orientation',
+      category: 'Layout' as const,
+      keywords: ['portrait', 'vertical', 'orientation'],
+      icon: <FileText className="w-3.5 h-3.5 text-blue-500" />,
+      action: () => setOrientation('portrait'),
+    },
+    {
+      id: 'orient_landscape',
+      title: 'Landscape Orientation',
+      description: 'Horizontal wide page orientation',
+      category: 'Layout' as const,
+      keywords: ['landscape', 'horizontal', 'orientation', 'wide'],
+      icon: <FileText className="w-3.5 h-3.5 text-indigo-500" />,
+      action: () => setOrientation('landscape'),
+    },
+    {
+      id: 'size_letter',
+      title: 'Paper Size: Letter (8.5 × 11 in)',
+      description: 'North American standard Letter paper',
+      category: 'Layout' as const,
+      keywords: ['letter', 'paper size', '8.5x11'],
+      icon: <FileText className="w-3.5 h-3.5 text-teal-500" />,
+      action: () => setPageSize('letter'),
+    },
+    {
+      id: 'size_a4',
+      title: 'Paper Size: A4 (210 × 297 mm)',
+      description: 'International standard ISO A4 paper',
+      category: 'Layout' as const,
+      keywords: ['a4', 'paper size', 'iso', 'metric'],
+      icon: <FileText className="w-3.5 h-3.5 text-teal-500" />,
+      action: () => setPageSize('a4'),
+    },
+    {
+      id: 'size_legal',
+      title: 'Paper Size: Legal (8.5 × 14 in)',
+      description: 'Extended length legal document format',
+      category: 'Layout' as const,
+      keywords: ['legal', 'paper size', '8.5x14'],
+      icon: <FileText className="w-3.5 h-3.5 text-teal-500" />,
+      action: () => setPageSize('legal'),
+    },
+    {
+      id: 'selection_pane',
+      title: 'Selection Pane',
+      description: 'View and manage objects, shapes, and layering order',
+      category: 'Layout' as const,
+      keywords: ['selection pane', 'layers', 'objects', 'shapes'],
+      icon: <Sliders className="w-3.5 h-3.5 text-purple-500" />,
+      action: () => toggleSelectionPane(),
+    },
+
+    // Review
+    {
+      id: 'spellcheck',
+      title: 'Check Spelling & Proofing',
+      description: 'Toggle real-time red wavy spellcheck squiggles',
+      category: 'Review' as const,
+      keywords: ['spell', 'spelling', 'grammar', 'proofing', 'squiggles'],
+      icon: <CheckSquare className="w-3.5 h-3.5 text-emerald-500" />,
+      action: () => toggleSpellCheck(),
+    },
+    {
+      id: 'wordcount',
+      title: 'Word Count & Document Stats',
+      description: 'View words, characters, paragraphs, and reading time',
+      category: 'Review' as const,
+      keywords: ['word count', 'statistics', 'words', 'characters', 'reading time'],
+      icon: <Hash className="w-3.5 h-3.5 text-blue-500" />,
+      action: () => setStatsOpen(true),
+    },
+    {
+      id: 'translate',
+      title: 'Translate Pane',
+      description: 'Translate selection or full document across 60+ languages',
+      category: 'Review' as const,
+      keywords: ['translate', 'language', 'multilingual'],
+      icon: <Languages className="w-3.5 h-3.5 text-violet-500" />,
+      action: () => toggleTranslatorPane(),
+    },
+    {
+      id: 'smartlookup',
+      title: 'Smart Lookup',
+      description: 'Search definitions and web insights powered by Bing',
+      category: 'Review' as const,
+      keywords: ['smart lookup', 'insights', 'dictionary', 'definition', 'bing'],
+      icon: <Sparkles className="w-3.5 h-3.5 text-amber-500" />,
+      action: () => setSmartLookupOpen(true),
+    },
+
+    // View
+    {
+      id: 'zoom',
+      title: 'Zoom Percentage Dialog',
+      description: 'Magnify or reduce document canvas scale',
+      category: 'View' as const,
+      keywords: ['zoom', 'magnify', 'scale', 'percentage'],
+      icon: <ZoomIn className="w-3.5 h-3.5 text-blue-500" />,
+      action: () => setZoomDialogOpen(true),
+    },
+    {
+      id: 'darkcanvas',
+      title: 'Toggle Canvas Dark Mode',
+      description: 'Switch between white paper and dark mode reading canvas',
+      category: 'View' as const,
+      keywords: ['dark mode', 'dark canvas', 'night mode', 'black background'],
+      icon: <Moon className="w-3.5 h-3.5 text-slate-400" />,
+      action: () => toggleDarkCanvas(),
+    },
+    {
+      id: 'ruler',
+      title: 'Toggle Ruler',
+      description: 'Show or hide horizontal document ruler with tab stops',
+      category: 'View' as const,
+      keywords: ['ruler', 'guidelines', 'margins ruler', 'tabs'],
+      icon: <Ruler className="w-3.5 h-3.5 text-amber-500" />,
+      action: () => toggleRuler(),
+    },
+    {
+      id: 'gridlines',
+      title: 'Toggle Gridlines',
+      description: 'Show or hide canvas alignment background grid',
+      category: 'View' as const,
+      keywords: ['gridlines', 'grid', 'alignment', 'graph'],
+      icon: <Grid className="w-3.5 h-3.5 text-cyan-500" />,
+      action: () => toggleGridlines(),
+    },
+    {
+      id: 'macros',
+      title: 'Macros & Automation',
+      description: 'Record, edit, and run document macros',
+      category: 'View' as const,
+      keywords: ['macros', 'vba', 'script', 'automate'],
+      icon: <Settings className="w-3.5 h-3.5 text-emerald-500" />,
+      action: () => setMacrosDialogOpen(true),
+    },
+  ], [
+    saveDocument,
+    openNewDocumentTab,
+    undo,
+    redo,
+    setBackstageOpen,
+    setFindReplaceOpen,
+    setFontDialogOpen,
+    setParagraphDialogOpen,
+    setStylesPaneOpen,
+    toggleSelectionPane,
+    setBookmarksModalOpen,
+    setLinkModalOpen,
+    setCommentModalOpen,
+    setCaptionDialogOpen,
+    setSmartLookupOpen,
+    setInsertTableDialogOpen,
+    setDropCapDialogOpen,
+    setDateTimeDialogOpen,
+    setSignatureLineDialogOpen,
+    setEncryptDialogOpen,
+    setInsertPictureUrlDialogOpen,
+    setDataImportModalOpen,
+    setPageSetupDialogOpen,
+    setMargins,
+    setOrientation,
+    setPageSize,
+    toggleSpellCheck,
+    setStatsOpen,
+    toggleTranslatorPane,
+    setZoomDialogOpen,
+    toggleDarkCanvas,
+    toggleRuler,
+    toggleGridlines,
+    setMacrosDialogOpen,
+    setClipboardDialogOpen,
+  ]);
+
+  const filteredCommands = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) {
+      // Suggested actions when empty
+      return commands.filter((c) =>
+        ['print', 'find', 'replace', 'pagesetup', 'table', 'wordcount', 'font', 'darkcanvas'].includes(c.id)
+      );
+    }
+    return commands.filter((c) => {
+      return (
+        c.title.toLowerCase().includes(q) ||
+        c.description.toLowerCase().includes(q) ||
+        c.category.toLowerCase().includes(q) ||
+        c.keywords.some((k) => k.toLowerCase().includes(q))
+      );
+    });
+  }, [commands, searchQuery]);
+
+  const docSearchItems = useMemo(() => {
+    const q = searchQuery.trim();
+    if (!q) return [];
+    return [
+      {
+        id: 'doc-search-find',
+        title: `Search document for "${q}"`,
+        description: 'Find all occurrences across pages with highlight matches',
+        category: 'Document Search' as const,
+        shortcut: 'Ctrl+F',
+        icon: <Search className="w-3.5 h-3.5 text-blue-500" />,
+        action: () => {
+          setFindReplaceOpen(true, 'find', q);
+          setIsSearchOpen(false);
+          setSearchQuery('');
+        },
+      },
+      {
+        id: 'doc-search-lookup',
+        title: `Smart Lookup for "${q}"`,
+        description: 'Research definitions and insights on the web',
+        category: 'Insights' as const,
+        icon: <Sparkles className="w-3.5 h-3.5 text-amber-500" />,
+        action: () => {
+          setSmartLookupOpen(true, q);
+          setIsSearchOpen(false);
+          setSearchQuery('');
+        },
+      },
+    ];
+  }, [searchQuery, setFindReplaceOpen, setSmartLookupOpen]);
+
+  const allDisplayItems = useMemo(() => {
+    return [...filteredCommands, ...docSearchItems];
+  }, [filteredCommands, docSearchItems]);
+
+  const handleKeyDownInSearch = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSelectedResultIndex((prev) => (prev + 1) % Math.max(1, allDisplayItems.length));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSelectedResultIndex((prev) => (prev - 1 + allDisplayItems.length) % Math.max(1, allDisplayItems.length));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const item = allDisplayItems[selectedResultIndex];
+      if (item) {
+        item.action();
+        setIsSearchOpen(false);
+        setSearchQuery('');
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setIsSearchOpen(false);
+      searchInputRef.current?.blur();
+    }
+  };
 
   useEffect(() => {
     setTitleInput(metadata.title);
@@ -225,12 +920,12 @@ export const WindowsTitlebar: React.FC = () => {
     >
       {/* Left: Brand Icon, Quick Access Toolbar, and Document Title */}
       <div className="flex items-center gap-1.5 overflow-visible" data-tauri-drag-region>
-        {/* Lord's Word Logo */}
+        {/* Signet Word Logo */}
         <div className="flex items-center gap-1.5 pl-0.5 pr-1.5 border-r border-white/20 shrink-0" data-tauri-drag-region>
           <div className="w-5 h-5 flex items-center justify-center shrink-0">
-            <img src="/app-icon.png" alt="Lord's Word" className="w-full h-full object-contain filter drop-shadow(0 1px 2px rgba(0,0,0,0.4))" />
+            <img src="/app-icon.png" alt="Signet Word" className="w-full h-full object-contain filter drop-shadow(0 1px 2px rgba(0,0,0,0.4))" />
           </div>
-          <span className="font-semibold text-white text-[11px] tracking-tight hidden sm:inline select-none">Lord's Word</span>
+          <span className="font-semibold text-white text-[11px] tracking-tight hidden sm:inline select-none">Signet Word</span>
         </div>
 
         {/* Word 365 AutoSave Toggle Switch */}
@@ -442,11 +1137,9 @@ export const WindowsTitlebar: React.FC = () => {
           </div>
           <button
             onClick={() => {
-              import('../../lib/exportEngine').then(({ exportToPdf }) => {
-                exportToPdf(metadata.title);
-              });
+              setBackstageOpen(true, 'print');
             }}
-            title="Quick Print (Ctrl+P)"
+            title="Print (Ctrl+P) - Open Print Preview and Settings"
             className="w-6 h-6 hidden md:flex items-center justify-center rounded-[3px] border border-transparent hover:border-white/20 hover:bg-white/15 text-white active:bg-white/25 transition-colors cursor-pointer"
           >
             <Printer className="w-3 h-3" strokeWidth={2.2} />
@@ -526,29 +1219,157 @@ export const WindowsTitlebar: React.FC = () => {
         </div>
       </div>
 
-      {/* Center: Sleek Word 365 Search / Drag Area */}
-      <div className="hidden xl:flex items-center justify-center flex-1 max-w-xs px-3" data-tauri-drag-region>
+      {/* Center: Functional Word 365 Tell Me / Search Bar */}
+      <div
+        ref={searchContainerRef}
+        className="hidden md:flex items-center justify-center flex-1 max-w-xs lg:max-w-md px-3 relative z-50"
+      >
         <div
-          data-tauri-drag-region
-          className="w-full bg-black/15 hover:bg-white/15 border border-white/20 hover:border-white/35 transition-colors rounded-[4px] px-2.5 h-5.5 flex items-center gap-1.5 text-white/80 cursor-default text-[10px] shadow-[inset_0_1px_2px_rgba(0,0,0,0.15)]"
+          onClick={() => {
+            setIsSearchOpen(true);
+            searchInputRef.current?.focus();
+          }}
+          className={`w-full transition-all duration-150 rounded-[4px] px-2.5 h-6 flex items-center gap-1.5 cursor-text text-xs border ${
+            isSearchOpen
+              ? 'bg-white text-slate-800 border-white shadow-md'
+              : 'bg-black/15 hover:bg-white/15 text-white/90 border-white/25 hover:border-white/40 shadow-[inset_0_1px_2px_rgba(0,0,0,0.15)]'
+          }`}
         >
-          <Search className="w-2.5 h-2.5 text-white/70 shrink-0" strokeWidth={2.2} />
-          <span data-tauri-drag-region className="truncate">Search tools, help, or press Ctrl+F...</span>
+          <Search
+            className={`w-3 h-3 shrink-0 ${isSearchOpen ? 'text-brand-primary' : 'text-white/70'}`}
+            strokeWidth={2.2}
+          />
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              if (!isSearchOpen) setIsSearchOpen(true);
+            }}
+            onFocus={() => setIsSearchOpen(true)}
+            onKeyDown={handleKeyDownInSearch}
+            placeholder="Search tools, commands, or press Alt+Q..."
+            className={`w-full bg-transparent outline-none text-[11px] font-normal truncate ${
+              isSearchOpen ? 'text-slate-800 placeholder:text-slate-400' : 'text-white placeholder:text-white/70'
+            }`}
+          />
+          {searchQuery ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSearchQuery('');
+                searchInputRef.current?.focus();
+              }}
+              className="p-0.5 hover:bg-black/10 rounded-full text-slate-500 cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          ) : (
+            <kbd
+              className={`hidden sm:inline-block text-[9px] font-mono px-1 py-0.2 rounded border select-none shrink-0 ${
+                isSearchOpen
+                  ? 'bg-slate-100 text-slate-500 border-slate-300'
+                  : 'bg-white/10 text-white/75 border-white/20'
+              }`}
+            >
+              Alt+Q
+            </kbd>
+          )}
         </div>
+
+        {/* Dropdown Command Palette Popover */}
+        {isSearchOpen && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute top-full left-0 right-0 mt-1.5 bg-surface-primary border border-surface-border rounded-xl shadow-2xl z-50 text-surface-text text-xs overflow-hidden animate-in fade-in zoom-in-95 duration-100 max-h-[380px] flex flex-col"
+          >
+            {/* Header label */}
+            <div className="bg-surface-secondary px-3 py-1.5 border-b border-surface-border flex items-center justify-between text-[11px] font-semibold text-surface-text shrink-0">
+              <span className="flex items-center gap-1.5">
+                {searchQuery.trim() ? (
+                  <>
+                    <Sliders className="w-3 h-3 text-brand-primary" />
+                    <span>Matching Commands ({allDisplayItems.length})</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3 h-3 text-brand-primary" />
+                    <span>Suggested Actions</span>
+                  </>
+                )}
+              </span>
+              <span className="text-[10px] text-surface-text-muted font-normal">
+                Press Enter to run
+              </span>
+            </div>
+
+            {/* Items list */}
+            <div className="overflow-y-auto py-1 flex-1 divide-y divide-surface-border/40">
+              {allDisplayItems.length === 0 ? (
+                <div className="px-4 py-6 text-center text-surface-text-muted text-xs">
+                  <p className="font-medium text-surface-text">No matching commands found</p>
+                  <p className="text-[11px] mt-0.5">Try searching for font, print, margins, table, or dark mode.</p>
+                </div>
+              ) : (
+                allDisplayItems.map((item, idx) => {
+                  const isSelected = idx === selectedResultIndex;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onMouseEnter={() => setSelectedResultIndex(idx)}
+                      onClick={() => {
+                        item.action();
+                        setIsSearchOpen(false);
+                        setSearchQuery('');
+                      }}
+                      className={`w-full text-left px-3 py-2 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'bg-blue-50 dark:bg-blue-900/30 text-brand-primary dark:text-blue-300 border-l-3 border-brand-primary pl-2.5'
+                          : 'hover:bg-surface-hover text-surface-text'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div className="w-6 h-6 rounded-md bg-surface-secondary flex items-center justify-center shrink-0 border border-surface-border/60">
+                          {item.icon}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium text-xs truncate flex items-center gap-1.5">
+                            <span>{item.title}</span>
+                            <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-surface-secondary text-surface-text-muted border border-surface-border/50 font-normal">
+                              {item.category}
+                            </span>
+                          </div>
+                          <p className="text-[10.5px] text-surface-text-muted truncate mt-0.5">
+                            {item.description}
+                          </p>
+                        </div>
+                      </div>
+
+                      {item.shortcut && (
+                        <kbd className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-surface-secondary text-surface-text-muted border border-surface-border/60 shrink-0">
+                          {item.shortcut}
+                        </kbd>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Footer tip */}
+            <div className="bg-surface-secondary/70 px-3 py-1.5 border-t border-surface-border flex items-center justify-between text-[10px] text-surface-text-muted shrink-0">
+              <span>↑ / ↓ to navigate</span>
+              <span>Esc to dismiss</span>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Right: Tauri .exe Badge, Network Status, and Windows Window Controls */}
+      {/* Right: Network Status, and Windows Window Controls */}
       <div className="flex items-center shrink-0">
-        {/* Native Windows .exe Badge */}
-        <button
-          onClick={() => setDesktopModalOpen(true)}
-          className="flex items-center gap-1 bg-black/15 hover:bg-white/15 text-white px-2 h-5.5 rounded-[3px] text-[10px] font-medium transition-colors mr-1 cursor-pointer border border-white/20 hover:border-white/35"
-          title="Native Windows Desktop App (.exe) and Rust Tauri packaging"
-        >
-          <FileCode2 className="w-2.5 h-2.5 text-cyan-200" strokeWidth={2.2} />
-          <span>Windows .exe App</span>
-        </button>
-
         {/* Online / Offline status */}
         <div
           className="flex items-center gap-1 px-1.5 h-5.5 rounded-[3px] text-[10px] text-white/85 select-none mr-1.5"

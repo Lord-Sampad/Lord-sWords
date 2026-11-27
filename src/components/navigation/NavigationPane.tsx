@@ -32,9 +32,11 @@ export const NavigationPane: React.FC = () => {
   useEffect(() => {
     const onDocChange = () => setRefreshTick((t) => t + 1);
     window.addEventListener('native-docx-undo-redo', onDocChange);
+    window.addEventListener('signetword:canvas-updated', onDocChange);
     window.addEventListener('lordswords:canvas-updated', onDocChange);
     return () => {
       window.removeEventListener('native-docx-undo-redo', onDocChange);
+      window.removeEventListener('signetword:canvas-updated', onDocChange);
       window.removeEventListener('lordswords:canvas-updated', onDocChange);
     };
   }, []);
@@ -227,7 +229,7 @@ export const NavigationPane: React.FC = () => {
   };
 
   return (
-    <aside className="w-64 bg-pane-bg border-r border-pane-border flex flex-col h-full shrink-0 select-none z-20 transition-all font-sans text-xs no-print">
+    <aside className="w-64 bg-pane-bg border-r border-pane-border flex flex-col h-full shrink-0 select-none z-20 font-sans text-xs no-print anim-drawer-left shadow-lg">
       {/* Header bar */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-pane-border bg-pane-header-bg">
         <span className="font-semibold text-surface-text text-xs">Navigation</span>

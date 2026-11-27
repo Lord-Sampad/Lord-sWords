@@ -101,7 +101,7 @@ export const ShareSection: React.FC<ShareSectionProps> = ({ onShowToast }) => {
               if (navigator.share) {
                 navigator.share({
                   title: metadata.title,
-                  text: `Review ${metadata.title} on Lord's Word`,
+                  text: `Review ${metadata.title} on Signet Word`,
                   url: window.location.href,
                 }).catch(() => {});
               } else {

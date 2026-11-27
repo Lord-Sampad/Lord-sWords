@@ -253,8 +253,6 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
     activeTab,
     setActiveTab,
     setBackstageOpen,
-    isCopilotOpen,
-    setCopilotOpen,
     isRibbonCollapsed,
     toggleRibbonCollapsed,
     isTableActive,
@@ -269,8 +267,6 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
       activeTab: s.activeTab,
       setActiveTab: s.setActiveTab,
       setBackstageOpen: s.setBackstageOpen,
-      isCopilotOpen: s.isCopilotOpen,
-      setCopilotOpen: s.setCopilotOpen,
       isRibbonCollapsed: s.isRibbonCollapsed,
       toggleRibbonCollapsed: s.toggleRibbonCollapsed,
       isTableActive: s.isTableActive,
@@ -476,19 +472,6 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
 
         {/* Right side of tab header: Utility actions */}
         <div className="flex items-center gap-2 pb-1 shrink-0 ml-auto pl-2">
-          <button
-            onClick={() => setCopilotOpen(!isCopilotOpen)}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium transition shadow-xs cursor-pointer ${
-              isCopilotOpen
-                ? 'bg-brand-primary text-white border border-brand-primary'
-                : 'bg-brand-primary/10 border border-brand-primary/20 hover:border-brand-primary text-brand-primary'
-            }`}
-            title="Toggle Microsoft Copilot AI Assistant"
-          >
-            <Sparkles className={`w-3.5 h-3.5 ${isCopilotOpen ? 'text-amber-300 animate-pulse' : 'text-brand-primary'}`} />
-            <span className="hidden sm:inline">Copilot Assistant</span>
-          </button>
-
           {/* Header Quick Expand/Collapse Button */}
           <button
             onClick={toggleRibbonCollapsed}

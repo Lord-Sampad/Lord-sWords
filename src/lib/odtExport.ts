@@ -1,6 +1,6 @@
 /**
  * odtExport.ts
- * OASIS OpenDocument Text (.odt) generator for Lord's Words.
+ * OASIS OpenDocument Text (.odt) generator for Signet Word.
  * Compliant with OASIS OpenDocument v1.2 specification.
  * Directly opens without errors in Apache OpenOffice Writer, LibreOffice Writer,
  * Microsoft Word, and AbiWord.
@@ -80,8 +80,8 @@ export async function exportToOdt(
   office:version="1.2">
   <office:meta>
     <dc:title>${safeTitle}</dc:title>
-    <dc:creator>${escapeXml(options.author || "Lord's Words User")}</dc:creator>
-    <meta:generator>Lord's Words Word Processor 2.0</meta:generator>
+    <dc:creator>${escapeXml(options.author || "Signet Word User")}</dc:creator>
+    <meta:generator>Signet Word Word Processor 2.0</meta:generator>
     <meta:creation-date>${now}</meta:creation-date>
     <dc:date>${now}</dc:date>
   </office:meta>

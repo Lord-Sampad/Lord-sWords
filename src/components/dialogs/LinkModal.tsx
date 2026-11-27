@@ -34,7 +34,7 @@ export const LinkModal: React.FC<LinkModalProps> = ({
       let bms = TauriDocxService.getBookmarks() || [];
       if (bms.length === 0) {
         try {
-          const content = (window as any)?.__LORD_WORDS_CONTENT__ || document.querySelector('.document-page')?.innerHTML || '';
+          const content = (window as any)?.__SIGNET_WORD_CONTENT__ || (window as any)?.__LORD_WORDS_CONTENT__ || document.querySelector('.document-page')?.innerHTML || '';
           if (content) {
             const tempDiv = document.createElement('div');
             tempDiv.innerHTML = content;

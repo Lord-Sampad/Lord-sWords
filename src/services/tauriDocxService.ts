@@ -245,6 +245,10 @@ export interface ActiveFormattingDto {
   is_code_block?: boolean;
   list_level?: number;
   list_type?: string | null;
+  indent_left_inches?: number;
+  indent_right_inches?: number;
+  spacing_before_pt?: number;
+  spacing_after_pt?: number;
 }
 
 export interface DocPosition {
@@ -536,28 +540,11 @@ export const TauriDocxService = {
   },
 
   async setParagraphIndent(type: 'left' | 'right' | 'first_line' | 'hanging', val: number): Promise<PageDisplayList[]> {
-    localEngine.pushUndoSnapshot('Paragraph Indent');
-    const block = localEngine.document.body[localEngine.caret.block_idx];
-    if (block && block.type === 'paragraph') {
-      const twips = Math.round(val * 1440);
-      if (type === 'left') block.data.indent_left_twips = Math.max(0, twips);
-      else if (type === 'right') block.data.indent_right_twips = Math.max(0, twips);
-      else if (type === 'first_line') block.data.first_line_twips = twips;
-      else if (type === 'hanging') block.data.first_line_twips = -Math.abs(twips);
-      localEngine.refreshLayout();
-    }
-    return localEngine.pages;
+    return localEngine.setParagraphIndent(type, val);
   },
 
   async setParagraphSpacing(type: 'before' | 'after', val: number): Promise<PageDisplayList[]> {
-    localEngine.pushUndoSnapshot('Paragraph Spacing');
-    const block = localEngine.document.body[localEngine.caret.block_idx];
-    if (block && block.type === 'paragraph') {
-      if (type === 'before') block.data.spacing_before_twips = Math.round(val * 20);
-      else block.data.spacing_after_twips = Math.round(val * 20);
-      localEngine.refreshLayout();
-    }
-    return localEngine.pages;
+    return localEngine.setParagraphSpacing(type, val);
   },
 
   async sortParagraphs(ascending: boolean = true): Promise<PageDisplayList[]> {
@@ -596,12 +583,23 @@ export const TauriDocxService = {
     return localEngine.setParagraphBorder(borderType);
   },
 
-  findText(query: string, matchCase?: boolean, forward?: boolean): { found: boolean; caret?: CaretRect; total?: number; activeIndex?: number } {
-    return localEngine.findText(query, matchCase, forward);
+  findText(
+    query: string,
+    matchCase?: boolean,
+    forward?: boolean,
+    wholeWord?: boolean,
+    useWildcards?: boolean
+  ): { found: boolean; caret?: CaretRect; total?: number; activeIndex?: number } {
+    return localEngine.findText(query, matchCase, forward, wholeWord, useWildcards);
   },
 
-  searchDocument(query: string, matchCase?: boolean): SearchResultInfo {
-    return localEngine.searchDocument(query, matchCase);
+  searchDocument(
+    query: string,
+    matchCase?: boolean,
+    wholeWord?: boolean,
+    useWildcards?: boolean
+  ): SearchResultInfo {
+    return localEngine.searchDocument(query, matchCase, wholeWord, useWildcards);
   },
 
   findNextMatch(forward?: boolean): { total: number; activeIndex: number; activeMatch?: SearchMatchHighlight; caret?: CaretRect } {
@@ -616,8 +614,15 @@ export const TauriDocxService = {
     return localEngine.getSearchHighlights();
   },
 
-  replaceText(findText: string, replaceText: string, replaceAll?: boolean, matchCase?: boolean): { count: number; pages: PageDisplayList[] } {
-    return localEngine.replaceText(findText, replaceText, replaceAll, matchCase);
+  replaceText(
+    findText: string,
+    replaceText: string,
+    replaceAll?: boolean,
+    matchCase?: boolean,
+    wholeWord?: boolean,
+    useWildcards?: boolean
+  ): { count: number; pages: PageDisplayList[] } {
+    return localEngine.replaceText(findText, replaceText, replaceAll, matchCase, wholeWord, useWildcards);
   },
 
   replaceWord(oldWord: string, newWord: string, replaceAll?: boolean): PageDisplayList[] {
@@ -1065,16 +1070,18 @@ export const TauriDocxService = {
       y?: number;
       wrapMode?: 'inline' | 'square' | 'tight' | 'top_bottom' | 'behind' | 'in_front';
       customPoints?: { x: number; y: number }[];
+      lineStart?: { x: number; y: number };
+      lineEnd?: { x: number; y: number };
     } = {}
   ): Promise<PageDisplayList[]> {
     const shape = findShapeDefinition(shapeId) || SHAPE_DEFINITIONS[0];
     const w = options.width || shape.defaultWidth;
     const h = options.height || shape.defaultHeight;
-    const fill = options.fill || '#4472C4';
+    const fill = options.fill !== undefined ? options.fill : 'none';
     const stroke = options.stroke || '#2F5597';
     const strokeWidth = options.strokeWidth !== undefined ? options.strokeWidth : 1.5;
     const text = options.text !== undefined ? options.text : (shape.defaultText || '');
-    const shadow = options.shadow ?? true;
+    const shadow = options.shadow ?? false;
 
     const svgHtml = renderShapeSvg(shape, {
       width: w,
@@ -1085,6 +1092,8 @@ export const TauriDocxService = {
       text,
       shadow,
       customPoints: options.customPoints,
+      lineStart: options.lineStart,
+      lineEnd: options.lineEnd,
     });
 
     const block = {
@@ -1101,18 +1110,36 @@ export const TauriDocxService = {
         shapeName: shape.name,
         prst: shape.prst,
         category: shape.category,
+        isLineOnly: Boolean(shape.isLineOnly || shape.category === 'lines' || shape.id.startsWith('line_')),
         fill,
         stroke,
         strokeWidth,
         text,
         shadow,
         ...(options.customPoints ? { customPoints: options.customPoints } : {}),
+        ...(options.lineStart ? { lineStart: options.lineStart } : {}),
+        ...(options.lineEnd ? { lineEnd: options.lineEnd } : {}),
       },
     };
     return localEngine.insertIllustration(block);
   },
   async updateActiveShape(updates?: any, id?: string): Promise<PageDisplayList[]> {
     return localEngine.updateIllustration(id || '', updates || {});
+  },
+  async groupShapes(ids: string[]): Promise<PageDisplayList[]> {
+    return localEngine.groupIllustrations(ids);
+  },
+  async ungroupShape(id: string): Promise<PageDisplayList[]> {
+    return localEngine.ungroupIllustration(id);
+  },
+  async mergeShapes(ids: string[], mode?: 'union' | 'combine' | 'intersect'): Promise<PageDisplayList[]> {
+    return localEngine.mergeIllustrations(ids, mode);
+  },
+  async updateShapesFill(color: string, ids?: string[]): Promise<PageDisplayList[]> {
+    return localEngine.updateShapesFill(color, ids);
+  },
+  async updateShapesStroke(color: string, width?: number, ids?: string[]): Promise<PageDisplayList[]> {
+    return localEngine.updateShapesStroke(color, width, ids);
   },
   async deleteIllustration(id: string): Promise<PageDisplayList[]> {
     return localEngine.deleteIllustration(id);

@@ -427,6 +427,7 @@ function flattenContainerNodes(nodes: Node[], blockTagNames: Set<string>): Node[
         hasCls(el, 'smartart-container') ||
         hasCls(el, 'chart-container') ||
         hasCls(el, 'doc-drawing-wrapper') ||
+        hasCls(el, 'doc-shape-wrapper') ||
         hasCls(el, 'doc-math-equation') ||
         el.hasAttribute('data-illustration-type') ||
         hasCls(el, 'page-break') ||
@@ -452,6 +453,7 @@ function flattenContainerNodes(nodes: Node[], blockTagNames: Set<string>): Node[
             ct === 'hr' ||
             ct === 'img' ||
             hasCls(c, 'doc-illustration') ||
+            hasCls(c, 'doc-shape-wrapper') ||
             hasCls(c, 'page-break')
           );
         });
@@ -811,18 +813,20 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
         continue;
       }
 
-      // Detect Illustration Blocks (SmartArt, Chart, Drawing, Icons)
+      // Detect Illustration Blocks (SmartArt, Chart, Drawing, Icons, Shapes)
       if (
         hasCls(el, 'doc-illustration') ||
         hasCls(el, 'smartart-container') ||
         hasCls(el, 'chart-container') ||
         hasCls(el, 'doc-drawing-wrapper') ||
+        hasCls(el, 'doc-shape-wrapper') ||
         el.hasAttribute('data-illustration-type')
       ) {
         const illType = (el.getAttribute('data-illustration-type') ||
           (hasCls(el, 'smartart-container') ? 'smartart' :
            hasCls(el, 'chart-container') ? 'chart' :
-           hasCls(el, 'doc-drawing-wrapper') ? 'drawing' : 'smartart')) as 'smartart' | 'chart' | 'drawing' | 'icon';
+           hasCls(el, 'doc-drawing-wrapper') ? 'drawing' :
+           hasCls(el, 'doc-shape-wrapper') ? 'shape' : 'smartart')) as 'smartart' | 'chart' | 'drawing' | 'icon' | 'shape';
 
         let rawData: any = null;
         const dataAttr = el.getAttribute('data-illustration-data');
@@ -1380,6 +1384,8 @@ export function docxToHtml(doc: DocxDocument): string {
           ? 'chart-container'
           : ill.illustrationType === 'equation'
           ? 'doc-math-equation'
+          : ill.illustrationType === 'shape'
+          ? 'doc-shape-wrapper'
           : 'doc-drawing-wrapper';
       const wrapAttr = ill.wrapMode ? ` data-wrap="${ill.wrapMode}"` : '';
       const rotAttr = ill.rotation ? ` data-rotation="${ill.rotation}"` : '';
@@ -1390,8 +1396,9 @@ export function docxToHtml(doc: DocxDocument): string {
       const alignHAttr = ill.position?.alignH ? ` data-align-h="${ill.position.alignH}"` : '';
       const alignVAttr = ill.position?.alignV ? ` data-align-v="${ill.position.alignV}"` : '';
       const vectorSvgAttr = ill.vectorSvg ? ` data-vector-svg="${encodeURIComponent(ill.vectorSvg)}"` : '';
+      const marginStyle = (ill.wrapMode === 'behind' || ill.wrapMode === 'in_front') ? 'margin: 0;' : 'margin: 16px auto;';
       parts.push(
-        `<div class="doc-illustration ${containerClass}" data-illustration-type="${ill.illustrationType}" data-illustration-id="${ill.id}" data-illustration-data="${dataStr}"${wrapAttr}${rotAttr}${flipHAttr}${flipVAttr}${posXAttr}${posYAttr}${alignHAttr}${alignVAttr}${vectorSvgAttr} style="width: ${ill.width_px}px; height: ${ill.height_px}px; margin: 16px auto;">${ill.html}</div>`
+        `<div class="doc-illustration ${containerClass}" data-illustration-type="${ill.illustrationType}" data-illustration-id="${ill.id}" data-illustration-data="${dataStr}"${wrapAttr}${rotAttr}${flipHAttr}${flipVAttr}${posXAttr}${posYAttr}${alignHAttr}${alignVAttr}${vectorSvgAttr} style="width: ${ill.width_px}px; height: ${ill.height_px}px; ${marginStyle}">${ill.html}</div>`
       );
       continue;
     }

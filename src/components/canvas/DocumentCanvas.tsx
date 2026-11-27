@@ -50,6 +50,7 @@ import { DraftView } from './DraftView';
 import { CanvasCommentItem } from './CanvasCommentItem';
 import { CanvasIllustrationItem } from './CanvasIllustrationItem';
 import { DrawingCanvasOverlay } from './DrawingCanvasOverlay';
+import { findShapeDefinition, renderShapeSvg, SHAPE_DEFINITIONS } from '../../lib/shapeLibrary';
 import { evaluateMergeText } from '../../lib/mailMergeEngine';
 import { LearningToolsRibbonIcon } from '../icons/OfficeIcons';
 import { BookOpen, Trash2, Move, RotateCw, MessageSquare, X, ChevronLeft, ChevronRight, Sparkles, Check } from 'lucide-react';
@@ -124,6 +125,8 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     fieldMappings,
     activeIllustrationId,
     setActiveIllustrationId,
+    selectedIllustrationIds,
+    toggleSelectIllustrationId,
     isDrawingActive,
     setIsDrawingActive,
     drawingFillColor,
@@ -134,6 +137,8 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     setDrawingStrokeWidth,
     drawingEffect,
     setDrawingEffect,
+    pendingShapeToDraw,
+    setPendingShapeToDraw,
     setActiveTab,
     setIsSmartArtActive,
     setSmartArtLayout,
@@ -150,6 +155,8 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     setIsPictureActive,
     isFindReplaceOpen,
     setSearchMatchInfo,
+    findMatches,
+    setFindMatches,
     isGridlinesVisible,
     pageMovement,
     isImmersiveLearningActive,
@@ -196,6 +203,8 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       fieldMappings: s.fieldMappings,
       activeIllustrationId: s.activeIllustrationId,
       setActiveIllustrationId: s.setActiveIllustrationId,
+      selectedIllustrationIds: s.selectedIllustrationIds,
+      toggleSelectIllustrationId: s.toggleSelectIllustrationId,
       isDrawingActive: s.isDrawingActive,
       setIsDrawingActive: s.setIsDrawingActive,
       drawingFillColor: s.drawingFillColor,
@@ -206,6 +215,8 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       setDrawingStrokeWidth: s.setDrawingStrokeWidth,
       drawingEffect: s.drawingEffect,
       setDrawingEffect: s.setDrawingEffect,
+      pendingShapeToDraw: s.pendingShapeToDraw,
+      setPendingShapeToDraw: s.setPendingShapeToDraw,
       setActiveTab: s.setActiveTab,
       setIsSmartArtActive: s.setIsSmartArtActive,
       setSmartArtLayout: s.setSmartArtLayout,
@@ -222,6 +233,8 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       setIsPictureActive: s.setIsPictureActive,
       isFindReplaceOpen: s.isFindReplaceOpen,
       setSearchMatchInfo: s.setSearchMatchInfo,
+      findMatches: s.findMatches,
+      setFindMatches: s.setFindMatches,
       isGridlinesVisible: s.isGridlinesVisible,
       pageMovement: s.pageMovement,
       isImmersiveLearningActive: s.isImmersiveLearningActive,
@@ -311,6 +324,18 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     angle: number;
     isSnapped: boolean;
   } | null>(null);
+
+  // Real-time Interactive Shape Placement Drag Preview (MS Word Parity)
+  const [drawingShapePreview, setDrawingShapePreview] = useState<{
+    pageIndex: number;
+    shapeId: string;
+    startX: number;
+    startY: number;
+    currentX: number;
+    currentY: number;
+  } | null>(null);
+  const drawingShapePreviewRef = useRef<typeof drawingShapePreview>(null);
+  drawingShapePreviewRef.current = drawingShapePreview;
 
   const snapToMultiplesOf90 = (angleDeg: number, isShift: boolean): { angle: number; isSnapped: boolean } => {
     let norm = ((Math.round(angleDeg) % 360) + 360) % 360;
@@ -806,6 +831,19 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
         textEffect: fmt.text_effect,
         style: fmt.style,
       });
+
+      if (fmt.indent_left_inches !== undefined || fmt.indent_right_inches !== undefined) {
+        useDocumentStore.getState().setParagraphIndent({
+          left: fmt.indent_left_inches ?? 0,
+          right: fmt.indent_right_inches ?? 0,
+        });
+      }
+      if (fmt.spacing_before_pt !== undefined || fmt.spacing_after_pt !== undefined) {
+        useDocumentStore.getState().setParagraphSpacing({
+          before: fmt.spacing_before_pt ?? 0,
+          after: fmt.spacing_after_pt ?? 8,
+        });
+      }
     },
     [setActiveFormatting]
   );
@@ -916,6 +954,231 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     window.addEventListener('docx-pages-updated', handlePagesUpdated);
     return () => window.removeEventListener('docx-pages-updated', handlePagesUpdated);
   }, [splitTabId, syncContentFromPages, triggerRefreshHistory]);
+
+  // Escape key listener to cancel pending shape placement mode
+  useEffect(() => {
+    if (!pendingShapeToDraw) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPendingShapeToDraw(null);
+        setDrawingShapePreview(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [pendingShapeToDraw, setPendingShapeToDraw]);
+
+  // Window-level mousemove, mouseup listeners for drag-to-draw shape placement (MS Word Parity)
+  useEffect(() => {
+    if (!drawingShapePreview) return;
+
+    const handleWindowMouseMove = (e: MouseEvent) => {
+      const active = drawingShapePreviewRef.current;
+      if (!active) return;
+      const pageEl = pageSheetRefs.current[active.pageIndex];
+      if (!pageEl) return;
+      const rect = pageEl.getBoundingClientRect();
+      let curX = (e.clientX - rect.left) / zoomFactor;
+      let curY = (e.clientY - rect.top) / zoomFactor;
+
+      const shapeDef = findShapeDefinition(active.shapeId) || SHAPE_DEFINITIONS[0];
+      const isLine = Boolean(shapeDef.isLineOnly || shapeDef.category === 'lines' || shapeDef.id.startsWith('line_'));
+
+      if (e.shiftKey) {
+        if (isLine) {
+          // Snap line angle to 45 degree increments (0, 45, 90, 135, 180, etc.)
+          const dx = curX - active.startX;
+          const dy = curY - active.startY;
+          const dist = Math.hypot(dx, dy);
+          const angle = Math.atan2(dy, dx);
+          const step = Math.PI / 4;
+          const snapped = Math.round(angle / step) * step;
+          curX = active.startX + dist * Math.cos(snapped);
+          curY = active.startY + dist * Math.sin(snapped);
+        } else {
+          // 1:1 aspect ratio constraint for shapes
+          const rawW = Math.abs(curX - active.startX);
+          const rawH = Math.abs(curY - active.startY);
+          const side = Math.max(rawW, rawH);
+          curX = curX >= active.startX ? active.startX + side : active.startX - side;
+          curY = curY >= active.startY ? active.startY + side : active.startY - side;
+        }
+      }
+
+      setDrawingShapePreview((prev) => {
+        if (!prev) return null;
+        return {
+          ...prev,
+          currentX: curX,
+          currentY: curY,
+        };
+      });
+    };
+
+    const handleWindowMouseUp = async (e: MouseEvent) => {
+      const prev = drawingShapePreviewRef.current;
+      if (!prev) return;
+
+      const pageEl = pageSheetRefs.current[prev.pageIndex];
+      const rect = pageEl ? pageEl.getBoundingClientRect() : null;
+      const finalX = rect ? (e.clientX - rect.left) / zoomFactor : prev.currentX;
+      const finalY = rect ? (e.clientY - rect.top) / zoomFactor : prev.currentY;
+
+      const shapeDef = findShapeDefinition(prev.shapeId) || SHAPE_DEFINITIONS[0];
+      const isLine = Boolean(shapeDef.isLineOnly || shapeDef.category === 'lines' || shapeDef.id.startsWith('line_'));
+
+      let x: number;
+      let y: number;
+      let w: number;
+      let h: number;
+
+      if (isLine) {
+        let finalCurX = finalX;
+        let finalCurY = finalY;
+        if (e.shiftKey) {
+          const dx = finalCurX - prev.startX;
+          const dy = finalCurY - prev.startY;
+          const dist = Math.hypot(dx, dy);
+          const angle = Math.atan2(dy, dx);
+          const step = Math.PI / 4;
+          const snapped = Math.round(angle / step) * step;
+          finalCurX = prev.startX + dist * Math.cos(snapped);
+          finalCurY = prev.startY + dist * Math.sin(snapped);
+        }
+
+        const isClick = Math.hypot(finalCurX - prev.startX, finalCurY - prev.startY) < 8;
+        let lineStart = { x: 0, y: 0 };
+        let lineEnd = { x: 0, y: 0 };
+
+        if (isClick) {
+          w = shapeDef.defaultWidth;
+          h = Math.max(20, shapeDef.defaultHeight);
+          x = Math.max(0, Math.round(prev.startX));
+          y = Math.max(0, Math.round(prev.startY - h / 2));
+          lineStart = { x: 0, y: Math.round(h / 2) };
+          lineEnd = { x: w, y: Math.round(h / 2) };
+        } else {
+          const minLineX = Math.min(prev.startX, finalCurX);
+          const minLineY = Math.min(prev.startY, finalCurY);
+          const maxLineX = Math.max(prev.startX, finalCurX);
+          const maxLineY = Math.max(prev.startY, finalCurY);
+          const rawLineW = Math.max(4, maxLineX - minLineX);
+          const rawLineH = Math.max(4, maxLineY - minLineY);
+          x = Math.max(0, Math.round(minLineX));
+          y = Math.max(0, Math.round(minLineY));
+          w = Math.round(rawLineW);
+          h = Math.round(rawLineH);
+          lineStart = { x: Math.round(prev.startX - x), y: Math.round(prev.startY - y) };
+          lineEnd = { x: Math.round(finalCurX - x), y: Math.round(finalCurY - y) };
+        }
+
+        setDrawingShapePreview(null);
+        setPendingShapeToDraw(null);
+
+        try {
+          const updated = await TauriDocxService.insertShape(prev.shapeId, {
+            x,
+            y,
+            width: w,
+            height: h,
+            wrapMode: 'in_front',
+            fill: 'none',
+            stroke: '#0078D4',
+            strokeWidth: 2,
+            lineStart,
+            lineEnd,
+          });
+
+          const allShapes = (updated || [])
+            .flatMap((p) => p.items)
+            .filter((it): it is IllustrationItem => it.type === 'Illustration' && it.illustrationType === 'shape');
+          const newShape = allShapes[allShapes.length - 1];
+          if (newShape) {
+            const finalUpdated = TauriDocxService.getEngine().updateIllustration(newShape.id, {
+              data: {
+                ...(newShape.data || {}),
+                isLineOnly: true,
+                lineStart,
+                lineEnd,
+              },
+            });
+            setPages([...finalUpdated]);
+            syncContentFromPages(finalUpdated, true);
+            window.dispatchEvent(new CustomEvent('docx-pages-updated', { detail: { pages: finalUpdated } }));
+            setActiveIllustrationId(newShape.id);
+            setIsDrawingActive(true);
+          }
+        } catch (err) {
+          console.error('Failed to insert line shape:', err);
+        }
+        return;
+      }
+
+      const deltaX = Math.abs(finalX - prev.startX);
+      const deltaY = Math.abs(finalY - prev.startY);
+      const isClick = deltaX < 8 && deltaY < 8;
+
+      if (isClick) {
+        w = shapeDef.defaultWidth;
+        h = shapeDef.defaultHeight;
+        x = Math.max(0, Math.round(prev.startX - w / 2));
+        y = Math.max(0, Math.round(prev.startY - h / 2));
+      } else {
+        let rawW = deltaX;
+        let rawH = deltaY;
+        if (e.shiftKey) {
+          const side = Math.max(rawW, rawH);
+          rawW = side;
+          rawH = side;
+        }
+        w = Math.max(16, Math.round(rawW));
+        h = Math.max(16, Math.round(rawH));
+        x = Math.max(0, Math.round(Math.min(prev.startX, finalX)));
+        y = Math.max(0, Math.round(Math.min(prev.startY, finalY)));
+      }
+
+      setDrawingShapePreview(null);
+      setPendingShapeToDraw(null);
+
+      try {
+        const updated = await TauriDocxService.insertShape(prev.shapeId, {
+          x,
+          y,
+          width: w,
+          height: h,
+          wrapMode: 'in_front',
+          fill: 'none',
+          stroke: '#0078D4',
+          strokeWidth: 1.5,
+        });
+
+        if (Array.isArray(updated) && updated.length > 0) {
+          setPages([...updated]);
+          syncContentFromPages(updated, true);
+          window.dispatchEvent(new CustomEvent('docx-pages-updated', { detail: { pages: updated } }));
+
+          const allShapes = updated
+            .flatMap((p) => p.items)
+            .filter((it): it is IllustrationItem => it.type === 'Illustration' && it.illustrationType === 'shape');
+          const newShape = allShapes[allShapes.length - 1];
+          if (newShape) {
+            setActiveIllustrationId(newShape.id);
+            setIsDrawingActive(true);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to insert shape:', err);
+      }
+    };
+
+    window.addEventListener('mousemove', handleWindowMouseMove);
+    window.addEventListener('mouseup', handleWindowMouseUp);
+
+    return () => {
+      window.removeEventListener('mousemove', handleWindowMouseMove);
+      window.removeEventListener('mouseup', handleWindowMouseUp);
+    };
+  }, [drawingShapePreview !== null, zoomFactor, syncContentFromPages, setActiveIllustrationId, setIsDrawingActive, setPendingShapeToDraw]);
 
   // Initial Load & layout refresh
   const refreshPages = useCallback(async () => {
@@ -1978,6 +2241,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     if (prevIsFindReplaceOpenRef.current && !isFindReplaceOpen) {
       TauriDocxService.clearSearchHighlights();
       setSearchMatchInfo(-1, 0);
+      setFindMatches([]);
       requestAnimationFrame(() => {
         TauriDocxService.getEngine().pages.forEach((p, idx) => {
           const c = canvasRefs.current[idx];
@@ -1986,7 +2250,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       });
     }
     prevIsFindReplaceOpenRef.current = isFindReplaceOpen;
-  }, [isFindReplaceOpen, setSearchMatchInfo, renderPageCanvas]);
+  }, [isFindReplaceOpen, setSearchMatchInfo, setFindMatches, renderPageCanvas]);
 
   // Populate native engine when document ID changes (loaded from file, template, or tab switch)
   const lastLoadedDocIdRef = useRef<string | null>(null);
@@ -2015,8 +2279,12 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     }
   }, [metadata.id, content, metadata.title, renderPageCanvas, setCurrentPage, setTotalPages, isSecondarySplit, splitTabId, documentTab, pages.length]);
 
-  const handleSelectIllustration = useCallback((ill: IllustrationItem) => {
-    setActiveIllustrationId(ill.id);
+  const handleSelectIllustration = useCallback((ill: IllustrationItem, e?: React.MouseEvent) => {
+    const isMulti = e ? Boolean(e.shiftKey || e.ctrlKey) : false;
+    useDocumentStore.getState().toggleSelectIllustrationId(ill.id, isMulti);
+    if (!isMulti) {
+      setActiveIllustrationId(ill.id);
+    }
     if (ill.illustrationType === 'smartart') {
       setIsSmartArtActive(true);
       setIsChartActive(false);
@@ -2086,19 +2354,27 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
   ]);
 
   const handleDeleteIllustration = useCallback(async (id: string) => {
-    const updated = await TauriDocxService.deleteIllustration(id);
+    const multi = useDocumentStore.getState().selectedIllustrationIds;
+    const idsToDelete = multi.includes(id) && multi.length > 1 ? multi : [id];
+    let updated: PageDisplayList[] = [];
+    for (const illId of idsToDelete) {
+      updated = await TauriDocxService.deleteIllustration(illId);
+    }
     setActiveIllustrationId(null);
+    useDocumentStore.getState().setSelectedIllustrationIds([]);
     setIsSmartArtActive(false);
     setIsChartActive(false);
     setIsDrawingActive(false);
-    setPages([...updated]);
-    syncContentFromPages(updated);
-    requestAnimationFrame(() => {
-      updated.forEach((p, idx) => {
-        const c = canvasRefs.current[idx];
-        if (c) renderPageCanvas(p, c);
+    if (updated.length > 0) {
+      setPages([...updated]);
+      syncContentFromPages(updated);
+      requestAnimationFrame(() => {
+        updated.forEach((p, idx) => {
+          const c = canvasRefs.current[idx];
+          if (c) renderPageCanvas(p, c);
+        });
       });
-    });
+    }
   }, [setActiveIllustrationId, setIsSmartArtActive, setIsChartActive, setIsDrawingActive, syncContentFromPages, renderPageCanvas]);
 
   const handleDeselectIllustration = useCallback(() => {
@@ -2808,6 +3084,26 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
   }, [syncTableState, syncContentFromPages, renderPageCanvas]);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>, pageIdx: number) => {
+    if (pendingShapeToDraw) {
+      e.preventDefault();
+      e.stopPropagation();
+      const pageEl = pageSheetRefs.current[pageIdx];
+      if (pageEl) {
+        const rect = pageEl.getBoundingClientRect();
+        const startX = (e.clientX - rect.left) / zoomFactor;
+        const startY = (e.clientY - rect.top) / zoomFactor;
+        setDrawingShapePreview({
+          pageIndex: pageIdx,
+          shapeId: pendingShapeToDraw,
+          startX,
+          startY,
+          currentX: startX,
+          currentY: startY,
+        });
+      }
+      return;
+    }
+
     if (isAiLoading) {
       e.preventDefault();
       return;
@@ -3692,9 +3988,10 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       handleDeselectImage();
       return;
     }
-    if (activeIllustrationId && (e.key === 'Delete' || e.key === 'Backspace')) {
+    const curMultiIll = useDocumentStore.getState().selectedIllustrationIds;
+    if ((activeIllustrationId || curMultiIll.length > 0) && (e.key === 'Delete' || e.key === 'Backspace')) {
       e.preventDefault();
-      handleDeleteIllustration(activeIllustrationId);
+      handleDeleteIllustration(activeIllustrationId || curMultiIll[0]);
       return;
     }
     const curSelectedStrokes = useDocumentStore.getState().selectedStrokeIds;
@@ -5255,11 +5552,33 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       } catch {}
     },
 
-    findText: (query: string, matchCase: boolean = false, forward: boolean = true) => {
-      const res = TauriDocxService.findText(query, matchCase, forward);
+    findText: (
+      query: string,
+      matchCase: boolean = false,
+      forward: boolean = true,
+      wholeWord: boolean = false,
+      useWildcards: boolean = false
+    ) => {
+      const res = TauriDocxService.findText(query, matchCase, forward, wholeWord, useWildcards);
       const total = res.total ?? 0;
       const activeIdx = res.activeIndex ?? -1;
       setSearchMatchInfo(activeIdx, total);
+      const rawMatches = TauriDocxService.getSearchHighlights();
+      setFindMatches(
+        rawMatches.map((m) => ({
+          index: m.match_index,
+          pageIndex: m.page_index,
+          x: m.x,
+          y: m.y,
+          width: m.width,
+          height: m.height,
+          isActive: m.is_active,
+          blockIdx: m.block_idx,
+          runIdx: m.run_idx,
+          charStart: m.char_start,
+          length: m.length,
+        }))
+      );
       if (res.found && res.caret) {
         setCaret(res.caret);
         setCurrentPage(res.caret.page_index + 1);
@@ -5278,6 +5597,22 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     findNext: (forward: boolean = true) => {
       const res = TauriDocxService.findNextMatch(forward);
       setSearchMatchInfo(res.activeIndex, res.total);
+      const rawMatches = TauriDocxService.getSearchHighlights();
+      setFindMatches(
+        rawMatches.map((m) => ({
+          index: m.match_index,
+          pageIndex: m.page_index,
+          x: m.x,
+          y: m.y,
+          width: m.width,
+          height: m.height,
+          isActive: m.is_active,
+          blockIdx: m.block_idx,
+          runIdx: m.run_idx,
+          charStart: m.char_start,
+          length: m.length,
+        }))
+      );
       if (res.caret) {
         setCaret(res.caret);
         setCurrentPage(res.caret.page_index + 1);
@@ -5296,6 +5631,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     clearSearch: () => {
       TauriDocxService.clearSearchHighlights();
       setSearchMatchInfo(-1, 0);
+      setFindMatches([]);
       requestAnimationFrame(() => {
         TauriDocxService.getEngine().pages.forEach((p, idx) => {
           const c = canvasRefs.current[idx];
@@ -5304,11 +5640,33 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       });
     },
 
-    replaceText: (findText: string, replaceText: string, replaceAll: boolean = false, matchCase: boolean = false) => {
-      const res = TauriDocxService.replaceText(findText, replaceText, replaceAll, matchCase);
+    replaceText: (
+      findText: string,
+      replaceText: string,
+      replaceAll: boolean = false,
+      matchCase: boolean = false,
+      wholeWord: boolean = false,
+      useWildcards: boolean = false
+    ) => {
+      const res = TauriDocxService.replaceText(findText, replaceText, replaceAll, matchCase, wholeWord, useWildcards);
       const searchRes = TauriDocxService.getSearchHighlights();
       const activeIdx = TauriDocxService.getEngine().getActiveSearchIndex();
       setSearchMatchInfo(activeIdx, searchRes.length);
+      setFindMatches(
+        searchRes.map((m) => ({
+          index: m.match_index,
+          pageIndex: m.page_index,
+          x: m.x,
+          y: m.y,
+          width: m.width,
+          height: m.height,
+          isActive: m.is_active,
+          blockIdx: m.block_idx,
+          runIdx: m.run_idx,
+          charStart: m.char_start,
+          length: m.length,
+        }))
+      );
       setPages(res.pages);
       setCaret(TauriDocxService.getEngine().getCaretRect());
       syncContentFromPages(res.pages);
@@ -5319,7 +5677,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
           if (c) renderPageCanvas(p, c);
         });
       });
-      return res.count;
+      return { count: res.count };
     },
 
     replaceWord: (oldWord: string, newWord: string, replaceAll: boolean = false) => {
@@ -5594,12 +5952,28 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
 
     setParagraphIndent: async (type: 'left' | 'right', val: number) => {
       const updated = await TauriDocxService.setParagraphIndent(type, val);
-      setPages(updated);
+      setPages([...updated]);
+      syncContentFromPages(updated, true);
+      requestAnimationFrame(() => {
+        updated.forEach((p, idx) => {
+          const c = canvasRefs.current[idx];
+          if (c) renderPageCanvas(p, c);
+        });
+      });
+      useDocumentStore.getState().refreshHistory();
     },
 
     setParagraphSpacing: async (type: 'before' | 'after', val: number) => {
       const updated = await TauriDocxService.setParagraphSpacing(type, val);
-      setPages(updated);
+      setPages([...updated]);
+      syncContentFromPages(updated, true);
+      requestAnimationFrame(() => {
+        updated.forEach((p, idx) => {
+          const c = canvasRefs.current[idx];
+          if (c) renderPageCanvas(p, c);
+        });
+      });
+      useDocumentStore.getState().refreshHistory();
     },
 
     rotateElement: async (deg: number, flip?: 'x' | 'y', isAbsolute?: boolean) => {
@@ -6684,13 +7058,13 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       >
         {/* Inner Pages Grid: Capped to strictly 2 pages wide */}
         <div
-          className={
+          className={`relative ${
             pageMovement === 'side-to-side'
               ? 'flex flex-row items-center gap-12'
               : isMultiPageLayout
               ? 'flex flex-row flex-wrap items-start justify-center gap-8 mx-auto'
               : 'flex flex-col items-center gap-8'
-          }
+          } ${pendingShapeToDraw ? '!cursor-crosshair' : ''}`}
           style={{
             width: isMultiPageLayout ? `${pageWidth * 2 + 64}px` : undefined,
             maxWidth: isMultiPageLayout ? `${pageWidth * 2 + 64}px` : undefined,
@@ -6717,7 +7091,11 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
               pageSheetRefs.current[idx] = el;
             }}
             className={`relative shadow-[0_4px_20px_rgba(0,0,0,0.15)] bg-canvas-paper ${
-              colDragRef.current || isOverColBorder ? 'cursor-col-resize' : 'cursor-text'
+              pendingShapeToDraw
+                ? '!cursor-crosshair'
+                : colDragRef.current || isOverColBorder
+                ? 'cursor-col-resize'
+                : 'cursor-text'
             } transition-shadow duration-150 shrink-0 ${
               pageMovement === 'side-to-side' ? '[scroll-snap-align:center] [scroll-snap-stop:always]' : ''
             }`}
@@ -6901,6 +7279,28 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
                   </div>
                 ))}
 
+                {/* Search Match Overlay Spans (DOM representation for all matches on canvas) */}
+                {findMatches && findMatches.length > 0 && findMatches
+                  .filter((m) => m.pageIndex === page.page_index)
+                  .map((m) => (
+                    <span
+                      key={`search-span-${m.index}`}
+                      data-match-index={m.index}
+                      data-active={m.isActive ? 'true' : 'false'}
+                      className={`absolute pointer-events-none rounded-[1px] transition-all duration-150 no-print ${
+                        m.isActive
+                          ? 'bg-amber-400/70 border border-amber-600 ring-1 ring-amber-400 shadow-xs z-25'
+                          : 'bg-yellow-300/40 dark:bg-amber-400/25 z-20'
+                      }`}
+                      style={{
+                        left: `${m.x}px`,
+                        top: `${m.y}px`,
+                        width: `${m.width}px`,
+                        height: `${m.height}px`,
+                      }}
+                    />
+                  ))}
+
                 {/* Caret-Tethered Invisible Input Bridge */}
                 {caret.page_index === page.page_index && (
                   <textarea
@@ -6944,7 +7344,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
                       key={ill.id}
                       ill={ill}
                       pageIndex={idx}
-                      isSelected={activeIllustrationId === ill.id}
+                      isSelected={selectedIllustrationIds.includes(ill.id) || activeIllustrationId === ill.id}
                       resizingIllustration={resizingIllustration}
                       rotatingState={rotatingState}
                       onSelect={handleSelectIllustration}
@@ -6962,6 +7362,125 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
                   height={page.height_px}
                   scale={zoomFactor}
                 />
+
+                {/* Precision Crosshair Shape Drawing Capture Layer */}
+                {pendingShapeToDraw && (
+                  <div
+                    className="absolute inset-0 z-35 cursor-crosshair"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const startX = (e.clientX - rect.left) / zoomFactor;
+                      const startY = (e.clientY - rect.top) / zoomFactor;
+                      setDrawingShapePreview({
+                        pageIndex: page.page_index,
+                        shapeId: pendingShapeToDraw,
+                        startX,
+                        startY,
+                        currentX: startX,
+                        currentY: startY,
+                      });
+                    }}
+                  />
+                )}
+
+                {/* Real-time Interactive Shape Placement Drag Preview (MS Word Parity) */}
+                {drawingShapePreview && drawingShapePreview.pageIndex === page.page_index && (() => {
+                  const shapeDef = findShapeDefinition(drawingShapePreview.shapeId) || SHAPE_DEFINITIONS[0];
+                  const isLine = Boolean(shapeDef.isLineOnly || shapeDef.category === 'lines' || shapeDef.id.startsWith('line_'));
+
+                  if (isLine) {
+                    const sx = drawingShapePreview.startX;
+                    const sy = drawingShapePreview.startY;
+                    const cx = drawingShapePreview.currentX;
+                    const cy = drawingShapePreview.currentY;
+                    const len = Math.round(Math.hypot(cx - sx, cy - sy));
+                    const angleRad = Math.atan2(cy - sy, cx - sx);
+                    let angleDeg = Math.round((angleRad * 180) / Math.PI);
+                    if (angleDeg < 0) angleDeg += 360;
+
+                    return (
+                      <div className="absolute inset-0 pointer-events-none z-50">
+                        <svg className="w-full h-full pointer-events-none overflow-visible">
+                          <line
+                            x1={sx}
+                            y1={sy}
+                            x2={cx}
+                            y2={cy}
+                            stroke="#0078D4"
+                            strokeWidth={2.5}
+                            strokeLinecap="round"
+                          />
+                          {/* Start Point Handle */}
+                          <circle
+                            cx={sx}
+                            cy={sy}
+                            r={4}
+                            fill="#FFFFFF"
+                            stroke="#0078D4"
+                            strokeWidth={1.75}
+                          />
+                          {/* End Point Handle */}
+                          <circle
+                            cx={cx}
+                            cy={cy}
+                            r={4}
+                            fill="#FFFFFF"
+                            stroke="#0078D4"
+                            strokeWidth={1.75}
+                          />
+                        </svg>
+                        <div
+                          className="absolute bg-[#0078D4] text-white text-[10px] font-mono font-semibold px-2 py-0.5 rounded shadow-sm whitespace-nowrap pointer-events-none z-50"
+                          style={{
+                            left: `${(sx + cx) / 2}px`,
+                            top: `${(sy + cy) / 2 - 14}px`,
+                            transform: 'translate(-50%, -100%)',
+                          }}
+                        >
+                          L: {len}px · {angleDeg}°
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  const rawX = Math.min(drawingShapePreview.startX, drawingShapePreview.currentX);
+                  const rawY = Math.min(drawingShapePreview.startY, drawingShapePreview.currentY);
+                  let rawW = Math.abs(drawingShapePreview.currentX - drawingShapePreview.startX);
+                  let rawH = Math.abs(drawingShapePreview.currentY - drawingShapePreview.startY);
+                  const isClick = rawW < 8 && rawH < 8;
+                  const previewW = isClick ? shapeDef.defaultWidth : Math.max(16, Math.round(rawW));
+                  const previewH = isClick ? shapeDef.defaultHeight : Math.max(16, Math.round(rawH));
+                  const previewX = isClick ? Math.max(0, Math.round(drawingShapePreview.startX - previewW / 2)) : Math.round(rawX);
+                  const previewY = isClick ? Math.max(0, Math.round(drawingShapePreview.startY - previewH / 2)) : Math.round(rawY);
+                  const svgHtml = renderShapeSvg(shapeDef, {
+                    width: previewW,
+                    height: previewH,
+                    fill: 'none',
+                    stroke: '#0078D4',
+                    strokeWidth: 1.5,
+                  });
+                  return (
+                    <div
+                      className="absolute pointer-events-none z-50 transition-none"
+                      style={{
+                        left: `${previewX}px`,
+                        top: `${previewY}px`,
+                        width: `${previewW}px`,
+                        height: `${previewH}px`,
+                      }}
+                    >
+                      <div
+                        className="w-full h-full flex items-center justify-center opacity-90 pointer-events-none"
+                        dangerouslySetInnerHTML={{ __html: svgHtml }}
+                      />
+                      <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 bg-[#0078D4] text-white text-[10px] font-mono font-semibold px-2 py-0.5 rounded shadow-sm whitespace-nowrap pointer-events-none">
+                        {Math.round(previewW)} × {Math.round(previewH)} px
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* SmartArt Interactive Overlay */}
                 {smartArtOverlay && smartArtOverlay.pageIndex === idx && (

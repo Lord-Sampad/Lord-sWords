@@ -1,6 +1,6 @@
 /**
  * rtfExport.ts
- * Standard Rich Text Format (.rtf) generator for Lord's Words.
+ * Standard Rich Text Format (.rtf) generator for Signet Word.
  * Produces RTF 1.5 specification compliant files supported natively by Microsoft Word,
  * Windows WordPad, macOS TextEdit, and LibreOffice.
  */
@@ -219,7 +219,7 @@ export async function exportToRtf(
   const fullRtf = `{\\rtf1\\ansi\\ansicpg1252\\deff0\\nouicompat
 {\\fonttbl{\\f0\\fnil\\fcharset0 Calibri;}{\\f1\\fnil\\fcharset0 Aptos;}{\\f2\\fnil\\fcharset0 Arial;}{\\f3\\fmodern\\fcharset0 Consolas;}}
 {\\colortbl ;\\red0\\green0\\blue0;\\red24\\green90\\blue189;\\red46\\green117\\blue181;\\red71\\green85\\blue105;\\red241\\green245\\blue249;}
-{\\*\\generator Lord's Words Word Processor 2.0;}
+{\\*\\generator Signet Word Word Processor 2.0;}
 \\viewkind4\\uc1
 \\pard\\sl276\\slmult1\\f0\\fs22\\cf3
 ${rtfBody}

@@ -1,9 +1,11 @@
 /**
  * designedPages.ts
  * Microsoft Word-compatible Designed Pages, Cover Pages, and Side Designs.
- * Formatted with standard OpenXML-compatible HTML structures (tables, cells, shading, borders)
+ * Formatted with standard OpenXML-compatible HTML structures and genuine Drawing Objects (illustrations)
  * with functional bracketed placeholders ([Document Title], [Author], etc.) and no dummy prefilled text.
  */
+
+import { createDrawingShapeIllustrationHtml } from './shapeLibrary';
 
 export interface DesignedPageLayout {
   id: string;
@@ -23,13 +25,38 @@ export const DESIGNED_PAGES: DesignedPageLayout[] = [
     description: 'Full-height colored vertical left sidebar stripe with styled title card, abstract box, and metadata.',
     accentColor: '#185ABD',
     badge: 'Classic Word',
-    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px;">
+    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px; position: relative;">
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Sideline Vertical Stripe',
+  width: 28,
+  height: 980,
+  x: 48,
+  y: 36,
+  wrapMode: 'behind',
+  fill: '#185ABD',
+  stroke: 'none',
+  isCoverPageItem: true,
+})}
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'round_rect',
+  shapeName: 'Organization Badge',
+  width: 150,
+  height: 32,
+  x: 104,
+  y: 64,
+  wrapMode: 'behind',
+  fill: '#EFF6FF',
+  stroke: '#185ABD',
+  strokeWidth: 1.2,
+  isCoverPageItem: true,
+})}
 <table style="width: 100%; border-collapse: collapse; border: none;">
   <tr>
-    <td style="width: 14%; background-color: #185ABD; vertical-align: top; border: none; padding: 20px 8px;">
-      <p style="font-size: 9pt; color: #93C5FD; font-weight: bold; text-align: center; writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: 2px; margin: 0;">[ORGANIZATION]</p>
+    <td style="width: 12%; vertical-align: top; border: none; padding: 20px 8px;">
+      <p style="font-size: 8.5pt; color: #FFFFFF; font-weight: bold; text-align: center; writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: 2px; margin: 40px 0 0 0;">[ORGANIZATION]</p>
     </td>
-    <td style="width: 86%; vertical-align: top; border: none; padding: 36px 30px;">
+    <td style="width: 88%; vertical-align: top; border: none; padding: 36px 30px;">
       <p style="font-size: 11pt; color: #185ABD; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 0 16px 0;">[COMPANY OR INSTITUTION]</p>
       <h1 style="font-size: 32pt; font-weight: 800; color: #0F172A; line-height: 1.15; margin: 0 0 12px 0;">[DOCUMENT TITLE]</h1>
       <p style="font-size: 14pt; color: #64748B; font-weight: 500; margin: 0 0 32px 0;">[Document Subtitle or Project Category]</p>
@@ -59,10 +86,46 @@ export const DESIGNED_PAGES: DesignedPageLayout[] = [
     description: 'Bold horizontal header and footer color bands with contrasting accent stripes and clean canvas.',
     accentColor: '#0F766E',
     badge: 'Executive',
-    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px;">
+    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px; position: relative;">
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Header Banner',
+  width: 816,
+  height: 140,
+  x: 0,
+  y: 0,
+  wrapMode: 'behind',
+  fill: '#0F766E',
+  stroke: 'none',
+  isCoverPageItem: true,
+})}
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Accent Gold Stripe',
+  width: 816,
+  height: 6,
+  x: 0,
+  y: 140,
+  wrapMode: 'behind',
+  fill: '#F59E0B',
+  stroke: 'none',
+  isCoverPageItem: true,
+})}
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Footer Band',
+  width: 816,
+  height: 52,
+  x: 0,
+  y: 950,
+  wrapMode: 'behind',
+  fill: '#111827',
+  stroke: 'none',
+  isCoverPageItem: true,
+})}
 <table style="width: 100%; border-collapse: collapse; margin-bottom: 36px; border: none;">
   <tr>
-    <td style="background-color: #0F766E; padding: 28px 32px; border: none; border-bottom: 5px solid #F59E0B;">
+    <td style="padding: 28px 32px; border: none;">
       <p style="font-size: 10pt; color: #99F6E4; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 0 8px 0;">[COMPANY / ORGANIZATION NAME]</p>
       <h1 style="font-size: 32pt; font-weight: 800; color: #FFFFFF; line-height: 1.15; margin: 0;">[DOCUMENT TITLE]</h1>
     </td>
@@ -78,9 +141,9 @@ export const DESIGNED_PAGES: DesignedPageLayout[] = [
     </tr>
   </table>
 </div>
-<table style="width: 100%; border-collapse: collapse; margin-top: 80px; border: none;">
+<table style="width: 100%; border-collapse: collapse; margin-top: 100px; border: none;">
   <tr>
-    <td style="background-color: #111827; padding: 18px 32px; border: none;">
+    <td style="padding: 16px 32px; border: none;">
       <p style="font-size: 10pt; color: #E5E7EB; margin: 0;"><strong>Prepared by:</strong> [Author Name] &nbsp;·&nbsp; <strong>Date:</strong> [Date] &nbsp;·&nbsp; <strong>Classification:</strong> [Confidential / Internal]</p>
     </td>
   </tr>
@@ -96,10 +159,23 @@ export const DESIGNED_PAGES: DesignedPageLayout[] = [
     description: 'Two-tone split layout featuring a shaded 30% metadata sidebar and 70% primary title canvas.',
     accentColor: '#4338CA',
     badge: 'Editorial',
-    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px;">
+    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px; position: relative;">
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Grid Accent Pillar',
+  width: 220,
+  height: 980,
+  x: 48,
+  y: 36,
+  wrapMode: 'behind',
+  fill: '#EEF2FF',
+  stroke: '#4338CA',
+  strokeWidth: 2,
+  isCoverPageItem: true,
+})}
 <table style="width: 100%; border-collapse: collapse; border: none;">
   <tr>
-    <td style="width: 32%; background-color: #EEF2FF; border-right: 3px solid #4338CA; vertical-align: top; padding: 32px 20px;">
+    <td style="width: 32%; vertical-align: top; padding: 32px 20px; border: none;">
       <p style="font-size: 10pt; font-weight: 800; color: #4338CA; text-transform: uppercase; letter-spacing: 1px; margin: 0 0 16px 0;">DOCUMENT METADATA</p>
       <p style="font-size: 8.5pt; color: #6366F1; font-weight: bold; text-transform: uppercase; margin: 0 0 2px 0;">DATE</p>
       <p style="font-size: 10pt; color: #1E1B4B; margin: 0 0 16px 0;">[Date]</p>
@@ -110,7 +186,7 @@ export const DESIGNED_PAGES: DesignedPageLayout[] = [
       <p style="font-size: 8.5pt; color: #6366F1; font-weight: bold; text-transform: uppercase; margin: 0 0 2px 0;">DEPARTMENT</p>
       <p style="font-size: 10pt; color: #1E1B4B; margin: 0;">[Department / Unit]</p>
     </td>
-    <td style="width: 68%; vertical-align: top; padding: 36px 32px;">
+    <td style="width: 68%; vertical-align: top; padding: 36px 32px; border: none;">
       <h1 style="font-size: 32pt; font-weight: 800; color: #1E1B4B; line-height: 1.15; margin: 0 0 16px 0;">[DOCUMENT TITLE]</h1>
       <p style="font-size: 14pt; color: #4338CA; font-weight: 600; margin: 0 0 32px 0;">[Document Subtitle]</p>
       <p style="font-size: 11pt; color: #334155; line-height: 1.7; margin: 0 0 24px 0;">[Type the executive summary or introductory overview of the report here. Describe the background context, objectives, methodology, and primary recommendations.]</p>
@@ -135,11 +211,47 @@ export const DESIGNED_PAGES: DesignedPageLayout[] = [
     description: 'Crisp geometric angles with dual-tone header, stylized date badge, and abstract callout.',
     accentColor: '#1E293B',
     badge: 'Modern',
-    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px;">
+    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px; position: relative;">
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Facet Top Banner',
+  width: 816,
+  height: 160,
+  x: 0,
+  y: 0,
+  wrapMode: 'behind',
+  fill: '#0F172A',
+  stroke: 'none',
+  isCoverPageItem: true,
+})}
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Accent Blue Stripe',
+  width: 816,
+  height: 5,
+  x: 0,
+  y: 160,
+  wrapMode: 'behind',
+  fill: '#3B82F6',
+  stroke: 'none',
+  isCoverPageItem: true,
+})}
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'round_rect',
+  shapeName: 'Specification Badge',
+  width: 130,
+  height: 26,
+  x: 72,
+  y: 28,
+  wrapMode: 'behind',
+  fill: '#3B82F6',
+  stroke: 'none',
+  isCoverPageItem: true,
+})}
 <table style="width: 100%; border-collapse: collapse; margin-bottom: 30px; border: none;">
   <tr>
-    <td style="background-color: #0F172A; border-bottom: 4px solid #3B82F6; padding: 32px 36px; border: none;">
-      <span style="display: inline-block; background-color: #3B82F6; color: #FFFFFF; font-size: 9pt; font-weight: 800; padding: 3px 10px; border-radius: 3px; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 12px;">[CATEGORY / SPEC]</span>
+    <td style="padding: 32px 36px; border: none;">
+      <span style="display: inline-block; color: #FFFFFF; font-size: 8.5pt; font-weight: 800; padding: 2px 8px; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 12px;">[CATEGORY / SPEC]</span>
       <h1 style="font-size: 32pt; font-weight: 800; color: #FFFFFF; margin: 0 0 8px 0; line-height: 1.15;">[DOCUMENT TITLE]</h1>
       <p style="font-size: 13pt; color: #94A3B8; margin: 0;">[Document Subtitle or Strategic Vision]</p>
     </td>
@@ -179,16 +291,41 @@ export const DESIGNED_PAGES: DesignedPageLayout[] = [
     description: 'Thick vertical accent rule beside oversized clean modernist typography and minimalist metadata.',
     accentColor: '#185ABD',
     badge: 'Minimal',
-    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px; padding: 40px 32px;">
-<div style="border-left: 8px solid #185ABD; padding-left: 24px; margin-bottom: 40px;">
+    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px; padding: 40px 32px; position: relative;">
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Monolith Accent Bar',
+  width: 10,
+  height: 480,
+  x: 64,
+  y: 60,
+  wrapMode: 'behind',
+  fill: '#185ABD',
+  stroke: 'none',
+  isCoverPageItem: true,
+})}
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'round_rect',
+  shapeName: 'Abstract Container Card',
+  width: 660,
+  height: 110,
+  x: 88,
+  y: 380,
+  wrapMode: 'behind',
+  fill: '#F8FAFC',
+  stroke: '#E2E8F0',
+  strokeWidth: 1,
+  isCoverPageItem: true,
+})}
+<div style="padding-left: 28px; margin-bottom: 40px;">
   <p style="font-size: 11pt; color: #185ABD; font-weight: bold; text-transform: uppercase; letter-spacing: 2px; margin: 0 0 12px 0;">[ORGANIZATION / COMPANY]</p>
   <h1 style="font-size: 34pt; font-weight: 800; color: #0F172A; line-height: 1.15; margin: 0 0 12px 0;">[DOCUMENT TITLE]</h1>
   <p style="font-size: 14pt; color: #64748B; margin: 0;">[Document Subtitle]</p>
 </div>
-<div style="margin: 40px 0 60px 0;">
+<div style="margin: 40px 0 60px 28px;">
   <p style="font-size: 11pt; color: #334155; line-height: 1.7; max-width: 620px;">[Type the document abstract here. Outline the core proposal, methodology, or background information in a clear and compelling summary statement.]</p>
 </div>
-<div style="border-top: 2px solid #E2E8F0; padding-top: 24px;">
+<div style="border-top: 2px solid #E2E8F0; padding-top: 24px; margin-left: 28px;">
   <p style="font-size: 10pt; color: #475569; margin: 0 0 4px 0;"><strong>Prepared by:</strong> [Author Name]</p>
   <p style="font-size: 10pt; color: #475569; margin: 0 0 4px 0;"><strong>Date:</strong> [Date]</p>
   <p style="font-size: 10pt; color: #475569; margin: 0;"><strong>Company:</strong> [Company Name]</p>
@@ -204,18 +341,35 @@ export const DESIGNED_PAGES: DesignedPageLayout[] = [
     description: 'Deep navy-slate full-width banner with cyan accent bar, white typography, and clean metadata.',
     accentColor: '#0EA5E9',
     badge: 'Tech',
-    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px;">
+    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px; position: relative;">
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Ion Header Card',
+  width: 816,
+  height: 170,
+  x: 0,
+  y: 0,
+  wrapMode: 'behind',
+  fill: '#1E293B',
+  stroke: 'none',
+  isCoverPageItem: true,
+})}
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Vertical Cyan Accent',
+  width: 6,
+  height: 100,
+  x: 64,
+  y: 36,
+  wrapMode: 'behind',
+  fill: '#0EA5E9',
+  stroke: 'none',
+  isCoverPageItem: true,
+})}
 <table style="width: 100%; border-collapse: collapse; margin-bottom: 32px; border: none;">
   <tr>
-    <td style="background-color: #1E293B; padding: 36px 36px; border: none;">
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 12px; border: none;">
-        <tr>
-          <td style="width: 4px; background-color: #0EA5E9; border: none;"></td>
-          <td style="padding-left: 12px; border: none;">
-            <p style="font-size: 10pt; color: #38BDF8; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; margin: 0;">[ENTERPRISE TECHNICAL BRIEF]</p>
-          </td>
-        </tr>
-      </table>
+    <td style="padding: 36px 36px 36px 48px; border: none;">
+      <p style="font-size: 10pt; color: #38BDF8; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 0 8px 0;">[ENTERPRISE TECHNICAL BRIEF]</p>
       <h1 style="font-size: 32pt; font-weight: 800; color: #FFFFFF; line-height: 1.15; margin: 0 0 10px 0;">[DOCUMENT TITLE]</h1>
       <p style="font-size: 13pt; color: #94A3B8; margin: 0;">[Document Subtitle or Architectural Focus]</p>
     </td>
@@ -249,14 +403,39 @@ export const DESIGNED_PAGES: DesignedPageLayout[] = [
     description: 'Formal corporate double-line border frame with centered classical typography and sign-off lines.',
     accentColor: '#185ABD',
     badge: 'Formal',
-    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px; padding: 24px;">
-<table style="width: 100%; border: 3px double #185ABD; border-collapse: collapse; background-color: #FFFFFF;">
+    htmlContent: `<div data-cover-page="true" class="docx-cover-page" style="margin-bottom: 24px; padding: 24px; position: relative;">
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Executive Outer Border',
+  width: 720,
+  height: 960,
+  x: 48,
+  y: 36,
+  wrapMode: 'behind',
+  fill: 'none',
+  stroke: '#185ABD',
+  strokeWidth: 2.5,
+  isCoverPageItem: true,
+})}
+${createDrawingShapeIllustrationHtml({
+  shapeId: 'rect',
+  shapeName: 'Center Accent Divider',
+  width: 140,
+  height: 3,
+  x: 338,
+  y: 280,
+  wrapMode: 'behind',
+  fill: '#185ABD',
+  stroke: 'none',
+  isCoverPageItem: true,
+})}
+<table style="width: 100%; border-collapse: collapse; background-color: transparent;">
   <tr>
     <td style="padding: 48px 40px; text-align: center; border: none;">
       <p style="font-size: 11pt; color: #185ABD; font-weight: bold; text-transform: uppercase; letter-spacing: 2px; margin: 0 0 24px 0;">[ORGANIZATION / INSTITUTION]</p>
       <h1 style="font-size: 30pt; font-weight: 800; color: #0F172A; line-height: 1.2; margin: 0 0 16px 0;">[DOCUMENT TITLE]</h1>
       <p style="font-size: 14pt; color: #64748B; font-style: italic; margin: 0 0 36px 0;">[Document Subtitle or Formal Notification]</p>
-      <hr style="width: 120px; border: none; border-top: 2px solid #185ABD; margin: 0 auto 36px auto;" />
+      <div style="height: 40px;"></div>
       <div style="max-width: 520px; margin: 0 auto 48px auto;">
         <p style="font-size: 10.5pt; color: #334155; line-height: 1.7; margin: 0;">[Type the executive summary, formal declaration, or statement of purpose here. This document serves as the official record for the stated subject.]</p>
       </div>
@@ -315,13 +494,46 @@ export const DESIGNED_PAGES: DesignedPageLayout[] = [
 ];
 
 /**
+ * Finds the exact character range [start, end] of the cover page block,
+ * properly respecting nested tags by counting <div> depth.
+ */
+export function findCoverPageRange(html: string): { start: number; end: number } | null {
+  const match = /<div\s+[^>]*data-cover-page="true"[^>]*>/i.exec(html);
+  if (!match) return null;
+  const start = match.index;
+  let depth = 0;
+  const tagRegex = /<\/?div\b[^>]*>/gi;
+  tagRegex.lastIndex = start;
+
+  let m: RegExpExecArray | null;
+  while ((m = tagRegex.exec(html)) !== null) {
+    if (m[0].startsWith('</')) {
+      depth--;
+      if (depth === 0) {
+        let end = tagRegex.lastIndex;
+        // Also swallow trailing page-break if immediately following
+        const trailing = html.slice(end);
+        const pbMatch = /^\s*(?:<hr[^>]*data-page-break="true"[^>]*>|<div[^>]*class="[^"]*page-break[^"]*"[^>]*><\/div>)?\s*(?:<p><br\/?><\/p>)?/i.exec(trailing);
+        if (pbMatch && pbMatch[0]) {
+          end += pbMatch[0].length;
+        }
+        return { start, end };
+      }
+    } else if (!m[0].endsWith('/>')) {
+      depth++;
+    }
+  }
+  return null;
+}
+
+/**
  * Inserts a cover page at the beginning of the document.
- * If the document already contains a cover page, it replaces it.
+ * If the document already contains a cover page, it cleanly replaces it.
  */
 export function insertCoverPageAtBeginning(currentContent: string, coverHtml: string): string {
-  const coverRegex = /<div\s+data-cover-page="true"[\s\S]*?<\/div>\s*(?:<hr[^>]*data-page-break="true"[^>]*>|<div[^>]*class="[^"]*page-break[^"]*"[^>]*><\/div>)?\s*(<p><br\/?><\/p>)?/i;
-  if (coverRegex.test(currentContent)) {
-    return currentContent.replace(coverRegex, coverHtml);
+  const range = findCoverPageRange(currentContent);
+  if (range) {
+    return currentContent.slice(0, range.start) + coverHtml + currentContent.slice(range.end);
   }
   return coverHtml + currentContent;
 }
@@ -330,13 +542,16 @@ export function insertCoverPageAtBeginning(currentContent: string, coverHtml: st
  * Removes the cover page if one exists.
  */
 export function removeCoverPage(currentContent: string): string {
-  const coverRegex = /<div\s+data-cover-page="true"[\s\S]*?<\/div>\s*(?:<hr[^>]*data-page-break="true"[^>]*>|<div[^>]*class="[^"]*page-break[^"]*"[^>]*><\/div>)?\s*(<p><br\/?><\/p>)?/i;
-  return currentContent.replace(coverRegex, '');
+  const range = findCoverPageRange(currentContent);
+  if (range) {
+    return currentContent.slice(0, range.start) + currentContent.slice(range.end);
+  }
+  return currentContent;
 }
 
 /**
  * Checks whether the document currently has an inserted cover page.
  */
 export function hasCoverPage(content: string): boolean {
-  return /<div\s+data-cover-page="true"/i.test(content);
+  return /<div\s+[^>]*data-cover-page="true"/i.test(content);
 }

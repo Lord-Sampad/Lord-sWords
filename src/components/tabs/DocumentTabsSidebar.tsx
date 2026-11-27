@@ -8,12 +8,18 @@ import {
   PanelRightOpen,
   Edit2,
   Check,
+  Sparkles,
+  Compass,
 } from 'lucide-react';
 import { useDocumentStore, DocumentTab } from '../../store/documentStore';
 
 export const DocumentTabsSidebar: React.FC = () => {
   const isRightSidebarOpen = useDocumentStore((state) => state.isRightSidebarOpen);
   const toggleRightSidebar = useDocumentStore((state) => state.toggleRightSidebar);
+  const isCopilotOpen = useDocumentStore((state) => state.isCopilotOpen);
+  const setCopilotOpen = useDocumentStore((state) => state.setCopilotOpen);
+  const isNavigationPaneVisible = useDocumentStore((state) => state.isNavigationPaneVisible);
+  const toggleNavigationPane = useDocumentStore((state) => state.toggleNavigationPane);
 
   const documentTabs = useDocumentStore((state) => state.documentTabs || []);
   const activeTabId = useDocumentStore((state) => state.activeTabId);
@@ -147,25 +153,64 @@ export const DocumentTabsSidebar: React.FC = () => {
     );
   };
 
-  // Collapsed Narrow Dock Strip
-  if (!isRightSidebarOpen) {
-    return (
-      <>
-        <aside
-          className="w-9 bg-[#f9fafb] dark:bg-[#18181b] border-l border-slate-200 dark:border-slate-800 flex flex-col items-center py-2 select-none z-20 shrink-0 transition-all duration-200"
+  // Hide entire document sidebar when Copilot tab is open
+  if (isCopilotOpen) {
+    return null;
+  }
+
+  return (
+    <>
+      <aside
+        className={`bg-surface-primary border-l border-surface-border flex flex-col select-none text-xs z-20 shrink-0 shadow-lg overflow-hidden transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] relative ${
+          isRightSidebarOpen ? 'w-72 max-w-[300px]' : 'w-9'
+        }`}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          className="hidden"
+          accept=".docx,.dotx,.docm,.dotm,.odt,.rtf,.txt,.html,.htm,.md"
+          onChange={handleFileOpen}
+        />
+
+        {/* Collapsed Narrow Dock Strip (Smooth crossfade) */}
+        <div
+          className={`absolute top-0 bottom-0 left-0 w-9 bg-[#f9fafb] dark:bg-[#18181b] flex flex-col items-center py-2 z-10 transition-all duration-200 ${
+            isRightSidebarOpen
+              ? 'opacity-0 pointer-events-none -translate-x-3'
+              : 'opacity-100 pointer-events-auto translate-x-0 delay-75'
+          }`}
           title="Open Documents Sidebar"
         >
-          <input
-            ref={fileInputRef}
-            type="file"
-            className="hidden"
-            accept=".docx,.dotx,.docm,.dotm,.odt,.rtf,.txt,.html,.htm,.md"
-            onChange={handleFileOpen}
-          />
+          {/* Navigation Pane Toggle Icon Button */}
+          <button
+            onClick={toggleNavigationPane}
+            className={`p-1.5 rounded-md transition-dock-item cursor-pointer mb-1 ${
+              isNavigationPaneVisible
+                ? 'bg-[#185ABD] text-white shadow-xs'
+                : 'hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-[#185ABD] dark:hover:text-blue-400'
+            }`}
+            title={isNavigationPaneVisible ? 'Close Navigation Pane' : 'Open Navigation Pane'}
+          >
+            <Compass className="w-4 h-4" />
+          </button>
+
+          {/* Copilot Assistant Icon Button */}
+          <button
+            onClick={() => setCopilotOpen(!isCopilotOpen)}
+            className={`p-1.5 rounded-md transition-dock-item cursor-pointer mb-1.5 ${
+              isCopilotOpen
+                ? 'bg-[#185ABD] text-white shadow-xs'
+                : 'hover:bg-slate-200 dark:hover:bg-slate-800 text-[#185ABD] dark:text-blue-400'
+            }`}
+            title="Copilot Assistant"
+          >
+            <Sparkles className={`w-4 h-4 ${isCopilotOpen ? 'text-amber-300 animate-pulse' : 'text-[#185ABD] dark:text-blue-400'}`} />
+          </button>
 
           <button
             onClick={toggleRightSidebar}
-            className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 transition cursor-pointer mb-2"
+            className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 transition-dock-item cursor-pointer mb-2"
             title="Expand Documents Sidebar"
           >
             <PanelRightOpen className="w-4 h-4 text-[#185ABD] dark:text-blue-400" />
@@ -173,7 +218,7 @@ export const DocumentTabsSidebar: React.FC = () => {
 
           <button
             onClick={toggleRightSidebar}
-            className="relative p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition cursor-pointer my-1"
+            className="relative p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition-dock-item cursor-pointer my-1"
             title={`Open Documents (${documentTabs.length})`}
           >
             <FileText className="w-4 h-4" />
@@ -188,7 +233,7 @@ export const DocumentTabsSidebar: React.FC = () => {
 
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition cursor-pointer mb-1"
+            className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition-dock-item cursor-pointer mb-1"
             title="Open Document File (.docx, .odt, .rtf, .txt, .html, .md)"
           >
             <FolderOpen className="w-4 h-4" />
@@ -196,213 +241,229 @@ export const DocumentTabsSidebar: React.FC = () => {
 
           <button
             onClick={() => openNewDocumentTab()}
-            className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition cursor-pointer"
+            className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition-dock-item cursor-pointer"
             title="New Document Tab (Ctrl+T)"
           >
             <Plus className="w-4 h-4" />
           </button>
-        </aside>
-        {renderCloseConfirmModal()}
-      </>
-    );
-  }
-
-  // Expanded Sidebar: Restructured with permanent visibility for close & action buttons
-  return (
-    <aside className="w-72 max-w-[300px] bg-surface-primary border-l border-surface-border flex flex-col select-none text-xs z-20 shrink-0 shadow-lg transition-all duration-200 overflow-hidden animate-in slide-in-from-right-4">
-      <input
-        ref={fileInputRef}
-        type="file"
-        className="hidden"
-        accept=".docx,.dotx,.docm,.dotm,.odt,.rtf,.txt,.html,.htm,.md"
-        onChange={handleFileOpen}
-      />
-
-      {/* Sidebar Header: Title + Badge on left, Action Buttons firmly anchored on right */}
-      <div className="h-10 px-3 border-b border-surface-border flex items-center justify-between bg-surface-secondary/40 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <FileText className="w-4 h-4 text-[#185ABD] dark:text-blue-400 shrink-0" />
-          <span className="font-semibold text-xs text-slate-800 dark:text-slate-100 truncate">
-            Open Documents
-          </span>
-          <span className="px-1.5 py-0.2 bg-[#185ABD]/10 dark:bg-blue-400/20 text-[#185ABD] dark:text-blue-300 rounded-full text-[10px] font-bold shrink-0">
-            {documentTabs.length}
-          </span>
         </div>
 
-        {/* Header Action Buttons: Open, New, and Close Sidebar (ALWAYS visible, never pushed out) */}
-        <div className="flex items-center gap-1 shrink-0 ml-2">
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition cursor-pointer"
-            title="Open Document File (.docx, .odt, .rtf, .txt, .html, .md)"
-          >
-            <FolderOpen className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => openNewDocumentTab()}
-            className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition cursor-pointer"
-            title="New Document Tab (Ctrl+T)"
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={toggleRightSidebar}
-            className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 transition cursor-pointer"
-            title="Close Documents Sidebar"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
+        {/* Expanded Drawer Container (Smooth slide & fade) */}
+        <div
+          className={`w-72 max-w-[300px] h-full flex flex-col transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            isRightSidebarOpen
+              ? 'opacity-100 translate-x-0 pointer-events-auto'
+              : 'opacity-0 translate-x-6 pointer-events-none'
+          }`}
+        >
+          {/* Sidebar Header: Title + Badge on left, Action Buttons firmly anchored on right */}
+          <div className="h-10 px-3 border-b border-surface-border flex items-center justify-between bg-surface-secondary/40 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <FileText className="w-4 h-4 text-[#185ABD] dark:text-blue-400 shrink-0" />
+              <span className="font-semibold text-xs text-slate-800 dark:text-slate-100 truncate">
+                Open Documents
+              </span>
+              <span className="px-1.5 py-0.2 bg-[#185ABD]/10 dark:bg-blue-400/20 text-[#185ABD] dark:text-blue-300 rounded-full text-[10px] font-bold shrink-0">
+                {documentTabs.length}
+              </span>
+            </div>
 
-      {/* Sub-header / Split view indicator if active */}
-      {isSplitWindowActive && (
-        <div className="px-3 py-1 bg-blue-50 dark:bg-blue-950/40 border-b border-blue-200 dark:border-blue-900/40 flex items-center justify-between text-[11px] text-[#185ABD] dark:text-blue-300 shrink-0">
-          <span className="flex items-center gap-1.5 font-medium">
-            <Columns className="w-3 h-3" />
-            <span>Split Window Active</span>
-          </span>
-        </div>
-      )}
+            {/* Header Action Buttons: Navigation Pane, Copilot, Open, New, and Close Sidebar */}
+            <div className="flex items-center gap-1 shrink-0 ml-2">
+              <button
+                onClick={toggleNavigationPane}
+                className={`p-1.5 rounded transition cursor-pointer ${
+                  isNavigationPaneVisible
+                    ? 'bg-[#185ABD] text-white shadow-xs'
+                    : 'hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-[#185ABD] dark:hover:text-blue-400'
+                }`}
+                title={isNavigationPaneVisible ? 'Close Navigation Pane' : 'Open Navigation Pane'}
+              >
+                <Compass className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setCopilotOpen(!isCopilotOpen)}
+                className={`p-1.5 rounded transition cursor-pointer ${
+                  isCopilotOpen
+                    ? 'bg-[#185ABD] text-white shadow-xs'
+                    : 'hover:bg-slate-200 dark:hover:bg-slate-800 text-[#185ABD] dark:text-blue-400'
+                }`}
+                title="Copilot Assistant"
+              >
+                <Sparkles className={`w-3.5 h-3.5 ${isCopilotOpen ? 'text-amber-300 animate-pulse' : 'text-[#185ABD] dark:text-blue-400'}`} />
+              </button>
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition cursor-pointer"
+                title="Open Document File (.docx, .odt, .rtf, .txt, .html, .md)"
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => openNewDocumentTab()}
+                className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-[#185ABD] dark:hover:text-blue-400 transition cursor-pointer"
+                title="New Document Tab (Ctrl+T)"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={toggleRightSidebar}
+                className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 transition cursor-pointer"
+                title="Close Documents Sidebar"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
 
-      {/* Tab Content List */}
-      <div className="flex-1 overflow-y-auto p-2.5 space-y-2 custom-scrollbar">
-        {documentTabs.map((tab, idx) => {
-          const isActive = tab.id === activeTabId;
-          const isEditing = editingTabId === tab.id;
-          const wordCount = tab.metadata?.wordCount || 0;
+          {/* Sub-header / Split view indicator if active */}
+          {isSplitWindowActive && (
+            <div className="px-3 py-1 bg-blue-50 dark:bg-blue-950/40 border-b border-blue-200 dark:border-blue-900/40 flex items-center justify-between text-[11px] text-[#185ABD] dark:text-blue-300 shrink-0">
+              <span className="flex items-center gap-1.5 font-medium">
+                <Columns className="w-3 h-3" />
+                <span>Split Window Active</span>
+              </span>
+            </div>
+          )}
 
-          return (
-            <div
-              key={tab.id}
-              onClick={() => {
-                if (!isActive) switchDocumentTab(tab.id);
-              }}
-              onDoubleClick={(e) => startRename(tab, e)}
-              className={`group relative flex flex-col gap-1 p-2.5 rounded-lg border transition-all cursor-pointer overflow-hidden ${
-                isActive
-                  ? 'bg-white dark:bg-[#1E1E1E] border-[#185ABD] dark:border-blue-500 shadow-md ring-1 ring-[#185ABD]/20'
-                  : 'bg-surface-secondary/50 hover:bg-surface-secondary border-surface-border hover:border-slate-300 dark:hover:border-slate-700'
-              }`}
-            >
-              {/* Left Active Accent Pill */}
-              {isActive && (
-                <div className="absolute left-0 top-2 bottom-2 w-1 bg-[#185ABD] dark:bg-blue-400 rounded-r" />
-              )}
+          {/* Tab Content List */}
+          <div className="flex-1 overflow-y-auto p-2.5 space-y-2 custom-scrollbar">
+            {documentTabs.map((tab, idx) => {
+              const isActive = tab.id === activeTabId;
+              const isEditing = editingTabId === tab.id;
+              const wordCount = tab.metadata?.wordCount || 0;
 
-              {/* Top Row: Icon + Title + Status Dot + Actions */}
-              <div className="flex items-center gap-2 pl-0.5 min-w-0">
-                <FileText
-                  className={`w-4 h-4 shrink-0 ${
-                    isActive ? 'text-[#185ABD] dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'
+              return (
+                <div
+                  key={tab.id}
+                  onClick={() => {
+                    if (!isActive) switchDocumentTab(tab.id);
+                  }}
+                  onDoubleClick={(e) => startRename(tab, e)}
+                  className={`group relative flex flex-col gap-1 p-2.5 rounded-lg border transition-all duration-200 cursor-pointer overflow-hidden ${
+                    isActive
+                      ? 'bg-white dark:bg-[#1E1E1E] border-[#185ABD] dark:border-blue-500 shadow-md ring-1 ring-[#185ABD]/20'
+                      : 'bg-surface-secondary/50 hover:bg-surface-secondary border-surface-border hover:border-slate-300 dark:hover:border-slate-700'
                   }`}
-                />
+                >
+                  {/* Left Active Accent Pill */}
+                  {isActive && (
+                    <div className="absolute left-0 top-2 bottom-2 w-1 bg-[#185ABD] dark:bg-blue-400 rounded-r" />
+                  )}
 
-                {isEditing ? (
-                  <div className="flex items-center gap-1 flex-1 min-w-0">
-                    <input
-                      ref={renameInputRef}
-                      type="text"
-                      value={editingTitle}
-                      onChange={(e) => setEditingTitle(e.target.value)}
-                      onBlur={() => commitRename(tab.id)}
-                      onKeyDown={(e) => handleKeyDown(e, tab.id)}
-                      onClick={(e) => e.stopPropagation()}
-                      className="w-full text-xs bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-[#185ABD] rounded px-1.5 py-0.5 outline-none font-medium"
-                    />
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        commitRename(tab.id);
-                      }}
-                      className="p-1 text-emerald-600 hover:text-emerald-700 shrink-0"
-                      title="Save title"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                    <span
-                      className={`truncate text-xs font-medium min-w-0 ${
-                        isActive ? 'text-[#185ABD] dark:text-blue-400 font-semibold' : 'text-slate-700 dark:text-slate-200'
+                  {/* Top Row: Icon + Title + Status Dot + Actions */}
+                  <div className="flex items-center gap-2 pl-0.5 min-w-0">
+                    <FileText
+                      className={`w-4 h-4 shrink-0 transition-colors ${
+                        isActive ? 'text-[#185ABD] dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'
                       }`}
-                    >
-                      {tab.title || `Document ${idx + 1}`}
-                    </span>
+                    />
 
-                    {/* Unsaved Changes Dot */}
-                    {tab.hasUnsavedChanges && (
-                      <span
-                        className="w-2 h-2 rounded-full bg-amber-500 shrink-0"
-                        title="Unsaved changes (Save dialog will prompt if closed)"
-                      />
+                    {isEditing ? (
+                      <div className="flex items-center gap-1 flex-1 min-w-0">
+                        <input
+                          ref={renameInputRef}
+                          type="text"
+                          value={editingTitle}
+                          onChange={(e) => setEditingTitle(e.target.value)}
+                          onBlur={() => commitRename(tab.id)}
+                          onKeyDown={(e) => handleKeyDown(e, tab.id)}
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-full text-xs bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-[#185ABD] rounded px-1.5 py-0.5 outline-none font-medium"
+                        />
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            commitRename(tab.id);
+                          }}
+                          className="p-1 text-emerald-600 hover:text-emerald-700 shrink-0"
+                          title="Save title"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                        <span
+                          className={`truncate text-xs font-medium min-w-0 ${
+                            isActive ? 'text-[#185ABD] dark:text-blue-400 font-semibold' : 'text-slate-700 dark:text-slate-200'
+                          }`}
+                        >
+                          {tab.title || `Document ${idx + 1}`}
+                        </span>
+
+                        {/* Unsaved Changes Dot */}
+                        {tab.hasUnsavedChanges && (
+                          <span
+                            className="w-2 h-2 rounded-full bg-amber-500 shrink-0"
+                            title="Unsaved changes (Save dialog will prompt if closed)"
+                          />
+                        )}
+                      </div>
+                    )}
+
+                    {/* Action Buttons: Rename & Close Tab - firmly anchored on the right */}
+                    {!isEditing && (
+                      <div className="flex items-center gap-0.5 shrink-0 ml-auto pl-1">
+                        <button
+                          onClick={(e) => startRename(tab, e)}
+                          className="opacity-0 group-hover:opacity-70 hover:opacity-100 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition rounded"
+                          title="Rename Document"
+                        >
+                          <Edit2 className="w-3 h-3" />
+                        </button>
+
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            requestCloseTab(tab.id);
+                          }}
+                          className="p-1 rounded hover:bg-red-100 dark:hover:bg-red-950/60 text-slate-400 hover:text-red-600 transition"
+                          title="Close Document"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
                     )}
                   </div>
-                )}
 
-                {/* Action Buttons: Rename & Close Tab - firmly anchored on the right */}
-                {!isEditing && (
-                  <div className="flex items-center gap-0.5 shrink-0 ml-auto pl-1">
-                    <button
-                      onClick={(e) => startRename(tab, e)}
-                      className="opacity-0 group-hover:opacity-70 hover:opacity-100 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition rounded"
-                      title="Rename Document"
-                    >
-                      <Edit2 className="w-3 h-3" />
-                    </button>
-
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        requestCloseTab(tab.id);
-                      }}
-                      className="p-1 rounded hover:bg-red-100 dark:hover:bg-red-950/60 text-slate-400 hover:text-red-600 transition"
-                      title="Close Document"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
+                  {/* Bottom Row: Metadata info */}
+                  <div className="flex items-center justify-between text-[10px] text-slate-400 pl-6 pr-1">
+                    <span>
+                      {wordCount} {wordCount === 1 ? 'word' : 'words'}
+                    </span>
+                    <span className="text-[9px] font-mono">
+                      {isActive ? 'Active Document' : 'Click to view'}
+                    </span>
                   </div>
-                )}
-              </div>
+                </div>
+              );
+            })}
 
-              {/* Bottom Row: Metadata info */}
-              <div className="flex items-center justify-between text-[10px] text-slate-400 pl-6 pr-1">
-                <span>
-                  {wordCount} {wordCount === 1 ? 'word' : 'words'}
-                </span>
-                <span className="text-[9px] font-mono">
-                  {isActive ? 'Active Document' : 'Click to view'}
-                </span>
-              </div>
+            {/* Quick Actions: New Document & Open Document */}
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                onClick={() => openNewDocumentTab()}
+                className="py-2 px-2.5 border border-dashed border-slate-300 dark:border-slate-700 hover:border-[#185ABD] dark:hover:border-blue-400 rounded-lg text-slate-600 dark:text-slate-300 hover:text-[#185ABD] dark:hover:text-blue-400 flex items-center justify-center gap-1.5 transition cursor-pointer text-xs font-medium bg-surface-secondary/20 hover:bg-surface-secondary/60"
+                title="Create New Document Tab"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">New Doc</span>
+              </button>
+
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="py-2 px-2.5 border border-dashed border-slate-300 dark:border-slate-700 hover:border-[#185ABD] dark:hover:border-blue-400 rounded-lg text-slate-600 dark:text-slate-300 hover:text-[#185ABD] dark:hover:text-blue-400 flex items-center justify-center gap-1.5 transition cursor-pointer text-xs font-medium bg-surface-secondary/20 hover:bg-surface-secondary/60"
+                title="Open Existing Document (.docx, .odt, .rtf, .txt, .html, .md)"
+              >
+                <FolderOpen className="w-3.5 h-3.5 shrink-0 text-[#185ABD] dark:text-blue-400" />
+                <span className="truncate">Open Doc</span>
+              </button>
             </div>
-          );
-        })}
-
-        {/* Quick Actions: New Document & Open Document */}
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <button
-            onClick={() => openNewDocumentTab()}
-            className="py-2 px-2.5 border border-dashed border-slate-300 dark:border-slate-700 hover:border-[#185ABD] dark:hover:border-blue-400 rounded-lg text-slate-600 dark:text-slate-300 hover:text-[#185ABD] dark:hover:text-blue-400 flex items-center justify-center gap-1.5 transition cursor-pointer text-xs font-medium bg-surface-secondary/20 hover:bg-surface-secondary/60"
-            title="Create New Document Tab"
-          >
-            <Plus className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">New Doc</span>
-          </button>
-
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="py-2 px-2.5 border border-dashed border-slate-300 dark:border-slate-700 hover:border-[#185ABD] dark:hover:border-blue-400 rounded-lg text-slate-600 dark:text-slate-300 hover:text-[#185ABD] dark:hover:text-blue-400 flex items-center justify-center gap-1.5 transition cursor-pointer text-xs font-medium bg-surface-secondary/20 hover:bg-surface-secondary/60"
-            title="Open Existing Document (.docx, .odt, .rtf, .txt, .html, .md)"
-          >
-            <FolderOpen className="w-3.5 h-3.5 shrink-0 text-[#185ABD] dark:text-blue-400" />
-            <span className="truncate">Open Doc</span>
-          </button>
+          </div>
         </div>
-      </div>
-
+      </aside>
       {renderCloseConfirmModal()}
-    </aside>
+    </>
   );
 };

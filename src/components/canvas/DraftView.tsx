@@ -88,7 +88,7 @@ export const DraftView: React.FC<DraftViewProps> = ({ onClose, onRefresh }) => {
     setContent(newHtml, true);
     const updated = TauriDocxService.getEngine().loadHtml(newHtml, metadata.title || 'Document');
     setTotalPages(updated.length);
-    window.dispatchEvent(new CustomEvent('lordswords:canvas-updated'));
+    window.dispatchEvent(new CustomEvent('signetword:canvas-updated'));
     if (onRefresh) onRefresh();
   }, [setContent, metadata.title, setTotalPages, onRefresh]);
 

@@ -523,6 +523,88 @@ export const WrapTextRibbonIcon: React.FC = () => (
   </svg>
 );
 
+// Layout Tab Buttons (MS Word Screenshot Parity)
+export const LayoutWrappingRibbonIcon: React.FC = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0">
+    {/* Text background lines - solid lines with breaks for arch matching MS Word screenshot */}
+    <line x1="3" y1="4" x2="21" y2="4" stroke="#71717A" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="3" y1="9" x2="6.5" y2="9" stroke="#71717A" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="17.5" y1="9" x2="21" y2="9" stroke="#71717A" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="3" y1="14" x2="6.5" y2="14" stroke="#71717A" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="17.5" y1="14" x2="21" y2="14" stroke="#71717A" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="3" y1="19" x2="6.5" y2="19" stroke="#71717A" strokeWidth="1.2" strokeLinecap="round" />
+    <line x1="17.5" y1="19" x2="21" y2="19" stroke="#71717A" strokeWidth="1.2" strokeLinecap="round" />
+    {/* Central arch wrapped by text */}
+    <path
+      d="M 8 19.5 V 10 C 8 7 16 7 16 10 V 19.5"
+      stroke="#71717A"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill="none"
+    />
+  </svg>
+);
+
+export const LayoutBringForwardRibbonIcon: React.FC = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0">
+    {/* Back outlined square (bottom-right) */}
+    <rect x="9" y="9" width="11.5" height="11.5" fill="none" stroke="#71717A" strokeWidth="1.6" rx="0.5" />
+    {/* Front solid filled square (top-left) - covers back square */}
+    <rect x="3" y="3" width="11.5" height="11.5" fill="#71717A" rx="0.5" />
+  </svg>
+);
+
+export const LayoutSendBackwardRibbonIcon: React.FC = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0">
+    {/* Back filled square on top-left */}
+    <rect x="3" y="3" width="11.5" height="11.5" fill="#71717A" rx="0.5" />
+    {/* Front outlined square on bottom-right with opaque fill to cover back square border cleanly */}
+    <rect
+      x="9"
+      y="9"
+      width="11.5"
+      height="11.5"
+      fill="#F8FAFC"
+      className="dark:fill-[#252526]"
+      stroke="#71717A"
+      strokeWidth="1.6"
+      rx="0.5"
+    />
+  </svg>
+);
+
+export const LayoutAlignRibbonIcon: React.FC = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0">
+    {/* Center alignment vertical axis */}
+    <line x1="12" y1="2" x2="12" y2="22" stroke="#71717A" strokeWidth="1.4" strokeLinecap="round" />
+    {/* Top smaller rectangle */}
+    <rect
+      x="7.5"
+      y="5"
+      width="9"
+      height="5"
+      fill="#F8FAFC"
+      className="dark:fill-[#252526]"
+      stroke="#71717A"
+      strokeWidth="1.5"
+      rx="0.5"
+    />
+    {/* Bottom wider rectangle */}
+    <rect
+      x="3.5"
+      y="13.5"
+      width="17"
+      height="5"
+      fill="#F8FAFC"
+      className="dark:fill-[#252526]"
+      stroke="#71717A"
+      strokeWidth="1.5"
+      rx="0.5"
+    />
+  </svg>
+);
+
 export const IndentLeftIcon: React.FC = () => (
   <svg width="16" height="14" viewBox="0 0 16 14" fill="none" className="shrink-0">
     <line x1="5.5" y1="2" x2="15" y2="2" stroke="#605E5C" strokeWidth="1.2" strokeLinecap="round" />

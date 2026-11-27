@@ -1,6 +1,6 @@
 /**
  * fileDialogService.ts
- * Unified file dialog and disk saving service for Lord's Word.
+ * Unified file dialog and disk saving service for Signet Word.
  *
  * Provides native Windows File Explorer Save Dialog integration via Tauri,
  * with fallbacks for standard web File System Access API (showSaveFilePicker)

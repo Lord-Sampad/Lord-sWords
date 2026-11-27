@@ -444,7 +444,7 @@ fn show_save_file_dialog(
 
 #[tauri::command]
 fn get_system_info() -> Result<String, String> {
-    Ok("Lord's Word Native Windows Core v1.0.0 (Rust / DirectWrite / OpenXML)".to_string())
+    Ok("Signet Word Native Windows Core v1.0.0 (Rust / DirectWrite / OpenXML)".to_string())
 }
 
 #[tauri::command]
@@ -545,5 +545,5 @@ fn main() {
             docx_can_redo
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Lord's Word native application");
+        .expect("error while running Signet Word native application");
 }

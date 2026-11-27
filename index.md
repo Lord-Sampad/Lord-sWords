@@ -1,4 +1,4 @@
-# Lord's Words (DocuWord Pro) - Codebase Index & AI Agent Architecture Map
+# Signet Word - Codebase Index & AI Agent Architecture Map
 
 > **Version**: 2.5.0 (Multi-Document Desktop & Web Edition)  
 > **Last Updated**: November 2026  
@@ -9,7 +9,7 @@
 
 ## 1. Executive System Summary
 
-**Lord's Words (DocuWord Pro)** is a desktop-grade Microsoft Word 365 clone built for modern browsers and native desktop (Tauri v2 + Rust). It provides an authentic Office 365 Ribbon UI, an offline-first HTML5 Canvas 2D pagination and typography engine, multi-document tabbed editing with a right-hand outline navigation sidebar, rich modal dialogs, client-side OpenXML `.docx` import/export, Excel/CSV data wizardry, offline Hunspell spellchecking, and a multi-provider AI Copilot (Gemini, OpenAI, Anthropic, Ollama).
+**Signet Word** is a desktop-grade Microsoft Word 365 clone built for modern browsers and native desktop (Tauri v2 + Rust). It provides an authentic Office 365 Ribbon UI, an offline-first HTML5 Canvas 2D pagination and typography engine, multi-document tabbed editing with a right-hand outline navigation sidebar, rich modal dialogs, client-side OpenXML `.docx` import/export, Excel/CSV data wizardry, offline Hunspell spellchecking, and a multi-provider AI Copilot (Gemini, OpenAI, Anthropic, Ollama).
 
 ### Key Architectural Pillars:
 - **Presentation Layer**: React 19 + TypeScript + Tailwind CSS (dynamic Office themes: Colorful, Dark, Light, System).

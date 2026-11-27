@@ -1,6 +1,6 @@
 /**
  * markdownExport.ts
- * GitHub Flavored Markdown (.md) generator for Lord's Words.
+ * GitHub Flavored Markdown (.md) generator for Signet Word.
  * Cleanly converts rich HTML document structures, tables, headings, code, and lists
  * into standard markdown format.
  */

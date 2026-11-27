@@ -309,7 +309,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
   };
 
   return (
-    <div className="flex items-center gap-1 h-full max-w-full overflow-x-auto scrollbar-none py-0.5">
+    <div className="flex items-center gap-1 h-full max-w-full overflow-visible select-none py-0.5">
       {/* Hidden File Input for CSV / List Import */}
       <input
         ref={fileInputRef}
@@ -382,8 +382,8 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
             </button>
 
             {activeMenu === 'startMailMerge' && (
-              <div className="absolute top-full left-0 mt-1 w-64 bg-white border border-slate-300 rounded shadow-xl z-50 py-1 text-slate-700 text-xs animate-in fade-in zoom-in-95 duration-100">
-                <div className="px-3 py-1 font-semibold text-slate-400 text-[10px] uppercase tracking-wider">
+              <div className="absolute top-full left-0 mt-1 w-64 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-xl z-50 py-1 text-slate-700 dark:text-slate-200 text-xs animate-in fade-in zoom-in-95 duration-100">
+                <div className="px-3 py-1 font-semibold text-slate-400 dark:text-slate-400 text-[10px] uppercase tracking-wider">
                   Select Document Type
                 </div>
                 {(
@@ -404,19 +404,19 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                       else if (item.id === 'labels') setEnvelopesLabelsOpen(true, 'labels');
                       closeAllMenus();
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center justify-between cursor-pointer"
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 flex items-center justify-between cursor-pointer"
                   >
                     <span>{item.label}</span>
-                    {mailMergeType === item.id && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
+                    {mailMergeType === item.id && <Check className="w-3.5 h-3.5 text-[#185ABD] dark:text-blue-400" />}
                   </button>
                 ))}
-                <div className="border-t border-slate-200 my-1" />
+                <div className="border-t border-slate-200 dark:border-slate-700 my-1" />
                 <button
                   onClick={() => {
                     closeAllMenus();
                     setMailMergeWizardOpen(true);
                   }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 text-[#185ABD] font-medium cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 text-[#185ABD] dark:text-blue-400 font-medium cursor-pointer"
                 >
                   Step-by-Step Mail Merge Wizard...
                 </button>
@@ -441,13 +441,13 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
             </button>
 
             {activeMenu === 'selectRecipients' && (
-              <div className="absolute top-full left-0 mt-1 w-64 bg-white border border-slate-300 rounded shadow-xl z-50 py-1 text-slate-700 text-xs animate-in fade-in zoom-in-95 duration-100">
+              <div className="absolute top-full left-0 mt-1 w-64 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-xl z-50 py-1 text-slate-700 dark:text-slate-200 text-xs animate-in fade-in zoom-in-95 duration-100">
                 <button
                   onClick={() => {
                     closeAllMenus();
                     setRecipientListOpen(true);
                   }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 flex items-center gap-2 cursor-pointer"
                 >
                   <span>Type a New List...</span>
                 </button>
@@ -456,7 +456,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                     closeAllMenus();
                     useDocumentStore.getState().setDataImportModalOpen(true, 'mailmerge');
                   }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-emerald-50 text-emerald-800 font-medium flex items-center gap-2 cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-medium flex items-center gap-2 cursor-pointer"
                 >
                   <FileSpreadsheet className="w-4 h-4 text-[#107C41]" />
                   <span>Import Spreadsheet (Excel, CSV, ODS)...</span>
@@ -466,7 +466,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                     closeAllMenus();
                     fileInputRef.current?.click();
                   }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 text-slate-500 cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 flex items-center gap-2 text-slate-500 dark:text-slate-400 cursor-pointer"
                 >
                   <span className="text-[11px]">Quick Raw CSV Import...</span>
                 </button>
@@ -480,7 +480,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                       type: 'info',
                     });
                   }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 flex items-center gap-2 cursor-pointer"
                 >
                   <span>Choose from Outlook Contacts...</span>
                 </button>
@@ -716,13 +716,13 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               </button>
 
               {hasRecipients && activeMenu === 'rulesMenu' && (
-                <div className="absolute top-full left-0 mt-1 w-52 bg-white border border-slate-300 rounded shadow-xl z-50 py-1 text-slate-700 text-xs">
+                <div className="absolute top-full left-0 mt-1 w-52 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-xl z-50 py-1 text-slate-700 dark:text-slate-200 text-xs animate-in fade-in zoom-in-95 duration-100">
                   <button
                     onClick={() => {
                       closeAllMenus();
                       setInsertRuleDialogOpen(true, 'if');
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 cursor-pointer font-medium text-slate-800"
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 cursor-pointer font-medium text-slate-800 dark:text-slate-100"
                   >
                     If...Then...Else...
                   </button>
@@ -731,7 +731,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                       closeAllMenus();
                       setInsertRuleDialogOpen(true, 'ask');
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 cursor-pointer"
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 cursor-pointer"
                   >
                     Ask...
                   </button>
@@ -740,17 +740,17 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                       closeAllMenus();
                       setInsertRuleDialogOpen(true, 'fillin');
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 cursor-pointer"
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 cursor-pointer"
                   >
                     Fill-in...
                   </button>
-                  <div className="border-t border-slate-200 my-1" />
+                  <div className="border-t border-slate-200 dark:border-slate-700 my-1" />
                   <button
                     onClick={() => {
                       onInsertMergeField('«NextRecord»');
                       closeAllMenus();
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 cursor-pointer"
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 cursor-pointer"
                   >
                     Next Record
                   </button>
@@ -759,7 +759,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                       onInsertMergeField('«MergeRecordNumber»');
                       closeAllMenus();
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 cursor-pointer"
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 cursor-pointer"
                   >
                     Merge Record #
                   </button>
@@ -768,7 +768,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                       onInsertMergeField('«MergeSequenceNumber»');
                       closeAllMenus();
                     }}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 cursor-pointer"
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 cursor-pointer"
                   >
                     Merge Sequence #
                   </button>
@@ -971,20 +971,20 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
             </button>
 
             {hasRecipients && activeMenu === 'finishMerge' && (
-              <div className="absolute top-full right-0 mt-1 w-64 bg-white border border-slate-300 rounded shadow-xl z-50 py-1 text-slate-700 text-xs animate-in fade-in zoom-in-95 duration-100">
+              <div className="absolute top-full right-0 mt-1 w-64 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded shadow-xl z-50 py-1 text-slate-700 dark:text-slate-200 text-xs animate-in fade-in zoom-in-95 duration-100">
                 <button
                   onClick={() => {
                     closeAllMenus();
                     setFinishMergeDialogOpen(true, 'edit');
                   }}
-                  className="w-full text-left px-3 py-2 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
+                  className="w-full text-left px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/60 flex items-center gap-2 cursor-pointer"
                 >
-                  <div className="w-4 h-4 rounded bg-blue-100 text-[#185ABD] flex items-center justify-center font-bold text-[10px]">
+                  <div className="w-4 h-4 rounded bg-blue-100 text-[#185ABD] dark:bg-blue-900/60 dark:text-blue-300 flex items-center justify-center font-bold text-[10px]">
                     1
                   </div>
                   <div>
-                    <div className="font-semibold text-slate-800">Edit Individual Documents...</div>
-                    <div className="text-[10px] text-slate-400">Generate a new document containing all merged copies</div>
+                    <div className="font-semibold text-slate-800 dark:text-slate-100">Edit Individual Documents...</div>
+                    <div className="text-[10px] text-slate-400 dark:text-slate-400">Generate a new document containing all merged copies</div>
                   </div>
                 </button>
                 <button
@@ -992,14 +992,14 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                     closeAllMenus();
                     setFinishMergeDialogOpen(true, 'print');
                   }}
-                  className="w-full text-left px-3 py-2 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
+                  className="w-full text-left px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/60 flex items-center gap-2 cursor-pointer"
                 >
-                  <div className="w-4 h-4 rounded bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-[10px]">
+                  <div className="w-4 h-4 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300 flex items-center justify-center font-bold text-[10px]">
                     2
                   </div>
                   <div>
-                    <div className="font-semibold text-slate-800">Print Documents...</div>
-                    <div className="text-[10px] text-slate-400">Send merged copies directly to printer or PDF</div>
+                    <div className="font-semibold text-slate-800 dark:text-slate-100">Print Documents...</div>
+                    <div className="text-[10px] text-slate-400 dark:text-slate-400">Send merged copies directly to printer or PDF</div>
                   </div>
                 </button>
                 <button
@@ -1007,14 +1007,14 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                     closeAllMenus();
                     setFinishMergeDialogOpen(true, 'email');
                   }}
-                  className="w-full text-left px-3 py-2 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
+                  className="w-full text-left px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/60 flex items-center gap-2 cursor-pointer"
                 >
-                  <div className="w-4 h-4 rounded bg-violet-100 text-violet-700 flex items-center justify-center font-bold text-[10px]">
+                  <div className="w-4 h-4 rounded bg-violet-100 text-violet-700 dark:bg-violet-900/60 dark:text-violet-300 flex items-center justify-center font-bold text-[10px]">
                     3
                   </div>
                   <div>
-                    <div className="font-semibold text-slate-800">Send Email Messages...</div>
-                    <div className="text-[10px] text-slate-400">Deliver personalized emails to recipients</div>
+                    <div className="font-semibold text-slate-800 dark:text-slate-100">Send Email Messages...</div>
+                    <div className="text-[10px] text-slate-400 dark:text-slate-400">Deliver personalized emails to recipients</div>
                   </div>
                 </button>
               </div>

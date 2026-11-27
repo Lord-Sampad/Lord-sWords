@@ -52,10 +52,10 @@ export const AccountSection: React.FC<AccountSectionProps> = ({
           <h3 className="text-xs font-bold text-brand-primary uppercase tracking-wider">Product Information</h3>
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg overflow-hidden shadow-sm border border-slate-200 dark:border-slate-700 shrink-0">
-              <img src="/app-icon.png" alt="Lord's Word" className="w-full h-full object-cover" />
+              <img src="/app-icon.png" alt="Signet Word" className="w-full h-full object-cover" />
             </div>
             <div>
-              <h4 className="font-bold text-sm text-surface-text">Lord's Word for Windows</h4>
+              <h4 className="font-bold text-sm text-surface-text">Signet Word for Windows</h4>
               <span className="text-xs text-surface-text-muted">Microsoft Word 365 Architecture Edition</span>
             </div>
           </div>

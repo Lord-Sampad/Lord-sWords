@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Signet Word – WiX MSI Installer Template (Tauri 2.x)
+  =====================================================
+  Extends the Tauri-generated WiX installer with:
+    - Desktop shortcut (always created)
+    - Start Menu shortcut (always created with custom folder name)
+    - .docx / .dotx / .odt file type registration
+    - Open With shell integration
+    - Windows Default Programs (Registered Applications)
+    - Cold-start pass-through (file path as CLI arg on double-click)
+
+  Tauri will inject its own Component groups and merge this template.
+  The variables ${...} are substituted by tauri-cli at build time.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <Package
+    Name="Signet Word"
+    Manufacturer="Signet Word"
+    Version="${version}"
+    UpgradeCode="A3B92F74-11D4-4E5A-B2C1-7F8D9E0A5C63"
+    Language="1033"
+    Codepage="1252"
+    InstallerVersion="500"
+    Compressed="yes">
+
+    <SummaryInformation
+      Keywords="Word processor document editor DOCX"
+      Description="Signet Word – Microsoft Word-compatible document editor"
+      Manufacturer="Signet Word" />
+
+    <!-- ------------------------------------------------------------------ -->
+    <!-- Upgrade handling (remove old version first)                          -->
+    <!-- ------------------------------------------------------------------ -->
+    <MajorUpgrade
+      DowngradeErrorMessage="A newer version of Signet Word is already installed."
+      AllowSameVersionUpgrades="no" />
+
+    <!-- ------------------------------------------------------------------ -->
+    <!-- Media / compression                                                  -->
+    <!-- ------------------------------------------------------------------ -->
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- ------------------------------------------------------------------ -->
+    <!-- Installation Directory                                               -->
+    <!-- ------------------------------------------------------------------ -->
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLDIR" Name="Signet Word" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder">
+      <Directory Id="DesktopFolderDir" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="StartMenuDir" Name="Signet Word" />
+    </StandardDirectory>
+
+    <!-- ------------------------------------------------------------------ -->
+    <!-- Feature: Main App                                                    -->
+    <!-- ------------------------------------------------------------------ -->
+    <Feature Id="MainFeature" Title="Signet Word" Level="1">
+      <ComponentGroupRef Id="MainComponents" />
+      <ComponentRef Id="ShortcutComponents" />
+      <ComponentRef Id="RegistryComponents" />
+    </Feature>
+
+    <!-- ------------------------------------------------------------------ -->
+    <!-- Shortcuts: Desktop + Start Menu                                      -->
+    <!-- ------------------------------------------------------------------ -->
+    <Component Id="ShortcutComponents" Guid="B7C31A5D-2E4F-4A8B-9F6C-1D0E2A3B4C5D" Directory="INSTALLDIR">
+
+      <!-- Desktop Shortcut -->
+      <Shortcut
+        Id="DesktopShortcut"
+        Name="Signet Word"
+        Description="Signet Word – Document Editor"
+        Target="[INSTALLDIR]Signet Word.exe"
+        WorkingDirectory="INSTALLDIR"
+        Icon="AppIcon"
+        Directory="DesktopFolderDir" />
+
+      <!-- Start Menu Shortcut -->
+      <Shortcut
+        Id="StartMenuShortcut"
+        Name="Signet Word"
+        Description="Open Signet Word document editor"
+        Target="[INSTALLDIR]Signet Word.exe"
+        WorkingDirectory="INSTALLDIR"
+        Icon="AppIcon"
+        Directory="StartMenuDir" />
+
+      <!-- Uninstall Shortcut in Start Menu folder -->
+      <Shortcut
+        Id="UninstallShortcut"
+        Name="Uninstall Signet Word"
+        Target="[System64Folder]msiexec.exe"
+        Arguments="/x [ProductCode]"
+        Description="Remove Signet Word from your computer"
+        Directory="StartMenuDir" />
+
+      <RemoveFolder Id="RemoveStartMenuDir"    Directory="StartMenuDir"    On="uninstall" />
+      <RemoveFolder Id="RemoveDesktopFolderDir" Directory="DesktopFolderDir" On="uninstall" />
+
+      <RegistryValue Root="HKCU" Key="SOFTWARE\Signet Word\Install" Name="Shortcuts" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <!-- ------------------------------------------------------------------ -->
+    <!-- Registry: File Associations, Open With, Default Programs            -->
+    <!-- ------------------------------------------------------------------ -->
+    <Component Id="RegistryComponents" Guid="C8D42B6E-3F5A-4B9C-AF7D-2E1F3A4B5C6D" Directory="INSTALLDIR">
+
+      <!-- ==== .docx ProgID ================================================ -->
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\SignetWord.Document.docx">
+        <RegistryValue Type="string" Value="Signet Word Document" />
+        <RegistryValue Name="FriendlyTypeName" Type="string" Value="Signet Word Document" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\SignetWord.Document.docx\DefaultIcon">
+        <RegistryValue Type="string" Value="[INSTALLDIR]Signet Word.exe,0" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\SignetWord.Document.docx\shell\open">
+        <RegistryValue Type="string" Value="Open with Signet Word" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\SignetWord.Document.docx\shell\open\command">
+        <RegistryValue Type="string" Value='"[INSTALLDIR]Signet Word.exe" "%1"' />
+      </RegistryKey>
+
+      <!-- Make .docx default to Signet Word ProgID -->
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\.docx">
+        <RegistryValue Type="string" Value="SignetWord.Document.docx" />
+        <RegistryValue Name="Content Type" Type="string" Value="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+        <RegistryValue Name="PerceivedType" Type="string" Value="text" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\.docx\OpenWithProgids">
+        <RegistryValue Name="SignetWord.Document.docx" Type="string" Value="" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\.docx\OpenWithList\Signet Word.exe">
+        <RegistryValue Type="string" Value="" />
+      </RegistryKey>
+
+      <!-- ==== .dotx ProgID ================================================ -->
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\SignetWord.Template.dotx">
+        <RegistryValue Type="string" Value="Signet Word Template" />
+        <RegistryValue Name="FriendlyTypeName" Type="string" Value="Signet Word Template" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\SignetWord.Template.dotx\DefaultIcon">
+        <RegistryValue Type="string" Value="[INSTALLDIR]Signet Word.exe,0" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\SignetWord.Template.dotx\shell\open\command">
+        <RegistryValue Type="string" Value='"[INSTALLDIR]Signet Word.exe" "%1"' />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\.dotx">
+        <RegistryValue Type="string" Value="SignetWord.Template.dotx" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\.dotx\OpenWithProgids">
+        <RegistryValue Name="SignetWord.Template.dotx" Type="string" Value="" />
+      </RegistryKey>
+
+      <!-- ==== .odt ProgID ================================================= -->
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\SignetWord.Document.odt">
+        <RegistryValue Type="string" Value="Signet Word OpenDocument Text" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\SignetWord.Document.odt\DefaultIcon">
+        <RegistryValue Type="string" Value="[INSTALLDIR]Signet Word.exe,0" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\SignetWord.Document.odt\shell\open\command">
+        <RegistryValue Type="string" Value='"[INSTALLDIR]Signet Word.exe" "%1"' />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\.odt\OpenWithProgids">
+        <RegistryValue Name="SignetWord.Document.odt" Type="string" Value="" />
+      </RegistryKey>
+
+      <!-- ==== .rtf (bonus) ================================================ -->
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\SignetWord.Document.rtf">
+        <RegistryValue Type="string" Value="Signet Word Rich Text Document" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\SignetWord.Document.rtf\DefaultIcon">
+        <RegistryValue Type="string" Value="[INSTALLDIR]Signet Word.exe,0" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\SignetWord.Document.rtf\shell\open\command">
+        <RegistryValue Type="string" Value='"[INSTALLDIR]Signet Word.exe" "%1"' />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\.rtf\OpenWithProgids">
+        <RegistryValue Name="SignetWord.Document.rtf" Type="string" Value="" />
+      </RegistryKey>
+
+      <!-- ==== "Open with" Application Registration ======================== -->
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\Applications\signet-word.exe">
+        <RegistryValue Type="string" Value="Signet Word" />
+        <RegistryValue Name="FriendlyAppName" Type="string" Value="Signet Word" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\Applications\signet-word.exe\shell\open\command">
+        <RegistryValue Type="string" Value='"[INSTALLDIR]Signet Word.exe" "%1"' />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\Applications\signet-word.exe\SupportedTypes">
+        <RegistryValue Name=".docx" Type="string" Value="" />
+        <RegistryValue Name=".dotx" Type="string" Value="" />
+        <RegistryValue Name=".odt"  Type="string" Value="" />
+        <RegistryValue Name=".rtf"  Type="string" Value="" />
+        <RegistryValue Name=".txt"  Type="string" Value="" />
+      </RegistryKey>
+
+      <!-- ==== Windows "Default Programs" (Registered Applications) ======== -->
+      <RegistryKey Root="HKLM" Key="SOFTWARE\RegisteredApplications">
+        <RegistryValue Name="Signet Word" Type="string" Value="SOFTWARE\Signet Word\Capabilities" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Signet Word\Capabilities">
+        <RegistryValue Name="ApplicationName" Type="string" Value="Signet Word" />
+        <RegistryValue Name="ApplicationDescription" Type="string" Value="Powerful Microsoft Word-compatible document editor" />
+        <RegistryValue Name="ApplicationIcon" Type="string" Value="[INSTALLDIR]Signet Word.exe,0" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Signet Word\Capabilities\FileAssociations">
+        <RegistryValue Name=".docx" Type="string" Value="SignetWord.Document.docx" />
+        <RegistryValue Name=".dotx" Type="string" Value="SignetWord.Template.dotx" />
+        <RegistryValue Name=".odt"  Type="string" Value="SignetWord.Document.odt" />
+        <RegistryValue Name=".rtf"  Type="string" Value="SignetWord.Document.rtf" />
+      </RegistryKey>
+
+      <!-- Add Signet Word to the per-user App Paths for shell lookups -->
+      <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Signet Word.exe">
+        <RegistryValue Type="string" Value="[INSTALLDIR]Signet Word.exe" />
+        <RegistryValue Name="Path" Type="string" Value="[INSTALLDIR]" />
+      </RegistryKey>
+
+      <RegistryValue Root="HKLM" Key="SOFTWARE\Signet Word\Install" Name="Registered" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <!-- ------------------------------------------------------------------ -->
+    <!-- App Icon for shortcuts                                               -->
+    <!-- ------------------------------------------------------------------ -->
+    <Icon Id="AppIcon" SourceFile="../icons/icon.ico" />
+
+    <!-- ------------------------------------------------------------------ -->
+    <!-- UI: Standard install wizard with optional pages                     -->
+    <!-- ------------------------------------------------------------------ -->
+    <ui:WixUI Id="WixUI_InstallDir" />
+    <ui:WixUI Id="WixUI_ErrorProgressText" />
+
+    <WixVariable Id="WixUILicenseRtf"    Value="installer/license.rtf" />
+    <WixVariable Id="WixUIBannerBmp"     Value="installer/banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp"     Value="installer/dialog.bmp" />
+
+    <!-- Set default install directory -->
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+
+    <!-- ------------------------------------------------------------------ -->
+    <!-- Uninstall: clean up registry                                         -->
+    <!-- ------------------------------------------------------------------ -->
+    <CustomAction
+      Id="CleanRegistryOnUninstall"
+      Script="jscript"
+      Execute="deferred"
+      Impersonate="no">
+      <![CDATA[
+        var shell = new ActiveXObject("WScript.Shell");
+        try { shell.RegDelete("HKLM\\SOFTWARE\\Classes\\SignetWord.Document.docx\\"); } catch(e) {}
+        try { shell.RegDelete("HKLM\\SOFTWARE\\Classes\\SignetWord.Template.dotx\\"); } catch(e) {}
+        try { shell.RegDelete("HKLM\\SOFTWARE\\Classes\\SignetWord.Document.odt\\"); } catch(e) {}
+        try { shell.RegDelete("HKLM\\SOFTWARE\\Classes\\SignetWord.Document.rtf\\"); } catch(e) {}
+        try { shell.RegDelete("HKLM\\SOFTWARE\\Signet Word\\"); } catch(e) {}
+      ]]>
+    </CustomAction>
+
+  </Package>
+</Wix>

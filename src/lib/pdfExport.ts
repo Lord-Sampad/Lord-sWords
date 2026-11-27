@@ -1,6 +1,6 @@
 /**
  * pdfExport.ts
- * Pure client-side, high-fidelity PDF 1.4 binary generator for Lord's Words.
+ * Pure client-side, high-fidelity PDF 1.4 binary generator for Signet Word.
  * Renders pages using universal high-DPI canvas rendering engine (with tables,
  * WordArt, shapes, images, crop filters, shadows, watermarks, headers & footers)
  * and packages them into standard ISO-compliant PDF 1.4 files.
@@ -256,7 +256,7 @@ export async function exportToPdf(
   const dateStr = formatPdfDate(now);
   addObject(
     3,
-    `<< /Title (${docTitle}) /Creator (Lord's Words Word Processor) /Producer (Lord's Words PDF Engine 2.0) /CreationDate (${dateStr}) /ModDate (${dateStr}) >>`
+    `<< /Title (${docTitle}) /Creator (Signet Word Processor) /Producer (Signet Word PDF Engine 2.0) /CreationDate (${dateStr}) /ModDate (${dateStr}) >>`
   );
 
   // Objects for each page (Page, Content Stream, Image XObject)

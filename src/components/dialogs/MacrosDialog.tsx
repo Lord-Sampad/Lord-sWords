@@ -136,7 +136,7 @@ End Sub`,
 End Sub`,
       execute: async () => {
         const dateStr = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
-        const sig = `\n\n___________________________________\nAuthorized Signature\nApproved on: ${dateStr}\nLord's Word Verified Document`;
+        const sig = `\n\n___________________________________\nAuthorized Signature\nApproved on: ${dateStr}\nSignet Word Verified Document`;
         await TauriDocxService.insertText(sig);
         useDocumentStore.getState().refreshHistory();
         window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));

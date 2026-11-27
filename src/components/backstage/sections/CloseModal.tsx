@@ -20,7 +20,7 @@ export const CloseModal: React.FC<CloseModalProps> = ({
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
       <div className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border max-w-md w-full p-6 text-xs space-y-4 animate-in fade-in zoom-in-95 duration-100">
-        <h3 className="font-bold text-sm text-dialog-text">Lord's Word</h3>
+        <h3 className="font-bold text-sm text-dialog-text">Signet Word</h3>
         <p className="text-dialog-text-muted">Want to save your changes to "{docTitle || 'Untitled document'}"?</p>
         <div className="flex justify-end gap-2 pt-2">
           <button
