@@ -579,9 +579,27 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
                 >
                   <div className="flex items-center gap-2">
                     <span className="w-3.5 h-3.5 rounded bg-brand-primary border border-brand-primary/40 shrink-0" />
-                    <span>Colorful (Word Blue)</span>
+                    <span>Colorful Light (Word Blue)</span>
                   </div>
                   {appTheme === 'colorful' && <Check className="w-3.5 h-3.5 text-brand-primary" />}
+                </button>
+
+                <button
+                  onClick={() => {
+                    setAppTheme('colorful-dark');
+                    handleCloseMenus();
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center justify-between cursor-pointer transition ${
+                    appTheme === 'colorful-dark'
+                      ? 'bg-brand-primary/10 text-brand-primary font-semibold'
+                      : 'hover:bg-surface-hover text-surface-text'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="w-3.5 h-3.5 rounded bg-gradient-to-br from-brand-primary via-brand-primary to-[#14171F] border border-brand-primary/50 shrink-0" />
+                    <span>Colorful Dark</span>
+                  </div>
+                  {appTheme === 'colorful-dark' && <Check className="w-3.5 h-3.5 text-brand-primary" />}
                 </button>
 
                 <button

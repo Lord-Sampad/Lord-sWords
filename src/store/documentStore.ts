@@ -30,12 +30,475 @@ import {
 import { DOCUMENT_TEMPLATES } from '../lib/templates';
 import { DESIGNED_PAGES } from '../lib/designedPages';
 
-export type OfficeAppTheme = 'colorful' | 'dark' | 'light' | 'system';
+export type OfficeAppTheme = 'colorful' | 'colorful-dark' | 'dark' | 'light' | 'system';
+export type AppAccentPreset = 'blue' | 'teal' | 'violet' | 'rose' | 'amber' | 'green' | 'slate' | 'custom';
+export type RibbonDensity = 'compact' | 'normal' | 'comfortable';
+export type AutoSaveIntervalSeconds = 15 | 30 | 60 | 120 | 300 | 0;
+
+export const AUTOSAVE_INTERVAL_OPTIONS: {
+  seconds: AutoSaveIntervalSeconds;
+  label: string;
+  shortLabel: string;
+}[] = [
+  { seconds: 15, label: '15 seconds', shortLabel: '15s' },
+  { seconds: 30, label: '30 seconds', shortLabel: '30s' },
+  { seconds: 60, label: '1 minute', shortLabel: '1min' },
+  { seconds: 120, label: '2 minutes', shortLabel: '2min' },
+  { seconds: 300, label: '5 minutes', shortLabel: '5min' },
+  { seconds: 0, label: 'Disabled', shortLabel: 'Disabled' },
+];
+
+export function formatAutoSaveInterval(seconds: number): string {
+  const found = AUTOSAVE_INTERVAL_OPTIONS.find((o) => o.seconds === seconds);
+  return found ? found.shortLabel : seconds > 0 ? `${seconds}s` : 'Disabled';
+}
+
+export const ACCENT_PRESETS: { id: AppAccentPreset; label: string; hex: string }[] = [
+  { id: 'blue', label: 'Blue', hex: '#185ABD' },
+  { id: 'teal', label: 'Teal', hex: '#0D9488' },
+  { id: 'violet', label: 'Violet', hex: '#7C3AED' },
+  { id: 'rose', label: 'Rose', hex: '#E11D48' },
+  { id: 'amber', label: 'Amber', hex: '#D97706' },
+  { id: 'green', label: 'Green', hex: '#15803D' },
+  { id: 'slate', label: 'Slate', hex: '#475569' },
+  { id: 'custom', label: 'Custom', hex: '#185ABD' },
+];
+
+const STORAGE_KEY_ACCENT_PRESET = 'word_office_accent_preset';
+const STORAGE_KEY_ACCENT_CUSTOM = 'word_office_accent_custom';
+const STORAGE_KEY_ACCENT_BRIGHTNESS = 'word_office_accent_brightness';
+const STORAGE_KEY_RIBBON_DENSITY = 'word_office_ribbon_density';
+const STORAGE_KEY_CUSTOM_COLORS = 'word_office_custom_colors';
+const STORAGE_KEY_RIBBON_TAB_ORDER = 'word_office_ribbon_tab_order';
+const STORAGE_KEY_HIDDEN_RIBBON_TABS = 'word_office_hidden_ribbon_tabs';
+const STORAGE_KEY_MINI_TOOLBAR_GROUPS = 'word_office_mini_toolbar_groups';
+const STORAGE_KEY_CUSTOM_WATERMARKS = 'word_office_custom_watermarks';
+
+export interface CustomWatermarkPreset {
+  id: string;
+  name: string;
+  text: string;
+  font: string;
+  fontSize: number;
+  color: string;
+  layout: 'diagonal' | 'horizontal';
+  opacity: number;
+}
+
+export const getStoredCustomWatermarks = (): CustomWatermarkPreset[] => {
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_CUSTOM_WATERMARKS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .filter(
+              (w): w is CustomWatermarkPreset =>
+                w &&
+                typeof w.id === 'string' &&
+                typeof w.name === 'string' &&
+                typeof w.text === 'string'
+            )
+            .slice(0, 20);
+        }
+      }
+    } catch {}
+  }
+  return [];
+};
+
+export type MiniToolbarGroupId =
+  | 'font_controls'
+  | 'text_formatting'
+  | 'alignment'
+  | 'colors'
+  | 'lists'
+  | 'styles'
+  | 'comments';
+
+export const DEFAULT_MINI_TOOLBAR_GROUPS: {
+  id: MiniToolbarGroupId;
+  label: string;
+  description: string;
+}[] = [
+  { id: 'font_controls', label: 'Font & Size', description: 'Font picker, size, grow/shrink & Format Painter' },
+  { id: 'text_formatting', label: 'Text Formatting', description: 'Bold, Italic, Underline & Strikethrough' },
+  { id: 'alignment', label: 'Alignment', description: 'Align Left, Center & Right' },
+  { id: 'colors', label: 'Colors', description: 'Highlight & Font Color palettes' },
+  { id: 'lists', label: 'Lists', description: 'Bulleted & Numbered lists' },
+  { id: 'styles', label: 'Styles', description: 'Quick Styles gallery button' },
+  { id: 'comments', label: 'Comments', description: 'New Comment button' },
+];
+
+const VALID_MINI_TOOLBAR_GROUP_IDS = new Set<string>(
+  DEFAULT_MINI_TOOLBAR_GROUPS.map((g) => g.id)
+);
+
+export const getStoredMiniToolbarGroups = (): MiniToolbarGroupId[] => {
+  const defaultGroups = DEFAULT_MINI_TOOLBAR_GROUPS.map((g) => g.id);
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_MINI_TOOLBAR_GROUPS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const filtered = defaultGroups.filter(
+            (id) => parsed.includes(id) && VALID_MINI_TOOLBAR_GROUP_IDS.has(id)
+          );
+          if (filtered.length > 0) return filtered;
+        }
+      }
+    } catch {}
+  }
+  return defaultGroups;
+};
+
+export type MainRibbonTabId =
+  | 'home'
+  | 'insert'
+  | 'draw'
+  | 'design'
+  | 'layout'
+  | 'references'
+  | 'mailings'
+  | 'review'
+  | 'view'
+  | 'copilot';
+
+export const DEFAULT_RIBBON_TABS: { id: MainRibbonTabId; label: string }[] = [
+  { id: 'home', label: 'Home' },
+  { id: 'insert', label: 'Insert' },
+  { id: 'draw', label: 'Draw' },
+  { id: 'design', label: 'Design' },
+  { id: 'layout', label: 'Layout' },
+  { id: 'references', label: 'References' },
+  { id: 'mailings', label: 'Mailings' },
+  { id: 'review', label: 'Review' },
+  { id: 'view', label: 'View' },
+  { id: 'copilot', label: 'Copilot' },
+];
+
+const VALID_MAIN_TAB_IDS = new Set<string>(DEFAULT_RIBBON_TABS.map((t) => t.id));
+
+export const normalizeRibbonTabOrder = (order: unknown): MainRibbonTabId[] => {
+  const defaultOrder = DEFAULT_RIBBON_TABS.map((t) => t.id);
+  if (!Array.isArray(order)) return defaultOrder;
+  const seen = new Set<MainRibbonTabId>();
+  const result: MainRibbonTabId[] = [];
+  for (const item of order) {
+    if (typeof item === 'string' && VALID_MAIN_TAB_IDS.has(item)) {
+      const id = item as MainRibbonTabId;
+      if (!seen.has(id)) {
+        seen.add(id);
+        result.push(id);
+      }
+    }
+  }
+  for (const id of defaultOrder) {
+    if (!seen.has(id)) result.push(id);
+  }
+  return result;
+};
+
+export const getStoredRibbonTabOrder = (): MainRibbonTabId[] => {
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_RIBBON_TAB_ORDER);
+      if (raw) return normalizeRibbonTabOrder(JSON.parse(raw));
+    } catch {}
+  }
+  return DEFAULT_RIBBON_TABS.map((t) => t.id);
+};
+
+export const getStoredHiddenRibbonTabs = (order: MainRibbonTabId[]): MainRibbonTabId[] => {
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_HIDDEN_RIBBON_TABS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const valid = Array.from(
+            new Set(parsed.filter((x): x is MainRibbonTabId => typeof x === 'string' && VALID_MAIN_TAB_IDS.has(x)))
+          );
+          if (valid.length < order.length) return valid;
+        }
+      }
+    } catch {}
+  }
+  return [];
+};
+
+export const clampAccentBrightness = (val: number): number => {
+  if (!Number.isFinite(val)) return 100;
+  return Math.max(50, Math.min(150, Math.round(val)));
+};
+
+export function normalizeHex(hex: string, fallback = '#185ABD'): string {
+  const clean = (hex || '').trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(clean)) return clean.toUpperCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(clean)) {
+    return `#${clean[1]}${clean[1]}${clean[2]}${clean[2]}${clean[3]}${clean[3]}`.toUpperCase();
+  }
+  return fallback;
+}
+
+function hexToRgbTuple(hex: string): [number, number, number] {
+  const n = normalizeHex(hex);
+  return [
+    parseInt(n.slice(1, 3), 16),
+    parseInt(n.slice(3, 5), 16),
+    parseInt(n.slice(5, 7), 16),
+  ];
+}
+
+function mixHex(hexA: string, hexB: string, weightB: number): string {
+  const [r1, g1, b1] = hexToRgbTuple(hexA);
+  const [r2, g2, b2] = hexToRgbTuple(hexB);
+  const w = Math.max(0, Math.min(1, weightB));
+  const r = Math.round(r1 + (r2 - r1) * w);
+  const g = Math.round(g1 + (g2 - g1) * w);
+  const b = Math.round(b1 + (b2 - b1) * w);
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`.toUpperCase();
+}
+
+function getContrastText(hex: string): string {
+  const [r, g, b] = hexToRgbTuple(hex);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.65 ? '#0F172A' : '#FFFFFF';
+}
+
+export const getStoredAccentPreset = (): AppAccentPreset => {
+  if (typeof window !== 'undefined') {
+    const saved = localStorage.getItem(STORAGE_KEY_ACCENT_PRESET) as AppAccentPreset | null;
+    if (saved && ACCENT_PRESETS.some((p) => p.id === saved)) {
+      return saved;
+    }
+  }
+  return 'blue';
+};
+
+export const getStoredCustomAccentColor = (): string => {
+  if (typeof window !== 'undefined') {
+    const saved = localStorage.getItem(STORAGE_KEY_ACCENT_CUSTOM);
+    if (saved) return normalizeHex(saved);
+  }
+  return '#185ABD';
+};
+
+export const getStoredAccentBrightness = (): number => {
+  if (typeof window !== 'undefined') {
+    const raw = Number(localStorage.getItem(STORAGE_KEY_ACCENT_BRIGHTNESS));
+    if (Number.isFinite(raw) && raw >= 50 && raw <= 150) {
+      return Math.round(raw);
+    }
+  }
+  return 100;
+};
+
+export const getStoredCustomColors = (): string[] => {
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_CUSTOM_COLORS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const seen = new Set<string>();
+          const result: string[] = [];
+          for (const item of parsed) {
+            if (typeof item === 'string' && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(item.trim())) {
+              const norm = normalizeHex(item);
+              if (!seen.has(norm)) {
+                seen.add(norm);
+                result.push(norm);
+              }
+            }
+          }
+          return result.slice(0, 24);
+        }
+      }
+    } catch {}
+  }
+  return [];
+};
+
+export const adjustHexBrightness = (hex: string, brightnessPercent: number): string => {
+  const normalized = normalizeHex(hex);
+  const clamped = clampAccentBrightness(brightnessPercent);
+  if (clamped === 100) return normalized;
+  if (clamped < 100) {
+    const darkenWeight = ((100 - clamped) / 50) * 0.55;
+    return mixHex(normalized, '#000000', darkenWeight);
+  }
+  const lightenWeight = ((clamped - 100) / 50) * 0.62;
+  return mixHex(normalized, '#FFFFFF', lightenWeight);
+};
+
+export const getStoredRibbonDensity = (): RibbonDensity => {
+  if (typeof window !== 'undefined') {
+    const saved = localStorage.getItem(STORAGE_KEY_RIBBON_DENSITY);
+    if (saved === 'compact' || saved === 'normal' || saved === 'comfortable') {
+      return saved;
+    }
+  }
+  return 'normal';
+};
+
+export const resolveAccentHex = (
+  preset: AppAccentPreset,
+  customHex: string,
+  brightnessPercent: number = 100
+): string => {
+  const base =
+    preset === 'custom'
+      ? normalizeHex(customHex)
+      : ACCENT_PRESETS.find((p) => p.id === preset)?.hex || '#185ABD';
+  return adjustHexBrightness(base, brightnessPercent);
+};
+
+export const applyAccentColorToDom = (
+  preset: AppAccentPreset,
+  customHex: string,
+  theme: OfficeAppTheme = getStoredAppTheme(),
+  brightnessPercent: number = getStoredAccentBrightness()
+) => {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  const baseHex = resolveAccentHex(preset, customHex, brightnessPercent);
+  const [r, g, b] = hexToRgbTuple(baseHex);
+  const sysPrefersDark =
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const isDark =
+    theme === 'dark' ||
+    theme === 'colorful-dark' ||
+    (theme === 'system' && sysPrefersDark);
+  const isColorfulDark = theme === 'colorful-dark';
+
+  const hoverHex = isDark ? mixHex(baseHex, '#FFFFFF', 0.16) : mixHex(baseHex, '#000000', 0.18);
+  const darkHex = mixHex(baseHex, '#000000', 0.3);
+  const lightTintHex = mixHex(baseHex, '#FFFFFF', 0.35);
+  const textOnAccent = getContrastText(baseHex);
+
+  root.style.setProperty('--accent', baseHex);
+  root.style.setProperty('--brand-primary', baseHex);
+  root.style.setProperty('--brand-primary-hover', hoverHex);
+  root.style.setProperty('--brand-primary-dark', darkHex);
+  root.style.setProperty('--brand-primary-text', textOnAccent);
+  root.style.setProperty('--brand-accent', isDark ? lightTintHex : mixHex(baseHex, '#000000', 0.08));
+  root.style.setProperty('--office-blue', baseHex);
+  root.style.setProperty('--office-blue-dark', hoverHex);
+  root.style.setProperty('--office-blue-light', lightTintHex);
+  root.style.setProperty('--office-accent', baseHex);
+  root.style.setProperty('--input-border-focus', isDark ? lightTintHex : baseHex);
+  root.style.setProperty('--option-active-border', isDark ? lightTintHex : baseHex);
+  root.style.setProperty(
+    '--option-active-text',
+    isDark ? mixHex(baseHex, '#FFFFFF', 0.5) : mixHex(baseHex, '#000000', 0.2)
+  );
+  root.style.setProperty(
+    '--option-active-bg',
+    `rgba(${r}, ${g}, ${b}, ${isDark ? 0.24 : 0.12})`
+  );
+  root.style.setProperty(
+    '--surface-active',
+    `rgba(${r}, ${g}, ${b}, ${isDark ? 0.22 : 0.11})`
+  );
+  root.style.setProperty(
+    '--pane-card-active',
+    `rgba(${r}, ${g}, ${b}, ${isDark ? 0.24 : 0.12})`
+  );
+  root.style.setProperty(
+    '--ribbon-btn-active',
+    `rgba(${r}, ${g}, ${b}, ${isDark ? 0.28 : 0.16})`
+  );
+  root.style.setProperty(
+    '--ribbon-tab-active-text',
+    isDark ? mixHex(baseHex, '#FFFFFF', 0.48) : baseHex
+  );
+
+  // In Colorful Light and Colorful Dark themes, chrome surfaces reflect the accent color
+  if (isColorfulDark) {
+    const chromeBg = mixHex(baseHex, '#0B0F17', 0.24);
+    const chromeBorder = mixHex(baseHex, '#05070B', 0.38);
+    const chromeText = getContrastText(chromeBg);
+    root.style.setProperty('--titlebar-bg', chromeBg);
+    root.style.setProperty('--titlebar-border', chromeBorder);
+    root.style.setProperty('--titlebar-text', chromeText);
+    root.style.setProperty('--statusbar-bg', chromeBg);
+    root.style.setProperty('--statusbar-border', chromeBorder);
+    root.style.setProperty('--statusbar-text', chromeText);
+    root.style.setProperty('--backstage-sidebar-bg', mixHex(baseHex, '#0B0F17', 0.26));
+    root.style.setProperty('--backstage-sidebar-hover', mixHex(baseHex, '#FFFFFF', 0.12));
+    root.style.setProperty('--backstage-sidebar-active', mixHex(baseHex, '#000000', 0.36));
+    root.style.setProperty('--ribbon-bg', mixHex('#1E1E1E', baseHex, 0.18));
+    root.style.setProperty('--ribbon-toolbar-bg', mixHex('#252526', baseHex, 0.08));
+    root.style.setProperty('--ribbon-border', mixHex('#2D2D2D', baseHex, 0.26));
+    root.style.setProperty('--app-bg', mixHex('#181818', baseHex, 0.1));
+    root.style.setProperty('--canvas-bg', mixHex('#1E1E1E', baseHex, 0.1));
+    root.style.setProperty('--backstage-content-bg', mixHex('#222224', baseHex, 0.07));
+  } else if (!isDark && theme !== 'light') {
+    root.style.setProperty('--titlebar-bg', baseHex);
+    root.style.setProperty('--titlebar-border', hoverHex);
+    root.style.setProperty('--titlebar-text', textOnAccent);
+    root.style.setProperty('--statusbar-bg', baseHex);
+    root.style.setProperty('--statusbar-border', hoverHex);
+    root.style.setProperty('--statusbar-text', textOnAccent);
+    root.style.setProperty('--backstage-sidebar-bg', baseHex);
+    root.style.setProperty('--backstage-sidebar-hover', hoverHex);
+    root.style.setProperty('--backstage-sidebar-active', darkHex);
+    [
+      '--ribbon-bg',
+      '--ribbon-toolbar-bg',
+      '--ribbon-border',
+      '--app-bg',
+      '--canvas-bg',
+      '--backstage-content-bg',
+    ].forEach((prop) => root.style.removeProperty(prop));
+  } else {
+    [
+      '--titlebar-bg',
+      '--titlebar-border',
+      '--titlebar-text',
+      '--statusbar-bg',
+      '--statusbar-border',
+      '--statusbar-text',
+      '--backstage-sidebar-bg',
+      '--backstage-sidebar-hover',
+      '--backstage-sidebar-active',
+      '--ribbon-bg',
+      '--ribbon-toolbar-bg',
+      '--ribbon-border',
+      '--app-bg',
+      '--canvas-bg',
+      '--backstage-content-bg',
+    ].forEach((prop) => root.style.removeProperty(prop));
+  }
+};
+
+export const applyRibbonDensityToDom = (density: RibbonDensity) => {
+  if (typeof document === 'undefined') return;
+  document.documentElement.setAttribute('data-ribbon-density', density);
+};
+
+export interface AutoCorrectRule {
+  trigger: string;
+  replacement: string;
+  enabled?: boolean;
+  matchCase?: boolean;
+}
 
 export const getStoredAppTheme = (): OfficeAppTheme => {
   if (typeof window !== 'undefined') {
     const saved = localStorage.getItem('word_office_theme');
-    if (saved === 'dark' || saved === 'light' || saved === 'colorful' || saved === 'system') {
+    if (
+      saved === 'dark' ||
+      saved === 'colorful-dark' ||
+      saved === 'light' ||
+      saved === 'colorful' ||
+      saved === 'system'
+    ) {
       return saved as OfficeAppTheme;
     }
   }
@@ -46,14 +509,21 @@ export const applyThemeToDom = (theme: OfficeAppTheme) => {
   if (typeof document === 'undefined') return;
   const isDark =
     theme === 'dark' ||
+    theme === 'colorful-dark' ||
     (theme === 'system' && typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   if (isDark) {
     document.documentElement.classList.add('dark');
-    document.documentElement.setAttribute('data-theme', 'dark');
+    document.documentElement.setAttribute('data-theme', theme === 'colorful-dark' ? 'colorful-dark' : 'dark');
   } else {
     document.documentElement.classList.remove('dark');
     document.documentElement.setAttribute('data-theme', theme);
   }
+  applyAccentColorToDom(
+    getStoredAccentPreset(),
+    getStoredCustomAccentColor(),
+    theme,
+    getStoredAccentBrightness()
+  );
 };
 
 export const applyCanvasThemeToDom = (isDark: boolean) => {
@@ -64,7 +534,8 @@ export const applyCanvasThemeToDom = (isDark: boolean) => {
 if (typeof window !== 'undefined') {
   const initTheme = getStoredAppTheme();
   applyThemeToDom(initTheme);
-  applyCanvasThemeToDom(initTheme === 'dark');
+  applyCanvasThemeToDom(initTheme === 'dark' || initTheme === 'colorful-dark');
+  applyRibbonDensityToDom(getStoredRibbonDensity());
   try {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       const cur = getStoredAppTheme();
@@ -173,6 +644,39 @@ interface DocumentState {
   isDarkCanvas: boolean;
   setDarkCanvas: (isDark: boolean) => void;
   appTheme: OfficeAppTheme;
+  accentColor: AppAccentPreset;
+  customAccentColor: string;
+  accentBrightness: number;
+  setAccentColor: (preset: AppAccentPreset, customHex?: string) => void;
+  setAccentBrightness: (brightness: number) => void;
+  customColors: string[];
+  addCustomColor: (hex: string) => void;
+  removeCustomColor: (hex: string) => void;
+  customColorModal: {
+    isOpen: boolean;
+    initialColor: string;
+    title?: string;
+    onApply?: (hex: string) => void;
+  };
+  openCustomColorEditor: (opts: {
+    initialColor?: string;
+    title?: string;
+    onApply?: (hex: string) => void;
+  }) => void;
+  closeCustomColorEditor: () => void;
+  ribbonDensity: RibbonDensity;
+  setRibbonDensity: (density: RibbonDensity) => void;
+  ribbonTabOrder: MainRibbonTabId[];
+  hiddenRibbonTabs: MainRibbonTabId[];
+  setRibbonTabOrder: (order: MainRibbonTabId[]) => void;
+  toggleRibbonTabVisibility: (tabId: MainRibbonTabId) => boolean;
+  resetRibbonCustomization: () => void;
+  miniToolbarEnabledGroups: MiniToolbarGroupId[];
+  toggleMiniToolbarGroup: (groupId: MiniToolbarGroupId) => boolean;
+  resetMiniToolbarGroups: () => void;
+  customWatermarks: CustomWatermarkPreset[];
+  addCustomWatermark: (preset: Omit<CustomWatermarkPreset, 'id'>) => CustomWatermarkPreset;
+  removeCustomWatermark: (id: string) => void;
   pageMovement: 'vertical' | 'side-to-side';
   setPageMovement: (mode: 'vertical' | 'side-to-side') => void;
   isGridlinesVisible: boolean;
@@ -355,6 +859,18 @@ interface DocumentState {
   setSpellErrorCount: (count: number) => void;
   setSpellingDialogOpen: (open: boolean) => void;
   replaceDocumentWord: (oldWord: string, newWord: string, replaceAll?: boolean) => void;
+
+  // Custom AutoCorrect & Text Expansion
+  autoCorrectRules: AutoCorrectRule[];
+  isAutoCorrectEnabled: boolean;
+  setAutoCorrectEnabled: (enabled: boolean) => void;
+  toggleAutoCorrect: () => void;
+  setAutoCorrectRules: (rules: AutoCorrectRule[]) => void;
+  addAutoCorrectRule: (rule: AutoCorrectRule) => void;
+  updateAutoCorrectRule: (index: number, rule: AutoCorrectRule) => void;
+  deleteAutoCorrectRule: (index: number) => void;
+  importAutoCorrectRules: (rules: AutoCorrectRule[], mode?: 'merge' | 'replace') => { added: number; updated: number };
+  resetAutoCorrectRules: () => void;
 
   // Review Tab: Track Changes, Reviewing Pane, Protection, Compare, Accessibility, Comments
   isTrackChangesActive: boolean;
@@ -713,11 +1229,13 @@ interface DocumentState {
 
   // Auto-Save Configuration & State
   isAutoSaveEnabled: boolean;
+  autoSaveIntervalSeconds: AutoSaveIntervalSeconds;
   lastAutoSavedAt: string | null;
   isAutoSaving: boolean;
   isSaving: boolean;
   autoSaveCountdownSeconds: number;
   setAutoSaveEnabled: (enabled: boolean) => void;
+  setAutoSaveIntervalSeconds: (seconds: AutoSaveIntervalSeconds) => void;
   toggleAutoSave: () => void;
   setIsAutoSaving: (isSaving: boolean) => void;
   setIsSaving: (isSaving: boolean) => void;
@@ -737,6 +1255,133 @@ const STORAGE_KEY_AUTOSAVE_BACKUP = 'signet_word_autosave_backup_v1';
 const STORAGE_KEY_RECENT_FONTS = 'signet_word_recent_fonts_v1';
 const STORAGE_KEY_PINNED_FONTS = 'signet_word_pinned_fonts_v1';
 const STORAGE_KEY_DEFAULT_DESIGN = 'signet_word_default_design';
+const STORAGE_KEY_AUTOCORRECT_RULES = 'signet_word_autocorrect_rules_v1';
+const STORAGE_KEY_AUTOCORRECT_ENABLED = 'signet_word_autocorrect_enabled_v1';
+const STORAGE_KEY_AUTOSAVE_INTERVAL = 'signet_word_autosave_interval_v1';
+const STORAGE_KEY_AUTOSAVE_ENABLED = 'signet_word_autosave_enabled_v1';
+
+function loadInitialAutoSaveInterval(): AutoSaveIntervalSeconds {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(STORAGE_KEY_AUTOSAVE_INTERVAL);
+      if (raw !== null) {
+        const num = Number(raw);
+        if (num === 15 || num === 30 || num === 60 || num === 120 || num === 300 || num === 0) {
+          return num;
+        }
+      }
+    }
+  } catch {}
+  return 30;
+}
+
+function loadInitialAutoSaveEnabled(interval: AutoSaveIntervalSeconds): boolean {
+  if (interval === 0) return false;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(STORAGE_KEY_AUTOSAVE_ENABLED);
+      if (raw !== null) return raw === 'true';
+    }
+  } catch {}
+  return false;
+}
+
+const INITIAL_AUTOSAVE_INTERVAL = loadInitialAutoSaveInterval();
+const INITIAL_AUTOSAVE_ENABLED = loadInitialAutoSaveEnabled(INITIAL_AUTOSAVE_INTERVAL);
+
+export const DEFAULT_AUTOCORRECT_RULES: AutoCorrectRule[] = [
+  { trigger: 'btw', replacement: 'by the way', enabled: true },
+  { trigger: 'sig', replacement: 'Best regards,\nExecutive User', enabled: true },
+  { trigger: '(c)', replacement: '©', enabled: true },
+  { trigger: '(r)', replacement: '®', enabled: true },
+  { trigger: '(tm)', replacement: '™', enabled: true },
+  { trigger: '-->', replacement: '→', enabled: true },
+  { trigger: '<--', replacement: '←', enabled: true },
+  { trigger: '<->', replacement: '↔', enabled: true },
+  { trigger: 'teh', replacement: 'the', enabled: true },
+  { trigger: 'adn', replacement: 'and', enabled: true },
+  { trigger: 'taht', replacement: 'that', enabled: true },
+  { trigger: 'thier', replacement: 'their', enabled: true },
+  { trigger: 'wich', replacement: 'which', enabled: true },
+  { trigger: 'recieve', replacement: 'receive', enabled: true },
+  { trigger: 'seperate', replacement: 'separate', enabled: true },
+  { trigger: 'occured', replacement: 'occurred', enabled: true },
+  { trigger: 'definately', replacement: 'definitely', enabled: true },
+  { trigger: 'untill', replacement: 'until', enabled: true },
+  { trigger: 'wierd', replacement: 'weird', enabled: true },
+  { trigger: 'acheive', replacement: 'achieve', enabled: true },
+];
+
+function sanitizeAutoCorrectRules(raw: unknown): AutoCorrectRule[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: AutoCorrectRule[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const trigger = typeof (item as any).trigger === 'string' ? (item as any).trigger.trim() : '';
+    const replacement = typeof (item as any).replacement === 'string' ? (item as any).replacement : '';
+    if (!trigger || !replacement) continue;
+    const matchCase = Boolean((item as any).matchCase);
+    const dedupeKey = matchCase ? `exact:${trigger}` : `ci:${trigger.toLowerCase()}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    out.push({
+      trigger,
+      replacement,
+      enabled: (item as any).enabled !== false,
+      matchCase,
+    });
+  }
+  return out;
+}
+
+function loadInitialAutoCorrectRules(): AutoCorrectRule[] {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(STORAGE_KEY_AUTOCORRECT_RULES);
+      if (raw !== null) {
+        return sanitizeAutoCorrectRules(JSON.parse(raw));
+      }
+    }
+  } catch (e) {
+    console.error('Failed to load AutoCorrect rules:', e);
+  }
+  return DEFAULT_AUTOCORRECT_RULES.map((r) => ({ ...r }));
+}
+
+function saveAutoCorrectRules(rules: AutoCorrectRule[]) {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY_AUTOCORRECT_RULES, JSON.stringify(rules));
+    }
+  } catch (e) {
+    console.warn('Failed to persist AutoCorrect rules:', e);
+  }
+}
+
+function loadInitialAutoCorrectEnabled(): boolean {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(STORAGE_KEY_AUTOCORRECT_ENABLED);
+      if (raw !== null) {
+        return raw === 'true';
+      }
+    }
+  } catch (e) {
+    console.error('Failed to load AutoCorrect enabled flag:', e);
+  }
+  return true;
+}
+
+function saveAutoCorrectEnabled(enabled: boolean) {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY_AUTOCORRECT_ENABLED, String(enabled));
+    }
+  } catch (e) {
+    console.warn('Failed to persist AutoCorrect enabled flag:', e);
+  }
+}
 
 function loadInitialRecentFonts(): string[] {
   try {
@@ -1320,18 +1965,72 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setMaxHistorySteps: (steps: number) => set({ maxHistorySteps: Math.max(5, steps) }),
 
   // Auto-Save Management
-  isAutoSaveEnabled: false,
+  isAutoSaveEnabled: INITIAL_AUTOSAVE_ENABLED,
+  autoSaveIntervalSeconds: INITIAL_AUTOSAVE_INTERVAL,
   lastAutoSavedAt: savedDoc?.savedAt || null,
   isAutoSaving: false,
   isSaving: false,
-  autoSaveCountdownSeconds: 30,
-  setAutoSaveEnabled: (enabled: boolean) => set({ isAutoSaveEnabled: enabled }),
-  toggleAutoSave: () => set((state) => ({ isAutoSaveEnabled: !state.isAutoSaveEnabled })),
+  autoSaveCountdownSeconds: INITIAL_AUTOSAVE_INTERVAL || 30,
+  setAutoSaveEnabled: (enabled: boolean) =>
+    set((state) => {
+      const nextInterval: AutoSaveIntervalSeconds =
+        enabled && state.autoSaveIntervalSeconds === 0 ? 30 : state.autoSaveIntervalSeconds;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(STORAGE_KEY_AUTOSAVE_ENABLED, String(enabled));
+          if (nextInterval !== state.autoSaveIntervalSeconds) {
+            localStorage.setItem(STORAGE_KEY_AUTOSAVE_INTERVAL, String(nextInterval));
+          }
+        }
+      } catch {}
+      return {
+        isAutoSaveEnabled: enabled,
+        autoSaveIntervalSeconds: nextInterval,
+        autoSaveCountdownSeconds: nextInterval || 30,
+      };
+    }),
+  setAutoSaveIntervalSeconds: (seconds: AutoSaveIntervalSeconds) => {
+    const enabled = seconds > 0;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(STORAGE_KEY_AUTOSAVE_INTERVAL, String(seconds));
+        localStorage.setItem(STORAGE_KEY_AUTOSAVE_ENABLED, String(enabled));
+      }
+    } catch {}
+    set({
+      autoSaveIntervalSeconds: seconds,
+      isAutoSaveEnabled: enabled,
+      autoSaveCountdownSeconds: seconds,
+    });
+  },
+  toggleAutoSave: () =>
+    set((state) => {
+      const nextEnabled = !state.isAutoSaveEnabled;
+      const nextInterval: AutoSaveIntervalSeconds =
+        nextEnabled && state.autoSaveIntervalSeconds === 0 ? 30 : state.autoSaveIntervalSeconds;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(STORAGE_KEY_AUTOSAVE_ENABLED, String(nextEnabled));
+          if (nextInterval !== state.autoSaveIntervalSeconds) {
+            localStorage.setItem(STORAGE_KEY_AUTOSAVE_INTERVAL, String(nextInterval));
+          }
+        }
+      } catch {}
+      return {
+        isAutoSaveEnabled: nextEnabled,
+        autoSaveIntervalSeconds: nextInterval,
+        autoSaveCountdownSeconds: nextInterval || 30,
+      };
+    }),
   setIsAutoSaving: (isSaving: boolean) => set({ isAutoSaving: isSaving }),
   setIsSaving: (isSaving: boolean) => set({ isSaving }),
   setAutoSaveCountdown: (seconds: number) => set({ autoSaveCountdownSeconds: seconds }),
 
-  activeTab: 'home',
+  activeTab: (() => {
+    const order = getStoredRibbonTabOrder();
+    const hidden = getStoredHiddenRibbonTabs(order);
+    return order.find((id) => !hidden.includes(id)) || 'home';
+  })(),
   isRibbonCollapsed: false,
   showFormattingMarks: false,
   isFormatPainterActive: false,
@@ -1363,7 +2062,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       metadata: { ...s.metadata, pageCount: Math.max(1, total) },
     })),
   isRulerVisible: true,
-  isDarkCanvas: false,
+  isDarkCanvas: getStoredAppTheme() === 'dark' || getStoredAppTheme() === 'colorful-dark',
   pageMovement: 'vertical',
   setPageMovement: (pageMovement) => set({ pageMovement }),
   isGridlinesVisible: false,
@@ -1401,11 +2100,23 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   fitMode: 'custom',
   setFitMode: (fitMode) => set({ fitMode }),
   appTheme: getStoredAppTheme(),
+  accentColor: getStoredAccentPreset(),
+  customAccentColor: getStoredCustomAccentColor(),
+  accentBrightness: getStoredAccentBrightness(),
+  customColors: getStoredCustomColors(),
+  customColorModal: { isOpen: false, initialColor: '#185ABD' },
+  ribbonDensity: getStoredRibbonDensity(),
+  ribbonTabOrder: getStoredRibbonTabOrder(),
+  hiddenRibbonTabs: getStoredHiddenRibbonTabs(getStoredRibbonTabOrder()),
+  miniToolbarEnabledGroups: getStoredMiniToolbarGroups(),
+  customWatermarks: getStoredCustomWatermarks(),
   isReadMode: false,
   isSpellCheckEnabled: true,
   spellErrorCount: 0,
   isSpellingDialogOpen: false,
   isCropDialogOpen: false,
+  autoCorrectRules: loadInitialAutoCorrectRules(),
+  isAutoCorrectEnabled: loadInitialAutoCorrectEnabled(),
 
   // Review Tab Initial State
   isTrackChangesActive: false,
@@ -1988,11 +2699,207 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       localStorage.setItem('word_office_theme', theme);
     }
     applyThemeToDom(theme);
-    const nextDarkCanvas = theme === 'dark';
+    const { accentColor, customAccentColor, accentBrightness } = get();
+    applyAccentColorToDom(accentColor, customAccentColor, theme, accentBrightness);
+    const nextDarkCanvas = theme === 'dark' || theme === 'colorful-dark';
     applyCanvasThemeToDom(nextDarkCanvas);
     set({
       appTheme: theme,
       isDarkCanvas: nextDarkCanvas,
+    });
+  },
+  setAccentColor: (preset: AppAccentPreset, customHex?: string) => {
+    const nextCustom = customHex ? normalizeHex(customHex) : get().customAccentColor;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY_ACCENT_PRESET, preset);
+      if (customHex) {
+        localStorage.setItem(STORAGE_KEY_ACCENT_CUSTOM, nextCustom);
+      }
+    }
+    applyAccentColorToDom(preset, nextCustom, get().appTheme, get().accentBrightness);
+    set({
+      accentColor: preset,
+      customAccentColor: nextCustom,
+    });
+  },
+  setAccentBrightness: (brightness: number) => {
+    const clamped = clampAccentBrightness(brightness);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY_ACCENT_BRIGHTNESS, String(clamped));
+    }
+    const { accentColor, customAccentColor, appTheme } = get();
+    applyAccentColorToDom(accentColor, customAccentColor, appTheme, clamped);
+    set({ accentBrightness: clamped });
+  },
+  addCustomColor: (hex: string) => {
+    if (!/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test((hex || '').trim())) return;
+    const norm = normalizeHex(hex);
+    set((s) => {
+      const next = [norm, ...s.customColors.filter((c) => c !== norm)].slice(0, 24);
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(STORAGE_KEY_CUSTOM_COLORS, JSON.stringify(next));
+        } catch {}
+      }
+      return { customColors: next };
+    });
+  },
+  removeCustomColor: (hex: string) => {
+    const norm = normalizeHex(hex);
+    set((s) => {
+      const next = s.customColors.filter((c) => c !== norm);
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(STORAGE_KEY_CUSTOM_COLORS, JSON.stringify(next));
+        } catch {}
+      }
+      return { customColors: next };
+    });
+  },
+  openCustomColorEditor: ({ initialColor, title, onApply }) => {
+    const valid =
+      initialColor && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(initialColor.trim())
+        ? normalizeHex(initialColor)
+        : '#185ABD';
+    set({
+      customColorModal: {
+        isOpen: true,
+        initialColor: valid,
+        title,
+        onApply,
+      },
+    });
+  },
+  closeCustomColorEditor: () =>
+    set({
+      customColorModal: {
+        isOpen: false,
+        initialColor: '#185ABD',
+      },
+    }),
+  setRibbonDensity: (density: RibbonDensity) => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY_RIBBON_DENSITY, density);
+    }
+    applyRibbonDensityToDom(density);
+    set({ ribbonDensity: density });
+  },
+  setRibbonTabOrder: (order: MainRibbonTabId[]) => {
+    const normalized = normalizeRibbonTabOrder(order);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEY_RIBBON_TAB_ORDER, JSON.stringify(normalized));
+      } catch {}
+    }
+    set({ ribbonTabOrder: normalized });
+  },
+  toggleRibbonTabVisibility: (tabId: MainRibbonTabId) => {
+    const { ribbonTabOrder, hiddenRibbonTabs, activeTab } = get();
+    const isHidden = hiddenRibbonTabs.includes(tabId);
+    if (!isHidden) {
+      const visibleAfterHide = ribbonTabOrder.filter((id) => id !== tabId && !hiddenRibbonTabs.includes(id));
+      if (visibleAfterHide.length === 0) {
+        return false;
+      }
+      const nextHidden = [...hiddenRibbonTabs, tabId];
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(STORAGE_KEY_HIDDEN_RIBBON_TABS, JSON.stringify(nextHidden));
+        } catch {}
+      }
+      set({
+        hiddenRibbonTabs: nextHidden,
+        activeTab: activeTab === tabId ? visibleAfterHide[0] : activeTab,
+      });
+      return true;
+    } else {
+      const nextHidden = hiddenRibbonTabs.filter((id) => id !== tabId);
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(STORAGE_KEY_HIDDEN_RIBBON_TABS, JSON.stringify(nextHidden));
+        } catch {}
+      }
+      set({ hiddenRibbonTabs: nextHidden });
+      return true;
+    }
+  },
+  resetRibbonCustomization: () => {
+    const defaultOrder = DEFAULT_RIBBON_TABS.map((t) => t.id);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem(STORAGE_KEY_RIBBON_TAB_ORDER);
+        localStorage.removeItem(STORAGE_KEY_HIDDEN_RIBBON_TABS);
+      } catch {}
+    }
+    set({
+      ribbonTabOrder: defaultOrder,
+      hiddenRibbonTabs: [],
+    });
+  },
+  toggleMiniToolbarGroup: (groupId: MiniToolbarGroupId) => {
+    const { miniToolbarEnabledGroups } = get();
+    const isEnabled = miniToolbarEnabledGroups.includes(groupId);
+    if (isEnabled && miniToolbarEnabledGroups.length <= 1) {
+      return false;
+    }
+    const defaultOrder = DEFAULT_MINI_TOOLBAR_GROUPS.map((g) => g.id);
+    const next = isEnabled
+      ? miniToolbarEnabledGroups.filter((id) => id !== groupId)
+      : defaultOrder.filter((id) => id === groupId || miniToolbarEnabledGroups.includes(id));
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEY_MINI_TOOLBAR_GROUPS, JSON.stringify(next));
+      } catch {}
+    }
+    set({ miniToolbarEnabledGroups: next });
+    return true;
+  },
+  resetMiniToolbarGroups: () => {
+    const defaultGroups = DEFAULT_MINI_TOOLBAR_GROUPS.map((g) => g.id);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem(STORAGE_KEY_MINI_TOOLBAR_GROUPS);
+      } catch {}
+    }
+    set({ miniToolbarEnabledGroups: defaultGroups });
+  },
+  addCustomWatermark: (preset) => {
+    const cleanName = (preset.name || '').trim() || preset.text.trim() || 'Custom Watermark';
+    const nextItem: CustomWatermarkPreset = {
+      id: `custom_wm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: cleanName,
+      text: (preset.text || '').trim() || 'CONFIDENTIAL',
+      font: preset.font || 'Calibri',
+      fontSize: preset.fontSize || 72,
+      color: preset.color || '#CBD5E1',
+      layout: preset.layout === 'horizontal' ? 'horizontal' : 'diagonal',
+      opacity: typeof preset.opacity === 'number' ? preset.opacity : 0.15,
+    };
+    set((s) => {
+      const next = [
+        nextItem,
+        ...s.customWatermarks.filter(
+          (w) => w.name.toLowerCase() !== cleanName.toLowerCase()
+        ),
+      ].slice(0, 20);
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(STORAGE_KEY_CUSTOM_WATERMARKS, JSON.stringify(next));
+        } catch {}
+      }
+      return { customWatermarks: next };
+    });
+    return nextItem;
+  },
+  removeCustomWatermark: (id: string) => {
+    set((s) => {
+      const next = s.customWatermarks.filter((w) => w.id !== id);
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(STORAGE_KEY_CUSTOM_WATERMARKS, JSON.stringify(next));
+        } catch {}
+      }
+      return { customWatermarks: next };
     });
   },
 
@@ -2491,6 +3398,108 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setSpellingDialogOpen: (isSpellingDialogOpen: boolean) => set({ isSpellingDialogOpen }),
   setCropDialogOpen: (isCropDialogOpen: boolean) => set({ isCropDialogOpen }),
 
+  setAutoCorrectEnabled: (isAutoCorrectEnabled: boolean) => {
+    saveAutoCorrectEnabled(isAutoCorrectEnabled);
+    set({ isAutoCorrectEnabled });
+  },
+  toggleAutoCorrect: () =>
+    set((s) => {
+      const next = !s.isAutoCorrectEnabled;
+      saveAutoCorrectEnabled(next);
+      return { isAutoCorrectEnabled: next };
+    }),
+  setAutoCorrectRules: (rules: AutoCorrectRule[]) => {
+    const cleaned = sanitizeAutoCorrectRules(rules);
+    saveAutoCorrectRules(cleaned);
+    set({ autoCorrectRules: cleaned });
+  },
+  addAutoCorrectRule: (rule: AutoCorrectRule) => {
+    const trigger = rule.trigger.trim();
+    const replacement = rule.replacement;
+    if (!trigger || !replacement) return;
+    set((s) => {
+      const matchCase = Boolean(rule.matchCase);
+      const idx = s.autoCorrectRules.findIndex((r) =>
+        matchCase || r.matchCase
+          ? r.trigger === trigger
+          : r.trigger.toLowerCase() === trigger.toLowerCase()
+      );
+      const nextRule: AutoCorrectRule = {
+        trigger,
+        replacement,
+        enabled: rule.enabled !== false,
+        matchCase,
+      };
+      const updated =
+        idx >= 0
+          ? s.autoCorrectRules.map((r, i) => (i === idx ? nextRule : r))
+          : [nextRule, ...s.autoCorrectRules];
+      saveAutoCorrectRules(updated);
+      return { autoCorrectRules: updated };
+    });
+  },
+  updateAutoCorrectRule: (index: number, rule: AutoCorrectRule) => {
+    const trigger = rule.trigger.trim();
+    const replacement = rule.replacement;
+    if (!trigger || !replacement) return;
+    set((s) => {
+      if (index < 0 || index >= s.autoCorrectRules.length) return {};
+      const updated = s.autoCorrectRules.map((r, i) =>
+        i === index
+          ? {
+              trigger,
+              replacement,
+              enabled: rule.enabled !== false,
+              matchCase: Boolean(rule.matchCase),
+            }
+          : r
+      );
+      saveAutoCorrectRules(updated);
+      return { autoCorrectRules: updated };
+    });
+  },
+  deleteAutoCorrectRule: (index: number) =>
+    set((s) => {
+      const updated = s.autoCorrectRules.filter((_, i) => i !== index);
+      saveAutoCorrectRules(updated);
+      return { autoCorrectRules: updated };
+    }),
+  importAutoCorrectRules: (incoming: AutoCorrectRule[], mode: 'merge' | 'replace' = 'merge') => {
+    const cleaned = sanitizeAutoCorrectRules(incoming);
+    let added = 0;
+    let updatedCount = 0;
+    set((s) => {
+      if (mode === 'replace') {
+        added = cleaned.length;
+        saveAutoCorrectRules(cleaned);
+        return { autoCorrectRules: cleaned };
+      }
+      const next = [...s.autoCorrectRules];
+      for (const rule of cleaned) {
+        const idx = next.findIndex((r) =>
+          rule.matchCase || r.matchCase
+            ? r.trigger === rule.trigger
+            : r.trigger.toLowerCase() === rule.trigger.toLowerCase()
+        );
+        if (idx >= 0) {
+          next[idx] = rule;
+          updatedCount++;
+        } else {
+          next.push(rule);
+          added++;
+        }
+      }
+      saveAutoCorrectRules(next);
+      return { autoCorrectRules: next };
+    });
+    return { added, updated: updatedCount };
+  },
+  resetAutoCorrectRules: () => {
+    const defaults = DEFAULT_AUTOCORRECT_RULES.map((r) => ({ ...r }));
+    saveAutoCorrectRules(defaults);
+    set({ autoCorrectRules: defaults });
+  },
+
   // Review Tab Actions
   setTrackChangesActive: (active: boolean) => {
     const tabId = get().activeTabId;
@@ -2926,7 +3935,11 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         isBackstageOpen: false,
         currentPage: 1,
         totalPages: 1,
-        activeTab: 'home',
+        activeTab: (() => {
+    const order = getStoredRibbonTabOrder();
+    const hidden = getStoredHiddenRibbonTabs(order);
+    return order.find((id) => !hidden.includes(id)) || 'home';
+  })(),
         isSmartArtActive: false,
         isChartActive: false,
         isPictureActive: false,
@@ -3041,7 +4054,11 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         isBackstageOpen: false,
         currentPage: 1,
         totalPages: 1,
-        activeTab: 'home',
+        activeTab: (() => {
+    const order = getStoredRibbonTabOrder();
+    const hidden = getStoredHiddenRibbonTabs(order);
+    return order.find((id) => !hidden.includes(id)) || 'home';
+  })(),
         isSmartArtActive: false,
         isChartActive: false,
         isPictureActive: false,
@@ -3468,7 +4485,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       lastAutoSavedAt: nowIso,
       isAutoSaving: false,
       isSaving: false,
-      autoSaveCountdownSeconds: 30,
+      autoSaveCountdownSeconds: get().autoSaveIntervalSeconds || 30,
       recentDocuments: newRecents,
     });
   },

@@ -39,6 +39,7 @@ import {
 import { useDocumentStore } from '../../../store/documentStore';
 import { useShallow } from 'zustand/react/shallow';
 import { GoldClipboardIcon, EncryptLockIcon, ProtectDocIcon } from '../../icons';
+import { CustomColorsSection } from '../../shared/CustomColorsSection';
 
 export interface HomeTabProps {
   activeMenu: string | null;
@@ -133,7 +134,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
     }))
   );
 
-  const isDarkMode = appTheme === 'dark' || (appTheme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) || isDarkCanvas;
+  const isDarkMode = appTheme === 'dark' || appTheme === 'colorful-dark' || (appTheme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) || isDarkCanvas;
 
   const [lastFontColor, setLastFontColor] = React.useState<string>('#C00000');
   const [lastHighlightColor, setLastHighlightColor] = React.useState<string>('#FFFF00');
@@ -991,44 +992,22 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                               onExecuteCommand('hiliteColor', 'transparent');
                               closeAllMenus();
                             }}
-                            className="w-full text-center py-1 hover:bg-slate-100 rounded text-[11px] text-slate-600 border-t border-slate-100 mb-2"
+                            className="w-full text-center py-1 hover:bg-slate-100 rounded text-[11px] text-slate-600 border-t border-slate-100"
                           >
                             No Color
                           </button>
 
-                          {/* Custom Highlight Color Picker */}
-                          <div
-                            className="pt-1.5 border-t border-slate-100 flex items-center justify-between"
-                            onClick={(e) => e.stopPropagation()}
-                            onMouseDown={(e) => e.stopPropagation()}
-                          >
-                            <label
-                              className="flex items-center gap-1.5 cursor-pointer text-slate-700 hover:text-[#185ABD]"
-                              onClick={(e) => e.stopPropagation()}
-                              onMouseDown={(e) => e.stopPropagation()}
-                            >
-                              <input
-                                type="color"
-                                value={lastHighlightColor.startsWith('#') ? lastHighlightColor : '#FFFF00'}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setLastHighlightColor(val);
-                                  onExecuteCommand('hiliteColor', val);
-                                }}
-                                onClick={(e) => e.stopPropagation()}
-                                onMouseDown={(e) => e.stopPropagation()}
-                                className="w-6 h-6 rounded border border-slate-300 cursor-pointer p-0 bg-white shadow-2xs"
-                                title="Custom Highlight Color"
-                              />
-                              <span className="text-[11px] font-medium">Custom Highlight...</span>
-                            </label>
-                            <button
-                              onClick={() => closeAllMenus()}
-                              className="px-2 py-0.5 text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-medium"
-                            >
-                              Done
-                            </button>
-                          </div>
+                          <CustomColorsSection
+                            currentColor={lastHighlightColor.startsWith('#') ? lastHighlightColor : '#FFFF00'}
+                            onSelectColor={(val) => {
+                              setLastHighlightColor(val);
+                              onExecuteCommand('hiliteColor', val);
+                              closeAllMenus();
+                            }}
+                            onBeforeOpenEditor={closeAllMenus}
+                            editorTitle="Custom Highlight Color"
+                            swatchClassName="w-5 h-5"
+                          />
                         </div>
                       )}
                     </div>
@@ -1099,42 +1078,17 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                             ))}
                           </div>
 
-                          {/* Clickable Custom Color Wheel without dialog auto-close */}
-                          <div
-                            className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2"
-                            onClick={(e) => e.stopPropagation()}
-                            onMouseDown={(e) => e.stopPropagation()}
-                          >
-                            <label
-                              className="flex items-center gap-2 cursor-pointer text-slate-700 hover:text-[#185ABD] select-none"
-                              onClick={(e) => e.stopPropagation()}
-                              onMouseDown={(e) => e.stopPropagation()}
-                            >
-                              <input
-                                type="color"
-                                value={lastFontColor.startsWith('#') ? lastFontColor : '#C00000'}
-                                onChange={(e) => {
-                                  const newColor = e.target.value;
-                                  setLastFontColor(newColor);
-                                  onExecuteCommand('foreColor', newColor);
-                                }}
-                                onClick={(e) => e.stopPropagation()}
-                                onMouseDown={(e) => e.stopPropagation()}
-                                className="w-7 h-7 rounded border border-slate-300 cursor-pointer p-0.5 bg-white shadow-xs"
-                                title="Click to open Color Wheel / Custom Picker"
-                              />
-                              <div className="flex flex-col">
-                                <span className="text-xs font-semibold text-slate-800">Color Wheel</span>
-                                <span className="text-[10px] text-slate-400 font-mono">{lastFontColor}</span>
-                              </div>
-                            </label>
-                            <button
-                              onClick={() => closeAllMenus()}
-                              className="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 rounded font-medium"
-                            >
-                              Done
-                            </button>
-                          </div>
+                          <CustomColorsSection
+                            currentColor={lastFontColor.startsWith('#') ? lastFontColor : '#C00000'}
+                            onSelectColor={(newColor) => {
+                              setLastFontColor(newColor);
+                              onExecuteCommand('foreColor', newColor);
+                              closeAllMenus();
+                            }}
+                            onBeforeOpenEditor={closeAllMenus}
+                            editorTitle="Custom Font Color"
+                            swatchClassName="w-4 h-4"
+                          />
                         </div>
                       )}
                     </div>
@@ -1474,6 +1428,17 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
                           >
                             No Color
                           </button>
+
+                          <CustomColorsSection
+                            currentColor="#DBEAFE"
+                            onSelectColor={(c) => {
+                              onSetParagraphShading?.(c);
+                              closeAllMenus();
+                            }}
+                            onBeforeOpenEditor={closeAllMenus}
+                            editorTitle="Custom Shading Color"
+                            swatchClassName="w-5 h-5"
+                          />
                         </div>
                       )}
                     </div>

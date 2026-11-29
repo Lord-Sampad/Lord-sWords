@@ -13,6 +13,7 @@ import {
   Columns3,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { CustomColorsSection } from '../../shared/CustomColorsSection';
 import {
   TableOptionIcon,
   PlainGridThumb,
@@ -514,6 +515,17 @@ export const TableDesignTab: React.FC<TableDesignTabProps> = React.memo(({
                           <span>No Color (Transparent)</span>
                         </button>
                       </div>
+
+                      <CustomColorsSection
+                        currentColor="#DBEAFE"
+                        onSelectColor={(c) => {
+                          onSetTableCellShading?.(c);
+                          closeAllMenus();
+                        }}
+                        onBeforeOpenEditor={closeAllMenus}
+                        editorTitle="Custom Table Cell Shading"
+                        swatchClassName="w-6 h-6"
+                      />
                     </div>
                   )}
                 </div>

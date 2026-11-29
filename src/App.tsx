@@ -18,6 +18,7 @@ import { useDocxOpener } from './hooks/useDocxOpener';
 import { TauriDocxService } from './services/tauriDocxService';
 import { AiGeneratingPopup } from './components/canvas/AiGeneratingPopup';
 import { initUniversalNumberScrubber } from './utils/numberScrubber';
+import { CustomColorEditorModal } from './components/shared/CustomColorEditorModal';
 
 import { BackstageView } from './components/backstage/BackstageView';
 
@@ -1221,6 +1222,7 @@ export default function App() {
           }}
         />
       </Suspense>
+      <CustomColorEditorModal />
     </div>
   );
 }

@@ -47,7 +47,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { useDocumentStore } from '../../store/documentStore';
+import { useDocumentStore, formatAutoSaveInterval } from '../../store/documentStore';
 import { useShallow } from 'zustand/react/shallow';
 import { TauriDocxService } from '../../services/tauriDocxService';
 
@@ -60,6 +60,7 @@ export const WindowsTitlebar: React.FC = () => {
     saveDocumentLocally,
     hasUnsavedChanges,
     isAutoSaveEnabled,
+    autoSaveIntervalSeconds,
     toggleAutoSave,
     isAutoSaving,
     isSaving,
@@ -75,6 +76,7 @@ export const WindowsTitlebar: React.FC = () => {
     refreshHistory,
     setExitConfirmOpen,
     setBackstageOpen,
+    openOptionsToTab,
     setFindReplaceOpen,
     setFontDialogOpen,
     setParagraphDialogOpen,
@@ -115,6 +117,7 @@ export const WindowsTitlebar: React.FC = () => {
       saveDocumentLocally: s.saveDocumentLocally,
       hasUnsavedChanges: s.hasUnsavedChanges,
       isAutoSaveEnabled: s.isAutoSaveEnabled,
+      autoSaveIntervalSeconds: s.autoSaveIntervalSeconds,
       toggleAutoSave: s.toggleAutoSave,
       isAutoSaving: s.isAutoSaving,
       isSaving: s.isSaving,
@@ -130,6 +133,7 @@ export const WindowsTitlebar: React.FC = () => {
       refreshHistory: s.refreshHistory,
       setExitConfirmOpen: s.setExitConfirmOpen,
       setBackstageOpen: s.setBackstageOpen,
+      openOptionsToTab: s.openOptionsToTab,
       setFindReplaceOpen: s.setFindReplaceOpen,
       setFontDialogOpen: s.setFontDialogOpen,
       setParagraphDialogOpen: s.setParagraphDialogOpen,
@@ -592,6 +596,15 @@ export const WindowsTitlebar: React.FC = () => {
       action: () => toggleSpellCheck(),
     },
     {
+      id: 'autocorrect',
+      title: 'AutoCorrect & Text Expansion Options',
+      description: 'Manage custom abbreviations, typo fixes, and signature expansions',
+      category: 'Review' as const,
+      keywords: ['autocorrect', 'text expansion', 'abbreviation', 'signature', 'typo', 'snippet'],
+      icon: <Sparkles className="w-3.5 h-3.5 text-indigo-500" />,
+      action: () => openOptionsToTab('autocorrect'),
+    },
+    {
       id: 'wordcount',
       title: 'Word Count & Document Stats',
       description: 'View words, characters, paragraphs, and reading time',
@@ -671,6 +684,7 @@ export const WindowsTitlebar: React.FC = () => {
     undo,
     redo,
     setBackstageOpen,
+    openOptionsToTab,
     setFindReplaceOpen,
     setFontDialogOpen,
     setParagraphDialogOpen,
@@ -932,7 +946,11 @@ export const WindowsTitlebar: React.FC = () => {
         <button
           onClick={toggleAutoSave}
           className="flex items-center gap-1.5 px-1.5 h-5.5 rounded-[3px] bg-black/10 hover:bg-white/15 active:bg-white/25 border border-white/25 hover:border-white/40 transition-colors select-none group shrink-0 cursor-pointer"
-          title={`AutoSave is ${isAutoSaveEnabled ? 'ON (Saves every 30s to local storage)' : 'OFF'}. Click to toggle.`}
+          title={`AutoSave is ${
+            isAutoSaveEnabled && autoSaveIntervalSeconds > 0
+              ? `ON (Saves every ${formatAutoSaveInterval(autoSaveIntervalSeconds)} to local storage)`
+              : 'OFF'
+          }. Click to toggle.`}
         >
           <span className="text-[10px] font-medium text-white">AutoSave</span>
           <div

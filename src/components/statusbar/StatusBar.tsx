@@ -16,7 +16,7 @@ import {
   Sliders,
   Save,
 } from 'lucide-react';
-import { useDocumentStore, formatPageNumber } from '../../store/documentStore';
+import { useDocumentStore, formatPageNumber, formatAutoSaveInterval } from '../../store/documentStore';
 import { useShallow } from 'zustand/react/shallow';
 import { PageNumberFormat, PageNumberPosition } from '../../types/document';
 import { subscribeHunspellLoaded, getHunspellStatus } from '../../lib/spellChecker';
@@ -43,6 +43,7 @@ export const StatusBar: React.FC = React.memo(() => {
     setReadMode,
     toggleReadMode,
     isAutoSaveEnabled,
+    autoSaveIntervalSeconds,
     toggleAutoSave,
     hasUnsavedChanges,
     isSaving,
@@ -69,6 +70,7 @@ export const StatusBar: React.FC = React.memo(() => {
       setReadMode: s.setReadMode,
       toggleReadMode: s.toggleReadMode,
       isAutoSaveEnabled: s.isAutoSaveEnabled,
+      autoSaveIntervalSeconds: s.autoSaveIntervalSeconds,
       toggleAutoSave: s.toggleAutoSave,
       hasUnsavedChanges: s.hasUnsavedChanges,
       isSaving: s.isSaving,
@@ -292,19 +294,21 @@ export const StatusBar: React.FC = React.memo(() => {
           )}
         </button>
 
-        {/* AutoSave 30s Status Pill */}
+        {/* AutoSave Status Pill */}
         <button
           onClick={toggleAutoSave}
           className="hidden sm:flex items-center gap-1.5 text-white/80 hover:bg-white/15 px-2 py-0.5 rounded cursor-pointer transition select-none"
           title={
-            isAutoSaveEnabled
-              ? 'AutoSave is active (saving to localStorage every 30s). Click to toggle.'
-              : 'AutoSave is off. Click to turn on 30-second auto-save.'
+            isAutoSaveEnabled && autoSaveIntervalSeconds > 0
+              ? `AutoSave is active (saving every ${formatAutoSaveInterval(autoSaveIntervalSeconds)}). Click to toggle.`
+              : 'AutoSave is off. Click to turn on auto-save.'
           }
         >
-          <Save className={`w-3 h-3 ${isAutoSaveEnabled ? 'text-emerald-300' : 'text-white/40'}`} />
+          <Save className={`w-3 h-3 ${isAutoSaveEnabled && autoSaveIntervalSeconds > 0 ? 'text-emerald-300' : 'text-white/40'}`} />
           <span className="hidden md:inline">
-            AutoSave {isAutoSaveEnabled ? 'On' : 'Off'}
+            {isAutoSaveEnabled && autoSaveIntervalSeconds > 0
+              ? `AutoSave (${formatAutoSaveInterval(autoSaveIntervalSeconds)})`
+              : 'AutoSave Off'}
           </span>
         </button>
 

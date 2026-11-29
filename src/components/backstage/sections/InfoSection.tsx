@@ -1,6 +1,6 @@
 import React from 'react';
 import { Calendar, Clock, User, Save } from 'lucide-react';
-import { useDocumentStore } from '../../../store/documentStore';
+import { useDocumentStore, formatAutoSaveInterval } from '../../../store/documentStore';
 
 interface InfoSectionProps {
   onReturnToDoc: () => void;
@@ -17,6 +17,7 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
     metadata,
     setPageNumberModalOpen,
     isAutoSaveEnabled,
+    autoSaveIntervalSeconds,
     lastAutoSavedAt,
   } = useDocumentStore();
 
@@ -102,7 +103,9 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
               <div>
                 <span className="text-surface-text-muted block">Auto-Save Protection</span>
                 <span className="font-medium text-surface-text">
-                  {isAutoSaveEnabled ? 'Enabled (Every 30 seconds)' : 'Disabled'}
+                  {isAutoSaveEnabled && autoSaveIntervalSeconds > 0
+                    ? `Enabled (Every ${formatAutoSaveInterval(autoSaveIntervalSeconds)})`
+                    : 'Disabled'}
                   {lastAutoSavedAt && ` · Saved at ${new Date(lastAutoSavedAt).toLocaleTimeString()}`}
                 </span>
               </div>

@@ -17,9 +17,11 @@
   --color-statusbar-border: var(--statusbar-border);
   --color-statusbar-text: var(--statusbar-text);
 
+  --color-accent: var(--accent);
   --color-brand-primary: var(--brand-primary);
   --color-brand-primary-hover: var(--brand-primary-hover);
   --color-brand-primary-dark: var(--brand-primary-dark);
+  --color-brand-primary-text: var(--brand-primary-text);
   --color-brand-accent: var(--brand-accent);
 
   --color-ribbon-bg: var(--ribbon-bg);
@@ -95,9 +97,11 @@
 @layer base {
   :root {
     /* Brand & Accent */
+    --accent: #185ABD;
     --brand-primary: #185ABD;
     --brand-primary-hover: #104A9B;
     --brand-primary-dark: #0D3E82;
+    --brand-primary-text: #FFFFFF;
     --brand-accent: #0F6CBD;
 
     /* Legacy tokens for backward compatibility */
@@ -373,11 +377,11 @@
   select:focus {
     outline: none !important;
     border-color: var(--input-border-focus) !important;
-    box-shadow: 0 0 0 2px rgba(24, 90, 189, 0.18) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent) !important;
   }
 
   .dark select:focus {
-    box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.22) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent) !important;
   }
 
   /* Stylized Options inside all Selects */
@@ -485,6 +489,15 @@
 
 .dark ::-webkit-scrollbar-thumb:hover {
   background: #68686E;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Document Paper Surface */
@@ -1564,4 +1577,104 @@
 
 .transition-dock-item {
   transition: all 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ==========================================================================
+   Interface Density: Ribbon Size (Compact 24px rows / Normal / Comfortable 40px rows)
+   Scoped cleanly to ribbon body/track so dropdowns and editor canvas stay untouched
+   ========================================================================== */
+
+[data-ribbon-density="compact"] .office-ribbon-body {
+  height: 74px !important;
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+}
+
+[data-ribbon-density="compact"] .office-ribbon-track .h-\[68px\] {
+  height: 48px !important;
+}
+
+[data-ribbon-density="compact"] .office-ribbon-track button {
+  min-height: 24px;
+  padding-top: 1px;
+  padding-bottom: 1px;
+  font-size: 11px;
+}
+
+[data-ribbon-density="compact"] .office-ribbon-track [class*="absolute"] button {
+  min-height: 0;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-size: inherit;
+}
+
+[data-ribbon-density="compact"] .office-ribbon-track svg.w-7.h-7,
+[data-ribbon-density="compact"] .office-ribbon-track svg.w-6.h-6 {
+  width: 20px;
+  height: 20px;
+}
+
+[data-ribbon-density="compact"] .office-ribbon-track svg.w-5.h-5,
+[data-ribbon-density="compact"] .office-ribbon-track svg.w-4.h-4 {
+  width: 14px;
+  height: 14px;
+}
+
+[data-ribbon-density="compact"] .office-ribbon-track svg.w-3\.5.h-3\.5 {
+  width: 12px;
+  height: 12px;
+}
+
+[data-ribbon-density="comfortable"] .office-ribbon-body {
+  height: 118px !important;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+}
+
+[data-ribbon-density="comfortable"] .office-ribbon-track .h-\[68px\] {
+  height: 86px !important;
+  gap: 5px;
+}
+
+[data-ribbon-density="comfortable"] .office-ribbon-track button {
+  min-height: 34px;
+  padding-left: 7px;
+  padding-right: 7px;
+  font-size: 12.5px;
+}
+
+[data-ribbon-density="comfortable"] .office-ribbon-track [class*="absolute"] button {
+  min-height: 0;
+  font-size: inherit;
+}
+
+[data-ribbon-density="comfortable"] .office-ribbon-track .h-\[68px\] > .flex.flex-col,
+[data-ribbon-density="comfortable"] .office-ribbon-track .h-\[68px\] > div.flex-col {
+  gap: 4px;
+}
+
+[data-ribbon-density="comfortable"] .office-ribbon-track svg.w-7.h-7,
+[data-ribbon-density="comfortable"] .office-ribbon-track svg.w-6.h-6 {
+  width: 34px;
+  height: 34px;
+}
+
+[data-ribbon-density="comfortable"] .office-ribbon-track svg.w-5.h-5 {
+  width: 22px;
+  height: 22px;
+}
+
+[data-ribbon-density="comfortable"] .office-ribbon-track svg.w-4.h-4 {
+  width: 19px;
+  height: 19px;
+}
+
+[data-ribbon-density="comfortable"] .office-ribbon-track svg.w-3\.5.h-3\.5 {
+  width: 17px;
+  height: 17px;
+}
+
+[data-ribbon-density="comfortable"] .office-ribbon-track select {
+  height: 30px;
+  font-size: 12.5px;
 }

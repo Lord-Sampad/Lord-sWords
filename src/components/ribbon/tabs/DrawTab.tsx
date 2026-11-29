@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 import { useShallow } from 'zustand/react/shallow';
+import { CustomColorsSection } from '../../shared/CustomColorsSection';
 import { ShapesIllustrationIcon } from '../../icons';
 import {
   SHAPE_DEFINITIONS,
@@ -787,6 +788,13 @@ export const DrawTab: React.FC<DrawTabProps> = ({
                           </button>
                         ))}
                       </div>
+                      <CustomColorsSection
+                        currentColor={currentColor.startsWith('#') ? currentColor : '#0078D4'}
+                        onSelectColor={(c) => updateDrawPen(pen.id, { color: c, effect: 'none' })}
+                        editorTitle="Custom Pen Color"
+                        swatchClassName="w-6 h-6"
+                        roundSwatches
+                      />
                     </div>
 
                     {/* Opacity Slider */}
@@ -1129,6 +1137,19 @@ export const DrawTab: React.FC<DrawTabProps> = ({
                       </button>
                     ))}
                   </div>
+                  <CustomColorsSection
+                    currentColor={penColor.startsWith('#') ? penColor : '#0078D4'}
+                    onSelectColor={(c) => {
+                      setPenColor(c);
+                      setPenEffect('none');
+                      closeAllMenus();
+                    }}
+                    onBeforeOpenEditor={closeAllMenus}
+                    editorTitle="Custom Pen Color"
+                    swatchClassName="w-6 h-6"
+                    roundSwatches
+                    className="mb-2"
+                  />
                   <div className="border-t border-slate-100 dark:border-surface-border pt-1.5 flex items-center justify-between gap-1">
                     <span className="text-[10px] text-slate-400 dark:text-surface-text-muted">Shader</span>
                     <div className="flex items-center gap-1">
@@ -1669,17 +1690,17 @@ export const DrawTab: React.FC<DrawTabProps> = ({
                   ))}
                 </div>
 
-                <label className="flex items-center justify-between text-xs px-2 py-1.5 rounded hover:bg-slate-100 dark:hover:bg-surface-hover cursor-pointer relative overflow-hidden">
-                  <span>More Fill Colors...</span>
-                  <input
-                    type="color"
-                    defaultValue={activeIll?.data?.fill && activeIll.data.fill !== 'none' ? activeIll.data.fill : '#4472C4'}
-                    onChange={(e) => {
-                      setShapeFillColor(e.target.value);
-                    }}
-                    className="w-6 h-6 cursor-pointer opacity-0 absolute right-1"
-                  />
-                </label>
+                <CustomColorsSection
+                  currentColor={activeIll?.data?.fill && activeIll.data.fill !== 'none' ? activeIll.data.fill : '#4472C4'}
+                  onSelectColor={(c) => {
+                    setShapeFillColor(c);
+                    closeAllMenus();
+                  }}
+                  onBeforeOpenEditor={closeAllMenus}
+                  editorTitle="Custom Shape Fill Color"
+                  swatchClassName="w-7 h-7"
+                  className="px-1"
+                />
               </div>
             )}
           </div>
@@ -1744,6 +1765,18 @@ export const DrawTab: React.FC<DrawTabProps> = ({
                     />
                   ))}
                 </div>
+
+                <CustomColorsSection
+                  currentColor={activeIll?.data?.stroke && activeIll.data.stroke !== 'none' ? activeIll.data.stroke : '#0078D4'}
+                  onSelectColor={(c) => {
+                    setShapeStrokeColor(c);
+                    closeAllMenus();
+                  }}
+                  onBeforeOpenEditor={closeAllMenus}
+                  editorTitle="Custom Shape Outline Color"
+                  swatchClassName="w-7 h-7"
+                  className="px-1 mb-2"
+                />
 
                 <div className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1 px-1">
                   Stroke Weight
@@ -2086,6 +2119,16 @@ export const DrawTab: React.FC<DrawTabProps> = ({
                     </button>
                   ))}
                 </div>
+                <CustomColorsSection
+                  currentColor={customPenColor}
+                  onSelectColor={(c) => {
+                    setCustomPenColor(c);
+                    setCustomPenEffect('none');
+                  }}
+                  editorTitle="Custom Pen Color"
+                  swatchClassName="w-6 h-6"
+                  roundSwatches
+                />
               </div>
 
               {/* Opacity Slider */}

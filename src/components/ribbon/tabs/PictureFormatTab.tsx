@@ -26,6 +26,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { CustomColorsSection } from '../../shared/CustomColorsSection';
 
 export interface PictureFormatTabProps {
   onApplyPictureStyle?: (styleId: string) => void;
@@ -517,6 +518,19 @@ export const PictureFormatTab: React.FC<PictureFormatTabProps> = React.memo(({
                       />
                     ))}
                   </div>
+
+                  <CustomColorsSection
+                    currentColor={picBorderColor}
+                    onSelectColor={(c) => {
+                      setPicBorderColor(c);
+                      onApplyPictureBorder?.(c, picBorderWidth, picBorderStyle);
+                      closeAllMenus();
+                    }}
+                    onBeforeOpenEditor={closeAllMenus}
+                    editorTitle="Custom Picture Border Color"
+                    swatchClassName="w-6 h-6"
+                    className="mb-2.5"
+                  />
 
                   <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">
                     Border Weight

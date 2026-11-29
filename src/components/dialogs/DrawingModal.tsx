@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { X, Pen, Paintbrush, Eraser, Square, Circle, ArrowRight, Minus, RotateCcw, Trash2, Check, Star } from 'lucide-react';
+import { CustomColorsSection } from '../shared/CustomColorsSection';
 
 interface DrawingModalProps {
   isOpen: boolean;
@@ -323,6 +324,14 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({ isOpen, onClose, onI
               title="Custom Color"
             />
           </div>
+          <CustomColorsSection
+            currentColor={color}
+            onSelectColor={(hex) => setColor(hex)}
+            editorTitle="Custom Drawing Color"
+            swatchClassName="w-5 h-5"
+            roundSwatches
+            className="mt-0 pt-0 border-t-0"
+          />
 
           {/* Stroke Width */}
           <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-medium">

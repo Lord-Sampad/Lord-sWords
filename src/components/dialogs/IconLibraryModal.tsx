@@ -78,6 +78,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
+import { CustomColorsSection } from '../shared/CustomColorsSection';
 
 export interface IconItem {
   name: string;
@@ -356,6 +357,12 @@ export const IconLibraryModal: React.FC<IconLibraryModalProps> = ({ onInsertIcon
                     ))}
                   </div>
                 </div>
+                <CustomColorsSection
+                  currentColor={iconColor}
+                  onSelectColor={(hex) => setIconColor(hex)}
+                  editorTitle="Custom Icon Color"
+                  swatchClassName="w-5 h-5"
+                />
               </div>
 
               {/* Size */}

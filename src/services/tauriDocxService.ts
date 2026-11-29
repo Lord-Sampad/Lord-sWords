@@ -11,6 +11,7 @@ import {
   SearchMatchHighlight,
   SearchResultInfo,
 } from './nativeDocxEngine';
+import { AutoCorrectRuleLike } from '../lib/autoCorrectUtils';
 import { CitationSource, TrackedRevision } from '../types/document';
 import {
   generateSmartArtHtml,
@@ -627,6 +628,24 @@ export const TauriDocxService = {
 
   replaceWord(oldWord: string, newWord: string, replaceAll?: boolean): PageDisplayList[] {
     return localEngine.replaceWord(oldWord, newWord, replaceAll);
+  },
+
+  applyAutoCorrect(
+    delimiterLen: number,
+    rules: AutoCorrectRuleLike[],
+    tabId?: string
+  ): {
+    applied: boolean;
+    trigger?: string;
+    replacement?: string;
+    caret?: CaretRect;
+    pages?: PageDisplayList[];
+  } {
+    const res = this.getEngine(tabId).applyAutoCorrect(delimiterLen, rules);
+    if (res.applied && tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.applyAutoCorrect(delimiterLen, rules);
+    }
+    return res;
   },
 
   selectWordAtCaret(): CaretRect {

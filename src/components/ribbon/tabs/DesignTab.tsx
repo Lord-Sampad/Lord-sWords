@@ -8,9 +8,11 @@ import {
   RotateCcw,
   Upload,
   Save,
+  X,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
 import { TauriDocxService } from '../../../services/tauriDocxService';
+import { CustomColorsSection } from '../../shared/CustomColorsSection';
 import {
   ThemesRibbonIcon,
   ColorsRibbonIcon,
@@ -59,6 +61,8 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
     setEffectsTheme,
     setPageColor,
     setWatermark,
+    customWatermarks,
+    removeCustomWatermark,
     setWatermarkDialogOpen,
     setPageBorderDialogOpen,
     setPageBorder,
@@ -67,7 +71,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
     resetDesignToDefault,
   } = useDocumentStore();
 
-  const isDarkMode = appTheme === 'dark' || (appTheme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) || isDarkCanvas;
+  const isDarkMode = appTheme === 'dark' || appTheme === 'colorful-dark' || (appTheme === 'system' && typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) || isDarkCanvas;
 
   const [styleSetScrollIndex, setStyleSetScrollIndex] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -934,8 +938,68 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
             {showWatermarkMenu && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute top-full mt-1 right-0 bg-white border border-slate-300 rounded-lg shadow-2xl p-3 z-50 w-[300px] text-slate-800 text-xs animate-in fade-in duration-100"
+                className="absolute top-full mt-1 right-0 bg-white border border-slate-300 rounded-lg shadow-2xl p-3 z-50 w-[308px] max-h-[420px] overflow-y-auto text-slate-800 text-xs animate-in fade-in duration-100"
               >
+                {customWatermarks.length > 0 && (
+                  <div className="mb-3 pb-2.5 border-b border-slate-200">
+                    <div className="font-semibold text-brand-primary text-[11px] uppercase tracking-wider mb-1.5">
+                      Saved Custom Presets
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {customWatermarks.map((wm) => (
+                        <div key={wm.id} className="relative group">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWatermark({
+                                enabled: true,
+                                type: 'text',
+                                text: wm.text,
+                                layout: wm.layout,
+                                font: wm.font,
+                                fontSize: wm.fontSize,
+                                color: wm.color,
+                                opacity: wm.opacity,
+                                isCustom: true,
+                              });
+                              closeAllMenus();
+                            }}
+                            className="w-full border border-slate-200 hover:border-[#185ABD] hover:bg-blue-50/40 rounded p-2 text-center transition cursor-pointer flex flex-col items-center justify-center h-16 bg-slate-50/60 overflow-hidden"
+                            title={`${wm.name} (${wm.text})`}
+                          >
+                            <span
+                              className="text-[11px] font-bold select-none truncate max-w-full"
+                              style={{
+                                color: wm.color,
+                                fontFamily: wm.font,
+                                opacity: Math.max(0.45, wm.opacity * 2),
+                                transform: wm.layout === 'diagonal' ? 'rotate(-22deg)' : 'none',
+                              }}
+                            >
+                              {wm.text}
+                            </span>
+                            <span className="text-[9px] text-slate-600 font-medium mt-auto truncate max-w-full">
+                              {wm.name}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeCustomWatermark(wm.id);
+                            }}
+                            className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-white border border-slate-300 text-slate-400 hover:text-rose-600 hidden group-hover:flex items-center justify-center shadow-2xs cursor-pointer"
+                            title={`Delete "${wm.name}"`}
+                            aria-label={`Delete preset ${wm.name}`}
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="font-semibold text-slate-700 text-xs mb-2">Watermark Presets</div>
 
                 {/* Presets Grid */}
@@ -1078,18 +1142,16 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                   ))}
                 </div>
 
-                {/* More Colors Custom Picker */}
-                <div className="pt-2 border-t border-slate-200">
-                  <label className="flex items-center justify-between text-xs text-slate-700 hover:text-[#185ABD] cursor-pointer">
-                    <span>More Colors...</span>
-                    <input
-                      type="color"
-                      value={currentPageColor}
-                      onChange={(e) => setPageColor(e.target.value)}
-                      className="w-6 h-6 rounded border border-slate-300 p-0.5 cursor-pointer"
-                    />
-                  </label>
-                </div>
+                <CustomColorsSection
+                  currentColor={currentPageColor}
+                  onSelectColor={(c) => {
+                    setPageColor(c);
+                    closeAllMenus();
+                  }}
+                  onBeforeOpenEditor={closeAllMenus}
+                  editorTitle="Custom Page Color"
+                  swatchClassName="w-6 h-6"
+                />
               </div>
             )}
           </div>

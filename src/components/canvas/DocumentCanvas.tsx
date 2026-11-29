@@ -43,6 +43,7 @@ import { SpellingPopover } from './SpellingPopover';
 import { WordContextMenu } from './WordContextMenu';
 import { useCopilotStore } from '../../store/copilotStore';
 import { MiniFormatToolbar } from './MiniFormatToolbar';
+import { AUTOCORRECT_DELIMITER_REGEX, findAutoCorrectMatch } from '../../lib/autoCorrectUtils';
 import { WebLayoutToolbar } from './WebLayoutToolbar';
 import { ReadModeView } from './ReadModeView';
 import { OutlineView } from './OutlineView';
@@ -789,8 +790,42 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     return raw;
   }, [content, viewMode]);
 
+  const isApplyingWebAutoCorrectRef = useRef(false);
+
   const handleWebInput = useCallback(() => {
     if (!webEditorRef.current) return;
+    if (!isApplyingWebAutoCorrectRef.current) {
+      const storeState = useDocumentStore.getState();
+      if (storeState.isAutoCorrectEnabled && storeState.autoCorrectRules.length > 0) {
+        const sel = window.getSelection();
+        if (sel && sel.isCollapsed && sel.rangeCount > 0) {
+          const anchorNode = sel.anchorNode;
+          const offset = sel.anchorOffset;
+          if (anchorNode && anchorNode.nodeType === Node.TEXT_NODE && offset > 1) {
+            const nodeText = anchorNode.textContent || '';
+            const beforeCaret = nodeText.slice(0, offset);
+            if (AUTOCORRECT_DELIMITER_REGEX.test(beforeCaret)) {
+              const delimiter = beforeCaret.slice(-1);
+              const textBeforeDelim = beforeCaret.slice(0, -1);
+              const match = findAutoCorrectMatch(textBeforeDelim, storeState.autoCorrectRules);
+              if (match) {
+                isApplyingWebAutoCorrectRef.current = true;
+                try {
+                  const replaceRange = document.createRange();
+                  replaceRange.setStart(anchorNode, match.startOffset);
+                  replaceRange.setEnd(anchorNode, offset);
+                  sel.removeAllRanges();
+                  sel.addRange(replaceRange);
+                  document.execCommand('insertText', false, match.replacement + delimiter);
+                } finally {
+                  isApplyingWebAutoCorrectRef.current = false;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
     setContent(webEditorRef.current.innerHTML, false);
   }, [setContent]);
 
@@ -4497,6 +4532,9 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
           });
         }
       }
+      if (state.isAutoCorrectEnabled && state.autoCorrectRules.length > 0 && !engine.selection) {
+        TauriDocxService.applyAutoCorrect(0, state.autoCorrectRules, splitTabId);
+      }
       const res = await TauriDocxService.enter(splitTabId);
       setCaret(res.caret);
       syncTableState();
@@ -4619,10 +4657,24 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       }
 
       const res = await TauriDocxService.insertText(val, splitTabId);
-      setCaret(res.caret);
+      let activeCaret = res.caret;
+      let activePages = res.pages;
+      if (
+        state.isAutoCorrectEnabled &&
+        state.autoCorrectRules.length > 0 &&
+        val.length <= 16 &&
+        AUTOCORRECT_DELIMITER_REGEX.test(val)
+      ) {
+        const acRes = TauriDocxService.applyAutoCorrect(1, state.autoCorrectRules, splitTabId);
+        if (acRes.applied && acRes.caret && acRes.pages) {
+          activeCaret = acRes.caret;
+          activePages = acRes.pages;
+        }
+      }
+      setCaret(activeCaret);
       syncTableState();
-      setPages([...res.pages]);
-      syncContentFromPages(res.pages, true);
+      setPages([...activePages]);
+      syncContentFromPages(activePages, true);
       useDocumentStore.getState().setHasUnsavedChanges(true);
       setIsCaretVisible(true);
       triggerRefreshHistory(false);
@@ -4665,22 +4717,22 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       }
 
       // Fast-path immediate active page render for zero-latency keystroke feedback
-      const inputActiveIdx = res.caret.page_index;
+      const inputActiveIdx = activeCaret.page_index;
       const inputCanvas = canvasRefs.current[inputActiveIdx];
-      if (inputCanvas && res.pages[inputActiveIdx]) {
+      if (inputCanvas && activePages[inputActiveIdx]) {
         if (renderPageCanvasRef.current) {
-          renderPageCanvasRef.current(res.pages[inputActiveIdx], inputCanvas);
+          renderPageCanvasRef.current(activePages[inputActiveIdx], inputCanvas);
         } else {
-          renderPageCanvas(res.pages[inputActiveIdx], inputCanvas);
+          renderPageCanvas(activePages[inputActiveIdx], inputCanvas);
         }
       }
 
       requestAnimationFrame(() => {
         const visible = visiblePagesRef.current;
-        const pageCountChanged = res.pages.length !== pages.length;
-        res.pages.forEach((p, idx) => {
+        const pageCountChanged = activePages.length !== pages.length;
+        activePages.forEach((p, idx) => {
           if (!pageCountChanged && idx === inputActiveIdx) return;
-          if (res.pages.length <= 3 || visible.has(idx) || idx >= inputActiveIdx) {
+          if (activePages.length <= 3 || visible.has(idx) || idx >= inputActiveIdx) {
             const c = canvasRefs.current[idx];
             if (c) {
               if (renderPageCanvasRef.current) {

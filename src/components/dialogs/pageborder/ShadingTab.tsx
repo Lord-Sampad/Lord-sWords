@@ -1,5 +1,6 @@
 ﻿import React from 'react';
 import { Check } from 'lucide-react';
+import { CustomColorsSection } from '../../shared/CustomColorsSection';
 
 interface ShadingTabProps {
   shadingColor: string;
@@ -63,6 +64,12 @@ export const ShadingTab: React.FC<ShadingTabProps> = ({
               </button>
             ))}
           </div>
+          <CustomColorsSection
+            currentColor={shadingColor === 'transparent' ? '#FFFFFF' : shadingColor}
+            onSelectColor={(hex) => setShadingColor(hex)}
+            editorTitle="Custom Fill Color"
+            swatchClassName="w-6 h-6"
+          />
         </div>
 
         <div>

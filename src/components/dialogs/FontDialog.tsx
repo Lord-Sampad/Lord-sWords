@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { X, Type, Check } from 'lucide-react';
+import { X, Type, Check, Plus } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
+import { CustomColorsSection } from '../shared/CustomColorsSection';
 
 interface FontDialogProps {
   onApplyFontSettings?: (settings: {
@@ -15,7 +16,7 @@ interface FontDialogProps {
 }
 
 export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) => {
-  const { isFontDialogOpen, setFontDialogOpen, activeFormatting } = useDocumentStore();
+  const { isFontDialogOpen, setFontDialogOpen, activeFormatting, openCustomColorEditor } = useDocumentStore();
 
   const [fontFamily, setFontFamily] = useState('Aptos');
   const [fontStyle, setFontStyle] = useState<'Regular' | 'Italic' | 'Bold' | 'Bold Italic'>('Regular');
@@ -217,8 +218,29 @@ export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) =
                   onChange={(e) => setFontColor(e.target.value)}
                   className="w-5 h-5 rounded cursor-pointer border-0 p-0"
                 />
-                <span className="font-mono text-xs">{fontColor}</span>
+                <span className="font-mono text-xs flex-1">{fontColor}</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openCustomColorEditor({
+                      initialColor: fontColor,
+                      title: 'Custom Font Color',
+                      onApply: (hex) => setFontColor(hex),
+                    })
+                  }
+                  className="w-5 h-5 rounded border border-dashed border-slate-400 hover:border-brand-primary hover:text-brand-primary flex items-center justify-center cursor-pointer transition"
+                  title="Add custom color"
+                  aria-label="Add custom font color"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
               </div>
+              <CustomColorsSection
+                currentColor={fontColor}
+                onSelectColor={(hex) => setFontColor(hex)}
+                editorTitle="Custom Font Color"
+                swatchClassName="w-4 h-4"
+              />
             </div>
 
             <div>
@@ -246,8 +268,29 @@ export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) =
                   onChange={(e) => setUnderlineColor(e.target.value)}
                   className="w-5 h-5 rounded cursor-pointer border-0 p-0"
                 />
-                <span className="font-mono text-xs">{underlineColor}</span>
+                <span className="font-mono text-xs flex-1">{underlineColor}</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openCustomColorEditor({
+                      initialColor: underlineColor,
+                      title: 'Custom Underline Color',
+                      onApply: (hex) => setUnderlineColor(hex),
+                    })
+                  }
+                  className="w-5 h-5 rounded border border-dashed border-slate-400 hover:border-brand-primary hover:text-brand-primary flex items-center justify-center cursor-pointer transition"
+                  title="Add custom color"
+                  aria-label="Add custom underline color"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
               </div>
+              <CustomColorsSection
+                currentColor={underlineColor}
+                onSelectColor={(hex) => setUnderlineColor(hex)}
+                editorTitle="Custom Underline Color"
+                swatchClassName="w-4 h-4"
+              />
             </div>
           </div>
 

@@ -7,9 +7,10 @@ import {
   Run,
 } from './docx/docxTypes';
 import { ptToPx, pxToPt, measureText } from './docx/docxUnits';
-import { createDefaultRun } from './docx/docxFactory';
+import { createDefaultRun, createDefaultParagraph } from './docx/docxFactory';
 import { DocxReferenceEngine } from './docx/engine/docxReferenceEngine';
 import { TrackedRevision } from '../types/document';
+import { AutoCorrectRuleLike, findAutoCorrectMatch } from '../lib/autoCorrectUtils';
 
 export function coalesceParagraphRuns(p: Paragraph): void {
   if (!p.runs || p.runs.length <= 1) return;
@@ -408,6 +409,216 @@ export class NativeDocxEngine extends DocxReferenceEngine {
 
     this.refreshLayout();
     return this.pages;
+  }
+
+  /**
+   * Scans the word/token immediately preceding the caret (after `delimiterLen` trailing
+   * delimiter chars such as space/punctuation, or 0 for Enter) against AutoCorrect rules.
+   * Replaces only when matched, preserving run formatting and pushing a separate 'AutoCorrect'
+   * undo snapshot so Ctrl+Z reverts cleanly just like Microsoft Word.
+   */
+  public applyAutoCorrect(
+    delimiterLen: number,
+    rules: AutoCorrectRuleLike[]
+  ): {
+    applied: boolean;
+    trigger?: string;
+    replacement?: string;
+    caret?: CaretRect;
+    pages?: PageDisplayList[];
+  } {
+    if (this.selection || !rules || rules.length === 0) {
+      return { applied: false };
+    }
+
+    const block = this.document.body[this.caret.block_idx];
+    let targetParagraph: Paragraph | null = null;
+    let isTableCell = false;
+
+    if (block && block.type === 'paragraph') {
+      targetParagraph = block.data;
+    } else if (block && block.type === 'table') {
+      const rIdx = this.caret.table_cell?.row_idx ?? 0;
+      const cIdx = this.caret.table_cell?.col_idx ?? 0;
+      const cell = block.data.rows[rIdx]?.cells[cIdx];
+      if (cell && cell.paragraphs[0]) {
+        targetParagraph = cell.paragraphs[0];
+        isTableCell = true;
+      }
+    }
+
+    if (!targetParagraph || !targetParagraph.runs || targetParagraph.runs.length === 0) {
+      return { applied: false };
+    }
+
+    interface RunSlice {
+      runIdx: number;
+      run: Run;
+      maxOffset: number;
+    }
+    const reversedSlices: RunSlice[] = [];
+    let collectedLen = 0;
+    const maxScanLen = 160 + delimiterLen;
+
+    for (let i = Math.min(this.caret.run_idx, targetParagraph.runs.length - 1); i >= 0; i--) {
+      const r = targetParagraph.runs[i];
+      if (!r || r.revision_type === 'delete') continue;
+      const maxOffset = i === this.caret.run_idx ? Math.min(this.caret.char_offset, r.text.length) : r.text.length;
+      if (maxOffset > 0) {
+        reversedSlices.push({ runIdx: i, run: r, maxOffset });
+        collectedLen += maxOffset;
+        if (collectedLen >= maxScanLen) break;
+      }
+    }
+
+    if (collectedLen <= delimiterLen) {
+      return { applied: false };
+    }
+
+    const slices = reversedSlices.reverse();
+    const combinedText = slices.map((s) => s.run.text.slice(0, s.maxOffset)).join('');
+    if (combinedText.length <= delimiterLen) {
+      return { applied: false };
+    }
+
+    const delimiterText = delimiterLen > 0 ? combinedText.slice(combinedText.length - delimiterLen) : '';
+    const textBeforeDelimiter = delimiterLen > 0 ? combinedText.slice(0, combinedText.length - delimiterLen) : combinedText;
+
+    const match = findAutoCorrectMatch(textBeforeDelimiter, rules);
+    if (!match) {
+      return { applied: false };
+    }
+
+    const matchStartCombined = match.startOffset;
+    const matchEndCombined = match.endOffset;
+    const matchLen = matchEndCombined - matchStartCombined;
+
+    interface SegmentEdit {
+      runIdx: number;
+      run: Run;
+      localStart: number;
+      localEnd: number;
+    }
+
+    const segments: SegmentEdit[] = [];
+    let cursor = 0;
+    for (let sIdx = 0; sIdx < slices.length; sIdx++) {
+      const sl = slices[sIdx];
+      const slStart = cursor;
+      const slEnd = cursor + sl.maxOffset;
+      if (slEnd > matchStartCombined && slStart < matchEndCombined) {
+        segments.push({
+          runIdx: sl.runIdx,
+          run: sl.run,
+          localStart: Math.max(0, matchStartCombined - slStart),
+          localEnd: Math.min(sl.maxOffset, matchEndCombined - slStart),
+        });
+      }
+      cursor = slEnd;
+    }
+
+    if (segments.length === 0) {
+      return { applied: false };
+    }
+
+    this.pushUndoSnapshot('AutoCorrect');
+
+    const firstSeg = segments[0];
+    const lastSeg = segments[segments.length - 1];
+    const hasNewlines = match.replacement.includes('\n');
+
+    if (!hasNewlines || isTableCell || targetParagraph.is_code_block) {
+      const normalizedRep = hasNewlines ? match.replacement.replace(/\r?\n/g, '\n') : match.replacement;
+
+      if (segments.length === 1) {
+        const r = firstSeg.run;
+        const delta = normalizedRep.length - matchLen;
+        r.text = r.text.slice(0, firstSeg.localStart) + normalizedRep + r.text.slice(firstSeg.localEnd);
+        if (firstSeg.runIdx === this.caret.run_idx) {
+          this.caret.char_offset = Math.max(0, this.caret.char_offset + delta);
+        }
+      } else {
+        firstSeg.run.text = firstSeg.run.text.slice(0, firstSeg.localStart) + normalizedRep;
+        for (let k = 1; k < segments.length; k++) {
+          const seg = segments[k];
+          const removedLen = seg.localEnd - seg.localStart;
+          seg.run.text = seg.run.text.slice(0, seg.localStart) + seg.run.text.slice(seg.localEnd);
+          if (seg.runIdx === this.caret.run_idx) {
+            this.caret.char_offset = Math.max(0, this.caret.char_offset - removedLen);
+          }
+        }
+        const caretRunRef = targetParagraph.runs[this.caret.run_idx];
+        targetParagraph.runs = targetParagraph.runs.filter(
+          (r, idx) => r.text.length > 0 || idx === this.caret.run_idx
+        );
+        const updatedCaretRunIdx = targetParagraph.runs.indexOf(caretRunRef);
+        if (updatedCaretRunIdx >= 0) {
+          this.caret.run_idx = updatedCaretRunIdx;
+        }
+      }
+    } else {
+      const lines = match.replacement.split(/\r?\n/);
+      const prefixRunText = firstSeg.run.text.slice(0, firstSeg.localStart);
+      const hasDelimInSeparateRun = this.caret.run_idx > lastSeg.runIdx;
+      const delimInLastSeg = !hasDelimInSeparateRun ? delimiterText : '';
+      const afterCaretInLastSeg = !hasDelimInSeparateRun
+        ? lastSeg.run.text.slice(this.caret.char_offset)
+        : lastSeg.run.text.slice(lastSeg.localEnd);
+      const caretRunRef = hasDelimInSeparateRun ? targetParagraph.runs[this.caret.run_idx] : null;
+
+      firstSeg.run.text = prefixRunText + lines[0];
+
+      const runsAfterLastSeg = targetParagraph.runs.splice(lastSeg.runIdx + 1);
+      if (lastSeg.runIdx > firstSeg.runIdx) {
+        targetParagraph.runs.splice(firstSeg.runIdx + 1, lastSeg.runIdx - firstSeg.runIdx);
+      }
+
+      const makeCloneRun = (text: string): Run => ({
+        ...firstSeg.run,
+        id: `run-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        text,
+        bookmark_name: undefined,
+      });
+
+      const newParagraphBlocks = lines.slice(1).map((lineText, idx) => {
+        const isFinal = idx === lines.length - 2;
+        const pClone: Paragraph = {
+          ...createDefaultParagraph(''),
+          alignment: targetParagraph!.alignment,
+          indent_left_twips: targetParagraph!.indent_left_twips,
+          indent_right_twips: targetParagraph!.indent_right_twips,
+          first_line_twips: targetParagraph!.first_line_twips,
+          spacing_before_twips: 0,
+          spacing_after_twips: targetParagraph!.spacing_after_twips,
+          line_spacing_multiplier: targetParagraph!.line_spacing_multiplier,
+          runs: [makeCloneRun(isFinal ? lineText + delimInLastSeg + afterCaretInLastSeg : lineText)],
+        };
+        if (isFinal && runsAfterLastSeg.length > 0) {
+          pClone.runs.push(...runsAfterLastSeg);
+        }
+        return { type: 'paragraph' as const, data: pClone };
+      });
+
+      this.document.body.splice(this.caret.block_idx + 1, 0, ...newParagraphBlocks);
+      this.caret.block_idx += newParagraphBlocks.length;
+      if (hasDelimInSeparateRun && caretRunRef) {
+        const lastP = newParagraphBlocks[newParagraphBlocks.length - 1].data;
+        const targetDelimRunIdx = lastP.runs.indexOf(caretRunRef);
+        this.caret.run_idx = targetDelimRunIdx >= 0 ? targetDelimRunIdx : 1;
+      } else {
+        this.caret.run_idx = 0;
+        this.caret.char_offset = lines[lines.length - 1].length + delimInLastSeg.length;
+      }
+    }
+
+    this.refreshLayout();
+    return {
+      applied: true,
+      trigger: match.trigger,
+      replacement: match.replacement,
+      caret: this.getCaretRect(),
+      pages: this.pages,
+    };
   }
 
   /**

@@ -1,6 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ChevronDown, Check, Strikethrough, AlignLeft, AlignCenter, AlignRight, TableCellsMerge, Pin } from 'lucide-react';
-import { useDocumentStore } from '../../store/documentStore';
+import { ChevronDown, Check, Strikethrough, AlignLeft, AlignCenter, AlignRight, TableCellsMerge, Pin, SlidersHorizontal, RotateCcw } from 'lucide-react';
+import {
+  DEFAULT_MINI_TOOLBAR_GROUPS,
+  MiniToolbarGroupId,
+  useDocumentStore,
+} from '../../store/documentStore';
+import { CustomColorsSection } from '../shared/CustomColorsSection';
 
 export interface MiniFormatToolbarProps {
   position: { x: number; y: number } | null;
@@ -196,10 +201,13 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
     pinnedFonts,
     addRecentFont,
     togglePinFont,
+    miniToolbarEnabledGroups,
+    toggleMiniToolbarGroup,
+    resetMiniToolbarGroups,
   } = useDocumentStore();
 
   const [activeMenu, setActiveMenu] = useState<
-    'none' | 'fontFamily' | 'fontSize' | 'highlight' | 'fontColor' | 'bullets' | 'numbering' | 'styles'
+    'none' | 'fontFamily' | 'fontSize' | 'highlight' | 'fontColor' | 'bullets' | 'numbering' | 'styles' | 'customize'
   >('none');
 
   const [lastHighlightColor, setLastHighlightColor] = useState<string>('#FFFF00');
@@ -241,11 +249,22 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
 
   if (!isVisible || !position) return null;
 
-  const toggleMenu = (menu: 'fontFamily' | 'fontSize' | 'highlight' | 'fontColor' | 'bullets' | 'numbering' | 'styles') => {
+  const toggleMenu = (menu: 'fontFamily' | 'fontSize' | 'highlight' | 'fontColor' | 'bullets' | 'numbering' | 'styles' | 'customize') => {
     setActiveMenu((prev) => (prev === menu ? 'none' : menu));
   };
 
   const closeMenu = () => setActiveMenu('none');
+
+  const isGroupEnabled = (id: MiniToolbarGroupId) => miniToolbarEnabledGroups.includes(id);
+  const showFontControls = isGroupEnabled('font_controls');
+  const showTextFormatting = isGroupEnabled('text_formatting');
+  const showAlignment = isGroupEnabled('alignment');
+  const showColors = isGroupEnabled('colors');
+  const showLists = isGroupEnabled('lists');
+  const showStyles = isGroupEnabled('styles');
+  const showComments = isGroupEnabled('comments');
+  const hasRow2 = showTextFormatting || showAlignment || showColors || showLists;
+  const hasLeftSection = showFontControls || hasRow2;
 
   const currentFont = activeFormatting.fontName || 'Times New Roman';
   const currentSize = activeFormatting.fontSize ? activeFormatting.fontSize.replace('pt', '') : '12';
@@ -284,8 +303,10 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
       onClick={(e) => e.stopPropagation()}
     >
       {/* LEFT SECTION: 2 STACKED ROWS */}
+      {hasLeftSection && (
       <div className="flex flex-col gap-0.5 shrink-0">
         {/* ROW 1: Font Family, Font Size, Grow Font, Shrink Font, Format Painter */}
+        {showFontControls && (
         <div className="flex items-center gap-1">
           {/* Font Family Dropdown */}
           <div className="relative">
@@ -555,9 +576,13 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
             <MiniFormatPainterIcon />
           </button>
         </div>
+        )}
 
-        {/* ROW 2: Bold, Italic, Underline, Highlight Color, Font Color, Bullets, Numbering */}
+        {/* ROW 2: Bold, Italic, Underline, Strikethrough | Alignment | Highlight, Font Color | Bullets, Numbering */}
+        {hasRow2 && (
         <div className="flex items-center gap-1">
+          {showTextFormatting && (
+          <>
           {/* Bold */}
           <button
             onMouseDown={(e) => {
@@ -625,10 +650,16 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
           >
             <Strikethrough className="w-3.5 h-3.5" />
           </button>
+          </>
+          )}
 
           {/* Divider */}
-          <div className="w-[1px] h-3.5 bg-slate-300 dark:bg-slate-600 mx-0.5 shrink-0" />
+          {showTextFormatting && (showAlignment || showColors || showLists) && (
+            <div className="w-[1px] h-3.5 bg-slate-300 dark:bg-slate-600 mx-0.5 shrink-0" />
+          )}
 
+          {showAlignment && (
+          <>
           {/* Align Left */}
           <button
             onMouseDown={(e) => {
@@ -679,10 +710,16 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
           >
             <AlignRight className="w-3.5 h-3.5" />
           </button>
+          </>
+          )}
 
           {/* Divider */}
-          <div className="w-[1px] h-3.5 bg-slate-300 dark:bg-slate-600 mx-0.5 shrink-0" />
+          {showAlignment && (showColors || showLists) && (
+            <div className="w-[1px] h-3.5 bg-slate-300 dark:bg-slate-600 mx-0.5 shrink-0" />
+          )}
 
+          {showColors && (
+          <>
           {/* Highlight Color Split Button */}
           <div className="relative flex items-center">
             <button
@@ -751,6 +788,19 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
                 >
                   No Color
                 </button>
+
+                <CustomColorsSection
+                  currentColor={lastHighlightColor.startsWith('#') ? lastHighlightColor : '#FFFF00'}
+                  onSelectColor={(c) => {
+                    setLastHighlightColor(c);
+                    onExecuteCommand('hiliteColor', c);
+                    closeMenu();
+                  }}
+                  onBeforeOpenEditor={closeMenu}
+                  editorTitle="Custom Highlight Color"
+                  swatchClassName="w-5 h-5"
+                  preserveSelection
+                />
               </div>
             )}
           </div>
@@ -851,10 +901,31 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
                   <span className="w-3 h-3 bg-black rounded-full" />
                   <span>Automatic (Black)</span>
                 </button>
+
+                <CustomColorsSection
+                  currentColor={lastFontColor.startsWith('#') ? lastFontColor : '#C00000'}
+                  onSelectColor={(c) => {
+                    setLastFontColor(c);
+                    onExecuteCommand('foreColor', c);
+                    closeMenu();
+                  }}
+                  onBeforeOpenEditor={closeMenu}
+                  editorTitle="Custom Font Color"
+                  swatchClassName="w-4 h-4"
+                  preserveSelection
+                />
               </div>
             )}
           </div>
+          </>
+          )}
 
+          {showColors && showLists && (
+            <div className="w-[1px] h-3.5 bg-slate-300 dark:bg-slate-600 mx-0.5 shrink-0" />
+          )}
+
+          {showLists && (
+          <>
           {/* Bullets List Split Button */}
           <div className="relative flex items-center">
             <button
@@ -978,10 +1049,15 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
               </div>
             )}
           </div>
+          </>
+          )}
         </div>
+        )}
       </div>
+      )}
 
       {/* RIGHT SECTION: STYLES BUTTON (Spanning both rows) */}
+      {showStyles && (
       <div className="relative">
         <button
           onMouseDown={(e) => {
@@ -1059,11 +1135,15 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
           </div>
         )}
       </div>
+      )}
 
       {/* 1PX VERTICAL DIVIDER */}
-      <div className="w-[1px] h-[38px] bg-[#D4D4D4] dark:bg-slate-600 mx-0.5 shrink-0" />
+      {showComments && (hasLeftSection || showStyles) && (
+        <div className="w-[1px] h-[38px] bg-[#D4D4D4] dark:bg-slate-600 mx-0.5 shrink-0" />
+      )}
 
       {/* RIGHT SECTION: NEW COMMENT BUTTON (Spanning both rows) */}
+      {showComments && (
       <button
         onMouseDown={(e) => {
           e.preventDefault();
@@ -1078,6 +1158,7 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
           New<br />Comment
         </span>
       </button>
+      )}
 
       {/* MERGE TABLE CELLS BUTTON (Shown when multi-cells are selected) */}
       {canMergeTableCells && (
@@ -1099,6 +1180,97 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
           </button>
         </>
       )}
+
+      {/* CUSTOMIZE FLOATING TOOLBAR BUTTON & POPOVER */}
+      <div className="relative flex items-center shrink-0 pl-0.5 border-l border-[#E0E0E0] dark:border-slate-700">
+        <button
+          type="button"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onClick={() => toggleMenu('customize')}
+          className={`h-[46px] w-5 flex items-center justify-center rounded-[3px] transition-colors cursor-pointer ${
+            activeMenu === 'customize'
+              ? 'bg-[#CCE8FF] dark:bg-blue-950 text-[#185ABD] dark:text-blue-400 border border-[#99D1FF]'
+              : 'hover:bg-[#E5F1FB] dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-[#185ABD] border border-transparent hover:border-[#70C0E7]'
+          }`}
+          title="Customize floating quick access bar"
+          aria-label="Customize floating bar"
+        >
+          <SlidersHorizontal className="w-3 h-3" />
+        </button>
+
+        {activeMenu === 'customize' && (
+          <div
+            className="absolute top-12 right-0 z-60 bg-white dark:bg-[#252526] border border-slate-300 dark:border-slate-700 rounded-md shadow-2xl p-2 w-60 text-xs animate-in fade-in duration-100"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+          >
+            <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-200 dark:border-slate-700">
+              <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                Floating Bar Groups
+              </span>
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                onClick={() => resetMiniToolbarGroups()}
+                className="inline-flex items-center gap-1 text-[10px] text-brand-primary hover:underline cursor-pointer"
+                title="Restore all groups"
+              >
+                <RotateCcw className="w-2.5 h-2.5" />
+                <span>Reset</span>
+              </button>
+            </div>
+            <div className="space-y-1">
+              {DEFAULT_MINI_TOOLBAR_GROUPS.map((grp) => {
+                const enabled = isGroupEnabled(grp.id);
+                const isLast = enabled && miniToolbarEnabledGroups.length <= 1;
+                return (
+                  <button
+                    key={grp.id}
+                    type="button"
+                    disabled={isLast}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }}
+                    onClick={() => toggleMiniToolbarGroup(grp.id)}
+                    className={`w-full text-left px-2 py-1.5 rounded flex items-center justify-between gap-2 transition ${
+                      isLast
+                        ? 'opacity-50 cursor-not-allowed'
+                        : 'hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-medium text-slate-800 dark:text-slate-100 truncate">
+                        {grp.label}
+                      </div>
+                      <div className="text-[9.5px] text-slate-400 truncate">
+                        {grp.description}
+                      </div>
+                    </div>
+                    <span
+                      className={`w-4 h-4 rounded-xs border flex items-center justify-center shrink-0 ${
+                        enabled
+                          ? 'bg-brand-primary border-brand-primary text-white'
+                          : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
+                      }`}
+                    >
+                      {enabled && <Check className="w-3 h-3" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 });

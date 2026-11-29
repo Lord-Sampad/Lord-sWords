@@ -2,24 +2,16 @@
 ; Signet Word – NSIS Installer Hooks
 ; File: src-tauri/installer/signet_word.nsh
 ; =============================================================================
-; Uses Tauri 2.x installerHooks API.
-;
-; The installer UI includes:
-;   - Directory Selection Page: Allows the user to choose custom install folder
-;   - Start Menu Page: Allows user to choose folder name or check "Do not create shortcuts"
-;   - Finish Page: Allows user to check/uncheck desktop shortcut creation
+; Uses Tauri 2.x installerHooks API alongside installer/signet_installer.nsi.
 ;
 ; These hooks handle deep Windows Shell integration:
 ;   - ProgID registration for .docx / .dotx / .odt / .rtf
 ;   - Setting Signet Word as DEFAULT handler for .docx (requires HKLM write)
 ;   - Adding "Open with Signet Word" to the shell "Open with" context menu
 ;   - Registering with Windows "Default Programs" (SetDefaultProgrammable)
-;   - Uninstaller shortcut inside chosen Start Menu folder (only if shortcuts enabled)
+;   - Uninstaller shortcut inside chosen Start Menu folder (only if radio = Yes)
 ;   - Issuing SHChangeNotify so Explorer immediately refreshes icons/associations
 ; =============================================================================
-
-; Customize Start Menu page checkbox label
-!define MUI_STARTMENUPAGE_TEXT_CHECKBOX "Do not create shortcuts in the Start Menu"
 
 ; -------------------------------------------------------------------------
 ; POST-INSTALL HOOK
@@ -28,10 +20,13 @@
 !macro NSIS_HOOK_POSTINSTALL
 
   ; ===== Optional Start Menu Uninstaller Shortcut ===========================
-  ; Only create if user did NOT select "Do not create shortcuts"
-  !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
+  ; Only create if user selected "Yes" on Start Menu radio group
+  ${If} $CreateStartMenuChoice = 1
+  ${AndIf} $NoShortcutMode <> 1
+  ${AndIf} $AppStartMenuFolder != ""
+    CreateDirectory "$SMPROGRAMS\$AppStartMenuFolder"
     CreateShortcut "$SMPROGRAMS\$AppStartMenuFolder\Uninstall Signet Word.lnk" "$INSTDIR\uninstall.exe" "" "$INSTDIR\uninstall.exe" 0
-  !insertmacro MUI_STARTMENU_WRITE_END
+  ${EndIf}
 
   ; ===== DOCX ProgID ========================================================
   WriteRegStr HKLM "SOFTWARE\Classes\SignetWordDocument" "" "Signet Word Document"
@@ -111,9 +106,9 @@
 !macro NSIS_HOOK_POSTUNINSTALL
 
   ; Remove Start Menu uninstaller shortcut if created
-  !insertmacro MUI_STARTMENU_GETFOLDER Application $AppStartMenuFolder
   ${If} $AppStartMenuFolder != ""
     Delete "$SMPROGRAMS\$AppStartMenuFolder\Uninstall Signet Word.lnk"
+    RMDir "$SMPROGRAMS\$AppStartMenuFolder"
   ${EndIf}
 
   ; Remove ProgIDs

@@ -4,9 +4,11 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Eye,
 } from 'lucide-react';
-import { useDocumentStore } from '../../store/documentStore';
+import { useDocumentStore, DEFAULT_RIBBON_TABS } from '../../store/documentStore';
 import { useShallow } from 'zustand/react/shallow';
 import { RibbonTab, PageNumberFormat, PageNumberPosition } from '../../types/document';
 import { TauriDocxService } from '../../services/tauriDocxService';
@@ -262,6 +264,9 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
     isBookmarksModalOpen,
     setBookmarksModalOpen,
     setCommentModalOpen,
+    ribbonDensity,
+    ribbonTabOrder,
+    hiddenRibbonTabs,
   } = useDocumentStore(
     useShallow((s) => ({
       activeTab: s.activeTab,
@@ -276,6 +281,9 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
       isBookmarksModalOpen: s.isBookmarksModalOpen,
       setBookmarksModalOpen: s.setBookmarksModalOpen,
       setCommentModalOpen: s.setCommentModalOpen,
+      ribbonDensity: s.ribbonDensity,
+      ribbonTabOrder: s.ribbonTabOrder,
+      hiddenRibbonTabs: s.hiddenRibbonTabs,
     }))
   );
 
@@ -317,6 +325,125 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
 
   // Close menus on outside click
   const ribbonRef = useRef<HTMLDivElement>(null);
+  const tabsScrollRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+
+  const [scrollOffset, setScrollOffset] = useState(0);
+  const [maxScroll, setMaxScroll] = useState(0);
+  const [tabsOverflow, setTabsOverflow] = useState(false);
+  const [hasRoomForCornerCollapse, setHasRoomForCornerCollapse] = useState(true);
+
+  const measureRibbonOverflow = React.useCallback(() => {
+    const tabsEl = tabsScrollRef.current;
+    if (tabsEl) {
+      const nextTabsOverflow = tabsEl.scrollWidth > tabsEl.clientWidth + 6;
+      setTabsOverflow((prev) => (prev === nextTabsOverflow ? prev : nextTabsOverflow));
+    }
+
+    const vp = viewportRef.current;
+    const tr = trackRef.current;
+    if (!vp || !tr) {
+      setMaxScroll((prev) => (prev === 0 ? prev : 0));
+      setScrollOffset((prev) => (prev === 0 ? prev : 0));
+      setHasRoomForCornerCollapse(true);
+      return;
+    }
+
+    const vpWidth = vp.getBoundingClientRect().width;
+    const trWidth = tr.getBoundingClientRect().width;
+    const rawOverflow = Math.ceil(trWidth - vpWidth);
+    // Tolerance of 2px prevents subpixel rounding from showing scroll controls when ribbon fits
+    const nextMax = rawOverflow > 2 ? rawOverflow : 0;
+    const nextRoom = vpWidth - trWidth >= 32;
+
+    setHasRoomForCornerCollapse((prev) => (prev === nextRoom ? prev : nextRoom));
+    setMaxScroll((prev) => (Math.abs(prev - nextMax) < 1 ? prev : nextMax));
+    setScrollOffset((prev) => {
+      if (nextMax === 0) return 0;
+      return prev > nextMax ? nextMax : prev;
+    });
+  }, []);
+
+  React.useEffect(() => {
+    setScrollOffset(0);
+    const raf = requestAnimationFrame(measureRibbonOverflow);
+    return () => cancelAnimationFrame(raf);
+  }, [activeTab, ribbonDensity, ribbonTabOrder, hiddenRibbonTabs, isRibbonCollapsed, isTableActive, isSmartArtActive, isChartActive, isPictureActive, measureRibbonOverflow]);
+
+  React.useEffect(() => {
+    const vp = viewportRef.current;
+    const tr = trackRef.current;
+    const tabsEl = tabsScrollRef.current;
+    const scheduleMeasure = () => requestAnimationFrame(measureRibbonOverflow);
+    window.addEventListener('resize', scheduleMeasure);
+    let cancelled = false;
+    if (typeof document !== 'undefined' && (document as any).fonts?.ready) {
+      (document as any).fonts.ready.then(() => {
+        if (!cancelled) scheduleMeasure();
+      }).catch(() => {});
+    }
+    if (typeof ResizeObserver === 'undefined') {
+      return () => {
+        cancelled = true;
+        window.removeEventListener('resize', scheduleMeasure);
+      };
+    }
+    const ro = new ResizeObserver(scheduleMeasure);
+    if (typeof document !== 'undefined' && document.documentElement) {
+      ro.observe(document.documentElement);
+    }
+    if (vp) ro.observe(vp);
+    if (tr) ro.observe(tr);
+    if (tabsEl) ro.observe(tabsEl);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('resize', scheduleMeasure);
+      ro.disconnect();
+    };
+  }, [measureRibbonOverflow, isRibbonCollapsed]);
+
+  const scrollRibbonBy = (delta: number) => {
+    const vp = viewportRef.current;
+    const tr = trackRef.current;
+    const raw =
+      vp && tr
+        ? Math.ceil(tr.getBoundingClientRect().width - vp.getBoundingClientRect().width)
+        : maxScroll;
+    const currentMax = raw > 2 ? raw : 0;
+    setScrollOffset((prev) => Math.max(0, Math.min(currentMax, prev + delta)));
+  };
+
+  const handleRibbonWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (maxScroll <= 0) return;
+    // Do not intercept vertical scrolling inside open dropdown popovers
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('[class*="absolute"]')) return;
+
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY)
+      ? e.deltaX
+      : e.shiftKey
+      ? e.deltaY
+      : 0;
+    if (delta !== 0) {
+      e.preventDefault();
+      scrollRibbonBy(delta);
+    }
+  };
+
+  const tabBtnPadding =
+    ribbonDensity === 'compact'
+      ? 'px-2.5 py-0.5 min-h-[24px] text-[11px]'
+      : ribbonDensity === 'comfortable'
+      ? 'px-4 py-2 min-h-[40px] text-[13px]'
+      : 'px-3.5 py-2 text-xs';
+
+  const fileBtnPadding =
+    ribbonDensity === 'compact'
+      ? 'px-2.5 py-0.5 min-h-[24px] text-[11px]'
+      : ribbonDensity === 'comfortable'
+      ? 'px-4 py-2 min-h-[36px] text-[13px]'
+      : 'px-3 py-1.5 text-xs';
 
   React.useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -328,18 +455,12 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const tabs: { id: RibbonTab; label: string }[] = [
-    { id: 'home', label: 'Home' },
-    { id: 'insert', label: 'Insert' },
-    { id: 'draw', label: 'Draw' },
-    { id: 'design', label: 'Design' },
-    { id: 'layout', label: 'Layout' },
-    { id: 'references', label: 'References' },
-    { id: 'mailings', label: 'Mailings' },
-    { id: 'review', label: 'Review' },
-    { id: 'view', label: 'View' },
-    { id: 'copilot', label: 'Copilot' },
-  ];
+  const tabs: { id: RibbonTab; label: string }[] = React.useMemo(() => {
+    const labelMap = new Map(DEFAULT_RIBBON_TABS.map((t) => [t.id, t.label]));
+    return ribbonTabOrder
+      .filter((id) => !hiddenRibbonTabs.includes(id))
+      .map((id) => ({ id, label: labelMap.get(id) || id }));
+  }, [ribbonTabOrder, hiddenRibbonTabs]);
 
   return (
     <div
@@ -348,11 +469,14 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
     >
       {/* 1. Word Ribbon Tab Header Bar */}
       <div className="flex items-center justify-between px-2 pt-1 border-b border-ribbon-border/60 bg-ribbon-bg">
-        <div className="flex items-center gap-0.5 overflow-x-auto no-scrollbar">
-          {/* File Tab Button (Blue Accent, opens Backstage) */}
+        <div
+          ref={tabsScrollRef}
+          className="flex items-center gap-0.5 overflow-x-auto no-scrollbar flex-1 min-w-0"
+        >
+          {/* File Tab Button (Accent, opens Backstage) */}
           <button
             onClick={() => setBackstageOpen(true)}
-            className="px-3 py-1.5 bg-brand-primary text-brand-primary-text hover:bg-brand-primary-hover rounded-t text-xs font-semibold tracking-wide transition shadow-2xs cursor-pointer mr-1"
+            className={`${fileBtnPadding} bg-brand-primary text-brand-primary-text hover:bg-brand-primary-hover rounded-t font-semibold tracking-wide transition shadow-2xs cursor-pointer mr-1 shrink-0`}
           >
             File
           </button>
@@ -367,7 +491,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
                   setActiveTab(tab.id);
                   closeAllMenus();
                 }}
-                className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
+                className={`relative ${tabBtnPadding} font-medium transition-colors cursor-pointer select-none shrink-0 ${
                   isActive
                     ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
                     : 'text-ribbon-text hover:text-ribbon-text hover:bg-ribbon-btn-hover'
@@ -383,13 +507,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
 
           {/* Contextual Tab: Table Design */}
           {isTableActive && (
-            <div className="flex items-center ml-1 pl-1 border-l border-ribbon-border">
+            <div className="flex items-center ml-1 pl-1 border-l border-ribbon-border shrink-0">
               <button
                 onClick={() => {
                   setActiveTab('table_design');
                   closeAllMenus();
                 }}
-                className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
+                className={`relative ${tabBtnPadding} font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'table_design'
                     ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
                     : 'text-brand-primary hover:text-brand-primary-hover hover:bg-ribbon-btn-hover'
@@ -405,13 +529,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
 
           {/* Contextual Tab: SmartArt Design */}
           {isSmartArtActive && (
-            <div className="flex items-center ml-1 pl-1 border-l border-ribbon-border">
+            <div className="flex items-center ml-1 pl-1 border-l border-ribbon-border shrink-0">
               <button
                 onClick={() => {
                   setActiveTab('smartart_design');
                   closeAllMenus();
                 }}
-                className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
+                className={`relative ${tabBtnPadding} font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'smartart_design'
                     ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
                     : 'text-brand-primary hover:text-brand-primary-hover hover:bg-ribbon-btn-hover'
@@ -427,13 +551,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
 
           {/* Contextual Tab: Chart Design */}
           {isChartActive && (
-            <div className="flex items-center ml-1 pl-1 border-l border-ribbon-border">
+            <div className="flex items-center ml-1 pl-1 border-l border-ribbon-border shrink-0">
               <button
                 onClick={() => {
                   setActiveTab('chart_design');
                   closeAllMenus();
                 }}
-                className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
+                className={`relative ${tabBtnPadding} font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'chart_design'
                     ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
                     : 'text-brand-primary hover:text-brand-primary-hover hover:bg-ribbon-btn-hover'
@@ -449,13 +573,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
 
           {/* Contextual Tab: Picture Format */}
           {isPictureActive && (
-            <div className="flex items-center ml-1 pl-1 border-l border-ribbon-border">
+            <div className="flex items-center ml-1 pl-1 border-l border-ribbon-border shrink-0">
               <button
                 onClick={() => {
                   setActiveTab('picture_format');
                   closeAllMenus();
                 }}
-                className={`relative px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer select-none ${
+                className={`relative ${tabBtnPadding} font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'picture_format'
                     ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
                     : 'text-brand-primary hover:text-brand-primary-hover hover:bg-ribbon-btn-hover'
@@ -470,12 +594,32 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
           )}
         </div>
 
-        {/* Right side of tab header: Utility actions */}
-        <div className="flex items-center gap-2 pb-1 shrink-0 ml-auto pl-2">
+        {/* Right side of tab header: Tab Scroll Buttons + Quick Expand/Collapse */}
+        <div className="flex items-center gap-1 pb-1 shrink-0 ml-auto pl-2">
+          {tabsOverflow && (
+            <div className="flex items-center gap-0.5 mr-1">
+              <button
+                type="button"
+                onClick={() => tabsScrollRef.current?.scrollBy({ left: -140, behavior: 'smooth' })}
+                className="p-0.5 hover:bg-ribbon-btn-hover rounded text-ribbon-text-muted hover:text-ribbon-text transition cursor-pointer"
+                title="Scroll tabs left"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => tabsScrollRef.current?.scrollBy({ left: 140, behavior: 'smooth' })}
+                className="p-0.5 hover:bg-ribbon-btn-hover rounded text-ribbon-text-muted hover:text-ribbon-text transition cursor-pointer"
+                title="Scroll tabs right"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
           {/* Header Quick Expand/Collapse Button */}
           <button
             onClick={toggleRibbonCollapsed}
-            className="p-1 hover:bg-slate-200 rounded text-slate-500 hover:text-slate-800 transition cursor-pointer"
+            className="p-1 hover:bg-ribbon-btn-hover rounded text-ribbon-text-muted hover:text-ribbon-text transition cursor-pointer"
             title={isRibbonCollapsed ? 'Expand Ribbon (Ctrl+F1)' : 'Collapse Ribbon (Ctrl+F1)'}
           >
             {isRibbonCollapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
@@ -485,7 +629,30 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
 
       {/* 2. Ribbon Content Toolbar Body - Only visible when expanded */}
       {!isRibbonCollapsed && (
-        <div className="h-24 px-2 py-1 flex items-center gap-2 text-xs bg-ribbon-toolbar-bg text-ribbon-text relative z-40 overflow-visible border-b border-ribbon-border">
+        <div className="office-ribbon-body h-24 px-1.5 py-1 flex items-center text-xs bg-ribbon-toolbar-bg text-ribbon-text relative z-40 overflow-visible border-b border-ribbon-border">
+          {maxScroll > 0 && scrollOffset > 0 && (
+            <button
+              type="button"
+              onClick={() => scrollRibbonBy(-220)}
+              className="absolute left-1 top-1/2 -translate-y-1/2 z-50 h-12 w-5 rounded flex items-center justify-center border border-ribbon-border bg-surface-primary/95 hover:bg-ribbon-btn-hover text-ribbon-text cursor-pointer shadow-md transition"
+              title="Scroll ribbon left"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          <div
+            ref={viewportRef}
+            onWheel={handleRibbonWheel}
+            className={`flex-1 min-w-0 h-full relative ${
+              maxScroll > 0 ? '[overflow-x:clip] [overflow-y:visible]' : 'overflow-visible'
+            }`}
+          >
+            <div
+              ref={trackRef}
+              className="office-ribbon-track flex items-center gap-2 h-full w-max transition-transform duration-150 ease-out"
+              style={maxScroll > 0 && scrollOffset > 0 ? { transform: `translateX(-${scrollOffset}px)` } : undefined}
+            >
           {activeTab === 'home' && (
             <HomeTab
               activeMenu={activeMenu}
@@ -737,16 +904,44 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
             />
           )}
 
-          {/* ARROW AT RIGHT DOWN CORNER OF RIBBON TO EXPAND AND COLLAPSE IT */}
-          <div className="ml-auto self-end pb-1 pr-1">
-            <button
-              onClick={toggleRibbonCollapsed}
-              className="p-1 hover:bg-slate-200 rounded text-slate-500 hover:text-slate-800 transition flex items-center justify-center bg-white/80 border border-slate-200 shadow-2xs cursor-pointer"
-              title="Collapse Ribbon (Ctrl+F1)"
-            >
-              <ChevronUp className="w-3.5 h-3.5" />
-            </button>
+            </div>
           </div>
+
+          {maxScroll > 0 && scrollOffset < maxScroll && (
+            <button
+              type="button"
+              onClick={() => scrollRibbonBy(220)}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 z-50 h-12 w-5 rounded flex items-center justify-center border border-ribbon-border bg-surface-primary/95 hover:bg-ribbon-btn-hover text-ribbon-text cursor-pointer shadow-md transition"
+              title="Scroll ribbon right"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          {/* ARROW AT RIGHT DOWN CORNER OF RIBBON WHEN THERE IS CLEAR SPACE */}
+          {maxScroll === 0 && hasRoomForCornerCollapse && (
+            <div className="absolute right-1.5 bottom-1 z-30">
+              <button
+                onClick={toggleRibbonCollapsed}
+                className="p-1 hover:bg-ribbon-btn-hover rounded text-ribbon-text-muted hover:text-ribbon-text transition flex items-center justify-center bg-surface-primary border border-ribbon-border shadow-2xs cursor-pointer"
+                title="Collapse Ribbon (Ctrl+F1)"
+              >
+                <ChevronUp className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {maxScroll > 0 && (
+            <div className="absolute bottom-0 left-1.5 right-1.5 h-[2px] bg-ribbon-border/50 pointer-events-none">
+              <div
+                className="h-full bg-brand-primary/80 rounded-full transition-all duration-150"
+                style={{
+                  width: `${Math.max(18, Math.min(100, ((viewportRef.current?.clientWidth || 1) / Math.max(1, trackRef.current?.getBoundingClientRect().width || 1)) * 100))}%`,
+                  marginLeft: `${Math.max(0, (scrollOffset / Math.max(1, maxScroll)) * (100 - Math.max(18, Math.min(100, ((viewportRef.current?.clientWidth || 1) / Math.max(1, trackRef.current?.getBoundingClientRect().width || 1)) * 100))))}%`,
+                }}
+              />
+            </div>
+          )}
         </div>
       )}
 

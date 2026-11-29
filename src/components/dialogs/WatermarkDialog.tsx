@@ -1,12 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { X, Check } from 'lucide-react';
+import { X, Check, BookmarkPlus } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 import { WatermarkRibbonIcon } from '../icons';
+import { CustomColorsSection } from '../shared/CustomColorsSection';
 
 export const WatermarkDialog: React.FC = () => {
-  const { isWatermarkDialogOpen, setWatermarkDialogOpen, metadata, setWatermark } = useDocumentStore();
-
-  const currentWatermark = metadata.watermark;
+  const {
+    isWatermarkDialogOpen,
+    setWatermarkDialogOpen,
+    metadata,
+    setWatermark,
+    addCustomWatermark,
+  } = useDocumentStore();
 
   const [mode, setMode] = useState<'none' | 'text'>('none');
   const [text, setText] = useState<string>('CONFIDENTIAL');
@@ -15,10 +20,13 @@ export const WatermarkDialog: React.FC = () => {
   const [color, setColor] = useState<string>('#CBD5E1');
   const [layout, setLayout] = useState<'diagonal' | 'horizontal'>('diagonal');
   const [semitransparent, setSemitransparent] = useState<boolean>(true);
+  const [presetName, setPresetName] = useState<string>('');
+  const [presetFeedback, setPresetFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     if (isWatermarkDialogOpen) {
       const wm = metadata.watermark;
+      setPresetFeedback(null);
       if (wm && wm.enabled) {
         setMode('text');
         setText(wm.text || 'CONFIDENTIAL');
@@ -27,8 +35,10 @@ export const WatermarkDialog: React.FC = () => {
         setColor(wm.color || '#CBD5E1');
         setLayout(wm.layout || 'diagonal');
         setSemitransparent((wm.opacity ?? 0.15) < 0.5);
+        setPresetName('');
       } else {
         setMode('none');
+        setPresetName('');
       }
     }
   }, [isWatermarkDialogOpen, metadata.watermark]);
@@ -58,13 +68,29 @@ export const WatermarkDialog: React.FC = () => {
     setWatermarkDialogOpen(false);
   };
 
+  const handleSavePreset = () => {
+    const cleanText = text.trim() || 'CONFIDENTIAL';
+    const saved = addCustomWatermark({
+      name: presetName.trim() || cleanText,
+      text: cleanText,
+      font,
+      fontSize,
+      color,
+      layout,
+      opacity: semitransparent ? 0.15 : 0.45,
+    });
+    setPresetName('');
+    setPresetFeedback(`Saved "${saved.name}" to Watermark gallery.`);
+    setTimeout(() => setPresetFeedback(null), 3000);
+  };
+
   return (
     <div
       className="fixed inset-0 bg-black/40 backdrop-blur-2xs flex items-center justify-center z-50 animate-in fade-in duration-150"
       onClick={() => setWatermarkDialogOpen(false)}
     >
       <div
-        className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-full max-w-md p-5 relative animate-in zoom-in-95 duration-150"
+        className="bg-dialog-bg text-dialog-text rounded-lg shadow-2xl border border-dialog-border w-full max-w-md max-h-[92vh] overflow-y-auto p-5 relative animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Titlebar */}
@@ -193,17 +219,25 @@ export const WatermarkDialog: React.FC = () => {
               </div>
 
               {/* Color */}
-              <div className="grid grid-cols-3 items-center gap-2">
-                <span className="text-dialog-text font-medium">Color:</span>
-                <div className="col-span-2 flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={color}
-                    onChange={(e) => setColor(e.target.value)}
-                    className="w-7 h-7 rounded border border-input-border p-0.5 cursor-pointer bg-input-bg"
-                  />
-                  <span className="font-mono text-[11px] text-dialog-text-muted">{color.toUpperCase()}</span>
+              <div className="space-y-1">
+                <div className="grid grid-cols-3 items-center gap-2">
+                  <span className="text-dialog-text font-medium">Color:</span>
+                  <div className="col-span-2 flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={color}
+                      onChange={(e) => setColor(e.target.value)}
+                      className="w-7 h-7 rounded border border-input-border p-0.5 cursor-pointer bg-input-bg"
+                    />
+                    <span className="font-mono text-[11px] text-dialog-text-muted">{color.toUpperCase()}</span>
+                  </div>
                 </div>
+                <CustomColorsSection
+                  currentColor={color}
+                  onSelectColor={(hex) => setColor(hex)}
+                  editorTitle="Custom Watermark Color"
+                  swatchClassName="w-5 h-5"
+                />
               </div>
 
               {/* Semitransparent Checkbox */}
@@ -261,6 +295,38 @@ export const WatermarkDialog: React.FC = () => {
                     {layout === 'horizontal' && <Check className="w-3 h-3 text-brand-primary" />}
                   </label>
                 </div>
+              </div>
+
+              {/* Save Current Configuration as Named Preset */}
+              <div className="pt-2.5 border-t border-dialog-panel-border space-y-1.5">
+                <span className="text-[10.5px] font-semibold text-dialog-text-muted uppercase tracking-wider block">
+                  Save as Named Preset
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={presetName}
+                    onChange={(e) => setPresetName(e.target.value)}
+                    placeholder={`Preset name (default: ${text.trim() || 'CONFIDENTIAL'})`}
+                    className="flex-1 px-2.5 py-1.5 border border-input-border rounded text-xs bg-input-bg text-input-text focus:outline-none focus:border-brand-primary"
+                    aria-label="Watermark preset name"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSavePreset}
+                    className="px-2.5 py-1.5 rounded text-xs font-medium bg-brand-primary/10 hover:bg-brand-primary/20 text-brand-primary border border-brand-primary/30 transition cursor-pointer inline-flex items-center gap-1 shrink-0"
+                    title="Save current watermark settings as a reusable gallery preset"
+                  >
+                    <BookmarkPlus className="w-3.5 h-3.5" />
+                    <span>Save Preset</span>
+                  </button>
+                </div>
+                {presetFeedback && (
+                  <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
+                    <Check className="w-3 h-3" />
+                    <span>{presetFeedback}</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>

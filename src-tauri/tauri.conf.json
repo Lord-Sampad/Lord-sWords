@@ -81,12 +81,15 @@
       "digestAlgorithm": "sha256",
       "timestampUrl": "",
       "nsis": {
+        "template": "installer/signet_installer.nsi",
         "installMode": "perMachine",
         "languages": ["English"],
         "displayLanguageSelector": false,
         "startMenuFolder": "Signet Word",
         "installerHooks": "installer/signet_word.nsh",
         "compression": "lzma",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
         "headerImage": "installer/banner.bmp",
         "sidebarImage": "installer/dialog.bmp"
       },

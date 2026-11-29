@@ -39,7 +39,8 @@ export const AccountSection: React.FC<AccountSectionProps> = ({
               onChange={(e) => onThemeChange(e.target.value as OfficeAppTheme)}
               className="w-full bg-input-bg border border-input-border rounded px-3 py-1.5 text-xs text-input-text focus:border-brand-primary focus:outline-none"
             >
-              <option value="colorful">Colorful (Word 365 Blue)</option>
+              <option value="colorful">Colorful Light (Word Blue)</option>
+              <option value="colorful-dark">Colorful Dark (Branded Dark)</option>
               <option value="dark">Dark (Office Black / Dark Gray)</option>
               <option value="light">White / Light</option>
               <option value="system">Use System Setting</option>

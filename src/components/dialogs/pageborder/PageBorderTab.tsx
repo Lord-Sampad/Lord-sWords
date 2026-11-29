@@ -1,5 +1,6 @@
 import React from 'react';
 import { Check, Settings, Sparkles } from 'lucide-react';
+import { CustomColorsSection } from '../../shared/CustomColorsSection';
 import {
   TopBorderIcon,
   BottomBorderIcon,
@@ -171,6 +172,12 @@ export const PageBorderTab: React.FC<PageBorderTabProps> = ({
               ))}
             </select>
           </div>
+          <CustomColorsSection
+            currentColor={color}
+            onSelectColor={(hex) => setColor(hex)}
+            editorTitle="Custom Border Color"
+            swatchClassName="w-5 h-5"
+          />
         </div>
 
         {/* Width Selector */}
