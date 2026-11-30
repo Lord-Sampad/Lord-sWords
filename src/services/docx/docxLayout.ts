@@ -231,6 +231,8 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
   const listCounters: number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
   let lastListType: 'bullet' | 'number' | null = null;
   let lastListId: string | null = null;
+  const seenImageIds = new Set<string>();
+  let layoutImageSeq = 0;
 
   for (let blockIdx = 0; blockIdx < doc.body.length; blockIdx++) {
     const block = doc.body[blockIdx];
@@ -363,6 +365,14 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
 
     if (block.type === 'image') {
       const img = block.data;
+      if (!img.id || seenImageIds.has(img.id)) {
+        let nextId = `img-${Date.now()}-${++layoutImageSeq}-${Math.random().toString(36).slice(2, 6)}`;
+        while (seenImageIds.has(nextId)) {
+          nextId = `img-${Date.now()}-${++layoutImageSeq}-${Math.random().toString(36).slice(2, 6)}`;
+        }
+        img.id = nextId;
+      }
+      seenImageIds.add(img.id);
       const displayW = Math.min(img.width_px, columnWidthPx);
       const displayH = (img.height_px * displayW) / (img.width_px || 1);
       const wrap = img.wrapMode || 'inline';

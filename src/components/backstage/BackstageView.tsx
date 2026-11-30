@@ -40,7 +40,6 @@ export const BackstageView: React.FC = () => {
     hasUnsavedChanges,
     appTheme,
     setAppTheme,
-    setExitConfirmOpen,
     showMessageBox,
   } = useDocumentStore();
 
@@ -121,22 +120,8 @@ export const BackstageView: React.FC = () => {
     }
   };
 
-  const handleClose = async (e?: React.MouseEvent) => {
+  const handleClose = (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    if (hasUnsavedChanges) {
-      setExitConfirmOpen(true);
-      return;
-    }
-    if (typeof window !== 'undefined' && Boolean((window as any).__TAURI_INTERNALS__)) {
-      try {
-        await getCurrentWindow().close();
-        return;
-      } catch (err) {
-        console.warn('Tauri close failed:', err);
-      }
-    }
-    window.close();
-    // shortcut: in standard browser sandbox without Tauri, window.close() may be blocked by browser security; closes backstage as fallback, when Tauri native window is used
     setBackstageOpen(false);
   };
 
@@ -291,7 +276,8 @@ export const BackstageView: React.FC = () => {
         <button
           onClick={handleClose}
           className="w-11.5 h-8 rounded-none flex items-center justify-center text-surface-text hover:text-white hover:bg-[#C42B1C] active:bg-[#B32719] transition-colors duration-75 cursor-pointer"
-          title="Close"
+          title="Close File page (Esc)"
+          aria-label="Close File page"
         >
           <svg className="w-2.5 h-2.5" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1" strokeLinecap="square">
             <line x1="0.5" y1="0.5" x2="9.5" y2="9.5" />
@@ -306,7 +292,7 @@ export const BackstageView: React.FC = () => {
         onClose={() => setBackstageOpen(false)}
         onSelectSection={(id) => setBackstageOpen(true, id)}
         onImmediateSave={handleImmediateSave}
-        onCloseDocument={() => setShowCloseModal(true)}
+        onCloseDocument={() => handleCloseDocument(false)}
       />
 
       {/* 2. MAIN CONTENT STAGE */}

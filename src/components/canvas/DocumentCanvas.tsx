@@ -1403,6 +1403,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       }
 
       // PASS 1: Backgrounds, containers, lines, borders, and images (Layer 1)
+      let skippedSelectedImageOverlay = false;
       for (const item of page.items) {
         if (item.type === 'Rect') {
           ctx.save();
@@ -1473,7 +1474,14 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
           ctx.restore();
         } else if (item.type === 'Image') {
           // While selected in ImageOverlay, let the overlay render the image live for 60fps resizing and dragging
-          if (imageOverlayRef.current && item.id === imageOverlayRef.current.id) {
+          if (
+            !skippedSelectedImageOverlay &&
+            imageOverlayRef.current &&
+            Boolean(imageOverlayRef.current.id) &&
+            item.id === imageOverlayRef.current.id &&
+            (imageOverlayRef.current.pageIndex === undefined || imageOverlayRef.current.pageIndex === page.page_index)
+          ) {
+            skippedSelectedImageOverlay = true;
             continue;
           }
           ctx.save();
@@ -3196,6 +3204,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
         clickY <= it.y + it.height
     );
     if (clickedImage) {
+      const prevOverlayPageIdx = imageOverlay?.pageIndex;
       setImageOverlay({
         id: clickedImage.id,
         pageIndex: pageIdx,
@@ -3226,6 +3235,10 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       requestAnimationFrame(() => {
         const c = canvasRefs.current[pageIdx];
         if (c && pages[pageIdx]) renderPageCanvas(pages[pageIdx], c);
+        if (prevOverlayPageIdx !== undefined && prevOverlayPageIdx !== pageIdx) {
+          const prevC = canvasRefs.current[prevOverlayPageIdx];
+          if (prevC && pages[prevOverlayPageIdx]) renderPageCanvas(pages[prevOverlayPageIdx], prevC);
+        }
       });
     } else if (imageOverlay) {
       const prevPageIdx = imageOverlay.pageIndex ?? 0;
@@ -3826,6 +3839,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     );
 
     if (clickedImage) {
+      const prevOverlayPageIdx = imageOverlay?.pageIndex;
       setImageOverlay({
         id: clickedImage.id,
         pageIndex: pageIdx,
@@ -3856,6 +3870,10 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       requestAnimationFrame(() => {
         const c = canvasRefs.current[pageIdx];
         if (c && pages[pageIdx]) renderPageCanvas(pages[pageIdx], c);
+        if (prevOverlayPageIdx !== undefined && prevOverlayPageIdx !== pageIdx) {
+          const prevC = canvasRefs.current[prevOverlayPageIdx];
+          if (prevC && pages[prevOverlayPageIdx]) renderPageCanvas(pages[prevOverlayPageIdx], prevC);
+        }
       });
 
       setContextMenu({
@@ -5438,10 +5456,35 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       const newCaret = TauriDocxService.getEngine().getCaretRect();
       setCaret(newCaret);
       syncContentFromPages(updated);
-      const imgBlock = TauriDocxService.getEngine().getImage();
-      const pageIdx = newCaret.page_index || 0;
-      const imgItem = updated[pageIdx]?.items.find((it): it is ({ type: 'Image' } & ImageItem) => it.type === 'Image' && it.id === imgBlock?.id) ||
-        updated.flatMap((p) => p.items).find((it): it is ({ type: 'Image' } & ImageItem) => it.type === 'Image');
+      const engine = TauriDocxService.getEngine();
+      const insertedBlock = engine.document?.body?.[engine.caret.block_idx];
+      const imgBlock = (insertedBlock?.type === 'image' ? insertedBlock.data : undefined) || engine.getImage();
+      let pageIdx = newCaret.page_index || 0;
+      let imgItem = updated[pageIdx]?.items.find(
+        (it): it is ({ type: 'Image' } & ImageItem) => it.type === 'Image' && it.id === imgBlock?.id
+      );
+      if (!imgItem && imgBlock?.id) {
+        for (let pi = 0; pi < updated.length; pi++) {
+          const match = updated[pi]?.items.find(
+            (it): it is ({ type: 'Image' } & ImageItem) => it.type === 'Image' && it.id === imgBlock.id
+          );
+          if (match) {
+            imgItem = match;
+            pageIdx = pi;
+            break;
+          }
+        }
+      }
+      if (!imgItem) {
+        for (let pi = updated.length - 1; pi >= 0; pi--) {
+          const imgs = updated[pi]?.items.filter((it): it is ({ type: 'Image' } & ImageItem) => it.type === 'Image') || [];
+          if (imgs.length > 0) {
+            imgItem = imgs[imgs.length - 1];
+            pageIdx = pi;
+            break;
+          }
+        }
+      }
       setImageOverlay({
         id: imgBlock?.id || imgItem?.id || `img-${Date.now()}`,
         pageIndex: pageIdx,

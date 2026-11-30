@@ -21,6 +21,22 @@ import {
 } from './docxFactory';
 import { DEFAULT_SMARTART_ITEMS } from '../../lib/graphicsGenerators';
 
+let htmlImageSeq = 0;
+
+function createUniqueImageId(usedIds: Set<string>, preferredId?: string | null): string {
+  const trimmed = preferredId?.trim();
+  if (trimmed && !usedIds.has(trimmed)) {
+    usedIds.add(trimmed);
+    return trimmed;
+  }
+  let candidate = `img-${Date.now()}-${++htmlImageSeq}-${Math.random().toString(36).slice(2, 6)}`;
+  while (usedIds.has(candidate)) {
+    candidate = `img-${Date.now()}-${++htmlImageSeq}-${Math.random().toString(36).slice(2, 6)}`;
+  }
+  usedIds.add(candidate);
+  return candidate;
+}
+
 function hasCls(el: any, cls: string): boolean {
   if (!el) return false;
   if (el.classList && typeof el.classList.contains === 'function') {
@@ -495,6 +511,7 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
   }
 
   doc.body = [];
+  const usedImageIds = new Set<string>();
 
   // Group top-level loose text nodes and inline elements into a paragraph element
   const blockTagNames = new Set([
@@ -902,7 +919,10 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
           });
           continue;
         } else {
-          const imgId = childImg.getAttribute('data-image-id') || el.getAttribute('data-image-id') || `img-${Date.now()}`;
+          const imgId = createUniqueImageId(
+            usedImageIds,
+            childImg.getAttribute('data-image-id') || el.getAttribute('data-image-id')
+          );
           doc.body.push({
             type: 'image',
             data: {
@@ -957,7 +977,7 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
           } catch {}
         }
 
-        const imgId = imgEl.getAttribute('data-image-id') || `img-${Date.now()}`;
+        const imgId = createUniqueImageId(usedImageIds, imgEl.getAttribute('data-image-id'));
         doc.body.push({
           type: 'image',
           data: {

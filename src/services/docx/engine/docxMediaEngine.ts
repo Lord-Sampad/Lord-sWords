@@ -18,6 +18,22 @@ import { buildSignatureLineHtml } from '../../../lib/signatureLine';
 import { DocxTableEngine } from './docxTableEngine';
 
 export class DocxMediaEngine extends DocxTableEngine {
+  private imageIdCounter = 0;
+
+  private generateUniqueImageId(): string {
+    const existing = new Set<string>();
+    for (const item of this.document.body) {
+      if (item.type === 'image' && item.data.id) {
+        existing.add(item.data.id);
+      }
+    }
+    let id = `img-${Date.now()}-${++this.imageIdCounter}-${Math.random().toString(36).slice(2, 6)}`;
+    while (existing.has(id)) {
+      id = `img-${Date.now()}-${++this.imageIdCounter}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+    return id;
+  }
+
   public getImage(id?: string): ImageBlock | undefined {
     if (id) {
       const b = this.document.body.find((item) => item.type === 'image' && item.data.id === id);
@@ -43,7 +59,7 @@ export class DocxMediaEngine extends DocxTableEngine {
     this.document.body.splice(this.caret.block_idx + 1, 0, {
       type: 'image',
       data: {
-        id: `img-${Date.now()}`,
+        id: this.generateUniqueImageId(),
         src,
         width_px: width,
         height_px: height,
