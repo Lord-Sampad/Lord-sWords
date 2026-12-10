@@ -21,9 +21,93 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
-import { TauriDocxService, IllustrationItem } from '../../../services/tauriDocxService';
-import { renderDocumentPage, printDocument, preloadPagesImages } from '../../../services/printService';
-import { PageSize, PageOrientation, PageMargins } from '../../../types/document';
+import { TauriDocxService, IllustrationItem, PageDisplayList } from '../../../services/tauriDocxService';
+import {
+  PageFilterMode,
+  parsePageRange,
+  printDocument,
+  preloadPagesImages,
+  renderDocumentPage,
+  validateCustomPageRange,
+} from '../../../services/printService';
+import { PageSize, PageOrientation } from '../../../types/document';
+
+const PreviewPageTile: React.FC<{
+  page: PageDisplayList;
+  width: number;
+  height: number;
+  pageNumberPosition?: 'left' | 'center' | 'right';
+  labelBadge?: string;
+}> = ({ page, width, height, pageNumberPosition = 'right', labelBadge }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    preloadPagesImages([page]).then(() => {
+      if (cancelled || !canvasRef.current) return;
+      renderDocumentPage(page, canvasRef.current, {
+        dpr: window.devicePixelRatio || 1,
+        fitParent: true,
+        isDarkCanvas: false,
+        isGridlinesVisible: false,
+        isSpellCheckEnabled: false,
+        isMergeFieldHighlighted: false,
+        skipOverlays: true,
+        skipSelection: true,
+        pageNumberPosition,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [page, pageNumberPosition]);
+
+  const illustrations = (page.items || []).filter(
+    (it): it is IllustrationItem => it.type === 'Illustration'
+  );
+  const scale = width / (page.width_px || 816);
+
+  return (
+    <div
+      data-testid={`print-preview-tile-${page.page_index + 1}`}
+      className="bg-white shadow-sm relative border border-slate-300 overflow-hidden shrink-0"
+      style={{ width: `${width}px`, height: `${height}px` }}
+    >
+      <canvas
+        ref={canvasRef}
+        style={{ width: '100%', height: '100%', display: 'block' }}
+        className="pointer-events-none"
+      />
+      {illustrations.map((ill) => (
+        <div
+          key={ill.id}
+          className="absolute pointer-events-none overflow-hidden flex items-center justify-center [&_.docx-smartart-container]:!w-full [&_.docx-smartart-container]:!h-full [&_.docx-smartart-container]:!max-w-full [&_.docx-chart-container]:!w-full [&_.docx-chart-container]:!h-full [&_.docx-chart-container]:!max-w-full [&_svg]:!w-full [&_svg]:!h-full"
+          style={{
+            left: `${ill.x * scale}px`,
+            top: `${ill.y * scale}px`,
+            width: `${ill.width * scale}px`,
+            height: `${ill.height * scale}px`,
+            transform:
+              [
+                ill.rotation ? `rotate(${ill.rotation}deg)` : '',
+                ill.flipH ? 'scaleX(-1)' : '',
+                ill.flipV ? 'scaleY(-1)' : '',
+              ]
+                .filter(Boolean)
+                .join(' ') || undefined,
+            zIndex: ill.zIndex ?? 10,
+          }}
+          dangerouslySetInnerHTML={{ __html: ill.html }}
+        />
+      ))}
+      {labelBadge && (
+        <span className="absolute bottom-1 right-1.5 px-1.5 py-0.2 rounded bg-slate-900/70 text-white text-[9px] font-mono pointer-events-none">
+          {labelBadge}
+        </span>
+      )}
+    </div>
+  );
+};
 
 interface PrintSectionProps {
   printCopies: number;
@@ -56,22 +140,20 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
 
   // Internal enhanced print states
   const [customRange, setCustomRange] = useState('');
+  const [pageFilter, setPageFilter] = useState<PageFilterMode>('all');
   const [printCollation, setPrintCollation] = useState<'collated' | 'uncollated'>('collated');
   const [pagesPerSheet, setPagesPerSheet] = useState<1 | 2 | 4 | 6>(1);
   const [colorMode, setColorMode] = useState<'color' | 'grayscale'>('color');
   const [printDuplex, setPrintDuplex] = useState<'one-sided' | 'both-sides'>('one-sided');
   const [includeComments, setIncludeComments] = useState(false);
 
-  // Preview stage state
-  const [previewPageIndex, setPreviewPageIndex] = useState(
-    Math.max(0, (storeCurrentPage || 1) - 1)
-  );
+  // Sheet-based preview state so 1-up, 2-up, 4-up, and 6-up render accurately
+  const [previewSheetIndex, setPreviewSheetIndex] = useState(0);
   const [previewZoom, setPreviewZoom] = useState(100);
   const [isPrinting, setIsPrinting] = useState(false);
   const [printSuccess, setPrintSuccess] = useState(false);
-  const [pageInputVal, setPageInputVal] = useState(String(previewPageIndex + 1));
+  const [pageInputVal, setPageInputVal] = useState('1');
 
-  const previewCanvasRef = useRef<HTMLCanvasElement>(null);
   const previewContainerRef = useRef<HTMLDivElement>(null);
 
   // Get current engine pages
@@ -79,109 +161,58 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
   const pages = engine.pages && engine.pages.length > 0 ? engine.pages : [];
   const totalPages = Math.max(1, pages.length);
 
-  // Sync page input when preview page index changes
-  useEffect(() => {
-    setPageInputVal(String(previewPageIndex + 1));
-  }, [previewPageIndex]);
-
-  // Keep previewPageIndex valid
-  useEffect(() => {
-    if (previewPageIndex >= totalPages) {
-      setPreviewPageIndex(Math.max(0, totalPages - 1));
-    }
-  }, [totalPages, previewPageIndex]);
-
   // Validate custom page range
   const customRangeValidation = useMemo(() => {
-    if (printPageRange !== 'custom' || !customRange.trim()) {
-      return { isValid: true, pagesCount: totalPages, warning: null };
+    if (printPageRange !== 'custom') {
+      return { isValid: true, indices: [] as number[], outOfBounds: [] as number[], warning: null };
     }
-
-    const parts = customRange.split(',').map((p) => p.trim()).filter(Boolean);
-    const selected = new Set<number>();
-    let outOfBounds: number[] = [];
-
-    for (const part of parts) {
-      if (part.includes('-')) {
-        const [startStr, endStr] = part.split('-').map((s) => s.trim());
-        const start = parseInt(startStr, 10);
-        const end = parseInt(endStr, 10);
-        if (!isNaN(start) && !isNaN(end) && start <= end) {
-          for (let p = start; p <= end; p++) {
-            if (p >= 1 && p <= totalPages) {
-              selected.add(p);
-            } else {
-              outOfBounds.push(p);
-            }
-          }
-        }
-      } else {
-        const p = parseInt(part, 10);
-        if (!isNaN(p)) {
-          if (p >= 1 && p <= totalPages) {
-            selected.add(p);
-          } else {
-            outOfBounds.push(p);
-          }
-        }
-      }
-    }
-
-    if (selected.size === 0) {
-      return {
-        isValid: false,
-        pagesCount: 0,
-        warning: 'Please enter valid page numbers or ranges (e.g. 1-2, 4)',
-      };
-    }
-
-    if (outOfBounds.length > 0) {
-      return {
-        isValid: true,
-        pagesCount: selected.size,
-        warning: `Page ${outOfBounds.slice(0, 3).join(', ')}${outOfBounds.length > 3 ? '...' : ''} exceeds total pages (${totalPages}).`,
-      };
-    }
-
-    return { isValid: true, pagesCount: selected.size, warning: null };
+    return validateCustomPageRange(customRange, totalPages);
   }, [printPageRange, customRange, totalPages]);
 
-  // Render the selected page onto the preview canvas
+  const selectedPageIndices = useMemo(() => {
+    if (printPageRange === 'custom' && customRange.trim() && !customRangeValidation.isValid) {
+      return [];
+    }
+    const anchorPage = Math.max(1, Math.min(totalPages, storeCurrentPage || 1));
+    return parsePageRange(
+      (printPageRange as any) || 'all',
+      customRange,
+      totalPages,
+      anchorPage,
+      pageFilter,
+      true
+    );
+  }, [printPageRange, customRange, customRangeValidation.isValid, totalPages, storeCurrentPage, pageFilter]);
+
+  const previewSheets = useMemo(() => {
+    const sheets: number[][] = [];
+    if (selectedPageIndices.length === 0) return sheets;
+    const perSheet = pagesPerSheet || 1;
+    for (let i = 0; i < selectedPageIndices.length; i += perSheet) {
+      sheets.push(selectedPageIndices.slice(i, i + perSheet));
+    }
+    return sheets;
+  }, [selectedPageIndices, pagesPerSheet]);
+
+  const totalSheets = Math.max(1, previewSheets.length);
+
   useEffect(() => {
-    let isCancelled = false;
-    const pageToDraw = pages[previewPageIndex] || pages[0];
-    if (!pageToDraw) return;
+    if (previewSheetIndex >= totalSheets) {
+      setPreviewSheetIndex(Math.max(0, totalSheets - 1));
+    }
+  }, [totalSheets, previewSheetIndex]);
 
-    preloadPagesImages([pageToDraw]).then(() => {
-      if (isCancelled) return;
-      const canvas = previewCanvasRef.current;
-      if (canvas) {
-        renderDocumentPage(pageToDraw, canvas, {
-          dpr: window.devicePixelRatio || 1,
-          fitParent: true,
-          isDarkCanvas: false,
-          isGridlinesVisible: false,
-          isSpellCheckEnabled: false,
-          isMergeFieldHighlighted: false,
-          skipOverlays: true,
-          skipSelection: true,
-          pageNumberPosition: metadata.pageNumberPosition || 'right',
-        });
-      }
-    });
+  useEffect(() => {
+    setPageInputVal(String(previewSheetIndex + 1));
+  }, [previewSheetIndex]);
 
-    return () => {
-      isCancelled = true;
-    };
-  }, [previewPageIndex, pages, metadata.orientation, metadata.pageSize, metadata.pageNumberPosition]);
-
-  const activePage = pages[previewPageIndex] || pages[0];
-  const illustrations = (activePage?.items || []).filter(
-    (it): it is IllustrationItem => it.type === 'Illustration'
-  );
+  const activeSheetPageIndices = previewSheets[previewSheetIndex] || [];
+  const primaryPageIdx = activeSheetPageIndices[0] ?? 0;
+  const activePage = pages[primaryPageIdx] || pages[0];
+  const hasEmptyFilteredOutput = selectedPageIndices.length === 0;
 
   const handlePrintClick = async () => {
-    if (isPrinting) return;
+    if (isPrinting || hasEmptyFilteredOutput || !customRangeValidation.isValid) return;
     setIsPrinting(true);
     try {
       await printDocument({
@@ -190,7 +221,8 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
         orientation: metadata.orientation || 'portrait',
         pageRange: (printPageRange as any) || 'all',
         customRange,
-        currentPage: previewPageIndex + 1,
+        pageFilter,
+        currentPage: primaryPageIdx + 1,
         copies: printCopies,
         pageNumberPosition: metadata.pageNumberPosition || 'right',
         collation: printCollation,
@@ -210,10 +242,10 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
 
   const handlePageInputSubmit = () => {
     const val = parseInt(pageInputVal, 10);
-    if (!isNaN(val) && val >= 1 && val <= totalPages) {
-      setPreviewPageIndex(val - 1);
+    if (!isNaN(val) && val >= 1 && val <= totalSheets) {
+      setPreviewSheetIndex(val - 1);
     } else {
-      setPageInputVal(String(previewPageIndex + 1));
+      setPageInputVal(String(previewSheetIndex + 1));
     }
   };
 
@@ -287,12 +319,14 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
           {/* Top Action Card: Big Print Button & Copies Stepper */}
           <div className="flex items-center gap-4 p-4 bg-backstage-card-bg border border-backstage-border rounded-xl shadow-xs">
             <button
+              type="button"
+              data-testid="print-execute-btn"
               onClick={handlePrintClick}
-              disabled={isPrinting || !customRangeValidation.isValid}
+              disabled={isPrinting || !customRangeValidation.isValid || hasEmptyFilteredOutput}
               className={`flex flex-col items-center justify-center w-24 h-20 rounded-lg shadow-md transition cursor-pointer group shrink-0 ${
                 printSuccess
                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                  : !customRangeValidation.isValid
+                  : !customRangeValidation.isValid || hasEmptyFilteredOutput
                   ? 'bg-surface-border text-surface-text-muted cursor-not-allowed opacity-60'
                   : 'bg-brand-primary hover:bg-brand-primary-hover text-white active:scale-[0.98]'
               }`}
@@ -351,11 +385,9 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
                 onChange={(e) => setSelectedPrinter(e.target.value)}
                 className="w-full bg-input-bg border border-input-border rounded-lg px-3 py-2 text-xs text-input-text outline-none focus:border-brand-primary cursor-pointer transition shadow-xs"
               >
-                <option value="Microsoft Print to PDF">Microsoft Print to PDF</option>
-                <option value="Save as PDF">Save as PDF (Vector Export)</option>
+                <option value="Save as PDF">Save as PDF</option>
                 <option value="System Default Printer">System Default Printer</option>
-                <option value="OneNote Desktop">OneNote Desktop</option>
-                <option value="Direct High-DPI Output">Direct High-DPI Virtual Output</option>
+                <option value="High-DPI Output">High-DPI Print Output</option>
               </select>
             </div>
             <p className="text-[10px] text-surface-text-muted flex items-center gap-1">
@@ -373,26 +405,55 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
               </h3>
             </div>
 
-            {/* Page Range Selector */}
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-medium text-surface-text-muted block">Page Range</label>
-              <select
-                value={printPageRange}
-                onChange={(e) => setPrintPageRange(e.target.value)}
-                className="w-full bg-input-bg border border-input-border rounded px-2.5 py-1.5 text-xs text-input-text cursor-pointer outline-none focus:border-brand-primary"
-              >
-                <option value="all">Print All Pages ({totalPages} {totalPages === 1 ? 'page' : 'pages'})</option>
-                <option value="current">Print Current Page (Page {previewPageIndex + 1})</option>
-                <option value="custom">Custom Range...</option>
-              </select>
+            {/* Page Range & Odd/Even Selector */}
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-surface-text-muted block">Page Range</label>
+                  <select
+                    data-testid="print-range-select"
+                    value={printPageRange}
+                    onChange={(e) => {
+                      setPrintPageRange(e.target.value);
+                      setPreviewSheetIndex(0);
+                    }}
+                    className="w-full bg-input-bg border border-input-border rounded px-2 py-1.5 text-xs text-input-text cursor-pointer outline-none focus:border-brand-primary"
+                  >
+                    <option value="all">All Pages ({totalPages})</option>
+                    <option value="current">Current Page ({primaryPageIdx + 1})</option>
+                    <option value="custom">Custom Range...</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-surface-text-muted block">Odd / Even Pages</label>
+                  <select
+                    data-testid="print-odd-even-select"
+                    value={pageFilter}
+                    onChange={(e) => {
+                      setPageFilter(e.target.value as PageFilterMode);
+                      setPreviewSheetIndex(0);
+                    }}
+                    className="w-full bg-input-bg border border-input-border rounded px-2 py-1.5 text-xs text-input-text cursor-pointer outline-none focus:border-brand-primary"
+                  >
+                    <option value="all">All in Selection</option>
+                    <option value="odd">Odd Pages Only (1, 3...)</option>
+                    <option value="even">Even Pages Only (2, 4...)</option>
+                  </select>
+                </div>
+              </div>
 
               {printPageRange === 'custom' && (
-                <div className="mt-2 space-y-1.5 bg-surface-secondary/60 p-2.5 rounded-lg border border-surface-border animate-in fade-in duration-150">
+                <div className="space-y-1.5 bg-surface-secondary/60 p-2.5 rounded-lg border border-surface-border animate-in fade-in duration-150">
                   <input
                     type="text"
+                    data-testid="print-custom-range-input"
                     value={customRange}
-                    onChange={(e) => setCustomRange(e.target.value)}
-                    placeholder="e.g. 1-3, 5"
+                    onChange={(e) => {
+                      setCustomRange(e.target.value);
+                      setPreviewSheetIndex(0);
+                    }}
+                    placeholder="e.g. 1-3, 6"
                     className="w-full bg-input-bg border border-input-border rounded px-2.5 py-1.5 text-xs text-input-text outline-none focus:border-brand-primary font-mono"
                   />
                   {customRangeValidation.warning ? (
@@ -402,10 +463,20 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
                     </p>
                   ) : (
                     <p className="text-[10px] text-surface-text-muted">
-                      Type page numbers and/or page ranges separated by commas (e.g. 1, 3, 5-12).
+                      Ranges and pages separated by commas (e.g. <code>1-3, 6</code>).
                     </p>
                   )}
                 </div>
+              )}
+
+              {hasEmptyFilteredOutput && (
+                <p
+                  data-testid="print-empty-range-warning"
+                  className="text-[10.5px] text-amber-600 dark:text-amber-400 flex items-center gap-1 font-medium"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>No document pages match the current range and odd/even filter.</span>
+                </p>
               )}
             </div>
 
@@ -580,8 +651,12 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
               <div className="space-y-1.5">
                 <label className="text-[11px] font-medium text-surface-text-muted block">Pages Per Sheet</label>
                 <select
+                  data-testid="print-pages-per-sheet-select"
                   value={pagesPerSheet}
-                  onChange={(e) => setPagesPerSheet(parseInt(e.target.value) as any)}
+                  onChange={(e) => {
+                    setPagesPerSheet(parseInt(e.target.value, 10) as any);
+                    setPreviewSheetIndex(0);
+                  }}
                   className="w-full bg-input-bg border border-input-border rounded px-2.5 py-1.5 text-xs text-input-text cursor-pointer outline-none focus:border-brand-primary"
                 >
                   <option value={1}>1 Page Per Sheet</option>
@@ -626,20 +701,41 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
         {/* Right Column: Live Interactive Print Preview Stage (7 cols) */}
         <div
           ref={previewContainerRef}
+          data-testid="print-preview-stage"
           className="lg:col-span-7 bg-surface-secondary/70 p-6 rounded-xl border border-surface-border flex flex-col items-center justify-between min-h-[580px] shadow-inner"
         >
           {/* Header Status Bar */}
-          <div className="flex items-center justify-between w-full mb-3 text-xs text-surface-text-muted border-b border-surface-border/60 pb-2.5">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full mb-3 text-xs text-surface-text-muted border-b border-surface-border/60 pb-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold uppercase tracking-wider text-[11px] text-surface-text">
                 Print Preview
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-surface-primary border border-surface-border text-[10px] font-mono">
-                Page {previewPageIndex + 1} of {totalPages}
+              <span
+                data-testid="print-preview-sheet-badge"
+                className="px-2 py-0.5 rounded-full bg-surface-primary border border-surface-border text-[10px] font-mono"
+              >
+                {hasEmptyFilteredOutput
+                  ? '0 sheets'
+                  : pagesPerSheet === 1
+                  ? `Page ${primaryPageIdx + 1} (${previewSheetIndex + 1}/${totalSheets} selected)`
+                  : `Sheet ${previewSheetIndex + 1} of ${totalSheets} · Pages ${activeSheetPageIndices
+                      .map((p) => p + 1)
+                      .join(', ')}`}
               </span>
               {pagesPerSheet > 1 && (
-                <span className="px-2 py-0.5 rounded bg-brand-primary/10 text-brand-primary border border-brand-primary/20 text-[10px] font-semibold">
+                <span
+                  data-testid="print-preview-nup-badge"
+                  className="px-2 py-0.5 rounded bg-brand-primary/10 text-brand-primary border border-brand-primary/20 text-[10px] font-semibold"
+                >
                   {pagesPerSheet}-Up Layout
+                </span>
+              )}
+              {pageFilter !== 'all' && (
+                <span
+                  data-testid="print-preview-filter-badge"
+                  className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25 text-[10px] font-semibold uppercase"
+                >
+                  {pageFilter} pages
                 </span>
               )}
             </div>
@@ -656,85 +752,141 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
             </div>
           </div>
 
-          {/* Interactive Document Page Canvas Stage */}
-          <div className="flex-1 flex items-center justify-center w-full py-4 overflow-auto min-h-[440px]">
-            <div
-              className="bg-white shadow-2xl rounded-xs relative border border-slate-300 transition-all duration-150 overflow-hidden shrink-0"
-              style={{
-                width: `${scaledWidth}px`,
-                height: `${scaledHeight}px`,
-                filter: colorMode === 'grayscale' ? 'grayscale(100%) contrast(105%)' : undefined,
-              }}
-            >
-              {/* Scaled High-DPI Page Canvas */}
-              <canvas
-                ref={previewCanvasRef}
-                style={{ width: '100%', height: '100%', display: 'block' }}
-                className="pointer-events-none"
-              />
-
-              {/* Layered Illustrations (SmartArt, Charts, SVG equations) */}
-              {illustrations.map((ill) => {
-                const scale = scaledWidth / pageWidth;
-                return (
-                  <div
-                    key={ill.id}
-                    className="absolute pointer-events-none overflow-hidden flex items-center justify-center [&_.docx-smartart-container]:!w-full [&_.docx-smartart-container]:!h-full [&_.docx-smartart-container]:!max-w-full [&_.docx-chart-container]:!w-full [&_.docx-chart-container]:!h-full [&_.docx-chart-container]:!max-w-full [&_svg]:!w-full [&_svg]:!h-full"
-                    style={{
-                      left: `${ill.x * scale}px`,
-                      top: `${ill.y * scale}px`,
-                      width: `${ill.width * scale}px`,
-                      height: `${ill.height * scale}px`,
-                      transform: [
-                        ill.rotation ? `rotate(${ill.rotation}deg)` : '',
-                        ill.flipH ? 'scaleX(-1)' : '',
-                        ill.flipV ? 'scaleY(-1)' : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' ') || undefined,
-                      zIndex: ill.zIndex ?? 10,
-                    }}
-                    dangerouslySetInnerHTML={{ __html: ill.html }}
-                  />
-                );
-              })}
-            </div>
+          {/* Interactive Document Page / N-Up Sheet Stage */}
+          <div className="flex-1 flex items-center justify-center w-full py-4 overflow-auto min-h-[430px]">
+            {hasEmptyFilteredOutput ? (
+              <div className="text-center text-xs text-surface-text-muted space-y-1.5">
+                <FileText className="w-8 h-8 mx-auto opacity-30" />
+                <p className="font-medium text-surface-text">No pages selected to preview</p>
+                <p className="text-[11px]">Adjust your page range or odd/even filter.</p>
+              </div>
+            ) : pagesPerSheet === 1 && activePage ? (
+              <div
+                className="shadow-2xl rounded-xs transition-all duration-150"
+                style={{
+                  filter: colorMode === 'grayscale' ? 'grayscale(100%) contrast(105%)' : undefined,
+                }}
+              >
+                <PreviewPageTile
+                  page={activePage}
+                  width={scaledWidth}
+                  height={scaledHeight}
+                  pageNumberPosition={metadata.pageNumberPosition || 'right'}
+                />
+              </div>
+            ) : (
+              /* 2-Up / 4-Up / 6-Up Outer Sheet Paper */
+              <div
+                data-testid={`print-preview-nup-sheet-${pagesPerSheet}`}
+                className="bg-white shadow-2xl rounded-xs border border-slate-300 p-3 grid gap-2.5 items-center justify-items-center transition-all duration-150"
+                style={{
+                  width: `${Math.round((isLandscape ? 520 : 420) * zoomScale)}px`,
+                  height: `${Math.round((isLandscape ? 380 : 490) * zoomScale)}px`,
+                  gridTemplateColumns:
+                    pagesPerSheet === 2
+                      ? isLandscape
+                        ? '1fr 1fr'
+                        : '1fr'
+                      : pagesPerSheet === 6
+                      ? '1fr 1fr 1fr'
+                      : '1fr 1fr',
+                  gridTemplateRows:
+                    pagesPerSheet === 2
+                      ? isLandscape
+                        ? '1fr'
+                        : '1fr 1fr'
+                      : '1fr 1fr',
+                  filter: colorMode === 'grayscale' ? 'grayscale(100%) contrast(105%)' : undefined,
+                }}
+              >
+                {activeSheetPageIndices.map((pIdx) => {
+                  const pObj = pages[pIdx];
+                  if (!pObj) return null;
+                  const sheetW = (isLandscape ? 520 : 420) * zoomScale;
+                  const sheetH = (isLandscape ? 380 : 490) * zoomScale;
+                  const cols = pagesPerSheet === 2 ? (isLandscape ? 2 : 1) : pagesPerSheet === 6 ? 3 : 2;
+                  const rows = pagesPerSheet === 2 ? (isLandscape ? 1 : 2) : 2;
+                  const cellW = (sheetW - 36) / cols;
+                  const cellH = (sheetH - 36) / rows;
+                  const tileAspect = (pObj.width_px || 816) / (pObj.height_px || 1056);
+                  let tileW = cellW;
+                  let tileH = tileW / tileAspect;
+                  if (tileH > cellH) {
+                    tileH = cellH;
+                    tileW = tileH * tileAspect;
+                  }
+                  return (
+                    <PreviewPageTile
+                      key={`nup-${previewSheetIndex}-${pIdx}`}
+                      page={pObj}
+                      width={Math.max(40, Math.round(tileW))}
+                      height={Math.max(40, Math.round(tileH))}
+                      pageNumberPosition={metadata.pageNumberPosition || 'right'}
+                      labelBadge={`P.${pIdx + 1}`}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
 
+          {/* Interactive Sheet / Page Strip for Quick Jumping */}
+          {previewSheets.length > 1 && (
+            <div className="w-full flex items-center gap-1.5 overflow-x-auto pb-2 pt-1 justify-center">
+              {previewSheets.map((sheetPages, sIdx) => (
+                <button
+                  key={`sheet-pill-${sIdx}`}
+                  type="button"
+                  data-testid={`print-sheet-pill-${sIdx + 1}`}
+                  onClick={() => setPreviewSheetIndex(sIdx)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-mono border shrink-0 transition cursor-pointer ${
+                    previewSheetIndex === sIdx
+                      ? 'bg-brand-primary text-white border-brand-primary font-semibold'
+                      : 'bg-surface-primary text-surface-text-muted border-surface-border hover:text-surface-text'
+                  }`}
+                >
+                  {pagesPerSheet === 1
+                    ? `P.${sheetPages[0] + 1}`
+                    : `S${sIdx + 1} (${sheetPages.map((p) => p + 1).join(',')})`}
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Bottom Navigation & Zoom Bar */}
-          <div className="flex flex-wrap items-center justify-between w-full pt-4 border-t border-surface-border text-xs gap-3">
-            {/* Multi-Page Navigation with Quick Stepper & Jump-To Input */}
+          <div className="flex flex-wrap items-center justify-between w-full pt-3 border-t border-surface-border text-xs gap-3">
+            {/* Multi-Page/Sheet Navigation with Quick Stepper & Jump-To Input */}
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setPreviewPageIndex(0)}
-                disabled={previewPageIndex <= 0}
+                onClick={() => setPreviewSheetIndex(0)}
+                disabled={previewSheetIndex <= 0}
                 className={`p-1.5 rounded transition cursor-pointer border border-surface-border ${
-                  previewPageIndex <= 0
+                  previewSheetIndex <= 0
                     ? 'opacity-30 cursor-not-allowed text-surface-text-muted'
                     : 'hover:bg-surface-hover text-surface-text'
                 }`}
-                title="First Page"
+                title="First"
               >
                 <ChevronsLeft className="w-3.5 h-3.5" />
               </button>
 
               <button
                 type="button"
-                onClick={() => setPreviewPageIndex((p) => Math.max(0, p - 1))}
-                disabled={previewPageIndex <= 0}
+                onClick={() => setPreviewSheetIndex((p) => Math.max(0, p - 1))}
+                disabled={previewSheetIndex <= 0}
                 className={`p-1.5 rounded transition cursor-pointer border border-surface-border ${
-                  previewPageIndex <= 0
+                  previewSheetIndex <= 0
                     ? 'opacity-30 cursor-not-allowed text-surface-text-muted'
                     : 'hover:bg-surface-hover text-surface-text'
                 }`}
-                title="Previous Page"
+                title="Previous"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
 
               <div className="flex items-center gap-1 px-1 font-mono text-xs text-surface-text">
-                <span>Page</span>
+                <span>{pagesPerSheet > 1 ? 'Sheet' : 'Item'}</span>
                 <input
                   type="text"
                   value={pageInputVal}
@@ -743,33 +895,33 @@ export const PrintSection: React.FC<PrintSectionProps> = ({
                   onKeyDown={(e) => e.key === 'Enter' && handlePageInputSubmit()}
                   className="w-10 text-center bg-input-bg border border-input-border rounded py-0.5 text-xs text-input-text font-semibold outline-none focus:border-brand-primary"
                 />
-                <span>of {totalPages}</span>
+                <span>of {totalSheets}</span>
               </div>
 
               <button
                 type="button"
-                onClick={() => setPreviewPageIndex((p) => Math.min(totalPages - 1, p + 1))}
-                disabled={previewPageIndex >= totalPages - 1}
+                onClick={() => setPreviewSheetIndex((p) => Math.min(totalSheets - 1, p + 1))}
+                disabled={previewSheetIndex >= totalSheets - 1}
                 className={`p-1.5 rounded transition cursor-pointer border border-surface-border ${
-                  previewPageIndex >= totalPages - 1
+                  previewSheetIndex >= totalSheets - 1
                     ? 'opacity-30 cursor-not-allowed text-surface-text-muted'
                     : 'hover:bg-surface-hover text-surface-text'
                 }`}
-                title="Next Page"
+                title="Next"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
 
               <button
                 type="button"
-                onClick={() => setPreviewPageIndex(totalPages - 1)}
-                disabled={previewPageIndex >= totalPages - 1}
+                onClick={() => setPreviewSheetIndex(totalSheets - 1)}
+                disabled={previewSheetIndex >= totalSheets - 1}
                 className={`p-1.5 rounded transition cursor-pointer border border-surface-border ${
-                  previewPageIndex >= totalPages - 1
+                  previewSheetIndex >= totalSheets - 1
                     ? 'opacity-30 cursor-not-allowed text-surface-text-muted'
                     : 'hover:bg-surface-hover text-surface-text'
                 }`}
-                title="Last Page"
+                title="Last"
               >
                 <ChevronsRight className="w-3.5 h-3.5" />
               </button>

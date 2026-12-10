@@ -23,6 +23,7 @@ export interface AiPendingDiff {
 
 export interface DocumentCanvasHandle {
   executeCommand: (command: string, value?: string) => void;
+  executeShortcutCommand?: (commandId: string) => Promise<boolean> | boolean;
   insertHtml: (html: string) => void;
   replaceSelection?: (html: string) => void;
   insertAiOutput?: (html: string, mode?: 'insert' | 'replace') => void;

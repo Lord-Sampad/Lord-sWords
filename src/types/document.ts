@@ -10,6 +10,8 @@ export type RibbonTab =
   | 'review'
   | 'view'
   | 'copilot'
+  | 'plugin_curly_templates'
+  | 'plugin_bangla_typing'
   | 'table_design'
   | 'smartart_design'
   | 'chart_design'
@@ -91,6 +93,7 @@ export type BackstageSection =
   | 'export'
   | 'close'
   | 'account'
+  | 'plugins'
   | 'options'
   | 'desktop';
 
@@ -351,6 +354,27 @@ export interface DrawnStroke {
   opacity?: number;
   points: DrawnStrokePoint[];
   pageIndex: number;
+}
+
+export interface CommentReply {
+  id: string;
+  author: string;
+  text: string;
+  timestamp: string;
+}
+
+export interface DocumentComment {
+  id: string;
+  anchor: string;
+  text: string;
+  author: string;
+  timestamp: string;
+  replies: CommentReply[];
+  resolved: boolean;
+  date?: string;
+  pageIndex?: number;
+  x?: number;
+  y?: number;
 }
 
 

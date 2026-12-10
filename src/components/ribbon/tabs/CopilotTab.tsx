@@ -503,7 +503,7 @@ export const CopilotTab: React.FC<CopilotTabProps> = React.memo(({
           <button
             onClick={handleLockedClick}
             className="px-3 py-1 bg-brand-primary hover:bg-brand-primary-hover text-white text-[11px] font-semibold rounded-lg shadow-2xs transition cursor-pointer flex items-center gap-1.5 shrink-0"
-            title="Open File > Options > Copilot & AI (BYOK)"
+            title="Open File > Options > Copilot & AI"
           >
             <Key className="w-3.5 h-3.5" />
             <span>Setup Key</span>
@@ -552,7 +552,7 @@ export const CopilotTab: React.FC<CopilotTabProps> = React.memo(({
                   ? 'bg-brand-primary/10 border-brand-primary text-brand-primary font-semibold hover:border-brand-primary cursor-pointer'
                   : 'border-transparent hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 cursor-pointer'
               }`}
-              title={!isConfigured ? 'Copilot Locked: Configure key in File > Options' : 'Toggle Microsoft Copilot right-aligned side drawer'}
+              title={!isConfigured ? 'Copilot Locked: Configure key in File > Options' : 'Toggle Copilot assistant drawer'}
             >
               <div className="relative">
                 <Sparkles className="w-5 h-5 text-amber-500 animate-pulse" />

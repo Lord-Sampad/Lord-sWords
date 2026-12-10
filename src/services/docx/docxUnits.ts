@@ -114,7 +114,7 @@ export function measureText(
   }
   if (!measureCtx) return text.length * 8;
 
-  const fullFont = `${boldStr}${italicStr}${fontSizePx}px "${cleanFamily}", Calibri, "Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", "Cambria Math", "Segoe UI", sans-serif`;
+  const fullFont = `${boldStr}${italicStr}${fontSizePx}px "${cleanFamily}", Calibri, "Noto Sans Bengali", "Nirmala UI", "Vrinda", "Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", "Cambria Math", "Segoe UI", sans-serif`;
   if (currentFontString !== fullFont) {
     measureCtx.font = fullFont;
     currentFontString = fullFont;

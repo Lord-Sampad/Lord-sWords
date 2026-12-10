@@ -1,0 +1,13 @@
+{
+  "id": "dict-zh-cn",
+  "name": "Simplified Chinese Proofing Lexicon",
+  "version": "1.0.0",
+  "author": "fxsjy / Jieba & CC-CEDICT IPA",
+  "description": "Open-source 349k+ word Jieba & CC-CEDICT Simplified Chinese lexicon for 简体中文 proofing.",
+  "category": "Proofing & Dictionaries",
+  "entry": "plugin.js",
+  "defaultSettings": {
+    "languageCode": "zh-CN"
+  },
+  "settingsSchema": []
+}

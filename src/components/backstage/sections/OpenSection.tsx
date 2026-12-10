@@ -1,6 +1,7 @@
 import React from 'react';
-import { FolderOpen, FileText, Trash2, Clock } from 'lucide-react';
+import { FolderOpen, Trash2, Clock } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { DocxFileIcon } from '../../icons/DocxFileIcon';
 
 interface OpenSectionProps {
   onOpenFileClick: () => void;
@@ -36,7 +37,7 @@ export const OpenSection: React.FC<OpenSectionProps> = ({
             Open from This Device
           </h3>
           <p className="text-xs text-surface-text-muted">
-            Open any Word (.docx), OpenDocument (.odt), Text (.txt), or HTML file. 100% processed offline on device.
+            Open any .docx, OpenDocument (.odt), Text (.txt), or HTML file from your computer.
           </p>
         </div>
         <button
@@ -87,7 +88,7 @@ export const OpenSection: React.FC<OpenSectionProps> = ({
               >
                 <div className="flex items-center gap-3.5 min-w-0 flex-1 mr-3">
                   <div className="w-9 h-9 rounded bg-brand-primary/10 border border-brand-primary/20 flex items-center justify-center shrink-0 group-hover:bg-brand-primary/20 transition">
-                    <FileText className="w-5 h-5 text-brand-primary" />
+                    <DocxFileIcon className="w-5 h-5 shrink-0" active />
                   </div>
                   <div className="min-w-0 flex-1">
                     <h4 className="font-semibold text-xs text-surface-text group-hover:text-brand-primary transition truncate">

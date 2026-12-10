@@ -37,6 +37,7 @@ import {
   Pin,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { usePluginStore } from '../../../store/pluginStore';
 import { useShallow } from 'zustand/react/shallow';
 import { GoldClipboardIcon, EncryptLockIcon, ProtectDocIcon } from '../../icons';
 import { CustomColorsSection } from '../../shared/CustomColorsSection';
@@ -173,6 +174,9 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
   const showSelectMenu = activeMenu === 'select';
 
 
+  const banglaRuntime = usePluginStore((s) => s.getBanglaRuntime());
+  const banglaFontNames = banglaRuntime?.BANGLA_FONTS?.map((f) => f.name) || [];
+
   const fontFamilies = [
     'Aptos (Body)',
     'Calibri',
@@ -184,6 +188,7 @@ export const HomeTab: React.FC<HomeTabProps> = React.memo(({
     'JetBrains Mono',
     'Courier New',
     'Trebuchet MS',
+    ...banglaFontNames,
   ];
 
   const fontSizes = [

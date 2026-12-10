@@ -119,13 +119,10 @@ export const CopilotSettingsDialog: React.FC = () => {
             </div>
             <div>
               <h2 className="text-sm font-semibold text-dialog-text tracking-wide flex items-center gap-2">
-                Copilot AI Configuration
-                <span className="text-[10px] font-medium bg-brand-primary/10 text-brand-primary px-2 py-0.5 rounded-full">
-                  BYOK
-                </span>
+                Copilot AI Settings
               </h2>
               <p className="text-xs text-dialog-text-muted mt-0.5">
-                Bring Your Own Key for private, unrestricted AI document assistance
+                Connect your API key or local endpoint for writing assistance
               </p>
             </div>
           </div>

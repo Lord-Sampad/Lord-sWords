@@ -20,7 +20,7 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
   {
     id: 'blank',
     name: 'Blank Document',
-    description: 'Start from a clean slate with standard Microsoft Word margins and default Calibri typography.',
+    description: 'Start from a clean slate with standard margins and Calibri typography.',
     category: 'Basic',
     badge: 'Standard',
     accentColor: '#185ABD',

@@ -948,7 +948,7 @@ export const MailMergeRecipientsDialog: React.FC = () => {
               type="button"
               onClick={handleLoadStandardColumns}
               className="flex items-center gap-1 text-slate-600 dark:text-slate-300 hover:text-brand-primary dark:hover:text-blue-400 cursor-pointer font-medium"
-              title="Load standard Microsoft Word address list columns"
+              title="Load standard address list columns"
             >
               <Settings2 className="w-3 h-3 text-[#185ABD]" />
               <span>Standard Columns</span>

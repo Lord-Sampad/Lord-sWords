@@ -1,0 +1,13 @@
+{
+  "id": "dict-bn",
+  "name": "Bangla (Bengali) Dictionary",
+  "version": "1.0.0",
+  "author": "LibreOffice / Ankur bn_BD",
+  "description": "Open-source LibreOffice Ankur UTF-8 Hunspell dictionary for Bangla (বাংলা).",
+  "category": "Proofing & Dictionaries",
+  "entry": "plugin.js",
+  "defaultSettings": {
+    "languageCode": "bn-BD"
+  },
+  "settingsSchema": []
+}

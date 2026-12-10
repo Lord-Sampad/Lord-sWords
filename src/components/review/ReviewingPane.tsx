@@ -86,21 +86,13 @@ export const ReviewingPane: React.FC = () => {
   };
 
   const handleDeleteComment = (commentId: string) => {
-    TauriDocxService.deleteComment(commentId, activeTabId);
+    useDocumentStore.getState().deleteComment(commentId);
     refreshComments();
-    if (activeCommentId === commentId) {
-      setActiveCommentId(null);
-    }
-    window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
-    window.dispatchEvent(new CustomEvent('review-comments-updated'));
   };
 
   const handleDeleteAllComments = () => {
-    TauriDocxService.deleteAllComments(activeTabId);
+    useDocumentStore.getState().deleteAllComments();
     refreshComments();
-    setActiveCommentId(null);
-    window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
-    window.dispatchEvent(new CustomEvent('review-comments-updated'));
   };
 
   return (

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Type, Check, Plus } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
+import { usePluginStore } from '../../store/pluginStore';
 import { CustomColorsSection } from '../shared/CustomColorsSection';
 
 interface FontDialogProps {
@@ -17,6 +18,7 @@ interface FontDialogProps {
 
 export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) => {
   const { isFontDialogOpen, setFontDialogOpen, activeFormatting, openCustomColorEditor } = useDocumentStore();
+  const banglaRuntime = usePluginStore((s) => s.getBanglaRuntime());
 
   const [fontFamily, setFontFamily] = useState('Aptos');
   const [fontStyle, setFontStyle] = useState<'Regular' | 'Italic' | 'Bold' | 'Bold Italic'>('Regular');
@@ -60,6 +62,8 @@ export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) =
 
   if (!isFontDialogOpen) return null;
 
+  const banglaFontNames = banglaRuntime?.BANGLA_FONTS?.map((f) => f.name) || [];
+
   const fontFamilies = [
     'Aptos',
     'Calibri',
@@ -71,6 +75,7 @@ export const FontDialog: React.FC<FontDialogProps> = ({ onApplyFontSettings }) =
     'JetBrains Mono',
     'Courier New',
     'Trebuchet MS',
+    ...banglaFontNames,
   ];
 
   const fontStyles: Array<'Regular' | 'Italic' | 'Bold' | 'Bold Italic'> = [

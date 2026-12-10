@@ -44,6 +44,7 @@ import {
   WrapText,
   FileSpreadsheet,
 } from 'lucide-react';
+import { broadcastContextMenuOpen } from '../shared/DesktopContextMenu';
 
 export interface WordContextMenuProps {
   isOpen: boolean;
@@ -183,9 +184,16 @@ export const WordContextMenu: React.FC<WordContextMenuProps> = ({
     }
   }, [isOpen, x, y, target]);
 
-  // Close menu on click outside or Escape
+  // Close menu on click outside, Escape, or another custom context menu opening
   useEffect(() => {
     if (!isOpen) return;
+    broadcastContextMenuOpen('word-canvas');
+
+    const handleExternalMenu = (ev: Event) => {
+      if ((ev as CustomEvent<string>).detail !== 'word-canvas') {
+        onClose();
+      }
+    };
 
     const handleMouseDown = (e: MouseEvent) => {
       const targetNode = e.target as Node;
@@ -206,9 +214,11 @@ export const WordContextMenu: React.FC<WordContextMenuProps> = ({
 
     document.addEventListener('mousedown', handleMouseDown, true);
     document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('signet:contextmenu-open', handleExternalMenu);
     return () => {
       document.removeEventListener('mousedown', handleMouseDown, true);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('signet:contextmenu-open', handleExternalMenu);
       if (submenuTimeoutRef.current) clearTimeout(submenuTimeoutRef.current);
     };
   }, [isOpen, onClose]);
@@ -566,7 +576,7 @@ export const WordContextMenu: React.FC<WordContextMenuProps> = ({
       {/* Main Menu Box with authentic Office vertical stripe */}
       <div
         ref={menuRef}
-        className="fixed z-[9999] text-xs font-sans no-print select-none animate-in fade-in duration-75"
+        className="fixed z-[9999] text-xs font-sans no-print select-none"
         style={mainMenuStyle}
         onClick={(e) => e.stopPropagation()}
         onMouseLeave={handleMenuMouseLeave}
@@ -748,7 +758,7 @@ export const WordContextMenu: React.FC<WordContextMenuProps> = ({
         <div
           ref={submenuRef}
           data-submenu="true"
-          className="fixed z-[10001] w-[195px] bg-white dark:bg-[#1E1E1E] border border-[#CCCCCC] dark:border-[#383838] rounded-md shadow-2xl py-1 text-slate-800 dark:text-slate-200 select-none text-xs font-sans no-print animate-in fade-in duration-75 overflow-y-auto max-h-[calc(100vh-16px)] before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-4 before:content-[''] after:absolute after:-right-3 after:top-0 after:bottom-0 after:w-4 after:content-['']"
+          className="fixed z-[10001] w-[195px] bg-white dark:bg-[#1E1E1E] border border-[#CCCCCC] dark:border-[#383838] rounded-md shadow-2xl py-1 text-slate-800 dark:text-slate-200 select-none text-xs font-sans no-print overflow-y-auto max-h-[calc(100vh-16px)] before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-4 before:content-[''] after:absolute after:-right-3 after:top-0 after:bottom-0 after:w-4 after:content-['']"
           style={submenuStyle}
           onClick={(e) => e.stopPropagation()}
           onMouseEnter={handleSubmenuMouseEnter}

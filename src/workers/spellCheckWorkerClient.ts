@@ -16,6 +16,8 @@ import {
   getIgnoredWords,
   MisspelledWord,
 } from '../lib/spellChecker';
+import { hunspellEngine } from '../lib/hunspellEngine';
+import { ProofingLanguageId } from '../lib/proofingDictionaries';
 
 class SpellCheckWorkerClient {
   private worker: Worker | null = null;
@@ -25,6 +27,7 @@ class SpellCheckWorkerClient {
     { resolve: (data: any) => void; reject: (err: any) => void }
   >();
   private isSupported = typeof window !== 'undefined' && typeof Worker !== 'undefined';
+  private hunspellUnsub: (() => void) | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -34,6 +37,16 @@ class SpellCheckWorkerClient {
         setTimeout(() => this.initWorker(), 1500);
       }
     }
+  }
+
+  private syncLanguageToWorker(langId: ProofingLanguageId) {
+    if (!this.worker) return;
+    const msg: WorkerIncomingMessage = {
+      type: 'SET_LANGUAGE',
+      langId,
+      payload: hunspellEngine.getActivePayload(),
+    };
+    this.worker.postMessage(msg);
   }
 
   private initWorker() {
@@ -57,6 +70,14 @@ class SpellCheckWorkerClient {
       this.worker.onerror = (err) => {
         console.warn('SpellCheck Web Worker error, falling back to main thread:', err);
       };
+
+      if (!this.hunspellUnsub) {
+        this.hunspellUnsub = hunspellEngine.subscribe((ready, langId) => {
+          if (ready && this.worker) {
+            this.syncLanguageToWorker(langId);
+          }
+        });
+      }
     } catch (e) {
       console.warn('Failed to start SpellCheck Web Worker, using synchronous fallback:', e);
       this.worker = null;

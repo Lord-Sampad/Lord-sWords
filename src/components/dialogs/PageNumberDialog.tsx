@@ -19,7 +19,7 @@ export const PageNumberDialog: React.FC = () => {
       id: 'page_x_of_y',
       label: 'Page X of Y',
       sample: 'Page 1 of 1',
-      desc: 'Standard Microsoft Word formal footer with current and total pages.',
+      desc: 'Standard formal footer showing current and total pages.',
     },
     {
       id: 'page_x',

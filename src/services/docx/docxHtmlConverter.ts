@@ -37,6 +37,67 @@ function createUniqueImageId(usedIds: Set<string>, preferredId?: string | null):
   return candidate;
 }
 
+function parseCssTwips(rawVal: string | undefined): number | undefined {
+  if (!rawVal) return undefined;
+  const num = parseFloat(rawVal);
+  if (isNaN(num)) return undefined;
+  if (rawVal.toLowerCase().includes('pt')) return Math.round(num * 20);
+  if (rawVal.toLowerCase().includes('in')) return Math.round(num * 1440);
+  return Math.round(num * 15);
+}
+
+function extractImageLayoutMeta(imgEl: any, wrapperEl?: any): {
+  widthPx: number;
+  heightPx: number;
+  position?: ImageBlock['position'];
+  spacingBeforeTwips?: number;
+  spacingAfterTwips?: number;
+} {
+  const attrW = parseInt(imgEl.getAttribute?.('width') || '', 10);
+  const attrH = parseInt(imgEl.getAttribute?.('height') || '', 10);
+  const widthPx = (!isNaN(attrW) && attrW > 0) ? attrW : (imgEl.width || 350);
+  const heightPx = (!isNaN(attrH) && attrH > 0) ? attrH : (imgEl.height || 220);
+
+  const getAttrEither = (name: string) =>
+    imgEl.getAttribute?.(name) || wrapperEl?.getAttribute?.(name) || null;
+
+  const posXStr = getAttrEither('data-pos-x');
+  const posYStr = getAttrEither('data-pos-y');
+  let alignH = getAttrEither('data-align-h') || undefined;
+  const alignV = getAttrEither('data-align-v') || undefined;
+  const relativeH = getAttrEither('data-relative-h') || undefined;
+  const relativeV = getAttrEither('data-relative-v') || undefined;
+
+  if (!alignH && wrapperEl) {
+    const wStyle = getElStyle(wrapperEl);
+    if (wStyle.textAlign === 'center' || wStyle.textAlign === 'right' || wStyle.textAlign === 'left') {
+      alignH = wStyle.textAlign;
+    }
+  }
+
+  const posX = posXStr !== null && !isNaN(parseFloat(posXStr)) ? parseFloat(posXStr) : undefined;
+  const posY = posYStr !== null && !isNaN(parseFloat(posYStr)) ? parseFloat(posYStr) : undefined;
+
+  const position: ImageBlock['position'] | undefined =
+    posX !== undefined || posY !== undefined || alignH || alignV || relativeH || relativeV
+      ? { x: posX, y: posY, alignH, alignV, relativeH, relativeV }
+      : undefined;
+
+  const beforeAttr = getAttrEither('data-spacing-before-twips');
+  const afterAttr = getAttrEither('data-spacing-after-twips');
+  const wrapperStyle = wrapperEl ? getElStyle(wrapperEl) : {};
+  const spacingBeforeTwips =
+    beforeAttr !== null && !isNaN(parseInt(beforeAttr, 10))
+      ? parseInt(beforeAttr, 10)
+      : parseCssTwips(wrapperStyle.marginTop);
+  const spacingAfterTwips =
+    afterAttr !== null && !isNaN(parseInt(afterAttr, 10))
+      ? parseInt(afterAttr, 10)
+      : parseCssTwips(wrapperStyle.marginBottom);
+
+  return { widthPx, heightPx, position, spacingBeforeTwips, spacingAfterTwips };
+}
+
 function hasCls(el: any, cls: string): boolean {
   if (!el) return false;
   if (el.classList && typeof el.classList.contains === 'function') {
@@ -140,7 +201,7 @@ function extractBorderWidthPt(borderVal?: string): number {
   return 1;
 }
 
-function extractRunsFromNodes(nodes: Node[], inherited?: Partial<Run>): Run[] {
+function extractRunsFromNodes(nodes: Node[], inherited?: Partial<Run>, docRef?: DocxDocument): Run[] {
   const runs: Run[] = [];
   for (const child of nodes) {
     if (child.nodeType === 3) {
@@ -153,6 +214,7 @@ function extractRunsFromNodes(nodes: Node[], inherited?: Partial<Run>): Run[] {
     } else if (child.nodeType === 1) {
       const cEl = child as HTMLElement;
       const cTag = (cEl.tagName || '').toLowerCase();
+      if (hasCls(cEl, 'doc-list-marker')) continue;
       if (cTag === 'br') {
         runs.push(createDefaultRun('\n'));
         continue;
@@ -166,12 +228,32 @@ function extractRunsFromNodes(nodes: Node[], inherited?: Partial<Run>): Run[] {
         parseInt(cStyle.fontWeight || '0', 10) >= 600
       ) {
         currentStyle.bold = true;
+      } else if (cStyle.fontWeight === 'normal') {
+        currentStyle.bold = false;
       }
       if (cTag === 'em' || cTag === 'i' || cStyle.fontStyle === 'italic') {
         currentStyle.italic = true;
+      } else if (cStyle.fontStyle === 'normal') {
+        currentStyle.italic = false;
       }
       if (cTag === 'u' || cStyle.textDecoration?.includes('underline')) {
         currentStyle.underline = true;
+      }
+      if (cTag === 'ins' || hasCls(cEl, 'doc-tracked-insert')) {
+        currentStyle.revision_type = 'insert';
+        currentStyle.revision_id = cEl.getAttribute('data-revision-id') || `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        currentStyle.revision_author = cEl.getAttribute('data-author') || 'Author';
+        currentStyle.revision_date = cEl.getAttribute('data-date') || '';
+        currentStyle.underline = true;
+        currentStyle.color = '#059669';
+      }
+      if (hasCls(cEl, 'doc-tracked-delete') || (cTag === 'del' && cEl.hasAttribute('data-revision-id'))) {
+        currentStyle.revision_type = 'delete';
+        currentStyle.revision_id = cEl.getAttribute('data-revision-id') || `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        currentStyle.revision_author = cEl.getAttribute('data-author') || 'Author';
+        currentStyle.revision_date = cEl.getAttribute('data-date') || '';
+        currentStyle.strikethrough = true;
+        currentStyle.color = '#E11D48';
       }
       if (cTag === 's' || cTag === 'del' || cTag === 'strike' || cStyle.textDecoration?.includes('line-through')) {
         currentStyle.strikethrough = true;
@@ -183,6 +265,40 @@ function extractRunsFromNodes(nodes: Node[], inherited?: Partial<Run>): Run[] {
         currentStyle.color = '#185ABD';
         currentStyle.link_url = cEl.getAttribute('href') || '';
       }
+      if (hasCls(cEl, 'doc-bookmark') || cEl.hasAttribute('data-bookmark-name')) {
+        currentStyle.bookmark_name = cEl.getAttribute('data-bookmark-name') || cEl.id.replace('bookmark-', '') || 'bookmark';
+      }
+      if (hasCls(cEl, 'doc-date-field') || cEl.hasAttribute('data-date-format')) {
+        currentStyle.date_format = cEl.getAttribute('data-date-format') || 'M/d/yyyy';
+        currentStyle.date_auto_update = cEl.getAttribute('data-auto-update') === 'true';
+      }
+      if (docRef && (hasCls(cEl, 'doc-comment-highlight') || cEl.hasAttribute('data-comment'))) {
+        const commentId = cEl.getAttribute('data-comment-id') || `comment-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        let parsedReplies: any[] = [];
+        try {
+          const rawReplies = cEl.getAttribute('data-replies');
+          if (rawReplies) {
+            const arr = JSON.parse(rawReplies);
+            if (Array.isArray(arr)) parsedReplies = arr;
+          }
+        } catch {}
+        const dateVal = cEl.getAttribute('data-date') || '';
+        const timestampVal = cEl.getAttribute('data-timestamp') || dateVal;
+        const resolvedVal = cEl.getAttribute('data-resolved') === 'true';
+        if (!docRef.comments) docRef.comments = {};
+        docRef.comments[commentId] = {
+          id: commentId,
+          author: cEl.getAttribute('data-author') || 'Reviewer',
+          date: dateVal,
+          timestamp: timestampVal,
+          text: cEl.getAttribute('data-comment') || '',
+          selectedText: cEl.textContent?.trim() || '',
+          replies: parsedReplies,
+          resolved: resolvedVal,
+        };
+        currentStyle.comment_id = commentId;
+        currentStyle.highlight = '#FEF08A';
+      }
       if (cStyle.color) currentStyle.color = cStyle.color;
       if (cStyle.backgroundColor && cStyle.backgroundColor !== 'transparent') {
         currentStyle.highlight = cStyle.backgroundColor;
@@ -192,12 +308,12 @@ function extractRunsFromNodes(nodes: Node[], inherited?: Partial<Run>): Run[] {
       }
       if (cStyle.fontSize) {
         const fs = parseFloat(cStyle.fontSize);
-        if (!isNaN(fs)) {
-          currentStyle.font_size_pt = cStyle.fontSize.includes('px') ? Math.round(fs * 0.75) : Math.round(fs);
+        if (!isNaN(fs) && fs > 0) {
+          currentStyle.font_size_pt = cStyle.fontSize.includes('px') ? Math.round(fs * 0.75 * 10) / 10 : Math.round(fs * 10) / 10;
         }
       }
       if (cEl.childNodes && cEl.childNodes.length > 0) {
-        runs.push(...extractRunsFromNodes(Array.from(cEl.childNodes), currentStyle));
+        runs.push(...extractRunsFromNodes(Array.from(cEl.childNodes), currentStyle, docRef));
       } else if (cEl.textContent) {
         const r = createDefaultRun(cEl.textContent);
         Object.assign(r, currentStyle);
@@ -208,25 +324,46 @@ function extractRunsFromNodes(nodes: Node[], inherited?: Partial<Run>): Run[] {
   return runs;
 }
 
-function extractRunsFromElement(el: HTMLElement, inherited?: Partial<Run>): Run[] {
-  return extractRunsFromNodes(Array.from(el.childNodes || []), inherited);
+function extractRunsFromElement(el: HTMLElement, inherited?: Partial<Run>, docRef?: DocxDocument): Run[] {
+  return extractRunsFromNodes(Array.from(el.childNodes || []), inherited, docRef);
+}
+
+function parseTabSpecsAttr(attr: string | null) {
+  if (!attr) return undefined;
+  const specs = attr.split(',').map((item) => {
+    const [posStr, alignRaw, leaderRaw] = item.trim().split(':');
+    const pos = parseInt(posStr, 10);
+    if (isNaN(pos) || pos <= 0) return null;
+    const align: 'left' | 'center' | 'right' | 'decimal' | 'bar' =
+      alignRaw === 'center' || alignRaw === 'right' || alignRaw === 'decimal' || alignRaw === 'bar' ? alignRaw : 'left';
+    const leader: 'none' | 'dot' | 'hyphen' | 'underscore' =
+      leaderRaw === 'dot' || leaderRaw === 'hyphen' || leaderRaw === 'underscore' ? leaderRaw : 'none';
+    return { pos_twips: pos, align, leader };
+  }).filter((x): x is NonNullable<typeof x> => Boolean(x));
+  return specs.length > 0 ? specs : undefined;
 }
 
 function parseBlockToParagraph(el: HTMLElement, inheritedCellBg?: string | null): Paragraph {
   const p = createDefaultParagraph('');
   const tag = (el.tagName || '').toLowerCase();
-  if (tag === 'h1') {
-    p.heading_level = 1;
-  } else if (tag === 'h2') {
-    p.heading_level = 2;
-  } else if (tag === 'h3') {
-    p.heading_level = 3;
-  } else if (tag === 'h4') {
-    p.heading_level = 4;
-  } else if (tag === 'h5') {
-    p.heading_level = 5;
-  } else if (tag === 'h6') {
-    p.heading_level = 6;
+  if (tag === 'h1') p.heading_level = 1;
+  else if (tag === 'h2') p.heading_level = 2;
+  else if (tag === 'h3') p.heading_level = 3;
+  else if (tag === 'h4') p.heading_level = 4;
+  else if (tag === 'h5') p.heading_level = 5;
+  else if (tag === 'h6') p.heading_level = 6;
+
+  if (el.hasAttribute('data-list-type')) {
+    p.list_type = el.getAttribute('data-list-type') as 'bullet' | 'number';
+    p.list_level = parseInt(el.getAttribute('data-list-level') || '0', 10) || 0;
+    const ls = el.getAttribute('data-list-style') as Paragraph['list_style'];
+    if (ls) p.list_style = ls;
+    const lid = el.getAttribute('data-list-id');
+    if (lid) p.list_id = lid;
+    const lstart = parseInt(el.getAttribute('data-list-start') || '', 10);
+    if (!isNaN(lstart)) p.list_start = lstart;
+    const lprefix = el.getAttribute('data-list-prefix');
+    if (lprefix) p.list_prefix = lprefix;
   }
 
   const style = getElStyle(el);
@@ -234,18 +371,55 @@ function parseBlockToParagraph(el: HTMLElement, inheritedCellBg?: string | null)
   else if (style.textAlign === 'right') p.alignment = 'right';
   else if (style.textAlign === 'justify') p.alignment = 'justify';
 
-  if (style.marginTop) {
-    const mt = parseFloat(style.marginTop);
-    if (!isNaN(mt)) p.spacing_before_twips = Math.round(mt * 15);
+  const beforeAttr = el.getAttribute('data-spacing-before-twips');
+  const afterAttr = el.getAttribute('data-spacing-after-twips');
+  const lineAttr = el.getAttribute('data-line-twips');
+  const lineRuleAttr = el.getAttribute('data-line-rule');
+  const indLAttr = el.getAttribute('data-indent-left-twips');
+  const indRAttr = el.getAttribute('data-indent-right-twips');
+  const firstLAttr = el.getAttribute('data-first-line-twips');
+  const tabStopsAttr = el.getAttribute('data-tab-stops');
+  const tabSpecsAttr = el.getAttribute('data-tab-specs');
+
+  if (beforeAttr !== null && !isNaN(parseInt(beforeAttr, 10))) {
+    p.spacing_before_twips = parseInt(beforeAttr, 10);
+  } else {
+    const mt = parseCssTwips(style.marginTop);
+    if (mt !== undefined) p.spacing_before_twips = mt;
   }
-  if (style.marginBottom) {
-    const mb = parseFloat(style.marginBottom);
-    if (!isNaN(mb)) p.spacing_after_twips = Math.round(mb * 15);
+  if (afterAttr !== null && !isNaN(parseInt(afterAttr, 10))) {
+    p.spacing_after_twips = parseInt(afterAttr, 10);
+  } else {
+    const mb = parseCssTwips(style.marginBottom);
+    if (mb !== undefined) p.spacing_after_twips = mb;
   }
-  if (style.paddingLeft || style.marginLeft) {
-    const pl = parseFloat(style.paddingLeft || style.marginLeft);
-    if (!isNaN(pl)) p.indent_left_twips = Math.round(pl * 15);
+  if (indLAttr !== null && !isNaN(parseInt(indLAttr, 10))) {
+    p.indent_left_twips = parseInt(indLAttr, 10);
+  } else {
+    const pl = parseCssTwips(style.paddingLeft || style.marginLeft);
+    if (pl !== undefined) p.indent_left_twips = pl;
   }
+  if (indRAttr !== null && !isNaN(parseInt(indRAttr, 10))) {
+    p.indent_right_twips = parseInt(indRAttr, 10);
+  } else {
+    const pr = parseCssTwips(style.paddingRight || style.marginRight);
+    if (pr !== undefined) p.indent_right_twips = pr;
+  }
+  if (firstLAttr !== null && !isNaN(parseInt(firstLAttr, 10))) {
+    p.first_line_twips = parseInt(firstLAttr, 10);
+  } else {
+    const ti = parseCssTwips(style.textIndent);
+    if (ti !== undefined) p.first_line_twips = ti;
+  }
+  const parsedSpecs = parseTabSpecsAttr(tabSpecsAttr);
+  if (parsedSpecs) {
+    p.tab_stops = parsedSpecs;
+    p.tab_stops_twips = parsedSpecs.map((s) => s.pos_twips);
+  } else if (tabStopsAttr) {
+    const stops = tabStopsAttr.split(',').map((s) => parseInt(s.trim(), 10)).filter((n) => !isNaN(n) && n > 0);
+    if (stops.length > 0) p.tab_stops_twips = stops;
+  }
+  if (el.getAttribute('data-contextual-spacing') === 'true') p.contextual_spacing = true;
 
   // Borders & left accent
   if (style.borderLeft && style.borderLeft !== 'none') {
@@ -274,26 +448,55 @@ function parseBlockToParagraph(el: HTMLElement, inheritedCellBg?: string | null)
   const defaultFontSize = p.heading_level === 1 ? 24 : p.heading_level === 2 ? 18 : p.heading_level === 3 ? 14 : 11;
   const initialRunStyle: Partial<Run> = {};
   if (p.heading_level) {
-    initialRunStyle.bold = true;
+    initialRunStyle.bold = style.fontWeight === 'normal' ? false : true;
     initialRunStyle.font_size_pt = defaultFontSize;
-    initialRunStyle.color = p.heading_level === 1 ? '#0F172A' : '#185ABD';
+    initialRunStyle.color = style.color || (p.heading_level === 1 ? '#0F172A' : '#185ABD');
+  }
+  if (style.fontFamily) {
+    initialRunStyle.font_family = style.fontFamily.replace(/['"]/g, '').split(',')[0].trim();
   }
   if (style.fontSize) {
     const fs = parseFloat(style.fontSize);
-    if (!isNaN(fs)) {
-      initialRunStyle.font_size_pt = style.fontSize.includes('px') ? Math.round(fs * 0.75) : Math.round(fs);
+    if (!isNaN(fs) && fs > 0) {
+      initialRunStyle.font_size_pt = style.fontSize.includes('px') ? Math.round(fs * 0.75 * 10) / 10 : Math.round(fs * 10) / 10;
     }
   }
   if (style.fontWeight === 'bold' || parseInt(style.fontWeight || '0', 10) >= 600) {
     initialRunStyle.bold = true;
+  } else if (style.fontWeight === 'normal') {
+    initialRunStyle.bold = false;
   }
-  if (style.color) {
-    initialRunStyle.color = style.color;
+  if (style.fontStyle === 'italic') initialRunStyle.italic = true;
+  else if (style.fontStyle === 'normal') initialRunStyle.italic = false;
+  if (style.color) initialRunStyle.color = style.color;
+
+  if (lineRuleAttr === 'exact' || lineRuleAttr === 'atLeast' || lineRuleAttr === 'auto') p.line_rule = lineRuleAttr;
+  if (lineAttr !== null && !isNaN(parseInt(lineAttr, 10))) {
+    const lTwips = parseInt(lineAttr, 10);
+    p.line_spacing_twips = lTwips;
+    if (p.line_rule === 'exact' || p.line_rule === 'atLeast') {
+      p.line_spacing_multiplier = Math.max(0.5, lTwips / ((initialRunStyle.font_size_pt || 11) * 20));
+    } else {
+      p.line_spacing_multiplier = Math.max(0.5, lTwips / 240);
+    }
+  } else if (style.lineHeight) {
+    const lh = parseFloat(style.lineHeight);
+    if (!isNaN(lh)) {
+      if (style.lineHeight.includes('px')) {
+        p.line_rule = 'exact';
+        p.line_spacing_twips = Math.round(lh * 15);
+        p.line_spacing_multiplier = Math.max(0.5, lh / ((initialRunStyle.font_size_pt || 11) * (96 / 72)));
+      } else {
+        p.line_spacing_multiplier = Math.max(0.5, lh > 3 ? lh / 16 : lh);
+      }
+    }
   }
 
   p.runs = extractRunsFromElement(el, initialRunStyle);
   if (p.runs.length === 0) {
-    p.runs = [createDefaultRun('')];
+    const emptyR = createDefaultRun('');
+    Object.assign(emptyR, initialRunStyle);
+    p.runs = [emptyR];
   }
   return p;
 }
@@ -589,7 +792,6 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
           el.getAttribute('border') === 'none' ||
           hasCls(el, 'borderless');
 
-        // Extract direct child tr elements
         const directTrs: HTMLElement[] = [];
         for (const child of Array.from(el.children || [])) {
           const cTag = (child as HTMLElement).tagName?.toLowerCase();
@@ -605,113 +807,158 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
         }
         const effectiveTrs = directTrs.length > 0 ? directTrs : findAll(el, 'tr');
 
-        // Determine column count from the first row
-        let numCols = 1;
-        if (effectiveTrs.length > 0) {
-          const firstRowCells = Array.from(effectiveTrs[0].children || []).filter((c: any) => {
-            const ct = (c.tagName || '').toLowerCase();
-            return ct === 'th' || ct === 'td';
-          });
-          const count = firstRowCells.reduce((sum: number, cell: any) => {
-            const span = parseInt(cell.getAttribute('colspan') || '1', 10);
-            return sum + (isNaN(span) ? 1 : span);
-          }, 0);
-          if (count > 0) numCols = count;
-        }
-
-        // Calculate column widths in px (based on 624px standard usable page content width)
+        // Determine column count across all rows (accounting for colspans & rowspans)
         const totalContentWidthPx = 624;
-        const colWidths: number[] = [];
-        if (effectiveTrs.length > 0) {
-          const firstRowCells = Array.from(effectiveTrs[0].children || []).filter((c: any) => {
-            const ct = (c.tagName || '').toLowerCase();
-            return ct === 'th' || ct === 'td';
-          });
+        let numCols = 1;
+        const rowSpanActive: number[] = [];
+        const resolvedColWidths: (number | null)[] = [];
 
-          let specifiedTotalPx = 0;
-          let unspecCount = 0;
-          const rawColWidths: (number | null)[] = [];
-
-          for (const c of firstRowCells) {
-            const cEl = c as HTMLElement;
-            const cStyle = getElStyle(cEl);
-            const wAttr = cStyle.width || cEl.getAttribute('width') || '';
-            let resolvedPx: number | null = null;
-            if (wAttr.includes('%')) {
-              const pct = parseFloat(wAttr);
-              if (!isNaN(pct)) resolvedPx = Math.round((pct / 100) * totalContentWidthPx);
-            } else if (wAttr.includes('px')) {
-              const px = parseFloat(wAttr);
-              if (!isNaN(px)) resolvedPx = Math.round(px);
-            } else if (wAttr && !isNaN(parseFloat(wAttr))) {
-              resolvedPx = Math.round(parseFloat(wAttr));
-            }
-
-            if (resolvedPx !== null && resolvedPx > 0) {
-              rawColWidths.push(resolvedPx);
-              specifiedTotalPx += resolvedPx;
-            } else {
-              rawColWidths.push(null);
-              unspecCount++;
-            }
-          }
-
-          const remainingPx = Math.max(0, totalContentWidthPx - specifiedTotalPx);
-          const defaultPerUnspec = unspecCount > 0 ? Math.round(remainingPx / unspecCount) : Math.round(totalContentWidthPx / numCols);
-
-          for (let i = 0; i < numCols; i++) {
-            const w = rawColWidths[i];
-            colWidths.push(w !== null && w !== undefined ? w : defaultPerUnspec);
-          }
-        } else {
-          for (let i = 0; i < numCols; i++) {
-            colWidths.push(Math.round(totalContentWidthPx / numCols));
-          }
-        }
-
-        for (const tr of effectiveTrs) {
-          const cells: TableCell[] = [];
-          const directTds = Array.from(tr.children || []).filter((c: any) => {
+        const getRowCells = (tr: HTMLElement) =>
+          Array.from(tr.children || []).filter((c: any) => {
             const ct = (c.tagName || '').toLowerCase();
             return ct === 'th' || ct === 'td';
           }) as HTMLElement[];
+
+        for (const tr of effectiveTrs) {
+          const rowCells = getRowCells(tr);
+          let colCursor = 0;
+          for (const td of rowCells) {
+            while ((rowSpanActive[colCursor] || 0) > 0) colCursor++;
+            const cs = Math.max(1, parseInt(td.getAttribute('colspan') || '1', 10) || 1);
+            const rs = Math.max(1, parseInt(td.getAttribute('rowspan') || '1', 10) || 1);
+            const cStyle = getElStyle(td);
+            const wAttr = cStyle.width || cStyle.minWidth || td.getAttribute('width') || '';
+            let pxVal: number | null = null;
+            if (wAttr.includes('%')) {
+              const pct = parseFloat(wAttr);
+              if (!isNaN(pct) && pct > 0) pxVal = Math.round((pct / 100) * totalContentWidthPx);
+            } else if (wAttr) {
+              const parsed = parseFloat(wAttr);
+              if (!isNaN(parsed) && parsed > 0) pxVal = Math.round(parsed);
+            }
+            if (cs === 1 && pxVal && !resolvedColWidths[colCursor]) {
+              resolvedColWidths[colCursor] = pxVal;
+            }
+            if (rs > 1) {
+              for (let k = 0; k < cs; k++) rowSpanActive[colCursor + k] = rs;
+            }
+            colCursor += cs;
+          }
+          while ((rowSpanActive[colCursor] || 0) > 0) colCursor++;
+          if (colCursor > numCols) numCols = colCursor;
+          for (let i = 0; i < rowSpanActive.length; i++) {
+            if (rowSpanActive[i] > 0) rowSpanActive[i]--;
+          }
+        }
+
+        const specifiedSum = resolvedColWidths.slice(0, numCols).reduce<number>((s, w) => s + (w || 0), 0);
+        const unspecCount = Array.from({ length: numCols }).filter((_, idx) => !resolvedColWidths[idx]).length;
+        const defaultColW = unspecCount > 0
+          ? Math.max(40, Math.round(Math.max(unspecCount * 40, totalContentWidthPx - specifiedSum) / unspecCount))
+          : Math.round(totalContentWidthPx / numCols);
+        const colWidths: number[] = Array.from({ length: numCols }, (_, idx) => resolvedColWidths[idx] || defaultColW);
+
+        // Parse rows tracking vertical spans cleanly
+        const occupiedRows: boolean[][] = Array.from({ length: effectiveTrs.length }, () => new Array(numCols).fill(false));
+        let explicitHeaderPresent = el.getAttribute('data-header-row') === 'true';
+
+        effectiveTrs.forEach((tr, rIdx) => {
+          const cells: TableCell[] = [];
+          const directTds = getRowCells(tr);
           const effectiveTds = directTds.length > 0 ? directTds : (findAll(tr, 'th, td') as HTMLElement[]);
+          const isRowHeader = tr.getAttribute('data-header-row') === 'true';
+          if (isRowHeader) explicitHeaderPresent = true;
 
           let currentColIdx = 0;
+          let rowHeightPx: number | undefined;
           for (const td of effectiveTds) {
-            const tdStyle = getElStyle(td);
-            const colSpan = parseInt(td.getAttribute('colspan') || '1', 10);
-            const rowSpan = parseInt(td.getAttribute('rowspan') || '1', 10);
-            const effectiveColSpan = isNaN(colSpan) ? 1 : colSpan;
-            const effectiveRowSpan = isNaN(rowSpan) ? 1 : rowSpan;
+            while (currentColIdx < numCols && occupiedRows[rIdx]?.[currentColIdx]) {
+              cells.push({
+                id: `cell-m-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+                paragraphs: [createDefaultParagraph('')],
+                width_twips: Math.round((colWidths[currentColIdx] || 80) * 15),
+                width_px: colWidths[currentColIdx] || 80,
+                is_merged: true,
+              });
+              currentColIdx++;
+            }
 
-            // Calculate cell width from column widths
+            const tdStyle = getElStyle(td);
+            const effectiveColSpan = Math.max(1, parseInt(td.getAttribute('colspan') || '1', 10) || 1);
+            const effectiveRowSpan = Math.max(1, parseInt(td.getAttribute('rowspan') || '1', 10) || 1);
+            const rHAttr = td.getAttribute('data-row-height-px');
+            if (rHAttr && !rowHeightPx) {
+              const rh = parseInt(rHAttr, 10);
+              if (!isNaN(rh) && rh > 0) rowHeightPx = rh;
+            }
+
+            if (effectiveRowSpan > 1 || effectiveColSpan > 1) {
+              for (let rr = rIdx; rr < Math.min(effectiveTrs.length, rIdx + effectiveRowSpan); rr++) {
+                for (let cc = currentColIdx; cc < currentColIdx + effectiveColSpan; cc++) {
+                  if (rr === rIdx && cc === currentColIdx) continue;
+                  if (occupiedRows[rr]) occupiedRows[rr][cc] = true;
+                }
+              }
+            }
+
             let cellWidthPx = 0;
             for (let s = 0; s < effectiveColSpan; s++) {
-              cellWidthPx += colWidths[currentColIdx + s] || Math.round(totalContentWidthPx / numCols);
+              cellWidthPx += colWidths[currentColIdx + s] || defaultColW;
             }
             currentColIdx += effectiveColSpan;
 
             const cellShading = tdStyle.backgroundColor || td.getAttribute('bgcolor') || null;
-            const shading = cellShading !== 'transparent' ? cellShading : null;
+            const shading = cellShading && cellShading !== 'transparent' ? cellShading : null;
 
-            // Extract cell border styling (especially left sidebar accents)
+            const parseBorderSide = (raw?: string | null) => {
+              if (!raw) return undefined;
+              if (raw === 'none') return null;
+              return {
+                style: raw.includes('dotted') ? 'dotted' : raw.includes('dashed') ? 'dashed' : raw.includes('double') ? 'double' : 'solid',
+                size_pt: extractBorderWidthPt(raw) || 0.75,
+                color: extractBorderColor(raw) || '#CBD5E1',
+              };
+            };
+            const border_top = parseBorderSide(tdStyle.borderTop || tdStyle.border);
+            const border_bottom = parseBorderSide(tdStyle.borderBottom || tdStyle.border);
+            const border_left = parseBorderSide(tdStyle.borderLeft || tdStyle.border);
+            const border_right = parseBorderSide(tdStyle.borderRight || tdStyle.border);
+
             let border_edges: { top?: boolean; bottom?: boolean; left?: boolean; right?: boolean } | null = null;
             let border_color: string | undefined = undefined;
             let border_width_pt: number | undefined = undefined;
 
-            if (tdStyle.borderLeft && tdStyle.borderLeft !== 'none') {
-              border_edges = { left: true, top: false, bottom: false, right: false };
-              border_color = extractBorderColor(tdStyle.borderLeft) || '#185ABD';
-              border_width_pt = extractBorderWidthPt(tdStyle.borderLeft) || 3;
-            }
-            if (tdStyle.borderRight && tdStyle.borderRight !== 'none') {
-              border_edges = { ...(border_edges || { top: false, bottom: false, left: false }), right: true };
-              if (!border_color) border_color = extractBorderColor(tdStyle.borderRight) || '#E2E8F0';
-              if (!border_width_pt) border_width_pt = extractBorderWidthPt(tdStyle.borderRight) || 2;
-            }
-            if (isBorderless && !border_edges) {
+            if (border_top !== undefined || border_bottom !== undefined || border_left !== undefined || border_right !== undefined) {
+              border_edges = {
+                top: border_top !== null && border_top !== undefined,
+                bottom: border_bottom !== null && border_bottom !== undefined,
+                left: border_left !== null && border_left !== undefined,
+                right: border_right !== null && border_right !== undefined,
+              };
+              const sampleB = border_left || border_top || border_right || border_bottom;
+              if (sampleB) {
+                border_color = sampleB.color;
+                border_width_pt = sampleB.size_pt;
+              }
+            } else if (isBorderless) {
               border_edges = { top: false, bottom: false, left: false, right: false };
+            }
+
+            const vAlignAttr = td.getAttribute('data-cell-valign') || tdStyle.verticalAlign;
+            const vertical_align: TableCell['vertical_align'] =
+              vAlignAttr === 'middle' || vAlignAttr === 'center' ? 'center' :
+              vAlignAttr === 'bottom' ? 'bottom' : 'top';
+
+            const padAttr = td.getAttribute('data-pad-twips');
+            let padding_top_twips: number | undefined;
+            let padding_right_twips: number | undefined;
+            let padding_bottom_twips: number | undefined;
+            let padding_left_twips: number | undefined;
+            if (padAttr) {
+              const pNums = padAttr.split(',').map((n) => parseInt(n.trim(), 10));
+              if (pNums.length === 4 && pNums.every((n) => !isNaN(n))) {
+                [padding_top_twips, padding_right_twips, padding_bottom_twips, padding_left_twips] = pNums;
+              }
             }
 
             const cellParagraphs = parseCellToParagraphs(td, shading);
@@ -725,17 +972,40 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
               border_color,
               border_width_pt,
               border_edges,
+              border_top,
+              border_bottom,
+              border_left,
+              border_right,
+              vertical_align,
+              padding_top_twips,
+              padding_bottom_twips,
+              padding_left_twips,
+              padding_right_twips,
               col_span: effectiveColSpan,
               row_span: effectiveRowSpan,
             });
           }
+
+          while (currentColIdx < numCols && occupiedRows[rIdx]?.[currentColIdx]) {
+            cells.push({
+              id: `cell-m-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+              paragraphs: [createDefaultParagraph('')],
+              width_twips: Math.round((colWidths[currentColIdx] || 80) * 15),
+              width_px: colWidths[currentColIdx] || 80,
+              is_merged: true,
+            });
+            currentColIdx++;
+          }
+
           if (cells.length > 0) {
             rows.push({
               id: `row-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
               cells,
+              height_px: rowHeightPx,
+              is_header: isRowHeader,
             });
           }
-        }
+        });
 
         if (rows.length > 0) {
           let style_preset = 'plain_grid';
@@ -744,17 +1014,25 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
           else if (hasCls(el, 'table-dark')) style_preset = 'dark_slate';
           else if (hasCls(el, 'table-light')) style_preset = 'light_grid';
 
+          const tblAlignAttr = el.getAttribute('data-tbl-align') || tableStyle.textAlign || el.getAttribute('align');
+          const alignment: 'left' | 'center' | 'right' =
+            tblAlignAttr === 'center' || (tableStyle.marginLeft === 'auto' && tableStyle.marginRight === 'auto')
+              ? 'center'
+              : tblAlignAttr === 'right'
+              ? 'right'
+              : 'left';
+
           doc.body.push({
             type: 'table',
             data: {
               id: el.getAttribute('id') || `tbl-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
               rows,
-              alignment: (tableStyle.textAlign === 'center' || el.getAttribute('align') === 'center') ? 'center' : 'left',
+              alignment,
               style_preset,
               col_widths_px: colWidths,
               style_options: {
-                headerRow: !isBorderless && effectiveTrs.length > 1,
-                bandedRows: !isBorderless && effectiveTrs.length > 2,
+                headerRow: explicitHeaderPresent || hasCls(el, 'table-dark') || hasCls(el, 'table-light'),
+                bandedRows: hasCls(el, 'table-dark') || hasCls(el, 'table-light'),
               },
             },
           });
@@ -870,6 +1148,9 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
         const posY = el.getAttribute('data-pos-y') ? parseFloat(el.getAttribute('data-pos-y')!) : undefined;
         const alignH = el.getAttribute('data-align-h') || undefined;
         const alignV = el.getAttribute('data-align-v') || undefined;
+        const relativeH = el.getAttribute('data-relative-h') || undefined;
+        const relativeV = el.getAttribute('data-relative-v') || undefined;
+        const zIndex = el.getAttribute('data-z-index') ? parseInt(el.getAttribute('data-z-index')!, 10) : undefined;
         const vectorSvg = el.getAttribute('data-vector-svg') ? decodeURIComponent(el.getAttribute('data-vector-svg')!) : undefined;
 
         doc.body.push({
@@ -885,7 +1166,10 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
             rotation: rot,
             flipH,
             flipV,
-            position: posX !== undefined || posY !== undefined || alignH || alignV ? { x: posX, y: posY, alignH, alignV } : undefined,
+            zIndex,
+            position: posX !== undefined || posY !== undefined || alignH || alignV || relativeH || relativeV
+              ? { x: posX, y: posY, alignH, alignV, relativeH, relativeV }
+              : undefined,
             vectorSvg,
           },
         });
@@ -923,23 +1207,29 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
             usedImageIds,
             childImg.getAttribute('data-image-id') || el.getAttribute('data-image-id')
           );
+          const imgMeta = extractImageLayoutMeta(childImg, el);
           doc.body.push({
             type: 'image',
             data: {
               id: imgId,
               src: childImg.src,
-              width_px: childImg.width || 350,
-              height_px: childImg.height || 220,
+              width_px: imgMeta.widthPx,
+              height_px: imgMeta.heightPx,
               alt: childImg.alt || '',
               wrapMode,
+              position: imgMeta.position,
+              spacing_before_twips: imgMeta.spacingBeforeTwips,
+              spacing_after_twips: imgMeta.spacingAfterTwips,
               rotation: rot,
               flipH,
               flipV,
-              styleId: el.getAttribute('data-style-preset') || undefined,
-              borderColor: el.getAttribute('data-border-color') || undefined,
-              borderWidth: el.getAttribute('data-border-width') ? parseFloat(el.getAttribute('data-border-width')!) : undefined,
-              borderStyle: el.getAttribute('data-border-style') || undefined,
-              effectId: el.getAttribute('data-effect-id') || undefined,
+              styleId: childImg.getAttribute('data-style-preset') || el.getAttribute('data-style-preset') || undefined,
+              borderColor: childImg.getAttribute('data-border-color') || el.getAttribute('data-border-color') || undefined,
+              borderWidth: (childImg.getAttribute('data-border-width') || el.getAttribute('data-border-width'))
+                ? parseFloat((childImg.getAttribute('data-border-width') || el.getAttribute('data-border-width'))!)
+                : undefined,
+              borderStyle: childImg.getAttribute('data-border-style') || el.getAttribute('data-border-style') || undefined,
+              effectId: childImg.getAttribute('data-effect-id') || el.getAttribute('data-effect-id') || undefined,
             },
           });
           continue;
@@ -978,15 +1268,19 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
         }
 
         const imgId = createUniqueImageId(usedImageIds, imgEl.getAttribute('data-image-id'));
+        const imgMeta = extractImageLayoutMeta(imgEl);
         doc.body.push({
           type: 'image',
           data: {
             id: imgId,
             src: imgEl.src,
-            width_px: imgEl.width || 350,
-            height_px: imgEl.height || 220,
+            width_px: imgMeta.widthPx,
+            height_px: imgMeta.heightPx,
             alt: imgEl.alt || '',
             wrapMode,
+            position: imgMeta.position,
+            spacing_before_twips: imgMeta.spacingBeforeTwips,
+            spacing_after_twips: imgMeta.spacingAfterTwips,
             rotation: rot,
             flipH,
             flipV,
@@ -1023,6 +1317,7 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
 
       // Handle Lists (ul, ol) with full multi-level hierarchy & nesting
       if (tag === 'ul' || tag === 'ol') {
+        const listSharedId = el.getAttribute('data-list-id') || `list-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
         const processList = (listEl: HTMLElement, currentLevel: number = 0) => {
           const currentListType: 'bullet' | 'number' = (listEl.tagName || '').toLowerCase() === 'ol' ? 'number' : 'bullet';
           const listChildren = Array.from(listEl.children || (listEl.childNodes ? Array.from(listEl.childNodes).filter((n: any) => n.nodeType === 1) : []));
@@ -1033,9 +1328,28 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
               const liP = createDefaultParagraph('');
               liP.list_type = currentListType;
               liP.list_level = currentLevel;
-              liP.indent_left_twips = (currentLevel + 1) * 360;
+              liP.list_id = liEl.getAttribute('data-list-id') || listSharedId;
+              const lsAttr = liEl.getAttribute('data-list-style') as Paragraph['list_style'];
+              if (lsAttr) liP.list_style = lsAttr;
+              const liStyle = getElStyle(liEl);
+              if (liStyle.textAlign === 'center') liP.alignment = 'center';
+              else if (liStyle.textAlign === 'right') liP.alignment = 'right';
+              else if (liStyle.textAlign === 'justify') liP.alignment = 'justify';
+              const liIndL = liEl.getAttribute('data-indent-left-twips');
+              liP.indent_left_twips = liIndL && !isNaN(parseInt(liIndL, 10)) ? parseInt(liIndL, 10) : (currentLevel + 1) * 720;
+              const liBef = liEl.getAttribute('data-spacing-before-twips');
+              if (liBef && !isNaN(parseInt(liBef, 10))) liP.spacing_before_twips = parseInt(liBef, 10);
+              const liAft = liEl.getAttribute('data-spacing-after-twips');
+              if (liAft && !isNaN(parseInt(liAft, 10))) liP.spacing_after_twips = parseInt(liAft, 10);
 
-              // Extract inline runs for this li (excluding nested ul/ol)
+              const liDefaults: Partial<Run> = {};
+              if (liStyle.fontFamily) liDefaults.font_family = liStyle.fontFamily.replace(/['"]/g, '').split(',')[0].trim();
+              if (liStyle.fontSize) {
+                const fs = parseFloat(liStyle.fontSize);
+                if (!isNaN(fs) && fs > 0) liDefaults.font_size_pt = liStyle.fontSize.includes('px') ? Math.round(fs * 0.75 * 10) / 10 : Math.round(fs * 10) / 10;
+              }
+              if (liStyle.color) liDefaults.color = liStyle.color;
+
               const liRuns: Run[] = [];
               const walkLiChildren = (parent: Node, inherited?: Partial<Run>) => {
                 Array.from(parent.childNodes || []).forEach((child: any) => {
@@ -1049,9 +1363,7 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
                   } else if (child.nodeType === Node.ELEMENT_NODE) {
                     const cEl = child as HTMLElement;
                     const cTag = (cEl.tagName || '').toLowerCase();
-                    if (cTag === 'ul' || cTag === 'ol') {
-                      return;
-                    }
+                    if (cTag === 'ul' || cTag === 'ol') return;
                     if (hasCls(cEl, 'doc-list-marker')) return;
                     if (cTag === 'br') {
                       liRuns.push(createDefaultRun('\n'));
@@ -1059,26 +1371,28 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
                     }
                     const cStyle = getElStyle(cEl);
                     const currentStyle: Partial<Run> = { ...(inherited || {}) };
-                    if (cTag === 'strong' || cTag === 'b' || cStyle.fontWeight === 'bold') currentStyle.bold = true;
+                    if (cTag === 'strong' || cTag === 'b' || cStyle.fontWeight === 'bold' || parseInt(cStyle.fontWeight || '0', 10) >= 600) currentStyle.bold = true;
+                    else if (cStyle.fontWeight === 'normal') currentStyle.bold = false;
                     if (cTag === 'em' || cTag === 'i' || cStyle.fontStyle === 'italic') currentStyle.italic = true;
+                    else if (cStyle.fontStyle === 'normal') currentStyle.italic = false;
                     if (cTag === 'u' || cStyle.textDecoration?.includes('underline')) currentStyle.underline = true;
                     if (cTag === 'ins' || hasCls(cEl, 'doc-tracked-insert')) {
-              currentStyle.revision_type = 'insert';
-              currentStyle.revision_id = cEl.getAttribute('data-revision-id') || `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-              currentStyle.revision_author = cEl.getAttribute('data-author') || 'Author';
-              currentStyle.revision_date = cEl.getAttribute('data-date') || '';
-              currentStyle.underline = true;
-              currentStyle.color = '#059669';
-            }
-            if (hasCls(cEl, 'doc-tracked-delete') || (cTag === 'del' && cEl.hasAttribute('data-revision-id'))) {
-              currentStyle.revision_type = 'delete';
-              currentStyle.revision_id = cEl.getAttribute('data-revision-id') || `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-              currentStyle.revision_author = cEl.getAttribute('data-author') || 'Author';
-              currentStyle.revision_date = cEl.getAttribute('data-date') || '';
-              currentStyle.strikethrough = true;
-              currentStyle.color = '#E11D48';
-            }
-            if (cTag === 's' || cTag === 'del' || cTag === 'strike' || cStyle.textDecoration?.includes('line-through')) currentStyle.strikethrough = true;
+                      currentStyle.revision_type = 'insert';
+                      currentStyle.revision_id = cEl.getAttribute('data-revision-id') || `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+                      currentStyle.revision_author = cEl.getAttribute('data-author') || 'Author';
+                      currentStyle.revision_date = cEl.getAttribute('data-date') || '';
+                      currentStyle.underline = true;
+                      currentStyle.color = '#059669';
+                    }
+                    if (hasCls(cEl, 'doc-tracked-delete') || (cTag === 'del' && cEl.hasAttribute('data-revision-id'))) {
+                      currentStyle.revision_type = 'delete';
+                      currentStyle.revision_id = cEl.getAttribute('data-revision-id') || `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+                      currentStyle.revision_author = cEl.getAttribute('data-author') || 'Author';
+                      currentStyle.revision_date = cEl.getAttribute('data-date') || '';
+                      currentStyle.strikethrough = true;
+                      currentStyle.color = '#E11D48';
+                    }
+                    if (cTag === 's' || cTag === 'del' || cTag === 'strike' || cStyle.textDecoration?.includes('line-through')) currentStyle.strikethrough = true;
                     if (cTag === 'sub') currentStyle.subscript = true;
                     if (cTag === 'sup') currentStyle.superscript = true;
                     if (cTag === 'a') {
@@ -1091,7 +1405,7 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
                     if (cStyle.fontFamily) currentStyle.font_family = cStyle.fontFamily.replace(/['"]/g, '').split(',')[0].trim();
                     if (cStyle.fontSize) {
                       const fs = parseFloat(cStyle.fontSize);
-                      if (!isNaN(fs)) currentStyle.font_size_pt = cStyle.fontSize.includes('px') ? Math.round(fs * 0.75) : Math.round(fs);
+                      if (!isNaN(fs) && fs > 0) currentStyle.font_size_pt = cStyle.fontSize.includes('px') ? Math.round(fs * 0.75 * 10) / 10 : Math.round(fs * 10) / 10;
                     }
                     if (cEl.childNodes.length > 0) {
                       walkLiChildren(cEl, currentStyle);
@@ -1104,11 +1418,16 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
                 });
               };
 
-              walkLiChildren(liEl);
-              liP.runs = liRuns.length > 0 ? liRuns : [createDefaultRun('')];
+              walkLiChildren(liEl, Object.keys(liDefaults).length > 0 ? liDefaults : undefined);
+              if (liRuns.length === 0) {
+                const emptyR = createDefaultRun('');
+                Object.assign(emptyR, liDefaults);
+                liP.runs = [emptyR];
+              } else {
+                liP.runs = liRuns;
+              }
               doc.body.push({ type: 'paragraph', data: liP });
 
-              // Check for nested lists inside this li
               const liChildren = Array.from(liEl.children || (liEl.childNodes ? Array.from(liEl.childNodes).filter((n: any) => n.nodeType === 1) : []));
               const nestedLists = liChildren.filter((c: any) => (c.tagName || '').toLowerCase() === 'ul' || (c.tagName || '').toLowerCase() === 'ol');
               for (const nList of nestedLists) {
@@ -1128,6 +1447,9 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
       if (tag === 'h1') p.heading_level = 1;
       else if (tag === 'h2') p.heading_level = 2;
       else if (tag === 'h3') p.heading_level = 3;
+      else if (tag === 'h4') p.heading_level = 4;
+      else if (tag === 'h5') p.heading_level = 5;
+      else if (tag === 'h6') p.heading_level = 6;
 
       if (tag === 'blockquote') {
         p.border = 'left';
@@ -1144,7 +1466,7 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
       let listLevel = 0;
       if (el.hasAttribute('data-list-type')) {
         listType = el.getAttribute('data-list-type') as 'bullet' | 'number';
-        listLevel = parseInt(el.getAttribute('data-list-level') || '0', 10);
+        listLevel = parseInt(el.getAttribute('data-list-level') || '0', 10) || 0;
       } else {
         const markerEl = findFirst(el, '.doc-list-marker');
         if (markerEl) {
@@ -1161,7 +1483,15 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
       if (listType) {
         p.list_type = listType;
         p.list_level = listLevel;
-        if (!p.indent_left_twips) p.indent_left_twips = (listLevel + 1) * 360;
+        const lsAttr = el.getAttribute('data-list-style') as Paragraph['list_style'];
+        if (lsAttr) p.list_style = lsAttr;
+        const lidAttr = el.getAttribute('data-list-id');
+        if (lidAttr) p.list_id = lidAttr;
+        const lstartAttr = parseInt(el.getAttribute('data-list-start') || '', 10);
+        if (!isNaN(lstartAttr)) p.list_start = lstartAttr;
+        const lprefixAttr = el.getAttribute('data-list-prefix');
+        if (lprefixAttr) p.list_prefix = lprefixAttr;
+        if (!p.indent_left_twips) p.indent_left_twips = (listLevel + 1) * 720;
       }
 
       const pStyle = getElStyle(el);
@@ -1176,25 +1506,105 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
       else if (pStyle.textAlign === 'right') p.alignment = 'right';
       else if (pStyle.textAlign === 'justify') p.alignment = 'justify';
 
-      if (pStyle.marginTop) {
-        const mt = parseFloat(pStyle.marginTop);
-        if (!isNaN(mt)) p.spacing_before_twips = Math.round(mt * 15);
+      const beforeTwipsAttr = el.getAttribute('data-spacing-before-twips');
+      const afterTwipsAttr = el.getAttribute('data-spacing-after-twips');
+      const lineTwipsAttr = el.getAttribute('data-line-twips');
+      const lineRuleAttr = el.getAttribute('data-line-rule');
+      const indentLeftAttr = el.getAttribute('data-indent-left-twips');
+      const indentRightAttr = el.getAttribute('data-indent-right-twips');
+      const firstLineAttr = el.getAttribute('data-first-line-twips');
+      const tabStopsAttr = el.getAttribute('data-tab-stops');
+      const tabSpecsAttr = el.getAttribute('data-tab-specs');
+
+      if (beforeTwipsAttr !== null && !isNaN(parseInt(beforeTwipsAttr, 10))) {
+        p.spacing_before_twips = parseInt(beforeTwipsAttr, 10);
+      } else {
+        const mtTwips = parseCssTwips(pStyle.marginTop);
+        if (mtTwips !== undefined) p.spacing_before_twips = mtTwips;
       }
-      if (pStyle.marginBottom) {
-        const mb = parseFloat(pStyle.marginBottom);
-        if (!isNaN(mb)) p.spacing_after_twips = Math.round(mb * 15);
+
+      if (afterTwipsAttr !== null && !isNaN(parseInt(afterTwipsAttr, 10))) {
+        p.spacing_after_twips = parseInt(afterTwipsAttr, 10);
+      } else {
+        const mbTwips = parseCssTwips(pStyle.marginBottom);
+        if (mbTwips !== undefined) p.spacing_after_twips = mbTwips;
       }
-      if (pStyle.lineHeight) {
+
+      if (el.getAttribute('data-contextual-spacing') === 'true') p.contextual_spacing = true;
+      if (el.getAttribute('data-page-break-before') === 'true') p.page_break_before = true;
+      if (el.getAttribute('data-keep-next') === 'true') p.keep_next = true;
+      if (el.getAttribute('data-keep-lines') === 'true') p.keep_lines = true;
+
+      const paraRunDefaults: Partial<Run> = {};
+      if (pStyle.fontFamily) {
+        paraRunDefaults.font_family = pStyle.fontFamily.replace(/['"]/g, '').split(',')[0].trim();
+      }
+      if (pStyle.fontSize) {
+        const fs = parseFloat(pStyle.fontSize);
+        if (!isNaN(fs) && fs > 0) {
+          paraRunDefaults.font_size_pt = pStyle.fontSize.includes('px') ? Math.round(fs * 0.75 * 10) / 10 : Math.round(fs * 10) / 10;
+        }
+      }
+      if (pStyle.color) paraRunDefaults.color = pStyle.color;
+      if (pStyle.fontWeight === 'bold' || parseInt(pStyle.fontWeight || '0', 10) >= 600) paraRunDefaults.bold = true;
+      else if (pStyle.fontWeight === 'normal') paraRunDefaults.bold = false;
+      if (pStyle.fontStyle === 'italic') paraRunDefaults.italic = true;
+      else if (pStyle.fontStyle === 'normal') paraRunDefaults.italic = false;
+
+      if (lineRuleAttr === 'exact' || lineRuleAttr === 'atLeast' || lineRuleAttr === 'auto') {
+        p.line_rule = lineRuleAttr;
+      }
+      if (lineTwipsAttr !== null && !isNaN(parseInt(lineTwipsAttr, 10))) {
+        const lTwips = parseInt(lineTwipsAttr, 10);
+        p.line_spacing_twips = lTwips;
+        if (p.line_rule === 'exact' || p.line_rule === 'atLeast') {
+          const refPt = paraRunDefaults.font_size_pt || 11;
+          p.line_spacing_multiplier = Math.max(0.5, lTwips / (refPt * 20));
+        } else {
+          p.line_spacing_multiplier = Math.max(0.5, lTwips / 240);
+        }
+      } else if (pStyle.lineHeight) {
         const lh = parseFloat(pStyle.lineHeight);
-        if (!isNaN(lh)) p.line_spacing_multiplier = lh > 3 ? lh / 16 : lh;
+        if (!isNaN(lh)) {
+          if (pStyle.lineHeight.includes('px')) {
+            p.line_rule = 'exact';
+            p.line_spacing_twips = Math.round(lh * 15);
+            const refPt = paraRunDefaults.font_size_pt || 11;
+            p.line_spacing_multiplier = Math.max(0.5, lh / (refPt * (96 / 72)));
+          } else {
+            p.line_spacing_multiplier = Math.max(0.5, lh > 3 ? lh / 16 : lh);
+          }
+        }
       }
-      if (pStyle.paddingLeft || pStyle.marginLeft) {
-        const pl = parseFloat(pStyle.paddingLeft || pStyle.marginLeft);
-        if (!isNaN(pl)) p.indent_left_twips = Math.round(pl * 15);
+
+      if (indentLeftAttr !== null && !isNaN(parseInt(indentLeftAttr, 10))) {
+        p.indent_left_twips = parseInt(indentLeftAttr, 10);
+      } else {
+        const plTwips = parseCssTwips(pStyle.paddingLeft || pStyle.marginLeft);
+        if (plTwips !== undefined) p.indent_left_twips = plTwips;
       }
-      if (pStyle.textIndent) {
-        const ti = parseFloat(pStyle.textIndent);
-        if (!isNaN(ti)) p.first_line_twips = Math.round(ti * 15);
+
+      if (indentRightAttr !== null && !isNaN(parseInt(indentRightAttr, 10))) {
+        p.indent_right_twips = parseInt(indentRightAttr, 10);
+      } else {
+        const prTwips = parseCssTwips(pStyle.paddingRight || pStyle.marginRight);
+        if (prTwips !== undefined) p.indent_right_twips = prTwips;
+      }
+
+      if (firstLineAttr !== null && !isNaN(parseInt(firstLineAttr, 10))) {
+        p.first_line_twips = parseInt(firstLineAttr, 10);
+      } else {
+        const tiTwips = parseCssTwips(pStyle.textIndent);
+        if (tiTwips !== undefined) p.first_line_twips = tiTwips;
+      }
+
+      const parsedSpecs = parseTabSpecsAttr(tabSpecsAttr);
+      if (parsedSpecs) {
+        p.tab_stops = parsedSpecs;
+        p.tab_stops_twips = parsedSpecs.map((s) => s.pos_twips);
+      } else if (tabStopsAttr) {
+        const stops = tabStopsAttr.split(',').map((s: string) => parseInt(s.trim(), 10)).filter((n: number) => !isNaN(n) && n > 0);
+        if (stops.length > 0) p.tab_stops_twips = stops;
       }
       if (pStyle.borderLeft && pStyle.borderLeft !== 'none') {
         p.border_edges = { left: true, top: false, bottom: false, right: false };
@@ -1216,6 +1626,7 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
       }
 
       const runs: Run[] = [];
+      const inlineImages: ImageBlock[] = [];
       const walkChildren = (parent: Node, inherited?: Partial<Run>) => {
         Array.from(parent.childNodes || []).forEach((child: any) => {
           if (child.nodeType === Node.TEXT_NODE) {
@@ -1223,18 +1634,12 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
             if (txt) {
               const run = createDefaultRun(txt);
               if (inherited) Object.assign(run, inherited);
-              if (p.heading_level === 1) {
-                run.font_size_pt = inherited?.font_size_pt || 24;
-                run.bold = true;
-                run.color = inherited?.color || '#1F4E79';
-              } else if (p.heading_level === 2) {
-                run.font_size_pt = inherited?.font_size_pt || 18;
-                run.bold = true;
-                run.color = inherited?.color || '#2E75B5';
-              } else if (p.heading_level === 3) {
-                run.font_size_pt = inherited?.font_size_pt || 14;
-                run.bold = true;
-                run.color = inherited?.color || '#1F4E79';
+              if (p.heading_level) {
+                const fallbackPt = p.heading_level === 1 ? 24 : p.heading_level === 2 ? 18 : p.heading_level === 3 ? 14 : 12;
+                const fallbackCol = p.heading_level === 2 ? '#2E75B5' : '#1F4E79';
+                run.font_size_pt = inherited?.font_size_pt ?? fallbackPt;
+                run.bold = inherited?.bold !== undefined ? inherited.bold : true;
+                run.color = inherited?.color ?? fallbackCol;
               }
               runs.push(run);
             }
@@ -1246,6 +1651,34 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
               return;
             }
 
+            if (cTag === 'img') {
+              const imgSrc = cEl.getAttribute('src') || '';
+              if (imgSrc) {
+                const iw = parseFloat(cEl.getAttribute('width') || cEl.style?.width || '320') || 320;
+                const ih = parseFloat(cEl.getAttribute('height') || cEl.style?.height || '200') || 200;
+                inlineImages.push({
+                  id: cEl.getAttribute('data-image-id') || `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  src: imgSrc,
+                  width_px: Math.max(8, iw),
+                  height_px: Math.max(8, ih),
+                  alt: cEl.getAttribute('alt') || 'Image',
+                  wrapMode: (cEl.getAttribute('data-wrap') || 'inline') as ImageBlock['wrapMode'],
+                  rotation: cEl.getAttribute('data-rotation') ? parseFloat(cEl.getAttribute('data-rotation')!) : undefined,
+                  flipH: cEl.getAttribute('data-flip-h') === 'true',
+                  flipV: cEl.getAttribute('data-flip-v') === 'true',
+                  position: {
+                    x: cEl.getAttribute('data-pos-x') ? parseFloat(cEl.getAttribute('data-pos-x')!) : undefined,
+                    y: cEl.getAttribute('data-pos-y') ? parseFloat(cEl.getAttribute('data-pos-y')!) : undefined,
+                    alignH: cEl.getAttribute('data-align-h') || (p.alignment !== 'left' ? p.alignment : undefined),
+                    alignV: cEl.getAttribute('data-align-v') || undefined,
+                    relativeH: cEl.getAttribute('data-relative-h') || undefined,
+                    relativeV: cEl.getAttribute('data-relative-v') || undefined,
+                  },
+                });
+              }
+              return;
+            }
+
             if (cTag === 'br') {
               runs.push(createDefaultRun('\n'));
               return;
@@ -1253,8 +1686,16 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
 
             const cStyle = getElStyle(cEl);
             const currentStyle: Partial<Run> = { ...(inherited || {}) };
-            if (cTag === 'strong' || cTag === 'b' || cStyle.fontWeight === 'bold') currentStyle.bold = true;
-            if (cTag === 'em' || cTag === 'i' || cStyle.fontStyle === 'italic') currentStyle.italic = true;
+            if (cTag === 'strong' || cTag === 'b' || cStyle.fontWeight === 'bold' || parseInt(cStyle.fontWeight || '0', 10) >= 600) {
+              currentStyle.bold = true;
+            } else if (cStyle.fontWeight === 'normal') {
+              currentStyle.bold = false;
+            }
+            if (cTag === 'em' || cTag === 'i' || cStyle.fontStyle === 'italic') {
+              currentStyle.italic = true;
+            } else if (cStyle.fontStyle === 'normal') {
+              currentStyle.italic = false;
+            }
             if (cTag === 'u' || cStyle.textDecoration?.includes('underline')) currentStyle.underline = true;
             if (cTag === 'a') {
               currentStyle.underline = true;
@@ -1272,6 +1713,16 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
               const commentText = cEl.getAttribute('data-comment') || '';
               const author = cEl.getAttribute('data-author') || 'Reviewer';
               const date = cEl.getAttribute('data-date') || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              const timestamp = cEl.getAttribute('data-timestamp') || date;
+              const resolved = cEl.getAttribute('data-resolved') === 'true';
+              let parsedReplies: any[] = [];
+              try {
+                const rawReplies = cEl.getAttribute('data-replies');
+                if (rawReplies) {
+                  const arr = JSON.parse(rawReplies);
+                  if (Array.isArray(arr)) parsedReplies = arr;
+                }
+              } catch {}
               const existingId = cEl.getAttribute('data-comment-id');
               const commentId = existingId || `comment-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
               if (!doc.comments) doc.comments = {};
@@ -1279,8 +1730,11 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
                 id: commentId,
                 author,
                 date,
+                timestamp,
                 text: commentText,
                 selectedText: cEl.textContent?.replace(/💬/g, '').trim() || '',
+                replies: parsedReplies,
+                resolved,
               };
               currentStyle.comment_id = commentId;
               currentStyle.highlight = '#FEF08A';
@@ -1311,8 +1765,8 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
             }
             if (cStyle.fontSize) {
               const fs = parseFloat(cStyle.fontSize);
-              if (!isNaN(fs)) {
-                currentStyle.font_size_pt = cStyle.fontSize.includes('px') ? Math.round(fs * 0.75) : Math.round(fs);
+              if (!isNaN(fs) && fs > 0) {
+                currentStyle.font_size_pt = cStyle.fontSize.includes('px') ? Math.round(fs * 0.75 * 10) / 10 : Math.round(fs * 10) / 10;
               }
             }
 
@@ -1327,19 +1781,32 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
         });
       };
 
-      walkChildren(el);
+      walkChildren(el, Object.keys(paraRunDefaults).length > 0 ? paraRunDefaults : undefined);
 
-      // If the paragraph only contains a single break or whitespace (e.g. <p><br></p>, <p>&nbsp;</p>, <p></p>),
-      // normalize runs so that it is properly treated as an empty line without phantom runs.
+      if (runs.length === 0 && inlineImages.length > 0) {
+        for (const imgData of inlineImages) {
+          doc.body.push({ type: 'image', data: imgData });
+        }
+        continue;
+      }
+
       if (runs.length === 0) {
-        p.runs = [createDefaultRun('')];
-      } else if (runs.length === 1 && (runs[0].text === '\n' || runs[0].text === '\u00A0' || !runs[0].text.trim())) {
+        const emptyRun = createDefaultRun('');
+        Object.assign(emptyRun, paraRunDefaults);
+        p.runs = [emptyRun];
+      } else if (
+        runs.length === 1 &&
+        (runs[0].text === '\n' || runs[0].text === '\u00A0' || (runs[0].text !== '\t' && !runs[0].text.includes('\t') && runs[0].text.length === 0))
+      ) {
         runs[0].text = '';
         p.runs = runs;
       } else {
         p.runs = runs;
       }
       doc.body.push({ type: 'paragraph', data: p });
+      for (const imgData of inlineImages) {
+        doc.body.push({ type: 'image', data: imgData });
+      }
     }
   }
 
@@ -1387,9 +1854,18 @@ export function docxToHtml(doc: DocxDocument): string {
       const borderWidthAttr = img.borderWidth ? ` data-border-width="${img.borderWidth}"` : '';
       const effectAttr = img.effectId ? ` data-effect-id="${img.effectId}"` : '';
       const vectorSvgAttr = img.vectorSvg ? ` data-vector-svg="${encodeURIComponent(img.vectorSvg)}"` : '';
-      const idAttr = img.id ? ` data-image-id="${img.id}"` : '';
+      const altAttr = escapeHtmlAttr(img.alt || '');
+      const idAttr = img.id ? ` data-image-id="${escapeHtmlAttr(img.id)}"` : '';
+      const alignHAttr = img.position?.alignH ? ` data-align-h="${img.position.alignH}"` : '';
+      const alignVAttr = img.position?.alignV ? ` data-align-v="${img.position.alignV}"` : '';
+      const posXAttr = img.position?.x !== undefined ? ` data-pos-x="${img.position.x}"` : '';
+      const posYAttr = img.position?.y !== undefined ? ` data-pos-y="${img.position.y}"` : '';
+      const relHAttr = img.position?.relativeH ? ` data-relative-h="${img.position.relativeH}"` : '';
+      const relVAttr = img.position?.relativeV ? ` data-relative-v="${img.position.relativeV}"` : '';
+      const beforeAttr = img.spacing_before_twips !== undefined ? ` data-spacing-before-twips="${img.spacing_before_twips}"` : '';
+      const afterAttr = img.spacing_after_twips !== undefined ? ` data-spacing-after-twips="${img.spacing_after_twips}"` : '';
       parts.push(
-        `<img src="${img.src}" width="${img.width_px}" height="${img.height_px}" alt="${img.alt}"${idAttr}${wrapAttr}${rotAttr}${flipHAttr}${flipVAttr}${styleAttr}${borderAttr}${borderWidthAttr}${effectAttr}${vectorSvgAttr} />`
+        `<img src="${img.src}" width="${img.width_px}" height="${img.height_px}" alt="${altAttr}"${idAttr}${wrapAttr}${rotAttr}${flipHAttr}${flipVAttr}${styleAttr}${borderAttr}${borderWidthAttr}${effectAttr}${alignHAttr}${alignVAttr}${posXAttr}${posYAttr}${relHAttr}${relVAttr}${beforeAttr}${afterAttr}${vectorSvgAttr} />`
       );
       continue;
     }
@@ -1424,11 +1900,19 @@ export function docxToHtml(doc: DocxDocument): string {
     }
 
     if (block.type === 'table') {
-      const isBorderless = block.data.style_preset === 'borderless' || !block.data.style_preset;
+      const tbl = block.data;
+      const isBorderless = tbl.style_preset === 'borderless' || (!tbl.style_preset && !tbl.style_options?.headerRow);
       const borderAttr = isBorderless ? 'border="0"' : 'border="1"';
-      const tblStyle = `width: 100%; border-collapse: collapse;${isBorderless ? ' border: none;' : ''}`;
-      const rowsHtml = block.data.rows
+      const tblMargin =
+        tbl.alignment === 'center'
+          ? 'margin: 8px auto;'
+          : tbl.alignment === 'right'
+          ? 'margin: 8px 0 8px auto;'
+          : 'margin: 8px 0;';
+      const tblStyle = `width: 100%; border-collapse: collapse; table-layout: fixed; ${tblMargin}${isBorderless ? ' border: none;' : ''}`;
+      const rowsHtml = tbl.rows
         .map((r) => {
+          const rhAttr = r.height_px ? ` data-row-height-px="${r.height_px}"` : '';
           const cellsHtml = r.cells
             .filter((c) => !c.is_merged)
             .map((c) => {
@@ -1438,27 +1922,51 @@ export function docxToHtml(doc: DocxDocument): string {
               const cellStyles: string[] = [];
               if (c.shading) cellStyles.push(`background-color: ${c.shading};`);
               if (c.width_px) cellStyles.push(`width: ${c.width_px}px;`);
-              if (c.border_edges?.left && !c.border_edges?.top) {
-                cellStyles.push(`border-left: ${c.border_width_pt || 3}px solid ${c.border_color || '#185ABD'};`);
-              } else if (c.border_edges?.right && !c.border_edges?.top) {
-                cellStyles.push(`border-right: ${c.border_width_pt || 2}px solid ${c.border_color || '#E2E8F0'};`);
-              } else if (
-                isBorderless &&
-                (!c.border_edges ||
-                  (!c.border_edges.top && !c.border_edges.bottom && !c.border_edges.left && !c.border_edges.right))
-              ) {
-                cellStyles.push('border: none;');
+              if (c.vertical_align) {
+                const va = c.vertical_align === 'center' ? 'middle' : c.vertical_align;
+                cellStyles.push(`vertical-align: ${va};`);
               }
+              const fmtB = (b?: { style?: string; size_pt?: number; color?: string } | null) =>
+                b === null ? 'none' : b ? `${Math.max(1, Math.round(((b.size_pt || 0.75) * 4) / 3))}px ${b.style || 'solid'} ${b.color || '#CBD5E1'}` : null;
+              const topS = fmtB(c.border_top);
+              const btmS = fmtB(c.border_bottom);
+              const lftS = fmtB(c.border_left);
+              const rgtS = fmtB(c.border_right);
+              if (topS) cellStyles.push(`border-top: ${topS};`);
+              if (btmS) cellStyles.push(`border-bottom: ${btmS};`);
+              if (lftS) cellStyles.push(`border-left: ${lftS};`);
+              if (rgtS) cellStyles.push(`border-right: ${rgtS};`);
+              if (!topS && !btmS && !lftS && !rgtS) {
+                if (c.border_edges?.left && !c.border_edges?.top) {
+                  cellStyles.push(`border-left: ${c.border_width_pt || 3}px solid ${c.border_color || '#185ABD'};`);
+                } else if (c.border_edges?.right && !c.border_edges?.top) {
+                  cellStyles.push(`border-right: ${c.border_width_pt || 2}px solid ${c.border_color || '#E2E8F0'};`);
+                } else if (
+                  isBorderless &&
+                  (!c.border_edges ||
+                    (!c.border_edges.top && !c.border_edges.bottom && !c.border_edges.left && !c.border_edges.right))
+                ) {
+                  cellStyles.push('border: none;');
+                }
+              }
+              const padAttr =
+                c.padding_top_twips !== undefined
+                  ? ` data-pad-twips="${c.padding_top_twips},${c.padding_right_twips ?? 108},${c.padding_bottom_twips ?? 60},${c.padding_left_twips ?? 108}"`
+                  : '';
+              const vAlignAttr = c.vertical_align ? ` data-cell-valign="${c.vertical_align}"` : '';
               const styleAttr = cellStyles.length > 0 ? ` style="${cellStyles.join(' ')}"` : '';
               const colSpanAttr = c.col_span && c.col_span > 1 ? ` colspan="${c.col_span}"` : '';
               const rowSpanAttr = c.row_span && c.row_span > 1 ? ` rowspan="${c.row_span}"` : '';
-              return `<td${colSpanAttr}${rowSpanAttr}${styleAttr}>${innerHtml || '<p><br/></p>'}</td>`;
+              const tag = r.is_header ? 'th' : 'td';
+              return `<${tag}${colSpanAttr}${rowSpanAttr}${vAlignAttr}${padAttr}${rhAttr}${styleAttr}>${innerHtml || '<p><br/></p>'}</${tag}>`;
             })
             .join('');
-          return `<tr>${cellsHtml}</tr>`;
+          return `<tr${r.is_header ? ' data-header-row="true"' : ''}>${cellsHtml}</tr>`;
         })
         .join('');
-      parts.push(`<table ${borderAttr} style="${tblStyle}">${rowsHtml}</table>`);
+      const tblHdrAttr = tbl.style_options?.headerRow ? ' data-header-row="true"' : '';
+      const tblAlignAttr = tbl.alignment ? ` data-tbl-align="${tbl.alignment}"` : '';
+      parts.push(`<table ${borderAttr}${tblAlignAttr}${tblHdrAttr} style="${tblStyle}">${rowsHtml}</table>`);
       continue;
     }
 
@@ -1470,18 +1978,52 @@ export function docxToHtml(doc: DocxDocument): string {
   return parts.join('');
 }
 
+function escapeHtmlText(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function escapeHtmlAttr(val: string): string {
+  return val.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function sanitizeCssFont(font: string): string {
+  return font.replace(/["']/g, '').trim();
+}
+
 function renderParagraphToHtml(p: Paragraph, doc: DocxDocument): string {
   if (p.is_code_block) {
-    const codeText = p.runs.map((r) => r.text).join('');
-    const langAttr = p.code_language ? ` data-language="${p.code_language}"` : '';
+    const codeText = escapeHtmlText(p.runs.map((r) => r.text).join(''));
+    const langAttr = p.code_language ? ` data-language="${escapeHtmlAttr(p.code_language)}"` : '';
     return `<pre class="doc-code-block" data-code-block="true"${langAttr} style="background-color: ${p.background_color || '#F8FAFC'}; border: 1px solid ${p.border_color || '#CBD5E1'}; border-radius: 4px; padding: 10px 14px; font-family: Consolas, monospace; font-size: 10.5pt; color: #0F172A; white-space: pre-wrap; margin: 8px 0;"><code>${codeText}</code></pre>`;
   }
 
   const tag = p.heading_level ? `h${p.heading_level}` : 'p';
-  const listAttrs = p.list_type ? ` data-list-type="${p.list_type}" data-list-level="${p.list_level || 0}"` : '';
-  const dropCapAttrs = (p.drop_cap === 'drop' || p.drop_cap === 'margin')
-    ? ` data-drop-cap="${p.drop_cap}" data-drop-cap-lines="${p.drop_cap_lines || 3}" data-drop-cap-distance="${p.drop_cap_distance_pt || 0}"${p.drop_cap_font ? ` data-drop-cap-font="${p.drop_cap_font}"` : ''}`
+  const listAttrs = p.list_type
+    ? ` data-list-type="${p.list_type}" data-list-level="${p.list_level || 0}"${p.list_style ? ` data-list-style="${p.list_style}"` : ''}${p.list_id ? ` data-list-id="${escapeHtmlAttr(p.list_id)}"` : ''}${p.list_start !== undefined ? ` data-list-start="${p.list_start}"` : ''}${p.list_prefix ? ` data-list-prefix="${escapeHtmlAttr(p.list_prefix)}"` : ''}`
     : '';
+  const dropCapAttrs = (p.drop_cap === 'drop' || p.drop_cap === 'margin')
+    ? ` data-drop-cap="${p.drop_cap}" data-drop-cap-lines="${p.drop_cap_lines || 3}" data-drop-cap-distance="${p.drop_cap_distance_pt || 0}"${p.drop_cap_font ? ` data-drop-cap-font="${escapeHtmlAttr(p.drop_cap_font)}"` : ''}`
+    : '';
+  const tabSpecAttr = p.tab_stops && p.tab_stops.length > 0
+    ? `data-tab-specs="${p.tab_stops.map((s) => `${s.pos_twips}:${s.align}:${s.leader || 'none'}`).join(',')}"`
+    : '';
+  const docxMetricAttrs = [
+    p.spacing_before_twips !== undefined ? `data-spacing-before-twips="${p.spacing_before_twips}"` : '',
+    p.spacing_after_twips !== undefined ? `data-spacing-after-twips="${p.spacing_after_twips}"` : '',
+    p.line_spacing_twips !== undefined ? `data-line-twips="${p.line_spacing_twips}"` : '',
+    p.line_rule ? `data-line-rule="${p.line_rule}"` : '',
+    p.indent_left_twips ? `data-indent-left-twips="${p.indent_left_twips}"` : '',
+    p.indent_right_twips ? `data-indent-right-twips="${p.indent_right_twips}"` : '',
+    p.first_line_twips ? `data-first-line-twips="${p.first_line_twips}"` : '',
+    p.tab_stops_twips && p.tab_stops_twips.length > 0 ? `data-tab-stops="${p.tab_stops_twips.join(',')}"` : '',
+    tabSpecAttr,
+    p.contextual_spacing ? 'data-contextual-spacing="true"' : '',
+    p.page_break_before ? 'data-page-break-before="true"' : '',
+    p.keep_next ? 'data-keep-next="true"' : '',
+    p.keep_lines ? 'data-keep-lines="true"' : '',
+  ].filter(Boolean).join(' ');
+  const metricAttrStr = docxMetricAttrs ? ` ${docxMetricAttrs}` : '';
+
   const pStyles: string[] = [];
   if (p.alignment && p.alignment !== 'left') pStyles.push(`text-align: ${p.alignment};`);
   if (p.spacing_before_twips !== undefined && p.spacing_before_twips > 0) {
@@ -1490,14 +2032,30 @@ function renderParagraphToHtml(p: Paragraph, doc: DocxDocument): string {
   if (p.spacing_after_twips !== undefined) {
     pStyles.push(`margin-bottom: ${Math.round(p.spacing_after_twips / 15)}px;`);
   }
-  if (p.line_spacing_multiplier && p.line_spacing_multiplier !== 1.15) {
-    pStyles.push(`line-height: ${p.line_spacing_multiplier};`);
+  if ((p.line_rule === 'exact' || p.line_rule === 'atLeast') && p.line_spacing_twips) {
+    pStyles.push(`line-height: ${Math.round((p.line_spacing_twips / 15) * 10) / 10}px;`);
+  } else if (p.line_spacing_multiplier !== undefined) {
+    pStyles.push(`line-height: ${Math.round(p.line_spacing_multiplier * 1000) / 1000};`);
   }
   if (p.indent_left_twips && p.indent_left_twips > 0) {
     pStyles.push(`padding-left: ${Math.round(p.indent_left_twips / 15)}px;`);
   }
+  if (p.indent_right_twips && p.indent_right_twips > 0) {
+    pStyles.push(`padding-right: ${Math.round(p.indent_right_twips / 15)}px;`);
+  }
   if (p.first_line_twips && p.first_line_twips !== 0) {
     pStyles.push(`text-indent: ${Math.round(p.first_line_twips / 15)}px;`);
+  }
+  const firstRun = p.runs[0];
+  if (firstRun && !p.runs.some((r) => r.text.length > 0)) {
+    const cleanEmptyFont = firstRun.font_family ? sanitizeCssFont(firstRun.font_family) : '';
+    if (cleanEmptyFont && cleanEmptyFont !== 'Calibri') pStyles.push(`font-family: '${cleanEmptyFont}';`);
+    if (firstRun.font_size_pt && firstRun.font_size_pt !== 11) pStyles.push(`font-size: ${firstRun.font_size_pt}pt;`);
+  }
+  if (p.heading_level && firstRun) {
+    pStyles.push(`font-weight: ${firstRun.bold ? 'bold' : 'normal'};`);
+    pStyles.push(`font-style: ${firstRun.italic ? 'italic' : 'normal'};`);
+    if (firstRun.color) pStyles.push(`color: ${firstRun.color};`);
   }
   if (p.background_color) {
     pStyles.push(`background-color: ${p.background_color};`);
@@ -1509,8 +2067,8 @@ function renderParagraphToHtml(p: Paragraph, doc: DocxDocument): string {
 
   const runsHtml = p.runs
     .map((r) => {
-      let t = r.text;
-      if (!t) return '';
+      if (!r.text) return '';
+      let t = escapeHtmlText(r.text);
       if (r.bold) t = `<strong>${t}</strong>`;
       if (r.italic) t = `<em>${t}</em>`;
       if (r.underline) t = `<u>${t}</u>`;
@@ -1519,38 +2077,47 @@ function renderParagraphToHtml(p: Paragraph, doc: DocxDocument): string {
       if (r.superscript) t = `<sup>${t}</sup>`;
 
       const styles: string[] = [];
-      if (r.font_family && r.font_family !== 'Calibri') styles.push(`font-family: "${r.font_family}";`);
+      const cleanFont = r.font_family ? sanitizeCssFont(r.font_family) : '';
+      if (cleanFont && cleanFont !== 'Calibri') styles.push(`font-family: '${cleanFont}';`);
       if (r.font_size_pt && r.font_size_pt !== 11) styles.push(`font-size: ${r.font_size_pt}pt;`);
       if (r.color && r.color !== '#000000') styles.push(`color: ${r.color};`);
       if (r.highlight) styles.push(`background-color: ${r.highlight};`);
+      if (r.text.includes('\t') || / {2,}|^ | $/.test(r.text)) styles.push('white-space: pre-wrap;');
 
       if (styles.length > 0) {
         t = `<span style="${styles.join(' ')}">${t}</span>`;
       }
       if (r.bookmark_name) {
-        t = `<span id="bookmark-${r.bookmark_name}" data-bookmark-name="${r.bookmark_name}" class="doc-bookmark">${t}</span>`;
+        const bmAttr = escapeHtmlAttr(r.bookmark_name);
+        t = `<span id="bookmark-${bmAttr}" data-bookmark-name="${bmAttr}" class="doc-bookmark">${t}</span>`;
       }
       if (r.date_format) {
-        t = `<span class="doc-date-field" data-date-format="${r.date_format}" data-auto-update="${r.date_auto_update ? 'true' : 'false'}">${t}</span>`;
+        t = `<span class="doc-date-field" data-date-format="${escapeHtmlAttr(r.date_format)}" data-auto-update="${r.date_auto_update ? 'true' : 'false'}">${t}</span>`;
       }
       if (r.link_url) {
-        t = `<a href="${r.link_url}" class="doc-link" style="color: #185ABD; text-decoration: underline;">${t}</a>`;
+        t = `<a href="${escapeHtmlAttr(r.link_url)}" class="doc-link" style="color: #185ABD; text-decoration: underline;">${t}</a>`;
       }
       if (r.comment_id) {
         const cMeta = doc.comments ? doc.comments[r.comment_id] : null;
-        const cText = cMeta?.text || '';
-        const cAuthor = cMeta?.author || 'Reviewer';
-        const cDate = cMeta?.date || '';
-        t = `<span class="doc-comment-highlight" data-comment-id="${r.comment_id}" data-comment="${cText}" data-author="${cAuthor}" data-date="${cDate}" style="background-color: #FEF08A; border-bottom: 2px solid #EAB308;">${t}</span>`;
+        const cText = escapeHtmlAttr(cMeta?.text || '');
+        const cAuthor = escapeHtmlAttr(cMeta?.author || 'Reviewer');
+        const cDate = escapeHtmlAttr(cMeta?.date || '');
+        const cTimestamp = escapeHtmlAttr(cMeta?.timestamp || cMeta?.date || '');
+        const cResolved = cMeta?.resolved ? 'true' : 'false';
+        const cRepliesAttr =
+          cMeta?.replies && cMeta.replies.length > 0
+            ? ` data-replies="${escapeHtmlAttr(JSON.stringify(cMeta.replies))}"`
+            : '';
+        t = `<span class="doc-comment-highlight" data-comment-id="${escapeHtmlAttr(r.comment_id)}" data-comment="${cText}" data-author="${cAuthor}" data-date="${cDate}" data-timestamp="${cTimestamp}" data-resolved="${cResolved}"${cRepliesAttr} style="background-color: #FEF08A; border-bottom: 2px solid #EAB308;">${t}</span>`;
       }
       if (r.revision_type === 'insert') {
-        t = `<ins class="doc-tracked-insert" data-revision-id="${r.revision_id}" data-author="${r.revision_author || 'Author'}" data-date="${r.revision_date || ''}" style="color: #059669; text-decoration: underline;">${t}</ins>`;
+        t = `<ins class="doc-tracked-insert" data-revision-id="${escapeHtmlAttr(r.revision_id || '')}" data-author="${escapeHtmlAttr(r.revision_author || 'Author')}" data-date="${escapeHtmlAttr(r.revision_date || '')}" style="color: #059669; text-decoration: underline;">${t}</ins>`;
       } else if (r.revision_type === 'delete') {
-        t = `<del class="doc-tracked-delete" data-revision-id="${r.revision_id}" data-author="${r.revision_author || 'Author'}" data-date="${r.revision_date || ''}" style="color: #E11D48; text-decoration: line-through;">${t}</del>`;
+        t = `<del class="doc-tracked-delete" data-revision-id="${escapeHtmlAttr(r.revision_id || '')}" data-author="${escapeHtmlAttr(r.revision_author || 'Author')}" data-date="${escapeHtmlAttr(r.revision_date || '')}" style="color: #E11D48; text-decoration: line-through;">${t}</del>`;
       }
       return t;
     })
     .join('');
 
-  return `<${tag}${listAttrs}${dropCapAttrs}${styleAttr}>${runsHtml || '<br/>'}</${tag}>`;
+  return `<${tag}${listAttrs}${dropCapAttrs}${metricAttrStr}${styleAttr}>${runsHtml || '<br/>'}</${tag}>`;
 }

@@ -1,0 +1,38 @@
+{
+  "id": "minimalist-theme",
+  "name": "Minimalistic App & Icons",
+  "version": "1.0.2",
+  "author": "Signet Word",
+  "description": "Transforms Signet Word into a clean, less-text minimalist workspace with cohesive, colorful yet uncluttered system icons. Can be toggled between Minimalism and Legacy anytime in Options.",
+  "category": "Themes & Appearance",
+  "entry": "plugin.js",
+  "defaultSettings": {
+    "appearanceMode": "minimalism",
+    "reduceTextLabels": true,
+    "colorfulIcons": true
+  },
+  "settingsSchema": [
+    {
+      "key": "appearanceMode",
+      "label": "Icon & App Theme",
+      "type": "select",
+      "description": "Switch between Minimalism (minimalist UI & colorful icon pack) or Legacy (disables this pack, reverts to original Signet Word, and reloads the app).",
+      "options": [
+        { "value": "minimalism", "label": "Minimalism (Minimalist UI & Icons)" },
+        { "value": "legacy", "label": "Legacy (Revert Original & Reload)" }
+      ]
+    },
+    {
+      "key": "reduceTextLabels",
+      "label": "Less-Text Minimalist Interface",
+      "type": "boolean",
+      "description": "Hide redundant ribbon captions and secondary hints so icons lead cleanly while hover tooltips keep every label available."
+    },
+    {
+      "key": "colorfulIcons",
+      "label": "Colorful Minimal System Icons",
+      "type": "boolean",
+      "description": "Apply balanced, uncluttered semantic colors and subtle duotone accents across all workspace and ribbon icons."
+    }
+  ]
+}

@@ -91,7 +91,7 @@ export const ChartDataModal: React.FC<{ onApplyChartData?: (categories: string[]
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-dialog-border bg-dialog-header-bg text-dialog-header-text select-none">
           <div className="flex items-center gap-2">
             <Table className="w-4 h-4 text-brand-primary shrink-0" />
-            <span className="font-semibold text-xs tracking-wide">Chart Data Editor (Microsoft Word)</span>
+            <span className="font-semibold text-xs tracking-wide">Chart Data Editor</span>
           </div>
           <button
             onClick={() => setChartDataEditorOpen(false)}

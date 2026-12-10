@@ -63,12 +63,15 @@ function syllabifyText(text: string): string {
   return text.replace(/\b([a-zA-Z]{4,})\b/g, (match) => syllabifyWord(match));
 }
 
+export type PageFilterMode = 'all' | 'odd' | 'even';
+
 export interface PrintOptions {
   title?: string;
   pageSize?: PageSize;
   orientation?: PageOrientation;
   pageRange?: 'all' | 'current' | 'custom';
-  customRange?: string; // e.g. "1, 3-5"
+  customRange?: string; // e.g. "1-3, 6"
+  pageFilter?: PageFilterMode;
   currentPage?: number;
   copies?: number;
   pageNumberPosition?: 'left' | 'center' | 'right';
@@ -767,7 +770,7 @@ export function renderDocumentPage(
       const boldStr = item.bold ? 'bold ' : '';
       const italicStr = item.italic ? 'italic ' : '';
       const cleanFamily = (item.font_family || 'Calibri').replace(/\s*\([^)]*\)/g, '').trim() || 'Calibri';
-      ctx.font = `${boldStr}${italicStr}${item.font_size_px}px "${cleanFamily}", Calibri, "Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", "Cambria Math", "Segoe UI", sans-serif`;
+      ctx.font = `${boldStr}${italicStr}${item.font_size_px}px "${cleanFamily}", Calibri, "Noto Sans Bengali", "Nirmala UI", "Vrinda", "Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", "Cambria Math", "Segoe UI", sans-serif`;
       ctx.textBaseline = 'alphabetic';
 
       let renderedText = item.text;
@@ -1036,48 +1039,118 @@ export async function preloadPagesImages(pages: PageDisplayList[]): Promise<void
   );
 }
 
-/**
- * Parses page range string (e.g. "1, 3-5", "current", "all") into 0-indexed page indices.
- */
-export function parsePageRange(
-  rangeType: 'all' | 'current' | 'custom' = 'all',
-  customRange: string = '',
-  totalPages: number = 1,
-  currentPage: number = 1
-): number[] {
-  if (rangeType === 'current') {
-    const idx = Math.max(0, Math.min(totalPages - 1, currentPage - 1));
-    return [idx];
-  }
-  if (rangeType === 'all' || !customRange.trim()) {
-    return Array.from({ length: totalPages }, (_, i) => i);
+export interface CustomRangeValidation {
+  isValid: boolean;
+  indices: number[];
+  outOfBounds: number[];
+  warning: string | null;
+}
+
+export function validateCustomPageRange(
+  customRange: string,
+  totalPages: number
+): CustomRangeValidation {
+  if (!customRange || !customRange.trim()) {
+    return {
+      isValid: true,
+      indices: Array.from({ length: totalPages }, (_, i) => i),
+      outOfBounds: [],
+      warning: null,
+    };
   }
 
+  const parts = customRange.split(/[,;\s]+/).map((p) => p.trim()).filter(Boolean);
   const selected = new Set<number>();
-  const parts = customRange.split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean);
+  const outOfBounds: number[] = [];
+  let hasSyntaxToken = false;
 
   for (const part of parts) {
-    if (part.includes('-')) {
-      const [startStr, endStr] = part.split('-');
+    if (/^\d+\s*-\s*\d+$/.test(part)) {
+      hasSyntaxToken = true;
+      const [startStr, endStr] = part.split('-').map((s) => s.trim());
       const start = parseInt(startStr, 10);
       const end = parseInt(endStr, 10);
       if (!isNaN(start) && !isNaN(end)) {
         const min = Math.min(start, end);
         const max = Math.max(start, end);
         for (let p = min; p <= max; p++) {
-          if (p >= 1 && p <= totalPages) selected.add(p - 1);
+          if (p >= 1 && p <= totalPages) {
+            selected.add(p - 1);
+          } else {
+            outOfBounds.push(p);
+          }
         }
       }
-    } else {
+    } else if (/^\d+$/.test(part)) {
+      hasSyntaxToken = true;
       const p = parseInt(part, 10);
-      if (!isNaN(p) && p >= 1 && p <= totalPages) {
+      if (p >= 1 && p <= totalPages) {
         selected.add(p - 1);
+      } else {
+        outOfBounds.push(p);
       }
     }
   }
 
-  const result = Array.from(selected).sort((a, b) => a - b);
-  return result.length > 0 ? result : Array.from({ length: totalPages }, (_, i) => i);
+  const indices = Array.from(selected).sort((a, b) => a - b);
+  if (!hasSyntaxToken || indices.length === 0) {
+    return {
+      isValid: false,
+      indices: [],
+      outOfBounds,
+      warning:
+        outOfBounds.length > 0
+          ? `Page ${outOfBounds.slice(0, 3).join(', ')} exceeds total pages (${totalPages}).`
+          : 'Enter valid page numbers or ranges (e.g. 1-3, 6).',
+    };
+  }
+
+  return {
+    isValid: true,
+    indices,
+    outOfBounds,
+    warning:
+      outOfBounds.length > 0
+        ? `Page ${outOfBounds.slice(0, 3).join(', ')}${outOfBounds.length > 3 ? '...' : ''} exceeds total pages (${totalPages}).`
+        : null,
+  };
+}
+
+/**
+ * Parses page range string (e.g. "1-3, 6", "current", "all") and applies Odd/Even filter
+ * into sorted 0-indexed page indices.
+ */
+export function parsePageRange(
+  rangeType: 'all' | 'current' | 'custom' = 'all',
+  customRange: string = '',
+  totalPages: number = 1,
+  currentPage: number = 1,
+  pageFilter: PageFilterMode = 'all',
+  allowEmpty = false
+): number[] {
+  let baseIndices: number[];
+
+  if (rangeType === 'current') {
+    const idx = Math.max(0, Math.min(totalPages - 1, currentPage - 1));
+    baseIndices = [idx];
+  } else if (rangeType === 'custom' && customRange.trim()) {
+    const validation = validateCustomPageRange(customRange, totalPages);
+    baseIndices = validation.indices;
+  } else {
+    baseIndices = Array.from({ length: totalPages }, (_, i) => i);
+  }
+
+  const filtered =
+    pageFilter === 'odd'
+      ? baseIndices.filter((idx) => (idx + 1) % 2 === 1)
+      : pageFilter === 'even'
+      ? baseIndices.filter((idx) => (idx + 1) % 2 === 0)
+      : baseIndices;
+
+  if (filtered.length > 0 || allowEmpty) {
+    return filtered;
+  }
+  return Array.from({ length: totalPages }, (_, i) => i);
 }
 
 /**
@@ -1107,15 +1180,21 @@ export async function printDocument(options: PrintOptions = {}): Promise<boolean
   const pageSize = options.pageSize || metadata.pageSize || 'letter';
   const pageRange = options.pageRange || 'all';
   const customRange = options.customRange || '';
+  const pageFilter = options.pageFilter || 'all';
   const currentPage = options.currentPage || store.currentPage || 1;
 
-  const targetIndices = parsePageRange(pageRange, customRange, pages.length, currentPage);
+  const targetIndices = parsePageRange(pageRange, customRange, pages.length, currentPage, pageFilter, true);
   if (targetIndices.length === 0) return false;
 
   const targetPages = targetIndices.map((idx) => pages[idx]).filter(Boolean);
 
-  // 1. Ensure all images on the target pages are preloaded
+  // 1. Ensure all images and web fonts (e.g. @fontsource Bangla) are loaded before rasterizing
   await preloadPagesImages(targetPages);
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    try {
+      await document.fonts.ready;
+    } catch {}
+  }
 
   // 2. Render high-DPI canvases for each requested page
   const sheets: string[] = [];
@@ -1315,7 +1394,7 @@ export async function printDocument(options: PrintOptions = {}): Promise<boolean
       margin: 0;
       padding: 0;
       background: #FFFFFF;
-      font-family: Calibri, "Segoe UI", Arial, sans-serif;
+      font-family: Calibri, "Noto Sans Bengali", "Nirmala UI", "Vrinda", "Segoe UI", Arial, sans-serif;
     }
     .print-page-sheet {
       page-break-after: always;
@@ -1367,6 +1446,12 @@ export async function printDocument(options: PrintOptions = {}): Promise<boolean
           })
     )
   );
+
+  if (doc.fonts?.ready) {
+    try {
+      await doc.fonts.ready;
+    } catch {}
+  }
 
   const win = iframe.contentWindow;
   if (!win) {

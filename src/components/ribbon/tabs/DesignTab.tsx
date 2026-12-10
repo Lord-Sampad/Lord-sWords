@@ -24,6 +24,7 @@ import {
   PageColorRibbonIcon,
   PageBordersRibbonIcon,
 } from '../../icons';
+import { MinimalistThemeIcon } from '../../icons/MinimalistThemeIcon';
 import {
   OFFICE_THEMES,
   DOCUMENT_STYLE_SETS,
@@ -272,7 +273,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
               }`}
               title="Themes: Pick a theme to give your document an instant personality and unified styling"
             >
-              <ThemesRibbonIcon />
+              <MinimalistThemeIcon iconId="design_themes" fallback={<ThemesRibbonIcon />} />
               <div className="flex items-center gap-0.5 text-[11px] font-sans font-medium mt-1 group-hover:text-[#185ABD]">
                 <span>Themes</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
@@ -288,7 +289,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                 {/* Header */}
                 <div className="flex items-center justify-between pb-2 border-b border-slate-200 mb-3">
                   <div className="flex items-center gap-2">
-                    <ThemesRibbonIcon />
+                    <MinimalistThemeIcon iconId="design_themes" fallback={<ThemesRibbonIcon />} />
                     <div>
                       <h4 className="font-semibold text-slate-900 text-sm">Office Themes</h4>
                       <p className="text-[11px] text-slate-500">
@@ -646,7 +647,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                 }`}
                 title="Colors: Change the color palette for your theme"
               >
-                <ColorsRibbonIcon />
+                <MinimalistThemeIcon iconId="design_colors" fallback={<ColorsRibbonIcon />} />
                 <div className="flex items-center gap-0.5 text-[11px] font-sans mt-0.5 group-hover:text-[#185ABD]">
                   <span>Colors</span>
                   <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
@@ -700,7 +701,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                 }`}
                 title="Fonts: Customize heading and body font pairings"
               >
-                <FontsRibbonIcon />
+                <MinimalistThemeIcon iconId="design_fonts" fallback={<FontsRibbonIcon />} />
                 <div className="flex items-center gap-0.5 text-[11px] font-sans mt-0.5 group-hover:text-[#185ABD]">
                   <span>Fonts</span>
                   <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
@@ -760,7 +761,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                 }`}
                 title="Paragraph Spacing: Change line and paragraph spacing for the whole document"
               >
-                <ParagraphSpacingRibbonIcon />
+                <MinimalistThemeIcon iconId="design_paragraph_spacing" fallback={<ParagraphSpacingRibbonIcon />} />
                 <span>Paragraph Spacing</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
               </button>
@@ -811,7 +812,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
                 }`}
                 title="Effects: Change the visual effects for shapes and graphics"
               >
-                <EffectsRibbonIcon />
+                <MinimalistThemeIcon iconId="design_effects" fallback={<EffectsRibbonIcon />} />
                 <span>Effects</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
               </button>
@@ -870,7 +871,11 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
               <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#185ABD] ring-1 ring-white animate-pulse" />
             )}
             <div className={`p-1 rounded-md transition ${isSampleDocActive ? 'bg-[#185ABD] text-white shadow-2xs' : 'text-[#185ABD] group-hover:scale-110'}`}>
-              <Sparkles className="w-4 h-4" />
+              <MinimalistThemeIcon
+                iconId="design_sample_doc"
+                active={isSampleDocActive}
+                fallback={<Sparkles className="w-4 h-4" />}
+              />
             </div>
             <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans font-medium">
               {isSampleDocActive ? (
@@ -889,7 +894,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
               className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[10.5px] hover:bg-amber-50 hover:text-amber-800 text-slate-700 dark:text-slate-200 transition cursor-pointer font-medium border border-transparent hover:border-amber-200"
               title="Reset to Defaults: Revert document theme, colors, fonts, and spacing to your selected default"
             >
-              <RotateCcw className="w-3 h-3 text-amber-600 shrink-0" />
+              <MinimalistThemeIcon iconId="design_reset_defaults" fallback={<RotateCcw className="w-3 h-3 text-amber-600 shrink-0" />} />
               <span className="whitespace-nowrap">Reset to Defaults</span>
             </button>
 
@@ -899,7 +904,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
               className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[10.5px] hover:bg-emerald-50 hover:text-emerald-800 text-slate-700 dark:text-slate-200 transition cursor-pointer font-medium border border-transparent hover:border-emerald-200"
               title="Set as Default: Save current theme, colors, and formatting as your default for all new documents"
             >
-              <SetAsDefaultRibbonIcon />
+              <MinimalistThemeIcon iconId="design_set_default" fallback={<SetAsDefaultRibbonIcon />} />
               <span className="whitespace-nowrap">Set as Default</span>
             </button>
           </div>
@@ -928,7 +933,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
               }`}
               title="Watermark: Insert ghosted text behind the document content"
             >
-              <WatermarkRibbonIcon />
+              <MinimalistThemeIcon iconId="design_watermark" fallback={<WatermarkRibbonIcon />} />
               <div className="flex items-center gap-0.5 text-[11px] font-sans mt-0.5 group-hover:text-[#185ABD]">
                 <span>Watermark</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
@@ -1074,7 +1079,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
               }`}
               title="Page Color: Add a pop of color to your document by changing the background color"
             >
-              <PageColorRibbonIcon />
+              <MinimalistThemeIcon iconId="design_page_color" fallback={<PageColorRibbonIcon />} />
               <div className="flex items-center gap-0.5 text-[11px] font-sans mt-0.5 group-hover:text-[#185ABD]">
                 <span>Page Color</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
@@ -1166,7 +1171,7 @@ export const DesignTab: React.FC<DesignTabProps> = React.memo(({
               className="flex flex-col items-center justify-center min-w-[54px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
               title="Page Borders: Add, customize, or remove borders around pages in your document"
             >
-              <PageBordersRibbonIcon />
+              <MinimalistThemeIcon iconId="design_page_borders" fallback={<PageBordersRibbonIcon />} />
               <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
                 <span>Page<br />Borders</span>
               </span>

@@ -35,6 +35,7 @@ import {
   MarkCitationRibbonIcon,
   InsertTableOfAuthoritiesRibbonIcon,
 } from '../../icons';
+import { MinimalistThemeIcon } from '../../icons/MinimalistThemeIcon';
 
 export interface ReferencesTabProps {
   activeMenu: string | null;
@@ -247,7 +248,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
               }`}
               title="Add a Table of Contents to the document"
             >
-              <TableOfContentsRibbonIcon />
+              <MinimalistThemeIcon iconId="ref_toc" fallback={<TableOfContentsRibbonIcon />} />
               <div className="flex items-center gap-0.5 mt-0.5">
                 <span className="text-[10.5px] leading-tight text-center font-normal">Table of<br />Contents</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500 shrink-0" />
@@ -360,7 +361,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
                 className="flex items-center gap-1.5 px-2 py-0.5 h-[28px] rounded hover:bg-slate-100 dark:hover:bg-[#333] hover:border-slate-300 dark:hover:border-slate-600 border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
                 title="Include current paragraph in the table of contents"
               >
-                <AddTextRibbonIcon />
+                <MinimalistThemeIcon iconId="ref_add_text" fallback={<AddTextRibbonIcon />} />
                 <span>Add Text</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-400" />
               </button>
@@ -405,7 +406,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
               className="flex items-center gap-1.5 px-2 py-0.5 h-[28px] rounded hover:bg-slate-100 dark:hover:bg-[#333] hover:border-slate-300 dark:hover:border-slate-600 border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
               title="Refresh the table of contents and update page numbers"
             >
-              <UpdateTableRibbonIcon />
+              <MinimalistThemeIcon iconId="ref_update_table" fallback={<UpdateTableRibbonIcon />} />
               <span>Update Table</span>
             </button>
           </div>
@@ -426,7 +427,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
             className="flex flex-col items-center justify-center min-w-[50px] h-[64px] px-1 py-1 rounded hover:bg-slate-100 dark:hover:bg-[#333] hover:border-slate-300 dark:hover:border-slate-600 border border-transparent transition cursor-pointer text-slate-700 dark:text-slate-200"
             title="Insert Footnote (Ctrl+Alt+F)"
           >
-            <InsertFootnoteRibbonIcon />
+            <MinimalistThemeIcon iconId="ref_insert_footnote" fallback={<InsertFootnoteRibbonIcon />} />
             <span className="text-[10.5px] leading-tight text-center font-normal mt-0.5">Insert<br />Footnote</span>
           </button>
 
@@ -438,7 +439,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
               className="flex items-center gap-1.5 px-2 h-[20px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
               title="Insert Endnote (Ctrl+Alt+D)"
             >
-              <InsertEndnoteRibbonIcon />
+              <MinimalistThemeIcon iconId="ref_insert_endnote" fallback={<InsertEndnoteRibbonIcon />} />
               <span>Insert Endnote</span>
             </button>
 
@@ -452,7 +453,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
                 className="flex items-center gap-1.5 px-2 h-[20px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
                 title="Navigate between footnotes and endnotes"
               >
-                <NextFootnoteRibbonIcon />
+                <MinimalistThemeIcon iconId="ref_next_footnote" fallback={<NextFootnoteRibbonIcon />} />
                 <span>Next Footnote</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-400" />
               </button>
@@ -497,7 +498,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
               className="flex items-center gap-1.5 px-2 h-[20px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
               title="Jump to footnotes or endnotes area in document"
             >
-              <ShowNotesRibbonIcon />
+              <MinimalistThemeIcon iconId="ref_show_notes" fallback={<ShowNotesRibbonIcon />} />
               <span>Show Notes</span>
             </button>
           </div>
@@ -530,7 +531,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
             className="flex flex-col items-center justify-center min-w-[50px] h-[64px] px-1 py-1 rounded hover:bg-slate-100 dark:hover:bg-[#333] hover:border-slate-300 dark:hover:border-slate-600 border border-transparent transition cursor-pointer text-slate-700 dark:text-slate-200"
             title="Smart Lookup: Look up definitions, Wikipedia articles, and related knowledge"
           >
-            <SmartLookupRibbonIcon />
+            <MinimalistThemeIcon iconId="ref_smart_lookup" fallback={<SmartLookupRibbonIcon />} />
             <span className="text-[10.5px] leading-tight text-center font-normal mt-0.5">Smart<br />Lookup</span>
           </button>
 
@@ -540,7 +541,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
             className="flex flex-col items-center justify-center min-w-[50px] h-[64px] px-1 py-1 rounded hover:bg-slate-100 dark:hover:bg-[#333] hover:border-slate-300 dark:hover:border-slate-600 border border-transparent transition cursor-pointer text-slate-700 dark:text-slate-200"
             title="Researcher: Explore academic topics, scholarly papers, and cite research directly"
           >
-            <ResearcherRibbonIcon />
+            <MinimalistThemeIcon iconId="ref_researcher" fallback={<ResearcherRibbonIcon />} />
             <span className="text-[10.5px] leading-tight text-center font-normal mt-0.5">Researcher</span>
           </button>
         </div>
@@ -566,7 +567,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
               }`}
               title="Insert inline academic citation (APA, MLA, Chicago, IEEE)"
             >
-              <InsertCitationRibbonIcon />
+              <MinimalistThemeIcon iconId="ref_insert_citation" fallback={<InsertCitationRibbonIcon />} />
               <div className="flex items-center gap-0.5 mt-0.5">
                 <span className="text-[10.5px] leading-tight text-center font-normal">Insert<br />Citation</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500 shrink-0" />
@@ -632,7 +633,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
               className="flex items-center gap-1.5 px-2 h-[20px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
               title="Manage citation database and master list"
             >
-              <ManageSourcesRibbonIcon />
+              <MinimalistThemeIcon iconId="ref_manage_sources" fallback={<ManageSourcesRibbonIcon />} />
               <span>Manage Sources</span>
             </button>
 
@@ -661,7 +662,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
                 className="flex items-center gap-1.5 px-2 h-[20px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
                 title="Insert Bibliography or Works Cited"
               >
-                <BibliographyRibbonIcon />
+                <MinimalistThemeIcon iconId="ref_bibliography" fallback={<BibliographyRibbonIcon />} />
                 <span>Bibliography</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-400" />
               </button>
@@ -717,7 +718,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
             className="flex flex-col items-center justify-center min-w-[50px] h-[64px] px-1 py-1 rounded hover:bg-slate-100 dark:hover:bg-[#333] hover:border-slate-300 dark:hover:border-slate-600 border border-transparent transition cursor-pointer text-slate-700 dark:text-slate-200"
             title="Label a picture, diagram, table, or equation with a caption"
           >
-            <InsertCaptionRibbonIcon />
+            <MinimalistThemeIcon iconId="ref_insert_caption" fallback={<InsertCaptionRibbonIcon />} />
             <span className="text-[10.5px] leading-tight text-center font-normal mt-0.5">Insert<br />Caption</span>
           </button>
 
@@ -728,7 +729,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
               className="flex items-center gap-1.5 px-2 h-[20px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
               title="Add a list of captioned figures, charts, and equations"
             >
-              <InsertTableOfFiguresRibbonIcon />
+              <MinimalistThemeIcon iconId="ref_table_of_figures" fallback={<InsertTableOfFiguresRibbonIcon />} />
               <span>Insert Table of Figures</span>
             </button>
 
@@ -737,7 +738,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
               className="flex items-center gap-1.5 px-2 h-[20px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
               title="Refresh the Table of Figures"
             >
-              <UpdateTableRibbonIcon />
+              <MinimalistThemeIcon iconId="ref_update_table" fallback={<UpdateTableRibbonIcon />} />
               <span>Update Table</span>
             </button>
 
@@ -746,7 +747,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
               className="flex items-center gap-1.5 px-2 h-[20px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
               title="Refer to specific items such as headings, figures, and tables"
             >
-              <CrossReferenceRibbonIcon />
+              <MinimalistThemeIcon iconId="ref_cross_reference" fallback={<CrossReferenceRibbonIcon />} />
               <span>Cross-reference</span>
             </button>
           </div>
@@ -767,7 +768,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
             className="flex flex-col items-center justify-center min-w-[50px] h-[64px] px-1 py-1 rounded hover:bg-slate-100 dark:hover:bg-[#333] hover:border-slate-300 dark:hover:border-slate-600 border border-transparent transition cursor-pointer text-slate-700 dark:text-slate-200"
             title="Mark Entry: Add selected text to the index of the document"
           >
-            <MarkEntryRibbonIcon />
+            <MinimalistThemeIcon iconId="ref_mark_entry" fallback={<MarkEntryRibbonIcon />} />
             <span className="text-[10.5px] leading-tight text-center font-normal mt-0.5">Mark<br />Entry</span>
           </button>
 
@@ -778,7 +779,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
               className="flex items-center gap-1.5 px-2 h-[26px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
               title="Add an index listing keywords and their page numbers"
             >
-              <InsertIndexRibbonIcon />
+              <MinimalistThemeIcon iconId="ref_insert_index" fallback={<InsertIndexRibbonIcon />} />
               <span>Insert Index</span>
             </button>
 
@@ -787,7 +788,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
               className="flex items-center gap-1.5 px-2 h-[26px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
               title="Update the index to reflect document changes"
             >
-              <UpdateTableRibbonIcon />
+              <MinimalistThemeIcon iconId="ref_update_table" fallback={<UpdateTableRibbonIcon />} />
               <span>Update Index</span>
             </button>
           </div>
@@ -808,7 +809,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
             className="flex flex-col items-center justify-center min-w-[52px] h-[64px] px-1 py-1 rounded hover:bg-slate-100 dark:hover:bg-[#333] hover:border-slate-300 dark:hover:border-slate-600 border border-transparent transition cursor-pointer text-slate-700 dark:text-slate-200"
             title="Mark Citation: Add selected legal case, statute, or rule to the Table of Authorities"
           >
-            <MarkCitationRibbonIcon />
+            <MinimalistThemeIcon iconId="ref_mark_citation" fallback={<MarkCitationRibbonIcon />} />
             <span className="text-[10.5px] leading-tight text-center font-normal mt-0.5">Mark<br />Citation</span>
           </button>
 
@@ -819,7 +820,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
               className="flex items-center gap-1.5 px-2 h-[26px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
               title="Add a Table of Authorities listing cases, statutes, and rules cited in the document"
             >
-              <InsertTableOfAuthoritiesRibbonIcon />
+              <MinimalistThemeIcon iconId="ref_table_of_authorities" fallback={<InsertTableOfAuthoritiesRibbonIcon />} />
               <span>Insert Table of Authorities</span>
             </button>
 
@@ -828,7 +829,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
               className="flex items-center gap-1.5 px-2 h-[26px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
               title="Update the Table of Authorities"
             >
-              <UpdateTableRibbonIcon />
+              <MinimalistThemeIcon iconId="ref_update_table" fallback={<UpdateTableRibbonIcon />} />
               <span>Update Table</span>
             </button>
           </div>

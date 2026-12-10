@@ -275,7 +275,8 @@ export class DocxReferenceEngine extends DocxDesignEngine {
     const cleanText = commentText.trim() || 'New comment';
     this.pushUndoSnapshot('Insert Comment');
     const commentId = `comment-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const nowIso = new Date().toISOString();
+    const nowDisplay = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     if (!this.document.comments) this.document.comments = {};
     let selectedText = '';
 
@@ -303,11 +304,49 @@ export class DocxReferenceEngine extends DocxDesignEngine {
     this.document.comments[commentId] = {
       id: commentId,
       author: author || 'Reviewer',
-      date: now,
+      date: nowDisplay,
+      timestamp: nowIso,
       text: cleanText,
       selectedText,
+      replies: [],
+      resolved: false,
     };
 
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public replyToComment(
+    commentId: string,
+    replyText: string,
+    author: string = 'Reviewer'
+  ): PageDisplayList[] {
+    const clean = replyText.trim();
+    if (!clean || !this.document.comments || !this.document.comments[commentId]) {
+      return this.pages;
+    }
+    this.pushUndoSnapshot('Reply to Comment');
+    const target = this.document.comments[commentId];
+    if (!Array.isArray(target.replies)) {
+      target.replies = [];
+    }
+    target.replies.push({
+      id: `reply-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      author: author || 'Reviewer',
+      text: clean,
+      timestamp: new Date().toISOString(),
+    });
+    this.refreshLayout();
+    return this.pages;
+  }
+
+  public toggleResolveComment(commentId: string, resolved?: boolean): PageDisplayList[] {
+    if (!this.document.comments || !this.document.comments[commentId]) {
+      return this.pages;
+    }
+    this.pushUndoSnapshot('Resolve Comment');
+    const target = this.document.comments[commentId];
+    target.resolved = typeof resolved === 'boolean' ? resolved : !Boolean(target.resolved);
     this.refreshLayout();
     return this.pages;
   }
@@ -360,7 +399,14 @@ export class DocxReferenceEngine extends DocxDesignEngine {
         for (const c of page.comments) {
           if (!seen.has(c.id)) {
             seen.add(c.id);
-            list.push(c);
+            const meta = this.document.comments?.[c.id];
+            list.push({
+              ...c,
+              timestamp: meta?.timestamp || c.timestamp || c.date || '',
+              replies: Array.isArray(meta?.replies) ? meta!.replies : c.replies || [],
+              resolved: Boolean(meta?.resolved ?? c.resolved),
+              pageIndex: page.page_index,
+            });
           }
         }
       }
@@ -373,8 +419,11 @@ export class DocxReferenceEngine extends DocxDesignEngine {
             id,
             author: c.author || 'Reviewer',
             date: c.date || 'Just now',
+            timestamp: c.timestamp || c.date || '',
             text: c.text || 'Comment',
             selectedText: c.selectedText || '',
+            replies: Array.isArray(c.replies) ? c.replies : [],
+            resolved: Boolean(c.resolved),
             x: 0,
             y: 0,
           });

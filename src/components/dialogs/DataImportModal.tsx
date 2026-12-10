@@ -444,7 +444,7 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
                     Click to browse or drag and drop your spreadsheet
                   </h3>
                   <p className="text-slate-500 text-xs mt-1">
-                    Supports Microsoft Excel (<span className="font-mono font-medium">.xlsx, .xls</span>), CSV, TSV, and OpenDocument (<span className="font-mono font-medium">.ods</span>)
+                    Supports spreadsheets (<span className="font-mono font-medium">.xlsx, .xls</span>), CSV, TSV, and OpenDocument (<span className="font-mono font-medium">.ods</span>)
                   </p>
                 </div>
                 <button

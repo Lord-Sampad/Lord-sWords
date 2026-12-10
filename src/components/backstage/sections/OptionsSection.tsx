@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Sparkles,
   Key,
@@ -24,7 +24,18 @@ import {
   ArrowUp,
   ArrowDown,
   LayoutList,
+  Keyboard,
+  Puzzle,
+  Braces,
+  Download,
+  Trash2,
 } from 'lucide-react';
+import {
+  PROOFING_LANGUAGES,
+  getProofingLanguageDef,
+  isDictionaryPluginDownloaded,
+  isProofingLanguageUnlocked,
+} from '../../../lib/proofingDictionaries';
 import {
   OfficeAppTheme,
   AppAccentPreset,
@@ -42,6 +53,9 @@ import {
 import { useCopilotStore, CopilotProvider, CopilotSettings } from '../../../store/copilotStore';
 import { testAiConnection } from '../../../services/aiService';
 import { AutoCorrectSettingsPanel } from './AutoCorrectSettingsPanel';
+import { KeyboardShortcutsPanel } from './KeyboardShortcutsPanel';
+import { PluginSettingsPanel } from './PluginSettingsPanel';
+import { usePluginStore } from '../../../store/pluginStore';
 import { CustomColorsSection } from '../../shared/CustomColorsSection';
 
 const GEMINI_MODELS = [
@@ -90,6 +104,8 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
     toggleFormattingMarks,
     isSpellCheckEnabled,
     toggleSpellCheck,
+    proofingLanguage,
+    setProofingLanguage,
     isAutoSaveEnabled,
     autoSaveIntervalSeconds,
     setAutoSaveEnabled,
@@ -100,12 +116,112 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
   } = useDocumentStore();
 
   const { settings, setSettings, resetSettings } = useCopilotStore();
+  const setPluginManagerOpen = usePluginStore((s) => s.setPluginManagerOpen);
+  const isCurlyInstalled = usePluginStore((s) => Boolean(s.installedPlugins['curly-templates']));
+  const isMinimalistThemeActive = usePluginStore((s) => s.isPluginActive('minimalist-theme'));
+  const minimalistAppearanceSetting = usePluginStore(
+    (s) => s.installedPlugins['minimalist-theme']?.settings?.appearanceMode
+  );
+  const setIconAndAppThemeMode = usePluginStore((s) => s.setIconAndAppThemeMode);
+  const installedPlugins = usePluginStore((s) => s.installedPlugins);
+  const downloadingPlugins = usePluginStore((s) => s.downloadingPlugins);
+  const installPlugin = usePluginStore((s) => s.installPlugin);
+  const uninstallPlugin = usePluginStore((s) => s.uninstallPlugin);
+  const togglePluginEnabled = usePluginStore((s) => s.togglePluginEnabled);
+  const activeLangDef = getProofingLanguageDef(proofingLanguage);
+  const iconAndAppThemeMode: 'minimalism' | 'legacy' =
+    isMinimalistThemeActive && minimalistAppearanceSetting !== 'legacy' ? 'minimalism' : 'legacy';
 
-  const [optUserName, setOptUserName] = useState(metadata.author || 'Executive User');
+  const [optUserName, setOptUserName] = useState(metadata.author || 'Author');
   const [optTheme, setOptTheme] = useState<OfficeAppTheme>(appTheme);
   const [optDefaultFormat, setOptDefaultFormat] = useState('docx');
   const [draggedTabId, setDraggedTabId] = useState<MainRibbonTabId | null>(null);
   const [dragOverTabId, setDragOverTabId] = useState<MainRibbonTabId | null>(null);
+  const tabListRef = useRef<HTMLDivElement>(null);
+  const pointerDragRef = useRef<{
+    tabId: MainRibbonTabId;
+    startX: number;
+    startY: number;
+    active: boolean;
+    overTabId: MainRibbonTabId | null;
+  } | null>(null);
+
+  useEffect(() => {
+    const resolveTargetTab = (clientY: number): MainRibbonTabId | null => {
+      const container = tabListRef.current;
+      if (!container) return null;
+      const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-ribbon-tab-id]'));
+      if (rows.length === 0) return null;
+      for (const row of rows) {
+        const rect = row.getBoundingClientRect();
+        if (clientY >= rect.top && clientY <= rect.bottom) {
+          return (row.getAttribute('data-ribbon-tab-id') as MainRibbonTabId) || null;
+        }
+      }
+      const firstRect = rows[0].getBoundingClientRect();
+      if (clientY < firstRect.top) {
+        return (rows[0].getAttribute('data-ribbon-tab-id') as MainRibbonTabId) || null;
+      }
+      const lastRow = rows[rows.length - 1];
+      return (lastRow.getAttribute('data-ribbon-tab-id') as MainRibbonTabId) || null;
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const drag = pointerDragRef.current;
+      if (!drag) return;
+      if (!drag.active) {
+        if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 4) return;
+        drag.active = true;
+        setDraggedTabId(drag.tabId);
+        document.body.style.cursor = 'grabbing';
+        document.body.style.userSelect = 'none';
+      }
+      const targetId = resolveTargetTab(e.clientY);
+      if (targetId && targetId !== drag.overTabId) {
+        drag.overTabId = targetId;
+        setDragOverTabId(targetId);
+      }
+    };
+
+    const finishDrag = (commit: boolean) => {
+      const drag = pointerDragRef.current;
+      if (!drag) return;
+      const wasActive = drag.active;
+      const sourceId = drag.tabId;
+      const targetId = drag.overTabId;
+      pointerDragRef.current = null;
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      setDraggedTabId(null);
+      setDragOverTabId(null);
+
+      if (commit && wasActive && targetId && sourceId !== targetId) {
+        const currentOrder = useDocumentStore.getState().ribbonTabOrder;
+        const fromIndex = currentOrder.indexOf(sourceId);
+        const toIndex = currentOrder.indexOf(targetId);
+        if (fromIndex !== -1 && toIndex !== -1) {
+          const next = [...currentOrder];
+          const [moved] = next.splice(fromIndex, 1);
+          next.splice(toIndex, 0, moved);
+          setRibbonTabOrder(next);
+        }
+      }
+    };
+
+    const handlePointerUp = () => finishDrag(true);
+    const handlePointerCancel = () => finishDrag(false);
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+  }, [setRibbonTabOrder]);
 
   // AI BYOK Settings State
   const [localAiSettings, setLocalAiSettings] = useState<CopilotSettings>(settings);
@@ -134,11 +250,20 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
       ? 'copilot'
       : optionsActiveTab === 'ribbon' || optionsActiveTab === 'customize_ribbon'
       ? 'customize_ribbon'
+      : optionsActiveTab === 'shortcuts' || optionsActiveTab === 'customize_shortcuts'
+      ? 'customize_shortcuts'
+      : optionsActiveTab === 'curly_templates' || optionsActiveTab === 'plugin_curly-templates'
+      ? 'curly_templates'
+      : optionsActiveTab === 'plugins' || optionsActiveTab.startsWith('plugin_')
+      ? 'plugins'
       : 'general';
 
   const handleThemeChange = (newTheme: OfficeAppTheme) => {
     setOptTheme(newTheme);
     onApplyTheme(newTheme);
+    if (typeof window !== 'undefined') {
+      window.location.reload();
+    }
   };
 
   const handleProviderSelect = (provider: CopilotProvider) => {
@@ -221,6 +346,12 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
       icon: LayoutList,
     },
     {
+      id: 'customize_shortcuts',
+      label: 'Customize Keyboard Shortcuts',
+      subtitle: 'Rebind commands & view conflicts',
+      icon: Keyboard,
+    },
+    {
       id: 'autocorrect',
       label: 'Proofing & AutoCorrect',
       subtitle: 'Spellcheck, language & expansions',
@@ -234,18 +365,34 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
     },
     {
       id: 'copilot',
-      label: 'Copilot & AI (BYOK)',
+      label: 'Copilot & AI',
       subtitle: 'API keys, models & tuning',
       icon: Sparkles,
     },
+    {
+      id: 'plugins',
+      label: 'Plugin Settings',
+      subtitle: 'Theme & installed plugin options',
+      icon: Puzzle,
+    },
+    ...(isCurlyInstalled
+      ? [
+          {
+            id: 'curly_templates',
+            label: 'Curly Templates',
+            subtitle: 'Tags, filename & batch export',
+            icon: Braces,
+          },
+        ]
+      : []),
   ];
 
   return (
     <div className="max-w-5xl space-y-5">
       <div className="border-b border-surface-border pb-3">
-        <h1 className="text-2xl font-bold text-surface-text">Word Options</h1>
+        <h1 className="text-2xl font-bold text-surface-text">Signet Word Options</h1>
         <p className="text-xs text-surface-text-muted mt-0.5">
-          Customize Signet Word appearance, proofing automation, AutoSave recovery, and AI integration.
+          Appearance, ribbon, keyboard shortcuts, proofing, AutoSave, and AI preferences.
         </p>
       </div>
 
@@ -322,20 +469,53 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
                     </span>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-surface-text mb-1">Office Theme</label>
+                    <label className="block text-xs font-medium text-surface-text mb-1">Theme</label>
                     <select
+                      data-testid="options-app-theme-select"
                       value={optTheme}
                       onChange={(e) => handleThemeChange(e.target.value as OfficeAppTheme)}
                       className="w-full bg-input-bg border border-input-border rounded px-3 py-1.5 text-xs text-input-text focus:border-brand-primary focus:outline-none"
                     >
-                      <option value="colorful">Colorful Light (Branded Chrome)</option>
-                      <option value="colorful-dark">Colorful Dark (Branded Dark Chrome)</option>
-                      <option value="dark">Dark (Office Black / Dark Gray)</option>
+                      <option value="colorful">Colorful Light (Signet Blue)</option>
+                      <option value="colorful-dark">Colorful Dark (Deep Blue)</option>
+                      <option value="dark">Dark (Charcoal)</option>
                       <option value="light">White / Light</option>
                       <option value="system">Use System Setting</option>
                     </select>
                     <span className="text-[10px] text-surface-text-muted block mt-1">
                       Controls workspace chrome and default document canvas contrast.
+                    </span>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-surface-text mb-1">
+                      Icon &amp; App Theme
+                    </label>
+                    <select
+                      data-testid="options-icon-app-theme-select"
+                      value={iconAndAppThemeMode}
+                      onChange={async (e) => {
+                        const nextMode = e.target.value === 'minimalism' ? 'minimalism' : 'legacy';
+                        if (nextMode === 'legacy') {
+                          onShowToast('Reverting to Legacy original app theme and reloading...');
+                          await setIconAndAppThemeMode('legacy');
+                          return;
+                        }
+                        const ok = await setIconAndAppThemeMode('minimalism');
+                        if (ok) {
+                          onShowToast('Minimalism app design & colorful icon pack enabled.');
+                        } else {
+                          onShowToast('Install "Minimalistic App & Icons" from the Plugin Store to enable Minimalism.');
+                          onCloseBackstage();
+                          setPluginManagerOpen(true);
+                        }
+                      }}
+                      className="w-full bg-input-bg border border-input-border rounded px-3 py-1.5 text-xs text-input-text focus:border-brand-primary focus:outline-none"
+                    >
+                      <option value="minimalism">Minimalism (Minimalist UI &amp; Colorful Icons)</option>
+                      <option value="legacy">Legacy (Disable Pack, Revert Original &amp; Reload)</option>
+                    </select>
+                    <span className="text-[10px] text-surface-text-muted block mt-1">
+                      Choose &ldquo;Minimalism&rdquo; for the uncluttered less-text look and colorful minimal icons, or &ldquo;Legacy&rdquo; to disable the pack, revert to original Signet Word, and reload.
                     </span>
                   </div>
                 </div>
@@ -604,7 +784,7 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
                 </div>
 
                 {/* Reorderable Tab List */}
-                <div className="space-y-1.5" role="list" aria-label="Ribbon tabs order">
+                <div ref={tabListRef} className="space-y-1.5" role="list" aria-label="Ribbon tabs order">
                   {ribbonTabOrder.map((tabId, index) => {
                     const label = DEFAULT_RIBBON_TABS.find((t) => t.id === tabId)?.label || tabId;
                     const isHidden = hiddenRibbonTabs.includes(tabId);
@@ -626,49 +806,33 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
                       <div
                         key={tabId}
                         role="listitem"
-                        draggable
-                        onDragStart={(e) => {
-                          setDraggedTabId(tabId);
-                          e.dataTransfer.effectAllowed = 'move';
-                          e.dataTransfer.setData('text/plain', tabId);
-                        }}
-                        onDragOver={(e) => {
+                        data-ribbon-tab-id={tabId}
+                        onPointerDown={(e) => {
+                          if (e.button !== 0) return;
+                          const targetEl = e.target as HTMLElement | null;
+                          if (targetEl?.closest('input, button, label, a, select')) return;
                           e.preventDefault();
-                          e.dataTransfer.dropEffect = 'move';
-                          if (dragOverTabId !== tabId) setDragOverTabId(tabId);
+                          pointerDragRef.current = {
+                            tabId,
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            active: false,
+                            overTabId: tabId,
+                          };
                         }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          const sourceId = (e.dataTransfer.getData('text/plain') || draggedTabId) as MainRibbonTabId;
-                          if (sourceId && sourceId !== tabId) {
-                            const fromIndex = ribbonTabOrder.indexOf(sourceId);
-                            const toIndex = ribbonTabOrder.indexOf(tabId);
-                            if (fromIndex !== -1 && toIndex !== -1) {
-                              const next = [...ribbonTabOrder];
-                              const [moved] = next.splice(fromIndex, 1);
-                              next.splice(toIndex, 0, moved);
-                              setRibbonTabOrder(next);
-                            }
-                          }
-                          setDraggedTabId(null);
-                          setDragOverTabId(null);
-                        }}
-                        onDragEnd={() => {
-                          setDraggedTabId(null);
-                          setDragOverTabId(null);
-                        }}
-                        className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg border transition select-none ${
+                        className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg border transition select-none touch-none ${
                           isDragged
-                            ? 'opacity-50 border-brand-primary bg-brand-primary/5'
+                            ? 'opacity-50 border-brand-primary bg-brand-primary/5 cursor-grabbing'
                             : isDragOver
                             ? 'border-brand-primary ring-2 ring-brand-primary/30 bg-brand-primary/5'
                             : isHidden
-                            ? 'border-surface-border bg-surface-secondary/50 opacity-70'
-                            : 'border-surface-border bg-surface-primary hover:bg-surface-hover'
+                            ? 'border-surface-border bg-surface-secondary/50 opacity-70 cursor-grab'
+                            : 'border-surface-border bg-surface-primary hover:bg-surface-hover cursor-grab'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
+                            data-drag-handle="true"
                             className="cursor-grab active:cursor-grabbing text-surface-text-muted hover:text-surface-text p-0.5"
                             title="Drag to reorder"
                           >
@@ -798,6 +962,40 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
             </div>
           )}
 
+          {/* 2B. CUSTOMIZE KEYBOARD SHORTCUTS */}
+          {activeSection === 'customize_shortcuts' && (
+            <KeyboardShortcutsPanel onShowToast={onShowToast} />
+          )}
+
+          {/* 2C. SEPARATE CURLY TEMPLATES SECTION */}
+          {activeSection === 'curly_templates' && (
+            <PluginSettingsPanel
+              pluginId="curly-templates"
+              onShowToast={onShowToast}
+              onOpenStoreDialog={() => {
+                onCloseBackstage();
+                setPluginManagerOpen(true);
+              }}
+            />
+          )}
+
+          {/* 2D. PLUGIN SETTINGS SECTION (excludes Curly Templates) */}
+          {activeSection === 'plugins' && (
+            <PluginSettingsPanel
+              pluginId={
+                optionsActiveTab.startsWith('plugin_')
+                  ? optionsActiveTab.slice('plugin_'.length)
+                  : undefined
+              }
+              excludePluginIds={['curly-templates']}
+              onShowToast={onShowToast}
+              onOpenStoreDialog={() => {
+                onCloseBackstage();
+                setPluginManagerOpen(true);
+              }}
+            />
+          )}
+
           {/* 3. PROOFING & AUTOCORRECT */}
           {activeSection === 'autocorrect' && (
             <div className="space-y-6">
@@ -829,16 +1027,159 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
                     </label>
                   </div>
 
-                  <div className="p-3 bg-surface-primary border border-surface-border rounded-lg text-xs space-y-1">
-                    <div className="flex items-center gap-1.5 font-semibold text-surface-text">
-                      <Globe className="w-3.5 h-3.5 text-brand-primary" />
-                      <span>English (United States)</span>
+                    <div className="p-3 bg-surface-primary border border-surface-border rounded-lg text-xs space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 font-semibold text-surface-text">
+                          <Globe className="w-3.5 h-3.5 text-brand-primary" />
+                          <span>{activeLangDef.name}</span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-medium">
+                          Active
+                        </span>
+                      </div>
+                      <span className="text-surface-text-muted block text-[11px]">
+                        Source: {activeLangDef.sourceName} ({activeLangDef.license}) · Undownloaded dictionary plugins remain locked until installed.
+                      </span>
                     </div>
-                    <span className="text-emerald-600 dark:text-emerald-400 block text-[11px]">
-                      Preferred authoring language · Standard dictionary active
-                    </span>
                   </div>
-                </div>
+
+                  <div
+                    data-testid="options-proofing-languages-list"
+                    className="border border-surface-border rounded-lg overflow-hidden divide-y divide-surface-border bg-surface-primary text-xs"
+                  >
+                      {PROOFING_LANGUAGES.map((lang) => {
+                        const unlocked = isProofingLanguageUnlocked(lang.id, installedPlugins);
+                        const downloaded = isDictionaryPluginDownloaded(lang.id, installedPlugins);
+                        const isPluginDisabled =
+                          downloaded && !installedPlugins[lang.pluginId]?.enabled;
+                        const isSelected = proofingLanguage === lang.id;
+                        const dl = downloadingPlugins[lang.pluginId];
+
+                        return (
+                          <div
+                            key={lang.id}
+                            data-testid={`options-lang-row-${lang.id}`}
+                            data-locked={unlocked ? 'false' : 'true'}
+                            className={`p-2.5 flex flex-wrap items-center justify-between gap-2 transition ${
+                              isSelected
+                                ? 'bg-brand-primary/8'
+                                : !unlocked
+                                ? 'bg-surface-secondary/45'
+                                : 'hover:bg-surface-hover/50'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                {unlocked ? (
+                                  <CheckCircle2
+                                    className={`w-3.5 h-3.5 shrink-0 ${
+                                      isSelected ? 'text-brand-primary' : 'text-emerald-600 dark:text-emerald-400'
+                                    }`}
+                                  />
+                                ) : (
+                                  <Lock className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                                )}
+                                <span className="font-semibold text-surface-text truncate">
+                                  {lang.name}
+                                </span>
+                                <span className="text-[11px] text-surface-text-muted">
+                                  ({lang.nativeName})
+                                </span>
+                                {!unlocked && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-medium">
+                                    Locked
+                                  </span>
+                                )}
+                                {lang.builtIn && !downloaded && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-medium">
+                                    Built-in
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-surface-text-muted pl-5 mt-0.5">
+                                {lang.sourceName} · {lang.license} · {lang.sizeLabel} · Plugin: <code>{lang.pluginId}</code>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {dl ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-brand-primary/15 text-brand-primary text-[11px] font-medium">
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                  <span>{Math.round(dl.progress)}%</span>
+                                </span>
+                              ) : (
+                                <>
+                                  {!downloaded && (
+                                    <button
+                                      type="button"
+                                      data-testid={`options-lang-download-${lang.id}`}
+                                      onClick={() => void installPlugin(lang.pluginId)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-brand-primary/40 bg-brand-primary/10 hover:bg-brand-primary hover:text-white text-brand-primary text-[11px] font-medium transition cursor-pointer"
+                                      title={`Download open-source ${lang.name} dictionary plugin (${lang.sizeLabel})`}
+                                    >
+                                      <Download className="w-3 h-3" />
+                                      <span>{lang.builtIn ? 'Download SCOWL Pack' : 'Download'}</span>
+                                    </button>
+                                  )}
+
+                                  {isPluginDisabled && (
+                                    <button
+                                      type="button"
+                                      onClick={() => void togglePluginEnabled(lang.pluginId)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-amber-400/50 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[11px] font-medium cursor-pointer"
+                                    >
+                                      Enable Plugin
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    data-testid={`options-lang-select-${lang.id}`}
+                                    disabled={!unlocked || isSelected}
+                                    onClick={() => {
+                                      if (unlocked) setProofingLanguage(lang.id);
+                                    }}
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition ${
+                                      isSelected
+                                        ? 'bg-brand-primary text-white cursor-default'
+                                        : unlocked
+                                        ? 'border border-surface-border bg-surface-secondary hover:bg-surface-hover text-surface-text cursor-pointer'
+                                        : 'border border-surface-border bg-surface-secondary/50 text-surface-text-muted opacity-55 cursor-not-allowed'
+                                    }`}
+                                  >
+                                    {!unlocked ? (
+                                      <>
+                                        <Lock className="w-3 h-3" />
+                                        <span>Locked</span>
+                                      </>
+                                    ) : isSelected ? (
+                                      <>
+                                        <Check className="w-3 h-3" />
+                                        <span>Active</span>
+                                      </>
+                                    ) : (
+                                      <span>Use Language</span>
+                                    )}
+                                  </button>
+
+                                  {downloaded && (
+                                    <button
+                                      type="button"
+                                      data-testid={`options-lang-remove-${lang.id}`}
+                                      onClick={() => void uninstallPlugin(lang.pluginId)}
+                                      className="p-1.5 rounded border border-surface-border hover:border-red-400/60 hover:bg-red-500/10 text-surface-text-muted hover:text-red-500 transition cursor-pointer"
+                                      title={`Remove ${lang.name} dictionary plugin`}
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
               </section>
 
               {/* Custom AutoCorrect & Text Expansion */}
@@ -991,12 +1332,9 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
                   <div>
                     <h3 className="font-bold text-sm text-surface-text flex items-center gap-2">
                       Copilot AI Configuration
-                      <span className="text-[10px] font-semibold bg-brand-primary/10 text-brand-primary px-2 py-0.5 rounded-full">
-                        BYOK
-                      </span>
                     </h3>
                     <p className="text-[11px] text-surface-text-muted mt-0.5">
-                      Bring Your Own Key for private, unrestricted AI document assistance
+                      Connect an API key or local endpoint for writing assistance
                     </p>
                   </div>
                 </div>

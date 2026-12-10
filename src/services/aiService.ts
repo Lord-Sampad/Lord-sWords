@@ -265,14 +265,14 @@ function buildPromptPayload(params: GenerateContentParams) {
 
   let system =
     params.settings.systemInstruction ||
-    'You are an expert native Microsoft Word Copilot assistant. Provide direct, beautifully structured, professionally formatted HTML snippets (using <p>, <h1>, <h2>, <h3>, <h4>, <ul>, <ol>, <li>, <strong>, <em>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <blockquote>) designed to be inserted directly into a rich text document. Return only clean HTML without wrapping in markdown code blocks like ```html.';
+    'You are an expert native Signet Word writing assistant. Provide direct, beautifully structured, professionally formatted HTML snippets (using <p>, <h1>, <h2>, <h3>, <h4>, <ul>, <ol>, <li>, <strong>, <em>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <blockquote>) designed to be inserted directly into a rich text document. Return only clean HTML without wrapping in markdown code blocks like ```html.';
 
   // Strict data requirement: instruct model to respond strictly "no data" if no proper data or context is present
   system +=
     '\nCRITICAL DATA REQUIREMENT: If the user request or action requires source content, document context, or text to analyze, rewrite, summarize, proofread, explain, transform, or translate, but NO proper data or text is provided (for example, the document is empty, no text is selected, or only meaningless whitespace is present), you MUST respond ONLY with the exact text: no data. Do not output any apologies, polite greetings, questions, explanations, HTML markup, or markdown when there is no proper data.';
 
   const personaInstructions: Record<string, string> = {
-    general: 'Maintain a balanced, highly capable, professional Microsoft Copilot tone.',
+    general: 'Maintain a balanced, clear, and professional writing tone.',
     executive: 'Adopt an executive leadership persona: concise, strategic, high-level, focused on ROI, milestones, and strategic value.',
     academic: 'Adopt an academic scholar persona: rigorous, analytical, formal, referencing methodologies and substantiated claims.',
     creative: 'Adopt a creative copywriter persona: engaging, dynamic rhythm, vivid phrasing, compelling storytelling.',
@@ -345,7 +345,7 @@ function buildPromptPayload(params: GenerateContentParams) {
       break;
 
     case 'proofread':
-      userPrompt = `You are an expert native Microsoft Word Editor and master proofreader. Proofread the following text with comprehensive analysis for:
+      userPrompt = `You are an expert native Signet Word Editor and proofreader. Proofread the following text with comprehensive analysis for:
 1. GRAMMATICAL ERRORS: Thoroughly identify and correct all grammatical flaws (subject-verb disagreement, tense shifts, dangling modifiers, sentence fragments, run-on sentences, pronoun agreement, preposition errors, comma splices, punctuation slips).
 2. PHONETIC & HOMOPHONE ERRORS: Thoroughly identify and correct words that sound phonetically similar or identical but are semantically incorrect in context (e.g. their/there/they're, to/too/two, accept/except, affect/effect, complement/compliment, principal/principle, weather/whether, loose/lose, bare/bear, sight/site/cite, peace/piece, lead/led, stationary/stationery, past/passed, advise/advice, definitely/defiantly, then/than, ensure/insure/assure, council/counsel, etc.).
 3. TONE & LINE IMPROVEMENTS: Suggest specific line-by-line enhancements to make the lines better, more compelling, structurally sound, and strictly suitable for a "${tone}" tone (persona: ${persona || 'general'}).

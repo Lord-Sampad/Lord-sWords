@@ -3,6 +3,7 @@ import {
   FootnoteItem,
   IndexEntry,
   AuthorityEntry,
+  CommentReply,
 } from '../../types/document';
 import { CaretRect } from '../tauriDocxService';
 
@@ -100,10 +101,24 @@ export interface Paragraph {
   spacing_before_twips: number;
   spacing_after_twips: number;
   line_spacing_multiplier: number;
+  line_spacing_twips?: number;
+  line_rule?: 'auto' | 'exact' | 'atLeast';
+  tab_stops_twips?: number[];
+  tab_stops?: Array<{
+    pos_twips: number;
+    align: 'left' | 'center' | 'right' | 'decimal' | 'bar';
+    leader?: 'none' | 'dot' | 'hyphen' | 'underscore';
+  }>;
+  contextual_spacing?: boolean;
+  page_break_before?: boolean;
+  keep_next?: boolean;
+  keep_lines?: boolean;
   list_type?: 'bullet' | 'number' | null;
   list_level?: number;
   list_style?: 'bullet' | 'circle' | 'square' | 'dash' | 'arrow' | 'decimal' | 'lower-alpha' | 'upper-alpha' | 'lower-roman' | 'upper-roman' | null;
   list_id?: string;
+  list_start?: number;
+  list_prefix?: string;
   is_code_block?: boolean;
   code_language?: string | null;
   heading_level?: number | null;
@@ -144,6 +159,15 @@ export interface TableCell {
   border_color?: string;
   border_width_pt?: number;
   border_edges?: { top?: boolean; bottom?: boolean; left?: boolean; right?: boolean } | null;
+  border_top?: { style?: string; size_pt?: number; color?: string } | null;
+  border_bottom?: { style?: string; size_pt?: number; color?: string } | null;
+  border_left?: { style?: string; size_pt?: number; color?: string } | null;
+  border_right?: { style?: string; size_pt?: number; color?: string } | null;
+  vertical_align?: 'top' | 'center' | 'bottom';
+  padding_top_twips?: number;
+  padding_bottom_twips?: number;
+  padding_left_twips?: number;
+  padding_right_twips?: number;
   col_span?: number;
   row_span?: number;
   is_merged?: boolean;
@@ -153,6 +177,8 @@ export interface TableRow {
   id: string;
   cells: TableCell[];
   height_px?: number;
+  is_header?: boolean;
+  cant_split?: boolean;
 }
 
 export interface TableBlock {
@@ -191,6 +217,8 @@ export interface ImageBlock {
   crop?: any;
   wrapMode?: 'inline' | 'square' | 'tight' | 'top_bottom' | 'behind' | 'in_front';
   position?: { x?: number; y?: number; relativeH?: string; relativeV?: string; alignH?: string; alignV?: string };
+  spacing_before_twips?: number;
+  spacing_after_twips?: number;
   rotation?: number;
   flipH?: boolean;
   flipV?: boolean;
@@ -209,6 +237,8 @@ export interface IllustrationBlock {
   data?: any;
   wrapMode?: 'inline' | 'square' | 'tight' | 'top_bottom' | 'behind' | 'in_front';
   position?: { x?: number; y?: number; relativeH?: string; relativeV?: string; alignH?: string; alignV?: string };
+  spacing_before_twips?: number;
+  spacing_after_twips?: number;
   rotation?: number;
   flipH?: boolean;
   flipV?: boolean;
@@ -279,9 +309,12 @@ export interface CommentData {
   id: string;
   author: string;
   date: string;
+  timestamp?: string;
   text: string;
   selectedText?: string;
   block_idx?: number;
+  replies?: CommentReply[];
+  resolved?: boolean;
 }
 
 export interface DocxDocument {

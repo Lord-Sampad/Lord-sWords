@@ -79,10 +79,8 @@ export const CloseTabConfirmDialog: React.FC = () => {
         {/* Titlebar */}
         <div className="bg-dialog-header-bg text-dialog-header-text px-4 py-2.5 flex items-center justify-between border-b border-dialog-border select-none">
           <div className="flex items-center gap-2">
-            <div className="w-4 h-4 bg-white rounded-[2px] shadow-xs flex items-center justify-center">
-              <span className="text-brand-primary font-black text-[9px] leading-none font-sans">W</span>
-            </div>
-            <span className="font-semibold text-xs tracking-wide">Microsoft Word</span>
+            <img src="/app-icon.png" alt="Signet Word" className="w-4 h-4 rounded-[2px] object-contain" />
+            <span className="font-semibold text-xs tracking-wide">Signet Word</span>
           </div>
           <button
             onClick={handleCancel}

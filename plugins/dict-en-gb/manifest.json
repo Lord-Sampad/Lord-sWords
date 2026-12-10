@@ -1,0 +1,13 @@
+{
+  "id": "dict-en-gb",
+  "name": "English (UK) Dictionary",
+  "version": "1.0.0",
+  "author": "wooorm / Marco Pinto & SCOWL",
+  "description": "Open-source Hunspell English (United Kingdom) dictionary pack with British spelling rules.",
+  "category": "Proofing & Dictionaries",
+  "entry": "plugin.js",
+  "defaultSettings": {
+    "languageCode": "en-GB"
+  },
+  "settingsSchema": []
+}

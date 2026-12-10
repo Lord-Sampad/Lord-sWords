@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { CheckCircle2 } from 'lucide-react';
-import { useDocumentStore, OfficeAppTheme } from '../../store/documentStore';
+import { useDocumentStore, OfficeAppTheme, withDocumentImportLoading } from '../../store/documentStore';
 import { TauriDocxService } from '../../services/tauriDocxService';
 import {
   exportToDocx,
@@ -11,7 +11,7 @@ import {
   exportToHtml,
   exportToMarkdown,
 } from '../../lib/exportEngine';
-import { importDocumentFile } from '../../lib/importEngine';
+import { importDocumentFile, buildDocumentMetadataFromImport } from '../../lib/importEngine';
 import { BackstageSidebar } from './BackstageSidebar';
 import { HomeSection } from './sections/HomeSection';
 import { InfoSection } from './sections/InfoSection';
@@ -21,6 +21,7 @@ import { SaveAsSection, SaveAsFormat } from './sections/SaveAsSection';
 import { PrintSection } from './sections/PrintSection';
 import { ShareSection } from './sections/ShareSection';
 import { AccountSection } from './sections/AccountSection';
+import { PluginsSection } from './sections/PluginsSection';
 import { OptionsSection } from './sections/OptionsSection';
 import { CloseModal } from './sections/CloseModal';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -52,7 +53,7 @@ export const BackstageView: React.FC = () => {
 
   // Print State
   const [printCopies, setPrintCopies] = useState(1);
-  const [selectedPrinter, setSelectedPrinter] = useState('Microsoft Print to PDF');
+  const [selectedPrinter, setSelectedPrinter] = useState('Save as PDF');
   const [printPageRange, setPrintPageRange] = useState('all');
 
   // Close confirmation modal
@@ -166,16 +167,17 @@ export const BackstageView: React.FC = () => {
       if (file.size === 0) {
         throw new Error('The selected file is empty (0 bytes) or not present.');
       }
-      const result = await importDocumentFile(file);
-      if (!result || !result.htmlContent || !result.htmlContent.trim()) {
-        throw new Error('The document content is not present or could not be read.');
-      }
-      loadDocument(result.title, result.htmlContent, {
-        ...(result.metadata?.margins ? { margins: result.metadata.margins } : {}),
-        ...(result.metadata?.orientation ? { orientation: result.metadata.orientation } : {}),
-        ...(result.metadata?.pageSize ? { pageSize: result.metadata.pageSize as any } : {}),
+      await withDocumentImportLoading(file.name, async () => {
+        const result = await importDocumentFile(file);
+        if (!result || !result.htmlContent || !result.htmlContent.trim()) {
+          throw new Error('The document content is not present or could not be read.');
+        }
+        loadDocument(result.title, result.htmlContent, buildDocumentMetadataFromImport(result.metadata));
+        if (result.metadata?.isProtected) {
+          useDocumentStore.getState().setDocumentProtected(true);
+        }
+        showToast(`Opened "${result.title}" successfully!`);
       });
-      showToast(`Opened "${result.title}" successfully!`);
     } catch (err: any) {
       showMessageBox({
         title: 'Cannot Open File',
@@ -305,7 +307,7 @@ export const BackstageView: React.FC = () => {
           type="file"
           ref={fileInputRef}
           onChange={handleFileChange}
-          accept=".docx,.odt,.txt,.html,.htm"
+          accept=".docx,.md,.markdown,.odt,.txt,.html,.htm"
           className="hidden"
         />
 
@@ -374,7 +376,25 @@ export const BackstageView: React.FC = () => {
         {backstageActiveSection === 'account' && (
           <AccountSection
             theme={appTheme}
-            onThemeChange={(newTheme: OfficeAppTheme) => setAppTheme(newTheme)}
+            onThemeChange={(newTheme: OfficeAppTheme) => {
+              setAppTheme(newTheme);
+              if (typeof window !== 'undefined') {
+                window.location.reload();
+              }
+            }}
+          />
+        )}
+
+        {backstageActiveSection === 'plugins' && (
+          <PluginsSection
+            onShowToast={showToast}
+            onActivatePluginTab={(tabId) => {
+              useDocumentStore.getState().setActiveTab(tabId as any);
+              setBackstageOpen(false);
+            }}
+            onOpenPluginOptions={(pluginId) => {
+              useDocumentStore.getState().openOptionsToTab(`plugin_${pluginId}`);
+            }}
           />
         )}
 

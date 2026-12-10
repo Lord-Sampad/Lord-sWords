@@ -9,17 +9,25 @@
 import saveAs from 'file-saver';
 import { promptSaveFileDialog } from '../services/fileDialogService';
 import { TauriDocxService, PageDisplayList } from '../services/tauriDocxService';
-import { renderDocumentPage, imageElementCache } from '../services/printService';
+import {
+  PageFilterMode,
+  parsePageRange,
+  renderDocumentPage,
+  imageElementCache,
+} from '../services/printService';
+import { DocxReferenceEngine } from '../services/docx/engine/docxReferenceEngine';
 
 export interface PdfExportOptions {
   quality?: 'standard' | 'minimum';
   pageRange?: 'all' | 'current' | 'custom';
-  customRange?: string; // e.g. "1, 3-5"
+  customRange?: string; // e.g. "1-3, 6"
+  pageFilter?: PageFilterMode;
   currentPage?: number;
   author?: string;
   subject?: string;
   keywords?: string;
   download?: boolean;
+  pagesOverride?: PageDisplayList[];
   onProgress?: (current: number, total: number) => void;
 }
 
@@ -59,40 +67,6 @@ async function preloadImagesForPages(pages: PageDisplayList[]): Promise<void> {
 }
 
 /**
- * Parse a custom page range string like "1, 3-5, 8" into a 0-indexed list of page numbers.
- */
-function parseCustomPageRange(rangeStr: string, totalPages: number): number[] {
-  if (!rangeStr || !rangeStr.trim()) {
-    return Array.from({ length: totalPages }, (_, i) => i);
-  }
-  const result = new Set<number>();
-  const parts = rangeStr.split(/[,;\s]+/);
-  for (const part of parts) {
-    const clean = part.trim();
-    if (!clean) continue;
-    if (clean.includes('-')) {
-      const [startStr, endStr] = clean.split('-');
-      const start = parseInt(startStr, 10);
-      const end = parseInt(endStr, 10);
-      if (!isNaN(start) && !isNaN(end)) {
-        const min = Math.max(1, Math.min(start, end));
-        const max = Math.min(totalPages, Math.max(start, end));
-        for (let p = min; p <= max; p++) {
-          result.add(p - 1);
-        }
-      }
-    } else {
-      const p = parseInt(clean, 10);
-      if (!isNaN(p) && p >= 1 && p <= totalPages) {
-        result.add(p - 1);
-      }
-    }
-  }
-  const sorted = Array.from(result).sort((a, b) => a - b);
-  return sorted.length > 0 ? sorted : Array.from({ length: totalPages }, (_, i) => i);
-}
-
-/**
  * Escapes characters for PDF string literals: \(, \), \\
  */
 function escapePdfText(str: string): string {
@@ -117,16 +91,15 @@ function formatPdfDate(date: Date): string {
 }
 
 /**
- * Main exportToPdf implementation.
- * Renders document pages onto canvas and outputs an ISO PDF 1.4 file.
+ * Renders pre-built PageDisplayList arrays into an ISO-compliant PDF 1.4 Blob.
  */
-export async function exportToPdf(
+export async function renderPagesToPdfBlob(
   title: string,
+  sourcePages: PageDisplayList[],
   options: PdfExportOptions = {}
 ): Promise<Blob> {
-  let allPages: PageDisplayList[] = await TauriDocxService.getPages();
+  let allPages = sourcePages;
   if (!allPages || allPages.length === 0) {
-    // Generate a fallback single blank page
     allPages = [
       {
         page_index: 0,
@@ -145,24 +118,25 @@ export async function exportToPdf(
     ];
   }
 
-  // Determine target pages
-  let targetIndices: number[] = [];
-  const rangeType = options.pageRange || 'all';
-  if (rangeType === 'current') {
-    const cur = (options.currentPage || 1) - 1;
-    targetIndices = [Math.max(0, Math.min(allPages.length - 1, cur))];
-  } else if (rangeType === 'custom' && options.customRange) {
-    targetIndices = parseCustomPageRange(options.customRange, allPages.length);
-  } else {
-    targetIndices = Array.from({ length: allPages.length }, (_, i) => i);
-  }
+  const targetIndices = parsePageRange(
+    options.pageRange || 'all',
+    options.customRange || '',
+    allPages.length,
+    options.currentPage || 1,
+    options.pageFilter || 'all'
+  );
 
-  const selectedPages = targetIndices.map((idx) => allPages[idx]);
+  const selectedPages = targetIndices.map((idx) => allPages[idx]).filter(Boolean);
   await preloadImagesForPages(selectedPages);
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    try {
+      await document.fonts.ready;
+    } catch {}
+  }
 
   // Quality settings
   const isMinSize = options.quality === 'minimum';
-  const dpr = isMinSize ? 1.333 : 2.0; // 2.0 = crisp ~200-300 DPI print quality
+  const dpr = isMinSize ? 1.333 : 2.0;
   const jpegQuality = isMinSize ? 0.75 : 0.92;
 
   interface RenderedPageData {
@@ -188,7 +162,6 @@ export async function exportToPdf(
       fitParent: false,
     });
 
-    // Extract JPEG binary data
     const dataUrl = canvas.toDataURL('image/jpeg', jpegQuality);
     const base64Data = dataUrl.split(',')[1];
     const binaryStr = atob(base64Data);
@@ -197,7 +170,6 @@ export async function exportToPdf(
       jpegBytes[b] = binaryStr.charCodeAt(b);
     }
 
-    // 1 CSS px @ 96 DPI = 0.75 pt (72 DPI)
     const widthPt = (page.width_px / 96) * 72;
     const heightPt = (page.height_px / 96) * 72;
 
@@ -210,7 +182,6 @@ export async function exportToPdf(
     });
   }
 
-  // PDF Structure Generation
   const encoder = new TextEncoder();
   const chunks: Uint8Array[] = [];
   let currentOffset = 0;
@@ -236,13 +207,9 @@ export async function exportToPdf(
     }
   }
 
-  // 1. PDF Header
   addText('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
-
-  // Object 1: Catalog
   addObject(1, '<< /Type /Catalog /Pages 2 0 R >>');
 
-  // Object 2: Pages
   const N = renderedPages.length;
   const kids: string[] = [];
   for (let i = 0; i < N; i++) {
@@ -250,7 +217,6 @@ export async function exportToPdf(
   }
   addObject(2, `<< /Type /Pages /Kids [ ${kids.join(' ')} ] /Count ${N} >>`);
 
-  // Object 3: Info Dictionary
   const docTitle = escapePdfText(title || 'Document');
   const now = new Date();
   const dateStr = formatPdfDate(now);
@@ -259,27 +225,20 @@ export async function exportToPdf(
     `<< /Title (${docTitle}) /Creator (Signet Word Processor) /Producer (Signet Word PDF Engine 2.0) /CreationDate (${dateStr}) /ModDate (${dateStr}) >>`
   );
 
-  // Objects for each page (Page, Content Stream, Image XObject)
   for (let i = 0; i < N; i++) {
     const p = renderedPages[i];
     const pageObjId = 4 + i * 3;
     const contentObjId = 4 + i * 3 + 1;
     const imageObjId = 4 + i * 3 + 2;
 
-    // Content stream data: translate and scale image to fit entire page
     const contentStreamStr = `q\n${p.widthPt.toFixed(2)} 0 0 ${p.heightPt.toFixed(2)} 0 0 cm\n/Im${i + 1} Do\nQ\n`;
     const contentStreamBytes = encoder.encode(contentStreamStr);
 
-    // Page object
     addObject(
       pageObjId,
       `<< /Type /Page /Parent 2 0 R /MediaBox [ 0 0 ${p.widthPt.toFixed(2)} ${p.heightPt.toFixed(2)} ] /Resources << /XObject << /Im${i + 1} ${imageObjId} 0 R >> /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ] >> /Contents ${contentObjId} 0 R >>`
     );
-
-    // Content Stream object
     addObject(contentObjId, `<< /Length ${contentStreamBytes.length} >>`, contentStreamBytes);
-
-    // Image XObject
     addObject(
       imageObjId,
       `<< /Type /XObject /Subtype /Image /Width ${p.pixelWidth} /Height ${p.pixelHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpegBytes.length} >>`,
@@ -287,7 +246,6 @@ export async function exportToPdf(
     );
   }
 
-  // Cross-reference table (xref)
   const totalObjs = 3 + N * 3;
   const xrefOffset = currentOffset;
   let xrefStr = `xref\n0 ${totalObjs + 1}\n0000000000 65535 f \r\n`;
@@ -295,12 +253,39 @@ export async function exportToPdf(
     const off = offsets[i] || 0;
     xrefStr += `${off.toString().padStart(10, '0')} 00000 n \r\n`;
   }
-
-  // Trailer
   xrefStr += `trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
   addText(xrefStr);
 
-  const finalBlob = new Blob(chunks as any, { type: 'application/pdf' });
+  return new Blob(chunks as any, { type: 'application/pdf' });
+}
+
+/**
+ * Generates a PDF Blob from arbitrary HTML content using an isolated DocxReferenceEngine
+ * without modifying the active editor document.
+ */
+export async function renderHtmlToPdfBlob(
+  title: string,
+  htmlContent: string,
+  options: PdfExportOptions & {
+    sectionMeta?: { pageSize?: string; orientation?: string; margins?: any };
+  } = {}
+): Promise<Blob> {
+  const tempEngine = new DocxReferenceEngine();
+  const pages = tempEngine.loadHtml(htmlContent || '<p></p>', title, options.sectionMeta as any);
+  return renderPagesToPdfBlob(title, pages, { ...options, download: false });
+}
+
+/**
+ * Main exportToPdf implementation.
+ * Renders document pages onto canvas and outputs an ISO PDF 1.4 file.
+ */
+export async function exportToPdf(
+  title: string,
+  options: PdfExportOptions = {}
+): Promise<Blob> {
+  const allPages: PageDisplayList[] =
+    options.pagesOverride || (await TauriDocxService.getPages());
+  const finalBlob = await renderPagesToPdfBlob(title, allPages, options);
   const sanitizedTitle = (title || 'Untitled document').trim();
 
   if (options.download !== false) {

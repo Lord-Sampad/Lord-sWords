@@ -28,8 +28,17 @@ import {
   CheckCheck,
   Pause,
   Play,
+  Download,
+  Loader2,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { usePluginStore } from '../../../store/pluginStore';
+import {
+  PROOFING_LANGUAGES,
+  getProofingLanguageDef,
+  isDictionaryPluginDownloaded,
+  isProofingLanguageUnlocked,
+} from '../../../lib/proofingDictionaries';
 import { useShallow } from 'zustand/react/shallow';
 import { useCopilotStore } from '../../../store/copilotStore';
 import { translateWithGoogleTranslate } from '../../../services/aiService';
@@ -54,6 +63,8 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
     setCopilotOpen,
     setTranslatorPaneOpen,
     isSpellCheckEnabled,
+    proofingLanguage,
+    setProofingLanguage,
     toggleSpellCheck,
     isTrackChangesActive,
     toggleTrackChanges,
@@ -76,6 +87,9 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
     setThesaurusDialogOpen,
     isCommentsVisible,
     toggleCommentsVisible,
+    isCommentsPanelOpen,
+    toggleCommentsPanel,
+    comments,
     activeCommentId,
     setActiveCommentId,
     activeTabId,
@@ -89,6 +103,8 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
       setCopilotOpen: s.setCopilotOpen,
       setTranslatorPaneOpen: s.setTranslatorPaneOpen,
       isSpellCheckEnabled: s.isSpellCheckEnabled,
+      proofingLanguage: s.proofingLanguage,
+      setProofingLanguage: s.setProofingLanguage,
       toggleSpellCheck: s.toggleSpellCheck,
       isTrackChangesActive: s.isTrackChangesActive,
       toggleTrackChanges: s.toggleTrackChanges,
@@ -111,6 +127,9 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
       setThesaurusDialogOpen: s.setThesaurusDialogOpen,
       isCommentsVisible: s.isCommentsVisible,
       toggleCommentsVisible: s.toggleCommentsVisible,
+      isCommentsPanelOpen: s.isCommentsPanelOpen,
+      toggleCommentsPanel: s.toggleCommentsPanel,
+      comments: s.comments,
       activeCommentId: s.activeCommentId,
       setActiveCommentId: s.setActiveCommentId,
       activeTabId: s.activeTabId,
@@ -129,8 +148,13 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
   const [isDeleteCommentMenuOpen, setIsDeleteCommentMenuOpen] = useState(false);
   const [isAcceptMenuOpen, setIsAcceptMenuOpen] = useState(false);
   const [isRejectMenuOpen, setIsRejectMenuOpen] = useState(false);
-  const [selectedLanguage, setSelectedLanguage] = useState('English (United States)');
   const [currentCommentId, setCurrentCommentId] = useState<string | null>(null);
+
+  const installedPlugins = usePluginStore((s) => s.installedPlugins);
+  const downloadingPlugins = usePluginStore((s) => s.downloadingPlugins);
+  const installPlugin = usePluginStore((s) => s.installPlugin);
+  const togglePluginEnabled = usePluginStore((s) => s.togglePluginEnabled);
+  const activeLangDef = getProofingLanguageDef(proofingLanguage);
 
   // Close menus on outside click
   useEffect(() => {
@@ -266,22 +290,18 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
     }
     const targetId = activeCommentId || currentCommentId || all[0]?.id;
     if (targetId) {
-      TauriDocxService.deleteComment(targetId, activeTabId);
+      useDocumentStore.getState().deleteComment(targetId);
       setCurrentCommentId(null);
       setActiveCommentId(null);
-      window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
-      window.dispatchEvent(new CustomEvent('review-comments-updated'));
     }
   };
 
   const handleDeleteAllComments = () => {
     const all = TauriDocxService.getAllComments(activeTabId);
     if (all.length === 0) return;
-    TauriDocxService.deleteAllComments(activeTabId);
+    useDocumentStore.getState().deleteAllComments();
     setCurrentCommentId(null);
     setActiveCommentId(null);
-    window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
-    window.dispatchEvent(new CustomEvent('review-comments-updated'));
   };
 
   // Revisions Navigation & Accept / Reject Handlers
@@ -660,48 +680,145 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
           {/* Language selector */}
           <div className="relative" onClick={(e) => e.stopPropagation()}>
             <button
+              type="button"
+              data-testid="review-proofing-language-btn"
               onClick={() => {
                 setIsProofingLangMenuOpen(!isProofingLangMenuOpen);
                 setIsTranslateMenuOpen(false);
               }}
-              className="flex flex-col items-center justify-center p-1.5 hover:bg-slate-200 rounded transition min-w-[48px] cursor-pointer text-slate-700"
-              title="Proofing Language: Set dictionary and language options"
+              className="flex flex-col items-center justify-center p-1.5 hover:bg-slate-200 rounded transition min-w-[54px] cursor-pointer text-slate-700"
+              title={`Proofing Language: ${activeLangDef.name}`}
             >
               <Languages className="w-5 h-5 text-slate-600" />
               <div className="flex items-center gap-0.5 text-[10px] mt-1">
-                <span>Language</span>
+                <span>{activeLangDef.shortCode}</span>
                 <ChevronDown className="w-2.5 h-2.5" />
               </div>
             </button>
 
             {isProofingLangMenuOpen && (
-              <div className="absolute top-16 left-0 bg-white border border-slate-300 rounded-lg shadow-xl p-1.5 z-50 w-56 text-xs text-slate-800">
-                <span className="text-[10px] font-semibold text-slate-400 px-2 py-1 block uppercase tracking-wider">
-                  Set Proofing Language:
-                </span>
-                {[
-                  'English (United States)',
-                  'English (United Kingdom)',
-                  'Spanish (Spain)',
-                  'French (France)',
-                  'German (Germany)',
-                  'Japanese',
-                  'Simplified Chinese',
-                ].map((lang) => (
-                  <button
-                    key={lang}
-                    onClick={() => {
-                      setSelectedLanguage(lang);
-                      setIsProofingLangMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-2 py-1.5 rounded flex items-center justify-between hover:bg-slate-100 ${
-                      selectedLanguage === lang ? 'bg-blue-50 text-[#185ABD] font-semibold' : ''
-                    }`}
-                  >
-                    <span>{lang}</span>
-                    {selectedLanguage === lang && <Check className="w-3.5 h-3.5 text-[#185ABD]" />}
-                  </button>
-                ))}
+              <div
+                data-testid="review-proofing-language-menu"
+                className="absolute top-16 left-0 bg-white border border-slate-300 rounded-lg shadow-xl p-1.5 z-50 w-[340px] max-h-[410px] overflow-y-auto text-xs text-slate-800"
+              >
+                <div className="flex items-center justify-between px-2 py-1">
+                  <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+                    Proofing Languages & Dictionaries
+                  </span>
+                  <span className="text-[9px] text-amber-600 flex items-center gap-0.5 font-medium">
+                    <Lock className="w-2.5 h-2.5" /> Undownloaded locked
+                  </span>
+                </div>
+
+                <div className="space-y-0.5 mt-0.5">
+                  {PROOFING_LANGUAGES.map((lang) => {
+                    const unlocked = isProofingLanguageUnlocked(lang.id, installedPlugins);
+                    const downloaded = isDictionaryPluginDownloaded(lang.id, installedPlugins);
+                    const isPluginDisabled =
+                      downloaded && !installedPlugins[lang.pluginId]?.enabled;
+                    const isSelected = proofingLanguage === lang.id;
+                    const dl = downloadingPlugins[lang.pluginId];
+
+                    return (
+                      <div
+                        key={lang.id}
+                        data-testid={`review-lang-row-${lang.id}`}
+                        className={`flex items-center justify-between gap-1.5 px-1.5 py-1 rounded ${
+                          isSelected
+                            ? 'bg-blue-50 text-[#185ABD]'
+                            : unlocked
+                            ? 'hover:bg-slate-100'
+                            : 'bg-slate-50/70'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          data-testid={`review-lang-select-${lang.id}`}
+                          data-locked={unlocked ? 'false' : 'true'}
+                          disabled={!unlocked}
+                          onClick={() => {
+                            if (!unlocked) return;
+                            setProofingLanguage(lang.id);
+                            setIsProofingLangMenuOpen(false);
+                          }}
+                          className={`flex-1 min-w-0 text-left flex items-center gap-1.5 py-0.5 ${
+                            unlocked
+                              ? 'cursor-pointer'
+                              : 'cursor-not-allowed opacity-65'
+                          }`}
+                          title={
+                            unlocked
+                              ? `Proof in ${lang.name} (${lang.sourceName})`
+                              : `${lang.name} is locked. Download the dictionary plugin (${lang.sizeLabel}) to unlock.`
+                          }
+                        >
+                          {unlocked ? (
+                            isSelected ? (
+                              <Check className="w-3.5 h-3.5 text-[#185ABD] shrink-0" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            )
+                          ) : (
+                            <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div
+                              className={`truncate text-[11px] leading-tight ${
+                                isSelected ? 'font-semibold' : 'font-medium text-slate-800'
+                              }`}
+                            >
+                              {lang.name}
+                            </div>
+                            <div className="truncate text-[9px] text-slate-400">
+                              {lang.nativeName} ·{' '}
+                              {lang.builtIn && !downloaded
+                                ? 'Built-in active'
+                                : unlocked
+                                ? lang.sourceName
+                                : `Locked · ${lang.sizeLabel}`}
+                            </div>
+                          </div>
+                        </button>
+
+                        {dl ? (
+                          <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-100 text-[#185ABD] text-[10px] font-medium">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            {Math.round(dl.progress)}%
+                          </span>
+                        ) : !downloaded ? (
+                          <button
+                            type="button"
+                            data-testid={`review-lang-download-${lang.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void installPlugin(lang.pluginId);
+                            }}
+                            className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#185ABD]/30 bg-white hover:bg-[#185ABD] hover:text-white text-[#185ABD] text-[10px] font-medium transition cursor-pointer"
+                            title={`Download ${lang.name} dictionary plugin (${lang.sourceName}, ${lang.license}, ${lang.sizeLabel})`}
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>{lang.builtIn ? 'Upgrade' : 'Download'}</span>
+                          </button>
+                        ) : isPluginDisabled ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void togglePluginEnabled(lang.pluginId);
+                            }}
+                            className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-700 text-[10px] font-medium cursor-pointer"
+                          >
+                            Enable
+                          </button>
+                        ) : (
+                          <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-medium">
+                            Plugin
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
 
                 <div className="my-1 border-t border-slate-200" />
                 <label className="flex items-center gap-2 px-2 py-1.5 hover:bg-slate-100 rounded cursor-pointer">
@@ -809,6 +926,29 @@ export const ReviewTab: React.FC<ReviewTabProps> = React.memo(({
           >
             {isCommentsVisible ? <Eye className="w-4 h-4 text-[#185ABD]" /> : <EyeOff className="w-4 h-4 text-slate-400" />}
             <span className="text-[9px] mt-0.5">{isCommentsVisible ? 'Show' : 'Hidden'}</span>
+          </button>
+
+          {/* Toggle Threaded Comments Panel (Right Sidebar) */}
+          <button
+            type="button"
+            data-testid="review-comments-panel-btn"
+            onClick={toggleCommentsPanel}
+            className={`relative flex flex-col items-center justify-center p-1.5 rounded transition min-w-[54px] cursor-pointer ${
+              isCommentsPanelOpen
+                ? 'bg-blue-100 text-[#185ABD] border border-blue-300 font-semibold'
+                : 'hover:bg-slate-200 text-slate-700'
+            }`}
+            title="Comments Panel: Open threaded comments sidebar to reply, resolve, and filter by author"
+          >
+            <div className="relative">
+              <MessageSquare className={`w-4 h-4 ${isCommentsPanelOpen ? 'text-[#185ABD]' : 'text-amber-600'}`} />
+              {comments.length > 0 && (
+                <span className="absolute -top-1.5 -right-2 bg-amber-500 text-white text-[8px] font-bold px-1 rounded-full leading-tight">
+                  {comments.length}
+                </span>
+              )}
+            </div>
+            <span className="text-[9px] mt-0.5 text-center leading-tight">Comments<br />Panel</span>
           </button>
         </div>
         <span className="text-[10px] text-slate-400 font-medium mt-auto">Comments</span>

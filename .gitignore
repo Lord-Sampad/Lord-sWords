@@ -11,3 +11,7 @@ coverage/
 src-tauri/target/
 src-tauri/gen/
 releases/
+
+# Local dev / test scripts
+run.bat
+scripts/

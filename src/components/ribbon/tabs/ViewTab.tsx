@@ -28,6 +28,7 @@ import {
   SwitchWindowsRibbonIcon,
   MacrosRibbonIcon,
 } from '../../icons/OfficeIcons';
+import { MinimalistThemeIcon } from '../../icons/MinimalistThemeIcon';
 
 export interface ViewTabProps {
   activeMenu?: string | null;
@@ -330,7 +331,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             }`}
             title="Read Mode: Maximizes reading space and hides toolbars (Esc to exit)"
           >
-            <ReadModeRibbonIcon />
+            <MinimalistThemeIcon iconId="view_read_mode" fallback={<ReadModeRibbonIcon />} />
             <span className="text-[9.5px] mt-0.5 text-center leading-tight">Read<br />Mode</span>
           </button>
 
@@ -344,7 +345,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             }`}
             title="Print Layout: View document as it will appear on the printed page"
           >
-            <PrintLayoutRibbonIcon />
+            <MinimalistThemeIcon iconId="view_print_layout" fallback={<PrintLayoutRibbonIcon />} />
             <span className="text-[9.5px] mt-0.5 text-center leading-tight">Print<br />Layout</span>
           </button>
 
@@ -358,7 +359,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             }`}
             title="Web Layout: Continuous responsive webpage layout"
           >
-            <WebLayoutRibbonIcon />
+            <MinimalistThemeIcon iconId="view_web_layout" fallback={<WebLayoutRibbonIcon />} />
             <span className="text-[9.5px] mt-0.5 text-center leading-tight">Web<br />Layout</span>
           </button>
 
@@ -373,7 +374,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               }`}
               title="Outline: View document structure by heading levels"
             >
-              <OutlineViewRibbonIcon />
+              <MinimalistThemeIcon iconId="view_outline" fallback={<OutlineViewRibbonIcon />} />
               <span className="text-[10px]">Outline</span>
             </button>
 
@@ -386,7 +387,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               }`}
               title="Draft: Fast editing mode without page margins or headers"
             >
-              <DraftViewRibbonIcon />
+              <MinimalistThemeIcon iconId="view_draft" fallback={<DraftViewRibbonIcon />} />
               <span className="text-[10px]">Draft</span>
             </button>
           </div>
@@ -406,7 +407,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             }`}
             title="Learning Tools / Immersive Reader: Enhances reading fluency with custom column width, syllables, and text-to-speech read aloud"
           >
-            <LearningToolsRibbonIcon />
+            <MinimalistThemeIcon iconId="view_learning_tools" fallback={<LearningToolsRibbonIcon />} />
             <span className="text-[9.5px] mt-0.5 text-center leading-tight">Learning<br />Tools</span>
           </button>
         </div>
@@ -427,7 +428,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             title="Vertical: Scroll pages vertically from top to bottom"
           >
             <span className="w-4 h-4 shrink-0 flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4">
-              <PageMovementVerticalRibbonIcon />
+              <MinimalistThemeIcon iconId="view_movement_vertical" fallback={<PageMovementVerticalRibbonIcon />} />
             </span>
             <span className="text-[10px]">Vertical</span>
           </button>
@@ -452,7 +453,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             title="Side to Side: Slide pages horizontally side by side like a book"
           >
             <span className="w-4 h-4 shrink-0 flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4">
-              <PageMovementSideBySideRibbonIcon />
+              <MinimalistThemeIcon iconId="view_movement_side" fallback={<PageMovementSideBySideRibbonIcon />} />
             </span>
             <span className="text-[10px] whitespace-nowrap">Side to Side</span>
           </button>
@@ -476,7 +477,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
                 title={isDarkCanvas ? "Canvas Theme: Switch to Light Canvas (White pages)" : "Canvas Theme: Switch to Dark Canvas (Dark pages)"}
               >
                 <span className="w-4 h-4 shrink-0 flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4">
-                  <SwitchModesRibbonIcon active={isDarkCanvas} />
+                  <MinimalistThemeIcon iconId="view_switch_modes" active={isDarkCanvas} fallback={<SwitchModesRibbonIcon active={isDarkCanvas} />} />
                 </span>
                 <span className="text-[10px] whitespace-nowrap">Switch Modes</span>
               </button>
@@ -550,7 +551,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               title="Window Theme: Change application window theme (Colorful, Dark, Light, System)"
             >
               <span className="w-4 h-4 shrink-0 flex items-center justify-center [&>svg]:w-4 [&>svg]:h-4">
-                <WindowThemeRibbonIcon />
+                <MinimalistThemeIcon iconId="view_window_theme" fallback={<WindowThemeRibbonIcon />} />
               </span>
               <span className="text-[10px] whitespace-nowrap">Window Theme</span>
               <ChevronDown className="w-2.5 h-2.5 text-ribbon-text-muted ml-auto" />
@@ -710,7 +711,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             className="flex flex-col items-center justify-center p-1 rounded hover:bg-ribbon-btn-hover text-ribbon-text transition cursor-pointer min-w-[40px]"
             title="Zoom: Open Zoom dialog to specify exact magnification level"
           >
-            <ZoomDialogRibbonIcon />
+            <MinimalistThemeIcon iconId="view_zoom_dialog" fallback={<ZoomDialogRibbonIcon />} />
             <span className="text-[9.5px] mt-0.5 text-center leading-tight">Zoom</span>
           </button>
 
@@ -727,7 +728,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
             }`}
             title="100%: Zoom document to 100% of normal size"
           >
-            <Zoom100PercentRibbonIcon />
+            <MinimalistThemeIcon iconId="view_zoom_100" fallback={<Zoom100PercentRibbonIcon />} />
             <span className="text-[9.5px] mt-0.5 text-center leading-tight">100%</span>
           </button>
 
@@ -742,7 +743,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               }`}
               title="One Page: Zoom so that an entire page fits in the window"
             >
-              <OnePageRibbonIcon />
+              <MinimalistThemeIcon iconId="view_one_page" fallback={<OnePageRibbonIcon />} />
               <span className="text-[10px] whitespace-nowrap">One Page</span>
             </button>
 
@@ -755,7 +756,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               }`}
               title="Multiple Pages: Zoom so you can see multiple pages side by side"
             >
-              <MultiplePagesRibbonIcon />
+              <MinimalistThemeIcon iconId="view_multiple_pages" fallback={<MultiplePagesRibbonIcon />} />
               <span className="text-[10px] whitespace-nowrap">Multiple Pages</span>
             </button>
 
@@ -768,7 +769,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               }`}
               title="Page Width: Zoom so the width of the page matches the width of the window"
             >
-              <PageWidthRibbonIcon />
+              <MinimalistThemeIcon iconId="view_page_width" fallback={<PageWidthRibbonIcon />} />
               <span className="text-[10px] whitespace-nowrap">Page Width</span>
             </button>
           </div>
@@ -787,7 +788,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               title="New Window: Open a second window for your document so you can work in different places at the same time"
             >
               <span className="w-3.5 h-3.5 shrink-0 flex items-center justify-center [&>svg]:w-3.5 [&>svg]:h-3.5">
-                <NewWindowRibbonIcon />
+                <MinimalistThemeIcon iconId="view_new_window" fallback={<NewWindowRibbonIcon />} />
               </span>
               <span className="text-[10px]">New Window</span>
             </button>
@@ -798,7 +799,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               title="Arrange All: Reset and neatly arrange document window position and zoom"
             >
               <span className="w-3.5 h-3.5 shrink-0 flex items-center justify-center [&>svg]:w-3.5 [&>svg]:h-3.5">
-                <ArrangeAllRibbonIcon />
+                <MinimalistThemeIcon iconId="view_arrange_all" fallback={<ArrangeAllRibbonIcon />} />
               </span>
               <span className="text-[10px]">Arrange All</span>
             </button>
@@ -816,7 +817,11 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               title={isSplitWindowActive && splitOrientation === 'horizontal' ? "Remove Split: Return to single continuous view" : "Split: See two sections of your document horizontally at the same time"}
             >
               <span className="w-3.5 h-3.5 shrink-0 flex items-center justify-center [&>svg]:w-3.5 [&>svg]:h-3.5">
-                <SplitWindowRibbonIcon active={isSplitWindowActive && splitOrientation === 'horizontal'} />
+                <MinimalistThemeIcon
+                  iconId="view_split_window"
+                  active={isSplitWindowActive && splitOrientation === 'horizontal'}
+                  fallback={<SplitWindowRibbonIcon active={isSplitWindowActive && splitOrientation === 'horizontal'} />}
+                />
               </span>
               <span className="text-[10px]">
                 {isSplitWindowActive && splitOrientation === 'horizontal' ? 'Remove Split' : 'Split'}
@@ -835,7 +840,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               }`}
               title="View Side by Side: Compare two sections of the document side by side"
             >
-              <ViewSideBySideRibbonIcon />
+              <MinimalistThemeIcon iconId="view_side_by_side" fallback={<ViewSideBySideRibbonIcon />} />
               <span className="text-[10px]">Side by Side</span>
             </button>
 
@@ -848,7 +853,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               }`}
               title="Synchronous Scrolling: Synchronize scrolling between two views"
             >
-              <SynchronousScrollingRibbonIcon />
+              <MinimalistThemeIcon iconId="view_sync_scrolling" fallback={<SynchronousScrollingRibbonIcon />} />
               <span className="text-[10px]">Sync Scrolling</span>
             </button>
 
@@ -857,7 +862,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               className="flex items-center gap-1.5 px-1.5 py-0.5 rounded hover:bg-ribbon-btn-hover text-ribbon-text transition cursor-pointer whitespace-nowrap"
               title="Reset Window Position: Balance split panes equally 50/50"
             >
-              <ResetWindowPositionRibbonIcon />
+              <MinimalistThemeIcon iconId="view_reset_position" fallback={<ResetWindowPositionRibbonIcon />} />
               <span className="text-[10px]">Reset Position</span>
             </button>
           </div>
@@ -873,7 +878,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               }`}
               title="Switch Windows: Switch to another open document window"
             >
-              <SwitchWindowsRibbonIcon />
+              <MinimalistThemeIcon iconId="view_switch_windows" fallback={<SwitchWindowsRibbonIcon />} />
               <div className="flex items-center gap-0.5 mt-0.5">
                 <span className="text-[9.5px] leading-tight">Switch</span>
                 <ChevronDown className="w-2.5 h-2.5 text-ribbon-text-muted" />
@@ -976,7 +981,7 @@ export const ViewTab: React.FC<ViewTabProps> = React.memo(({
               className="flex flex-col items-center justify-center p-1 text-slate-700 dark:text-slate-200 cursor-pointer min-w-[42px]"
               title="Macros: View, run, or create automated document macros"
             >
-              <MacrosRibbonIcon />
+              <MinimalistThemeIcon iconId="view_macros" fallback={<MacrosRibbonIcon />} />
               <span className="text-[9.5px] mt-0.5 text-center leading-tight">Macros</span>
             </button>
             <button

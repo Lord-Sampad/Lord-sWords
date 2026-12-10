@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Sparkles,
@@ -7,11 +7,20 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  Puzzle,
+  Braces,
 } from 'lucide-react';
 import { useDocumentStore, DEFAULT_RIBBON_TABS } from '../../store/documentStore';
+import { usePluginStore } from '../../store/pluginStore';
 import { useShallow } from 'zustand/react/shallow';
 import { RibbonTab, PageNumberFormat, PageNumberPosition } from '../../types/document';
 import { TauriDocxService } from '../../services/tauriDocxService';
+import { RibbonTooltipLayer } from './RibbonTooltipLayer';
+import {
+  DesktopContextMenu,
+  DesktopContextMenuItem,
+  useDesktopContextMenu,
+} from '../shared/DesktopContextMenu';
 import { DrawingModal } from '../dialogs/DrawingModal';
 import { OnlineVideoModal } from '../dialogs/OnlineVideoModal';
 import { StockImagesModal } from '../dialogs/StockImagesModal';
@@ -48,6 +57,18 @@ import {
   ChartDesignTab,
   PictureFormatTab,
 } from './tabs';
+
+const CurlyTemplatesTab = React.lazy(() =>
+  import('../../plugins/curly-templates/CurlyTemplatesTab').then((m) => ({
+    default: m.CurlyTemplatesTab,
+  }))
+);
+
+const BanglaRibbonTab = React.lazy(() =>
+  import('../../plugins/bangla-typing/BanglaRibbonTab').then((m) => ({
+    default: m.BanglaRibbonTab,
+  }))
+);
 
 interface RibbonProps {
   onExecuteCommand: (command: string, value?: string) => void;
@@ -288,6 +309,8 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
   );
 
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
+  const { menuState: ribbonMenu, openMenu: openRibbonMenu, closeMenu: closeRibbonMenu } =
+    useDesktopContextMenu<{ tabId?: RibbonTab; tabLabel?: string }>();
 
   const toggleMenu = (menuName: string) => {
     setActiveMenu((prev) => (prev === menuName ? null : menuName));
@@ -365,11 +388,40 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
     });
   }, []);
 
+  const isCurlyTemplatesActive = usePluginStore((s) =>
+    Boolean(s.installedPlugins['curly-templates']?.enabled && s.loadedRuntimes['curly-templates'])
+  );
+  const curlyTabLabel = usePluginStore((s) => {
+    const raw = s.installedPlugins['curly-templates']?.manifest?.ribbonTab?.label?.trim();
+    return raw && raw !== 'Curly Templates' ? raw : 'Curly';
+  });
+  const isBanglaTypingActive = usePluginStore((s) =>
+    Boolean(s.installedPlugins['bangla-typing']?.enabled && s.loadedRuntimes['bangla-typing'])
+  );
+  const banglaTabLabel = usePluginStore((s) => {
+    const raw = s.installedPlugins['bangla-typing']?.manifest?.ribbonTab?.label?.trim();
+    return raw || 'Bangla';
+  });
+  const setPluginManagerOpen = usePluginStore((s) => s.setPluginManagerOpen);
+  const pluginUpdatesCount = usePluginStore((s) =>
+    Object.keys(s.installedPlugins).filter((id) => s.isPluginUpdateAvailable(id)).length
+  );
+  const isPluginTabActive = activeTab.startsWith('plugin_');
+
+  React.useEffect(() => {
+    if (!isCurlyTemplatesActive && activeTab === 'plugin_curly_templates') {
+      setActiveTab('home');
+    }
+    if (!isBanglaTypingActive && activeTab === 'plugin_bangla_typing') {
+      setActiveTab('home');
+    }
+  }, [isCurlyTemplatesActive, isBanglaTypingActive, activeTab, setActiveTab]);
+
   React.useEffect(() => {
     setScrollOffset(0);
     const raf = requestAnimationFrame(measureRibbonOverflow);
     return () => cancelAnimationFrame(raf);
-  }, [activeTab, ribbonDensity, ribbonTabOrder, hiddenRibbonTabs, isRibbonCollapsed, isTableActive, isSmartArtActive, isChartActive, isPictureActive, measureRibbonOverflow]);
+  }, [activeTab, ribbonDensity, ribbonTabOrder, hiddenRibbonTabs, isRibbonCollapsed, isTableActive, isSmartArtActive, isChartActive, isPictureActive, isCurlyTemplatesActive, isBanglaTypingActive, measureRibbonOverflow]);
 
   React.useEffect(() => {
     const vp = viewportRef.current;
@@ -396,10 +448,21 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
     if (vp) ro.observe(vp);
     if (tr) ro.observe(tr);
     if (tabsEl) ro.observe(tabsEl);
+    const attrObserver =
+      typeof MutationObserver !== 'undefined' && typeof document !== 'undefined'
+        ? new MutationObserver(scheduleMeasure)
+        : null;
+    if (attrObserver && document.documentElement) {
+      attrObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'data-app-style', 'data-icon-theme', 'data-minimalism-less-text', 'data-ribbon-density'],
+      });
+    }
     return () => {
       cancelled = true;
       window.removeEventListener('resize', scheduleMeasure);
       ro.disconnect();
+      attrObserver?.disconnect();
     };
   }, [measureRibbonOverflow, isRibbonCollapsed]);
 
@@ -457,15 +520,27 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
 
   const tabs: { id: RibbonTab; label: string }[] = React.useMemo(() => {
     const labelMap = new Map(DEFAULT_RIBBON_TABS.map((t) => [t.id, t.label]));
-    return ribbonTabOrder
+    const base = ribbonTabOrder
       .filter((id) => !hiddenRibbonTabs.includes(id))
-      .map((id) => ({ id, label: labelMap.get(id) || id }));
-  }, [ribbonTabOrder, hiddenRibbonTabs]);
+      .map((id) => ({ id, label: labelMap.get(id) || id })) as { id: RibbonTab; label: string }[];
+    if (isCurlyTemplatesActive) {
+      base.push({ id: 'plugin_curly_templates', label: curlyTabLabel });
+    }
+    if (isBanglaTypingActive) {
+      base.push({ id: 'plugin_bangla_typing', label: banglaTabLabel });
+    }
+    return base;
+  }, [ribbonTabOrder, hiddenRibbonTabs, isCurlyTemplatesActive, curlyTabLabel, isBanglaTypingActive, banglaTabLabel]);
 
   return (
     <div
       ref={ribbonRef}
-      className="office-ribbon bg-ribbon-bg border-b border-ribbon-border flex flex-col select-none relative z-30 shrink-0 font-sans shadow-2xs no-print"
+      onContextMenu={(e) => {
+        const t = e.target as HTMLElement | null;
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+        openRibbonMenu(e, {});
+      }}
+      className="office-ribbon w-full max-w-full [overflow-x:clip] [overflow-y:visible] bg-ribbon-bg border-b border-ribbon-border flex flex-col select-none relative z-30 shrink-0 font-sans shadow-2xs no-print"
     >
       {/* 1. Word Ribbon Tab Header Bar */}
       <div className="flex items-center justify-between px-2 pt-1 border-b border-ribbon-border/60 bg-ribbon-bg">
@@ -477,13 +552,64 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
           <button
             onClick={() => setBackstageOpen(true)}
             className={`${fileBtnPadding} bg-brand-primary text-brand-primary-text hover:bg-brand-primary-hover rounded-t font-semibold tracking-wide transition shadow-2xs cursor-pointer mr-1 shrink-0`}
+            title="File Menu — Open, Save, Print & Options"
           >
             File
           </button>
 
-          {/* Standard Navigation Tabs */}
+          {/* Standard Navigation Tabs & Distinctly Themed Plugin Tabs */}
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
+            const isPluginTab = tab.id.startsWith('plugin_');
+            if (isPluginTab) {
+              const isBanglaTab = tab.id === 'plugin_bangla_typing';
+              return (
+                <div
+                  key={tab.id}
+                  className="flex items-center ml-1.5 pl-1.5 border-l border-ribbon-border/70 shrink-0"
+                >
+                  <button
+                    data-ribbon-plugin-tab={tab.id}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      closeAllMenus();
+                    }}
+                    title={
+                      isBanglaTab
+                        ? `${tab.label} Plugin Tab — Bangla Fonts, Typing, Keyboard Map & Tools`
+                        : `${tab.label} Plugin Tab — Tags, Logic, Data & Export`
+                    }
+                    className={`relative ${tabBtnPadding} rounded-t-md border border-b-0 flex items-center gap-1.5 font-medium transition-colors cursor-pointer select-none shrink-0 ${
+                      isBanglaTab
+                        ? isActive
+                          ? 'bg-ribbon-toolbar-bg border-emerald-500/40 dark:border-emerald-400/35 text-emerald-700 dark:text-emerald-200 font-semibold shadow-2xs'
+                          : 'bg-emerald-500/[0.07] hover:bg-emerald-500/15 dark:bg-emerald-400/[0.08] dark:hover:bg-emerald-400/16 border-emerald-500/20 dark:border-emerald-400/20 text-emerald-700 dark:text-emerald-300'
+                        : isActive
+                        ? 'bg-ribbon-toolbar-bg border-violet-500/40 dark:border-violet-400/35 text-violet-700 dark:text-violet-200 font-semibold shadow-2xs'
+                        : 'bg-violet-500/[0.07] hover:bg-violet-500/15 dark:bg-violet-400/[0.08] dark:hover:bg-violet-400/16 border-violet-500/20 dark:border-violet-400/20 text-violet-700 dark:text-violet-300'
+                    }`}
+                  >
+                    {isBanglaTab ? (
+                      <span className="text-[12px] font-bold leading-none text-emerald-600 dark:text-emerald-400 shrink-0">
+                        অ
+                      </span>
+                    ) : (
+                      <Braces className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
+                    )}
+                    <span>{tab.label}</span>
+                    {isActive && (
+                      <div
+                        className={`absolute bottom-0 left-1 right-1 h-[2.5px] rounded-full ${
+                          isBanglaTab
+                            ? 'bg-gradient-to-r from-emerald-600 to-teal-500 dark:from-emerald-400 dark:to-teal-400'
+                            : 'bg-gradient-to-r from-violet-600 to-indigo-500 dark:from-violet-400 dark:to-indigo-400'
+                        }`}
+                      />
+                    )}
+                  </button>
+                </div>
+              );
+            }
             return (
               <button
                 key={tab.id}
@@ -491,6 +617,8 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
                   setActiveTab(tab.id);
                   closeAllMenus();
                 }}
+                onContextMenu={(e) => openRibbonMenu(e, { tabId: tab.id, tabLabel: tab.label })}
+                title={`Switch to ${tab.label} tab`}
                 className={`relative ${tabBtnPadding} font-medium transition-colors cursor-pointer select-none shrink-0 ${
                   isActive
                     ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
@@ -513,6 +641,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
                   setActiveTab('table_design');
                   closeAllMenus();
                 }}
+                title="Table Design Tools — Styles, shading, borders & cells"
                 className={`relative ${tabBtnPadding} font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'table_design'
                     ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
@@ -535,6 +664,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
                   setActiveTab('smartart_design');
                   closeAllMenus();
                 }}
+                title="SmartArt Design Tools — Layouts, colors & hierarchy"
                 className={`relative ${tabBtnPadding} font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'smartart_design'
                     ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
@@ -557,6 +687,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
                   setActiveTab('chart_design');
                   closeAllMenus();
                 }}
+                title="Chart Design Tools — Chart types, data & labels"
                 className={`relative ${tabBtnPadding} font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'chart_design'
                     ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
@@ -579,6 +710,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
                   setActiveTab('picture_format');
                   closeAllMenus();
                 }}
+                title="Picture Format Tools — Styles, borders, crop & layout"
                 className={`relative ${tabBtnPadding} font-medium transition-colors cursor-pointer select-none ${
                   activeTab === 'picture_format'
                     ? 'text-ribbon-tab-active-text font-semibold bg-ribbon-toolbar-bg'
@@ -616,6 +748,20 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
               </button>
             </div>
           )}
+          {/* Plugin Store Quick Button */}
+          <button
+            type="button"
+            data-testid="ribbon-plugin-store-btn"
+            onClick={() => setPluginManagerOpen(true)}
+            className="relative p-1 hover:bg-violet-500/12 rounded text-violet-700 dark:text-violet-300 transition cursor-pointer"
+            title="Open Plugin Store (Browse, Download & Update Plugins)"
+          >
+            <Puzzle className="w-3.5 h-3.5" />
+            {pluginUpdatesCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-violet-500 ring-1 ring-ribbon-bg" />
+            )}
+          </button>
+
           {/* Header Quick Expand/Collapse Button */}
           <button
             onClick={toggleRibbonCollapsed}
@@ -629,7 +775,13 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
 
       {/* 2. Ribbon Content Toolbar Body - Only visible when expanded */}
       {!isRibbonCollapsed && (
-        <div className="office-ribbon-body h-24 px-1.5 py-1 flex items-center text-xs bg-ribbon-toolbar-bg text-ribbon-text relative z-40 overflow-visible border-b border-ribbon-border">
+        <div
+          className={`office-ribbon-body h-24 px-1.5 py-1 flex items-center text-xs text-ribbon-text relative z-40 overflow-visible border-b transition-colors ${
+            isPluginTabActive
+              ? 'bg-ribbon-toolbar-bg bg-gradient-to-b from-violet-500/[0.06] to-transparent dark:from-violet-400/[0.07] dark:to-transparent border-b-violet-500/35 dark:border-b-violet-400/30'
+              : 'bg-ribbon-toolbar-bg border-ribbon-border'
+          }`}
+        >
           {maxScroll > 0 && scrollOffset > 0 && (
             <button
               type="button"
@@ -644,9 +796,7 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
           <div
             ref={viewportRef}
             onWheel={handleRibbonWheel}
-            className={`flex-1 min-w-0 h-full relative ${
-              maxScroll > 0 ? '[overflow-x:clip] [overflow-y:visible]' : 'overflow-visible'
-            }`}
+            className="flex-1 min-w-0 h-full relative [overflow-x:clip] [overflow-y:visible]"
           >
             <div
               ref={trackRef}
@@ -813,6 +963,27 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
               onInsertAiOutput={onInsertAiOutput}
               onExecuteCommand={onExecuteCommand}
             />
+          )}
+
+          {activeTab === 'plugin_curly_templates' && isCurlyTemplatesActive && (
+            <Suspense fallback={null}>
+              <CurlyTemplatesTab />
+            </Suspense>
+          )}
+
+          {activeTab === 'plugin_bangla_typing' && isBanglaTypingActive && (
+            <Suspense fallback={null}>
+              <BanglaRibbonTab
+                selectedText={selectedText}
+                onExecuteCommand={onExecuteCommand}
+                onInsertText={async (txt, applyFont) => {
+                  if (applyFont) {
+                    await onExecuteCommand('fontName', applyFont);
+                  }
+                  await onExecuteCommand('insertText', txt);
+                }}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'table_design' && isTableActive && (
@@ -1134,6 +1305,89 @@ export const OfficeRibbon: React.FC<RibbonProps> = React.memo(({
           </div>
         </div>
       )}
+      <RibbonTooltipLayer
+        ribbonRef={ribbonRef}
+        activeMenu={activeMenu}
+        activeTab={activeTab}
+        isRibbonCollapsed={isRibbonCollapsed}
+      />
+      <DesktopContextMenu
+        isOpen={ribbonMenu.isOpen}
+        x={ribbonMenu.x}
+        y={ribbonMenu.y}
+        onClose={closeRibbonMenu}
+        testId="ribbon-context-menu"
+        ariaLabel="Ribbon Context Menu"
+        items={(() => {
+          const store = useDocumentStore.getState();
+          const ctxTab = ribbonMenu.payload;
+          const canHideTab =
+            ctxTab?.tabId &&
+            ctxTab.tabId !== 'home' &&
+            !ctxTab.tabId.startsWith('plugin_') &&
+            DEFAULT_RIBBON_TABS.some((d) => d.id === ctxTab.tabId);
+          const list: DesktopContextMenuItem[] = [
+            {
+              type: 'item',
+              id: 'ribbon-collapse-toggle',
+              label: isRibbonCollapsed ? 'Expand the Ribbon' : 'Collapse the Ribbon',
+              shortcut: 'Ctrl+F1',
+              onSelect: () => toggleRibbonCollapsed(),
+            },
+            { type: 'divider' },
+            { type: 'header', label: 'Ribbon Density' },
+            {
+              type: 'item',
+              id: 'ribbon-density-compact',
+              label: 'Compact',
+              checked: ribbonDensity === 'compact',
+              onSelect: () => store.setRibbonDensity('compact'),
+            },
+            {
+              type: 'item',
+              id: 'ribbon-density-normal',
+              label: 'Normal',
+              checked: ribbonDensity === 'normal',
+              onSelect: () => store.setRibbonDensity('normal'),
+            },
+            {
+              type: 'item',
+              id: 'ribbon-density-comfortable',
+              label: 'Comfortable',
+              checked: ribbonDensity === 'comfortable',
+              onSelect: () => store.setRibbonDensity('comfortable'),
+            },
+            { type: 'divider' },
+            ...(canHideTab
+              ? [
+                  {
+                    type: 'item' as const,
+                    id: 'ribbon-hide-tab',
+                    label: `Hide "${ctxTab?.tabLabel || ctxTab?.tabId}" Tab`,
+                    onSelect: () => store.toggleRibbonTabVisibility(ctxTab!.tabId as any),
+                  },
+                ]
+              : []),
+            ...(hiddenRibbonTabs.length > 0
+              ? [
+                  {
+                    type: 'item' as const,
+                    id: 'ribbon-show-all-tabs',
+                    label: `Show All Hidden Tabs (${hiddenRibbonTabs.length})`,
+                    onSelect: () => store.resetRibbonCustomization(),
+                  },
+                ]
+              : []),
+            {
+              type: 'item',
+              id: 'ribbon-customize',
+              label: 'Customize the Ribbon...',
+              onSelect: () => store.openOptionsToTab('ribbon'),
+            },
+          ];
+          return list;
+        })()}
+      />
     </div>
   );
 });

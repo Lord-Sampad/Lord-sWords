@@ -10,8 +10,10 @@ import {
   addWordToDictionary,
   ignoreWord,
   clearIgnoredWords,
+  setSpellCheckerLanguagePayload,
   MisspelledWord,
 } from '../lib/spellChecker';
+import { ProofingLanguageId, StoredDictionaryPayload } from '../lib/proofingDictionaries';
 
 export interface DocumentMetrics {
   words: number;
@@ -59,13 +61,20 @@ export interface WorkerClearIgnoredMessage {
   type: 'CLEAR_IGNORED';
 }
 
+export interface WorkerSetLanguageMessage {
+  type: 'SET_LANGUAGE';
+  langId: ProofingLanguageId;
+  payload: StoredDictionaryPayload | null;
+}
+
 export type WorkerIncomingMessage =
   | WorkerScanMessage
   | WorkerSuggestionsMessage
   | WorkerAnalyzeMessage
   | WorkerAddCustomMessage
   | WorkerIgnoreMessage
-  | WorkerClearIgnoredMessage;
+  | WorkerClearIgnoredMessage
+  | WorkerSetLanguageMessage;
 
 export interface WorkerScanResult {
   type: 'SCAN_RESULT';
@@ -202,6 +211,11 @@ self.onmessage = (e: MessageEvent<WorkerIncomingMessage>) => {
 
     case 'CLEAR_IGNORED': {
       clearIgnoredWords();
+      break;
+    }
+
+    case 'SET_LANGUAGE': {
+      setSpellCheckerLanguagePayload(data.langId, data.payload);
       break;
     }
 

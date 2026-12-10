@@ -1,0 +1,13 @@
+{
+  "id": "dict-ja-jp",
+  "name": "Japanese Proofing Lexicon",
+  "version": "1.0.0",
+  "author": "open-dict-data / IPADIC",
+  "description": "Open-source IPADIC Japanese lexicon paired with ICU word segmentation for 日本語 proofing.",
+  "category": "Proofing & Dictionaries",
+  "entry": "plugin.js",
+  "defaultSettings": {
+    "languageCode": "ja-JP"
+  },
+  "settingsSchema": []
+}

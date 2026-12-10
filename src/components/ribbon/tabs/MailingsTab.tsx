@@ -20,6 +20,7 @@ import {
   CheckErrorsRibbonIcon,
   FinishMergeRibbonIcon,
 } from '../../icons';
+import { MinimalistThemeIcon } from '../../icons/MinimalistThemeIcon';
 import { MailMergeType } from '../../../types/document';
 
 export interface MailingsTabProps {
@@ -329,7 +330,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
             title="Envelopes: Create and print envelopes"
           >
             <div className="w-[18px] h-[18px] flex items-center justify-center shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]">
-              <EnvelopesRibbonIcon />
+              <MinimalistThemeIcon iconId="mail_envelopes" fallback={<EnvelopesRibbonIcon />} />
             </div>
             <span className="text-[11px] font-medium leading-tight">Envelopes</span>
           </button>
@@ -341,7 +342,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
             title="Labels: Create and print sheets of mailing labels or name badges"
           >
             <div className="w-[18px] h-[18px] flex items-center justify-center shrink-0 [&>svg]:w-[18px] [&>svg]:h-[18px]">
-              <LabelsRibbonIcon />
+              <MinimalistThemeIcon iconId="mail_labels" fallback={<LabelsRibbonIcon />} />
             </div>
             <span className="text-[11px] font-medium leading-tight">Labels</span>
           </button>
@@ -363,7 +364,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               className="flex flex-col items-center justify-center pt-1 px-1 pb-0.5 w-full hover:bg-slate-200 rounded-t transition cursor-pointer"
               title="Start Mail Merge: Launch the Step-by-Step Mail Merge Wizard"
             >
-              <StartMailMergeRibbonIcon />
+              <MinimalistThemeIcon iconId="mail_start_merge" fallback={<StartMailMergeRibbonIcon />} />
               <span className="text-[10px] font-medium leading-tight mt-0.5 text-slate-700 text-center">Start Merge</span>
             </button>
 
@@ -433,7 +434,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               }`}
               title="Select Recipients: Choose the list of people you want to send the document to"
             >
-              <SelectRecipientsRibbonIcon />
+              <MinimalistThemeIcon iconId="mail_select_recipients" fallback={<SelectRecipientsRibbonIcon />} />
               <div className="flex items-center gap-0.5 mt-0.5">
                 <span className="text-[10px] font-medium leading-tight text-center">Recipients</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
@@ -503,7 +504,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                 : 'No recipient list found. Use Select Recipients to add recipients.'
             }
           >
-            <EditRecipientListRibbonIcon />
+            <MinimalistThemeIcon iconId="mail_edit_recipients" fallback={<EditRecipientListRibbonIcon />} />
             <span className="text-[10px] mt-0.5 font-medium leading-tight text-center">Edit List</span>
           </button>
         </div>
@@ -533,7 +534,11 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               }
             >
               <div className="w-[15px] h-[15px] flex items-center justify-center shrink-0 [&>svg]:w-[15px] [&>svg]:h-[15px]">
-                <HighlightMergeFieldsRibbonIcon active={hasRecipients && isMergeFieldHighlighted} />
+                <MinimalistThemeIcon
+                  iconId="mail_highlight_fields"
+                  active={hasRecipients && isMergeFieldHighlighted}
+                  fallback={<HighlightMergeFieldsRibbonIcon active={hasRecipients && isMergeFieldHighlighted} />}
+                />
               </div>
               <span className="truncate">Highlight Fields</span>
             </button>
@@ -550,7 +555,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               title={hasRecipients ? 'Address Block: Add a formal postal address to your document' : 'No recipient list found.'}
             >
               <div className="w-[15px] h-[15px] flex items-center justify-center shrink-0 [&>svg]:w-[15px] [&>svg]:h-[15px]">
-                <AddressBlockRibbonIcon />
+                <MinimalistThemeIcon iconId="mail_address_block" fallback={<AddressBlockRibbonIcon />} />
               </div>
               <span className="truncate">Address Block</span>
             </button>
@@ -567,7 +572,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               title={hasRecipients ? 'Greeting Line: Add a personalized greeting to your document' : 'No recipient list found.'}
             >
               <div className="w-[15px] h-[15px] flex items-center justify-center shrink-0 [&>svg]:w-[15px] [&>svg]:h-[15px]">
-                <GreetingLineRibbonIcon />
+                <MinimalistThemeIcon iconId="mail_greeting_line" fallback={<GreetingLineRibbonIcon />} />
               </div>
               <span className="truncate">Greeting Line</span>
             </button>
@@ -584,7 +589,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               }`}
               title="Insert Merge Field: Add any merge field to your document at the cursor without needing a dialog"
             >
-              <InsertMergeFieldRibbonIcon />
+              <MinimalistThemeIcon iconId="mail_insert_field" fallback={<InsertMergeFieldRibbonIcon />} />
               <div className="flex items-center gap-0.5 mt-0.5">
                 <span className="text-[10px] font-medium leading-tight text-center">Insert Field</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
@@ -709,7 +714,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                 title={hasRecipients ? 'Rules: Specify decision-making rules for the mail merge' : 'No recipient list found.'}
               >
                 <div className="w-[14px] h-[14px] flex items-center justify-center shrink-0 [&>svg]:w-[14px] [&>svg]:h-[14px]">
-                  <RulesRibbonIcon />
+                  <MinimalistThemeIcon iconId="mail_rules" fallback={<RulesRibbonIcon />} />
                 </div>
                 <span>Rules</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
@@ -788,7 +793,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               title={hasRecipients ? 'Match Fields: Tells Word the meaning of different fields in your recipient list' : 'No recipient list found.'}
             >
               <div className="w-[14px] h-[14px] flex items-center justify-center shrink-0 [&>svg]:w-[14px] [&>svg]:h-[14px]">
-                <MatchFieldsRibbonIcon />
+                <MinimalistThemeIcon iconId="mail_match_fields" fallback={<MatchFieldsRibbonIcon />} />
               </div>
               <span>Match Fields</span>
             </button>
@@ -811,7 +816,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               }
             >
               <div className="w-[14px] h-[14px] flex items-center justify-center shrink-0 [&>svg]:w-[14px] [&>svg]:h-[14px]">
-                <UpdateLabelsRibbonIcon />
+                <MinimalistThemeIcon iconId="mail_update_labels" fallback={<UpdateLabelsRibbonIcon />} />
               </div>
               <span>Update Labels</span>
             </button>
@@ -840,7 +845,11 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                 : 'No recipient list found.'
             }
           >
-            <PreviewResultsRibbonIcon active={hasRecipients && isPreviewResultsActive} />
+            <MinimalistThemeIcon
+              iconId="mail_preview_results"
+              active={hasRecipients && isPreviewResultsActive}
+              fallback={<PreviewResultsRibbonIcon active={hasRecipients && isPreviewResultsActive} />}
+            />
             <span className="text-[10px] mt-0.5 font-medium leading-tight text-center">Preview</span>
           </button>
 
@@ -918,7 +927,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               title={hasRecipients ? 'Find Recipient: Search for a specific recipient' : 'No recipient list found.'}
             >
               <div className="w-[14px] h-[14px] flex items-center justify-center shrink-0 [&>svg]:w-[14px] [&>svg]:h-[14px]">
-                <FindRecipientRibbonIcon />
+                <MinimalistThemeIcon iconId="mail_find_recipient" fallback={<FindRecipientRibbonIcon />} />
               </div>
               <span>Find Recipient</span>
             </button>
@@ -933,7 +942,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
               title={hasRecipients ? 'Check for Errors: Test and complete the mail merge while reporting any issues' : 'No recipient list found.'}
             >
               <div className="w-[14px] h-[14px] flex items-center justify-center shrink-0 [&>svg]:w-[14px] [&>svg]:h-[14px]">
-                <CheckErrorsRibbonIcon />
+                <MinimalistThemeIcon iconId="mail_check_errors" fallback={<CheckErrorsRibbonIcon />} />
               </div>
               <span>Check Errors</span>
             </button>
@@ -963,7 +972,7 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                   : 'No recipient list found.'
               }
             >
-              <FinishMergeRibbonIcon />
+              <MinimalistThemeIcon iconId="mail_finish_merge" fallback={<FinishMergeRibbonIcon />} />
               <div className="flex items-center gap-0.5 mt-0.5">
                 <span className="text-[10px] font-medium leading-tight text-center">Finish & Merge</span>
                 <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
@@ -1015,6 +1024,22 @@ export const MailingsTab: React.FC<MailingsTabProps> = React.memo(({
                   <div>
                     <div className="font-semibold text-slate-800 dark:text-slate-100">Send Email Messages...</div>
                     <div className="text-[10px] text-slate-400 dark:text-slate-400">Deliver personalized emails to recipients</div>
+                  </div>
+                </button>
+                <button
+                  data-testid="mailings-finish-batch-menu-item"
+                  onClick={() => {
+                    closeAllMenus();
+                    setFinishMergeDialogOpen(true, 'batch');
+                  }}
+                  className="w-full text-left px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-700/60 flex items-center gap-2 cursor-pointer border-t border-slate-100 dark:border-slate-700/60"
+                >
+                  <div className="w-4 h-4 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300 flex items-center justify-center font-bold text-[10px]">
+                    4
+                  </div>
+                  <div>
+                    <div className="font-semibold text-slate-800 dark:text-slate-100">Batch Export (.docx + .pdf)...</div>
+                    <div className="text-[10px] text-slate-400 dark:text-slate-400">Export organized folders &amp; email-ready bundles</div>
                   </div>
                 </button>
               </div>

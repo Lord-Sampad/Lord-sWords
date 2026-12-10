@@ -26,9 +26,20 @@ import {
   DrawToolType,
   DrawPenItem,
   DrawnStroke,
+  CommentReply,
+  DocumentComment,
 } from '../types/document';
 import { DOCUMENT_TEMPLATES } from '../lib/templates';
+import { DEFAULT_KEY_BINDINGS, normalizeKeyCombo } from '../lib/keyboardShortcuts';
+import { usePluginStore } from './pluginStore';
+import { useCurlyTemplatesStore } from './curlyTemplatesStore';
 import { DESIGNED_PAGES } from '../lib/designedPages';
+import {
+  ProofingLanguageId,
+  isProofingLanguageUnlocked,
+  normalizeProofingLanguageId,
+} from '../lib/proofingDictionaries';
+import { STORAGE_KEY_PROOFING_LANGUAGE, hunspellEngine } from '../lib/hunspellEngine';
 
 export type OfficeAppTheme = 'colorful' | 'colorful-dark' | 'dark' | 'light' | 'system';
 export type AppAccentPreset = 'blue' | 'teal' | 'violet' | 'rose' | 'amber' | 'green' | 'slate' | 'custom';
@@ -72,7 +83,88 @@ const STORAGE_KEY_CUSTOM_COLORS = 'word_office_custom_colors';
 const STORAGE_KEY_RIBBON_TAB_ORDER = 'word_office_ribbon_tab_order';
 const STORAGE_KEY_HIDDEN_RIBBON_TABS = 'word_office_hidden_ribbon_tabs';
 const STORAGE_KEY_MINI_TOOLBAR_GROUPS = 'word_office_mini_toolbar_groups';
+const STORAGE_KEY_STATUS_BAR_ITEMS = 'word_office_status_bar_items';
 const STORAGE_KEY_CUSTOM_WATERMARKS = 'word_office_custom_watermarks';
+const STORAGE_KEY_KEY_BINDINGS = 'word_office_key_bindings';
+
+const getStoredKeyBindings = (): Record<string, string> => {
+  const base: Record<string, string> = { ...DEFAULT_KEY_BINDINGS };
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_KEY_BINDINGS);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          for (const [cmd, rawCombo] of Object.entries(parsed)) {
+            if (cmd in base && typeof rawCombo === 'string') {
+              base[cmd] = rawCombo.trim() === '' ? '' : normalizeKeyCombo(rawCombo);
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+  return base;
+};
+
+export type StatusBarItemId =
+  | 'pageNumber'
+  | 'wordCount'
+  | 'spellCheck'
+  | 'autoSave'
+  | 'language'
+  | 'zoomSlider'
+  | 'viewModes'
+  | 'hunspellStatus'
+  | 'workersStatus';
+
+export const DEFAULT_STATUS_BAR_ITEMS: {
+  id: StatusBarItemId;
+  label: string;
+  section: 'core' | 'extra';
+}[] = [
+  { id: 'pageNumber', label: 'Page Number', section: 'core' },
+  { id: 'wordCount', label: 'Word Count', section: 'core' },
+  { id: 'spellCheck', label: 'Spell Check Count', section: 'core' },
+  { id: 'autoSave', label: 'Autosave Status', section: 'core' },
+  { id: 'language', label: 'Language', section: 'core' },
+  { id: 'zoomSlider', label: 'Zoom Slider', section: 'core' },
+  { id: 'viewModes', label: 'View Shortcuts', section: 'extra' },
+  { id: 'hunspellStatus', label: 'Dictionary Status', section: 'extra' },
+  { id: 'workersStatus', label: 'Background Status', section: 'extra' },
+];
+
+const DEFAULT_VISIBLE_STATUS_BAR_ITEMS: StatusBarItemId[] = [
+  'pageNumber',
+  'wordCount',
+  'spellCheck',
+  'autoSave',
+  'language',
+  'zoomSlider',
+  'viewModes',
+];
+
+const VALID_STATUS_BAR_ITEM_IDS = new Set<string>(
+  DEFAULT_STATUS_BAR_ITEMS.map((item) => item.id)
+);
+
+export const getStoredStatusBarItems = (): StatusBarItemId[] => {
+  const defaultOrder = DEFAULT_STATUS_BAR_ITEMS.map((i) => i.id);
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_STATUS_BAR_ITEMS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return defaultOrder.filter(
+            (id) => parsed.includes(id) && VALID_STATUS_BAR_ITEM_IDS.has(id)
+          );
+        }
+      }
+    } catch {}
+  }
+  return [...DEFAULT_VISIBLE_STATUS_BAR_ITEMS];
+};
 
 export interface CustomWatermarkPreset {
   id: string;
@@ -419,7 +511,9 @@ export const applyAccentColorToDom = (
   );
 
   // In Colorful Light and Colorful Dark themes, chrome surfaces reflect the accent color
-  if (isColorfulDark) {
+  // unless the Minimalism appearance plugin is active (which provides neutral minimalist chrome).
+  const isMinimalistMode = root.getAttribute('data-app-style') === 'minimalism';
+  if (!isMinimalistMode && isColorfulDark) {
     const chromeBg = mixHex(baseHex, '#0B0F17', 0.24);
     const chromeBorder = mixHex(baseHex, '#05070B', 0.38);
     const chromeText = getContrastText(chromeBg);
@@ -438,7 +532,7 @@ export const applyAccentColorToDom = (
     root.style.setProperty('--app-bg', mixHex('#181818', baseHex, 0.1));
     root.style.setProperty('--canvas-bg', mixHex('#1E1E1E', baseHex, 0.1));
     root.style.setProperty('--backstage-content-bg', mixHex('#222224', baseHex, 0.07));
-  } else if (!isDark && theme !== 'light') {
+  } else if (!isMinimalistMode && !isDark && theme !== 'light') {
     root.style.setProperty('--titlebar-bg', baseHex);
     root.style.setProperty('--titlebar-border', hoverHex);
     root.style.setProperty('--titlebar-text', textOnAccent);
@@ -532,6 +626,27 @@ export const applyCanvasThemeToDom = (isDark: boolean) => {
 };
 
 if (typeof window !== 'undefined') {
+  // Synchronously restore minimalist DOM attribute markers before applying theme accents
+  // so reloading in Minimalism mode never flashes Signet Blue chrome prior to plugin hydration.
+  try {
+    const rawPlugins = localStorage.getItem('signet_word_installed_plugins_v1');
+    if (rawPlugins) {
+      const parsedPlugins = JSON.parse(rawPlugins);
+      const minRec = parsedPlugins?.['minimalist-theme'];
+      if (minRec?.enabled && minRec?.settings?.appearanceMode !== 'legacy') {
+        document.documentElement.setAttribute('data-app-style', 'minimalism');
+        document.documentElement.setAttribute('data-icon-theme', 'minimalism');
+        document.documentElement.setAttribute(
+          'data-minimalism-less-text',
+          minRec.settings?.reduceTextLabels === false ? 'false' : 'true'
+        );
+        document.documentElement.setAttribute(
+          'data-minimalism-colorful-icons',
+          minRec.settings?.colorfulIcons === false ? 'false' : 'true'
+        );
+      }
+    }
+  } catch {}
   const initTheme = getStoredAppTheme();
   applyThemeToDom(initTheme);
   applyCanvasThemeToDom(initTheme === 'dark' || initTheme === 'colorful-dark');
@@ -630,6 +745,9 @@ interface DocumentState {
   isBackstageOpen: boolean;
   isOpeningStartupFile: boolean;
   setIsOpeningStartupFile: (isOpening: boolean) => void;
+  isImportingDocument: boolean;
+  importingDocumentName: string | null;
+  setImportingDocumentState: (isImporting: boolean, fileName?: string | null) => void;
   backstageActiveSection: BackstageSection;
   optionsActiveTab: string;
   setOptionsActiveTab: (tab: string) => void;
@@ -674,6 +792,13 @@ interface DocumentState {
   miniToolbarEnabledGroups: MiniToolbarGroupId[];
   toggleMiniToolbarGroup: (groupId: MiniToolbarGroupId) => boolean;
   resetMiniToolbarGroups: () => void;
+  visibleStatusBarItems: StatusBarItemId[];
+  toggleStatusBarItem: (itemId: StatusBarItemId) => void;
+  resetStatusBarItems: () => void;
+  keyBindings: Record<string, string>;
+  setKeyBinding: (commandId: string, combo: string, options?: { replaceConflicts?: boolean }) => void;
+  resetKeyBinding: (commandId: string) => void;
+  resetAllKeyBindings: () => void;
   customWatermarks: CustomWatermarkPreset[];
   addCustomWatermark: (preset: Omit<CustomWatermarkPreset, 'id'>) => CustomWatermarkPreset;
   removeCustomWatermark: (id: string) => void;
@@ -850,10 +975,12 @@ interface DocumentState {
 
   // Real-time Spellcheck & Proofing
   isSpellCheckEnabled: boolean;
+  proofingLanguage: ProofingLanguageId;
   spellErrorCount: number;
   isSpellingDialogOpen: boolean;
   isCropDialogOpen: boolean;
   setSpellCheckEnabled: (enabled: boolean) => void;
+  setProofingLanguage: (langId: ProofingLanguageId | string) => boolean;
   setCropDialogOpen: (open: boolean) => void;
   toggleSpellCheck: () => void;
   setSpellErrorCount: (count: number) => void;
@@ -921,6 +1048,18 @@ interface DocumentState {
   setThesaurusDialogOpen: (open: boolean, word?: string) => void;
   isCommentsVisible: boolean;
   toggleCommentsVisible: () => void;
+  isCommentsPanelOpen: boolean;
+  setCommentsPanelOpen: (open: boolean) => void;
+  toggleCommentsPanel: () => void;
+  comments: DocumentComment[];
+  commentAuthorFilter: string;
+  setCommentAuthorFilter: (author: string) => void;
+  setComments: (comments: DocumentComment[]) => void;
+  syncCommentsFromEngine: (tabId?: string) => void;
+  replyToComment: (commentId: string, text: string, author?: string) => void;
+  toggleResolveComment: (commentId: string, resolved?: boolean) => void;
+  deleteComment: (commentId: string) => void;
+  deleteAllComments: () => void;
   activeCommentId: string | null;
   setActiveCommentId: (id: string | null) => void;
 
@@ -966,8 +1105,8 @@ interface DocumentState {
   isCheckErrorsDialogOpen: boolean;
   setCheckErrorsDialogOpen: (open: boolean) => void;
   isFinishMergeDialogOpen: boolean;
-  finishMergeAction: 'edit' | 'print' | 'email';
-  setFinishMergeDialogOpen: (open: boolean, action?: 'edit' | 'print' | 'email') => void;
+  finishMergeAction: 'edit' | 'print' | 'email' | 'batch';
+  setFinishMergeDialogOpen: (open: boolean, action?: 'edit' | 'print' | 'email' | 'batch') => void;
   isMailMergeWizardOpen: boolean;
   setMailMergeWizardOpen: (open: boolean) => void;
   savedMailMergeWizardState: {
@@ -1291,7 +1430,7 @@ const INITIAL_AUTOSAVE_ENABLED = loadInitialAutoSaveEnabled(INITIAL_AUTOSAVE_INT
 
 export const DEFAULT_AUTOCORRECT_RULES: AutoCorrectRule[] = [
   { trigger: 'btw', replacement: 'by the way', enabled: true },
-  { trigger: 'sig', replacement: 'Best regards,\nExecutive User', enabled: true },
+  { trigger: 'sig', replacement: 'Best regards,\nAuthor', enabled: true },
   { trigger: '(c)', replacement: '©', enabled: true },
   { trigger: '(r)', replacement: '®', enabled: true },
   { trigger: '(tm)', replacement: '™', enabled: true },
@@ -1461,7 +1600,7 @@ function loadInitialRecents(): RecentDocumentItem[] {
       title: 'Quarterly Strategic Performance Report',
       updatedAt: new Date(Date.now() - 3600000 * 2).toLocaleDateString(),
       wordCount: 284,
-      previewSnippet: 'Prepared by Executive Strategy Team · Confidential · Microsoft Word Format...',
+      previewSnippet: 'Prepared for project review and sharing in Signet Word...',
       content: execTmpl?.htmlContent || '<p>Quarterly Strategic Performance Report</p>',
     },
     {
@@ -1497,6 +1636,16 @@ const savedDoc = loadInitialCurrentDoc();
 const initialTemplate = DOCUMENT_TEMPLATES.find((t) => t.id === 'blank') || DOCUMENT_TEMPLATES[0];
 const initialContent = savedDoc ? savedDoc.content : initialTemplate.htmlContent;
 const initialStats = computeStats(initialContent);
+
+function getSectionMetaFromMetadata(meta?: Partial<DocumentMetadata>) {
+  if (!meta) return undefined;
+  return {
+    pageSize: meta.pageSize,
+    orientation: meta.orientation,
+    margins: meta.margins,
+    columns: meta.columns,
+  };
+}
 
 const defaultMetadata: DocumentMetadata = {
   id: 'doc-initial',
@@ -1695,7 +1844,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         secondaryTabId: newDocId,
       });
       try {
-        TauriDocxService.loadHtml(newContent, nextTitle, newDocId);
+        TauriDocxService.loadHtml(newContent, nextTitle, newDocId, getSectionMetaFromMetadata(newMetadata));
       } catch {}
       return newDocId;
     }
@@ -1715,7 +1864,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     });
 
     try {
-      TauriDocxService.loadHtml(newContent, nextTitle).then(async () => {
+      TauriDocxService.loadHtml(newContent, nextTitle, undefined, getSectionMetaFromMetadata(newMetadata)).then(async () => {
         TauriDocxService.getEngine().clearHistory();
         const undoHist = await TauriDocxService.getUndoHistory();
         const redoHist = await TauriDocxService.getRedoHistory();
@@ -1793,7 +1942,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     });
 
     try {
-      TauriDocxService.loadHtml(targetTab.content || '<p></p>', targetTab.title).then(async () => {
+      TauriDocxService.loadHtml(
+        targetTab.content || '<p></p>',
+        targetTab.title,
+        undefined,
+        getSectionMetaFromMetadata(targetTab.metadata)
+      ).then(async () => {
         const currentEng = TauriDocxService.getEngine();
         if (targetTab.undoStack && currentEng.setUndoStack) {
           currentEng.setUndoStack(targetTab.undoStack);
@@ -1827,7 +1981,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     const remainingTabs = (state.documentTabs || []).filter((t) => t.id !== tabId);
 
     if (remainingTabs.length === 0) {
-      const freshId = `doc-${Date.now()}`;
+      const freshId = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const freshContent = '<p></p>';
       const freshMetadata: DocumentMetadata = {
         ...defaultMetadata,
@@ -1860,7 +2014,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         totalPages: 1,
       });
       try {
-        TauriDocxService.loadHtml(freshContent, 'Untitled document');
+        TauriDocxService.loadHtml(
+          freshContent,
+          'Untitled document',
+          undefined,
+          getSectionMetaFromMetadata(freshMetadata)
+        );
       } catch {}
       return;
     }
@@ -1887,7 +2046,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         currentPage: 1,
       });
       try {
-        TauriDocxService.loadHtml(nextTab.content || '<p></p>', nextTab.title).then(() => {
+        TauriDocxService.loadHtml(
+          nextTab.content || '<p></p>',
+          nextTab.title,
+          undefined,
+          getSectionMetaFromMetadata(nextTab.metadata)
+        ).then(() => {
           window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
         });
       } catch {}
@@ -2042,6 +2206,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isBackstageOpen: true,
   isOpeningStartupFile: false,
   setIsOpeningStartupFile: (isOpeningStartupFile: boolean) => set({ isOpeningStartupFile }),
+  isImportingDocument: false,
+  importingDocumentName: null,
+  setImportingDocumentState: (isImportingDocument: boolean, fileName?: string | null) =>
+    set({
+      isImportingDocument,
+      importingDocumentName: isImportingDocument ? fileName ?? null : null,
+    }),
   backstageActiveSection: 'home',
   optionsActiveTab: 'general',
   setOptionsActiveTab: (optionsActiveTab: string) => set({ optionsActiveTab }),
@@ -2109,9 +2280,23 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   ribbonTabOrder: getStoredRibbonTabOrder(),
   hiddenRibbonTabs: getStoredHiddenRibbonTabs(getStoredRibbonTabOrder()),
   miniToolbarEnabledGroups: getStoredMiniToolbarGroups(),
+  visibleStatusBarItems: getStoredStatusBarItems(),
+  keyBindings: getStoredKeyBindings(),
   customWatermarks: getStoredCustomWatermarks(),
   isReadMode: false,
   isSpellCheckEnabled: true,
+  proofingLanguage: (() => {
+    if (typeof window === 'undefined') return 'en-US' as ProofingLanguageId;
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_PROOFING_LANGUAGE);
+      if (!saved) return 'en-US' as ProofingLanguageId;
+      const normalized = normalizeProofingLanguageId(saved);
+      const installed = usePluginStore.getState().installedPlugins;
+      return isProofingLanguageUnlocked(normalized, installed) ? normalized : 'en-US';
+    } catch {
+      return 'en-US' as ProofingLanguageId;
+    }
+  })(),
   spellErrorCount: 0,
   isSpellingDialogOpen: false,
   isCropDialogOpen: false,
@@ -2135,6 +2320,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isThesaurusDialogOpen: false,
   thesaurusInitialWord: '',
   isCommentsVisible: true,
+  isCommentsPanelOpen: false,
+  comments: [],
+  commentAuthorFilter: 'all',
   activeCommentId: null,
   findQuery: '',
   replaceQuery: '',
@@ -2863,6 +3051,61 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     }
     set({ miniToolbarEnabledGroups: defaultGroups });
   },
+  toggleStatusBarItem: (itemId: StatusBarItemId) => {
+    const { visibleStatusBarItems } = get();
+    const isVisible = visibleStatusBarItems.includes(itemId);
+    const defaultOrder = DEFAULT_STATUS_BAR_ITEMS.map((i) => i.id);
+    const next = isVisible
+      ? visibleStatusBarItems.filter((id) => id !== itemId)
+      : defaultOrder.filter((id) => id === itemId || visibleStatusBarItems.includes(id));
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEY_STATUS_BAR_ITEMS, JSON.stringify(next));
+      } catch {}
+    }
+    set({ visibleStatusBarItems: next });
+  },
+  resetStatusBarItems: () => {
+    const defaultItems = [...DEFAULT_VISIBLE_STATUS_BAR_ITEMS];
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem(STORAGE_KEY_STATUS_BAR_ITEMS);
+      } catch {}
+    }
+    set({ visibleStatusBarItems: defaultItems });
+  },
+  setKeyBinding: (commandId: string, combo: string, options?: { replaceConflicts?: boolean }) => {
+    const { keyBindings } = get();
+    const normalized = combo.trim() === '' ? '' : normalizeKeyCombo(combo);
+    const next: Record<string, string> = { ...keyBindings };
+    if (options?.replaceConflicts && normalized) {
+      for (const [id, existing] of Object.entries(next)) {
+        if (id !== commandId && normalizeKeyCombo(existing) === normalized) {
+          next[id] = '';
+        }
+      }
+    }
+    next[commandId] = normalized;
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEY_KEY_BINDINGS, JSON.stringify(next));
+      } catch {}
+    }
+    set({ keyBindings: next });
+  },
+  resetKeyBinding: (commandId: string) => {
+    const defaultCombo = DEFAULT_KEY_BINDINGS[commandId] ?? '';
+    get().setKeyBinding(commandId, defaultCombo, { replaceConflicts: true });
+  },
+  resetAllKeyBindings: () => {
+    const defaults: Record<string, string> = { ...DEFAULT_KEY_BINDINGS };
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem(STORAGE_KEY_KEY_BINDINGS);
+      } catch {}
+    }
+    set({ keyBindings: defaults });
+  },
   addCustomWatermark: (preset) => {
     const cleanName = (preset.name || '').trim() || preset.text.trim() || 'Custom Watermark';
     const nextItem: CustomWatermarkPreset = {
@@ -3393,6 +3636,21 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   },
 
   setSpellCheckEnabled: (isSpellCheckEnabled: boolean) => set({ isSpellCheckEnabled }),
+  setProofingLanguage: (langInput: ProofingLanguageId | string) => {
+    const langId = normalizeProofingLanguageId(langInput);
+    const installedPlugins = usePluginStore.getState().installedPlugins;
+    if (!isProofingLanguageUnlocked(langId, installedPlugins)) {
+      return false;
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEY_PROOFING_LANGUAGE, langId);
+      } catch {}
+    }
+    set({ proofingLanguage: langId });
+    void hunspellEngine.setLanguage(langId);
+    return true;
+  },
   toggleSpellCheck: () => set((s) => ({ isSpellCheckEnabled: !s.isSpellCheckEnabled })),
   setSpellErrorCount: (spellErrorCount: number) => set({ spellErrorCount }),
   setSpellingDialogOpen: (isSpellingDialogOpen: boolean) => set({ isSpellingDialogOpen }),
@@ -3811,6 +4069,92 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   setThesaurusDialogOpen: (open: boolean, word = '') =>
     set({ isThesaurusDialogOpen: open, thesaurusInitialWord: word }),
   toggleCommentsVisible: () => set((s) => ({ isCommentsVisible: !s.isCommentsVisible })),
+  setCommentsPanelOpen: (open: boolean) => set({ isCommentsPanelOpen: open }),
+  toggleCommentsPanel: () => set((s) => ({ isCommentsPanelOpen: !s.isCommentsPanelOpen })),
+  setCommentAuthorFilter: (commentAuthorFilter: string) => set({ commentAuthorFilter }),
+  setComments: (comments: DocumentComment[]) => set({ comments }),
+  syncCommentsFromEngine: (tabId?: string) => {
+    try {
+      const targetTab = tabId || get().activeTabId;
+      const engineComments = TauriDocxService.getAllComments(targetTab);
+      const mapped: DocumentComment[] = engineComments.map((c) => ({
+        id: c.id,
+        anchor: c.selectedText || '',
+        text: c.text || '',
+        author: c.author || 'Reviewer',
+        timestamp: c.timestamp || c.date || '',
+        date: c.date,
+        replies: Array.isArray(c.replies) ? c.replies : [],
+        resolved: Boolean(c.resolved),
+        pageIndex: c.pageIndex,
+        x: c.x,
+        y: c.y,
+      }));
+      set({ comments: mapped });
+    } catch {}
+  },
+  replyToComment: (commentId: string, text: string, author?: string) => {
+    const cleanText = text.trim();
+    if (!cleanText) return;
+    const state = get();
+    const replyAuthor = (author || state.metadata.author || 'Reviewer').trim() || 'Reviewer';
+    try {
+      TauriDocxService.replyToComment(commentId, cleanText, replyAuthor, state.activeTabId);
+      const fullHtml = TauriDocxService.getEngine(state.activeTabId).toHtml();
+      state.setContent(fullHtml, true);
+      state.syncCommentsFromEngine(state.activeTabId);
+      state.refreshHistory();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+        window.dispatchEvent(new CustomEvent('review-comments-updated'));
+      }
+    } catch {}
+  },
+  toggleResolveComment: (commentId: string, resolved?: boolean) => {
+    const state = get();
+    try {
+      TauriDocxService.toggleResolveComment(commentId, resolved, state.activeTabId);
+      const fullHtml = TauriDocxService.getEngine(state.activeTabId).toHtml();
+      state.setContent(fullHtml, true);
+      state.syncCommentsFromEngine(state.activeTabId);
+      state.refreshHistory();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+        window.dispatchEvent(new CustomEvent('review-comments-updated'));
+      }
+    } catch {}
+  },
+  deleteComment: (commentId: string) => {
+    const state = get();
+    try {
+      TauriDocxService.deleteComment(commentId, state.activeTabId);
+      const fullHtml = TauriDocxService.getEngine(state.activeTabId).toHtml();
+      state.setContent(fullHtml, true);
+      state.syncCommentsFromEngine(state.activeTabId);
+      if (state.activeCommentId === commentId) {
+        set({ activeCommentId: null });
+      }
+      state.refreshHistory();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+        window.dispatchEvent(new CustomEvent('review-comments-updated'));
+      }
+    } catch {}
+  },
+  deleteAllComments: () => {
+    const state = get();
+    try {
+      TauriDocxService.deleteAllComments(state.activeTabId);
+      const fullHtml = TauriDocxService.getEngine(state.activeTabId).toHtml();
+      state.setContent(fullHtml, true);
+      set({ comments: [], activeCommentId: null });
+      state.refreshHistory();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+        window.dispatchEvent(new CustomEvent('review-comments-updated'));
+      }
+    } catch {}
+  },
   setActiveCommentId: (id: string | null) => set({ activeCommentId: id }),
 
   replaceDocumentWord: (oldWord: string, newWord: string, replaceAll = false) => {
@@ -3822,7 +4166,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     const newContent = state.content.replace(regex, newWord);
     state.setContent(newContent, true);
     try {
-      TauriDocxService.loadHtml(newContent, state.metadata.title, state.activeTabId);
+      TauriDocxService.loadHtml(
+        newContent,
+        state.metadata.title,
+        state.activeTabId,
+        getSectionMetaFromMetadata(state.metadata)
+      );
       window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
     } catch {}
   },
@@ -3917,7 +4266,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       ? '<p><br/></p>'
       : (template ? template.htmlContent : (designedPage ? designedPage.htmlContent : '<p><br/></p>'));
     const stats = computeStats(cleanContent);
-    const newDocId = `doc-${Date.now()}`;
+    const newDocId = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
     // Immediately synchronize the native engine with the template's table and paragraph layout
     try {
@@ -4122,7 +4471,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     }
 
     const stats = computeStats(htmlContent);
-    const newDocId = `doc-${Date.now()}`;
+    const newDocId = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
     const state = get();
     const activeTab = (state.documentTabs || []).find((t) => t.id === state.activeTabId);
@@ -4204,7 +4553,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
     // Instantly sync Tauri DOCX Native Engine and notify canvas to render
     try {
-      TauriDocxService.loadHtml(htmlContent, title).then(async () => {
+      TauriDocxService.loadHtml(
+        htmlContent,
+        title,
+        undefined,
+        getSectionMetaFromMetadata(newTabMeta)
+      ).then(async () => {
         TauriDocxService.getEngine().clearHistory();
         const undoHist = await TauriDocxService.getUndoHistory();
         const redoHist = await TauriDocxService.getRedoHistory();
@@ -4393,6 +4747,23 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         lastAutoSavedAt: nowIso,
         isSaving: false,
       });
+
+      // If Curly Templates plugin is active and the saved document contains {tags}, save/update as reusable template
+      try {
+        const pluginState = usePluginStore.getState();
+        const curlyRt = pluginState.getCurlyRuntime();
+        const curlyRecord = pluginState.installedPlugins['curly-templates'];
+        const autoSaveTemplate =
+          curlyRecord?.settings?.autoSaveTemplateOnNormalSave ??
+          curlyRecord?.manifest?.defaultSettings?.autoSaveTemplateOnNormalSave ??
+          true;
+        if (curlyRt && autoSaveTemplate && curlyRt.extractCurlyTags(currentHtml).length > 0) {
+          useCurlyTemplatesStore.getState().saveTemplate({
+            name: updatedMetadata.title || 'Untitled Template',
+            htmlContent: currentHtml,
+          });
+        }
+      } catch {}
 
       return true;
     } catch (e) {
@@ -4681,5 +5052,86 @@ export function formatPageNumber(
     default:
       return '';
   }
+}
+
+let activeImportLoadingToken = 0;
+
+function waitForNextPaint(maxWaitMs = 50): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const timer = setTimeout(done, maxWaitMs);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          clearTimeout(timer);
+          done();
+        }, 0);
+      });
+    }
+  });
+}
+
+function scheduleAfterPaint(callback: () => void, maxWaitMs = 120): void {
+  let settled = false;
+  const done = () => {
+    if (settled) return;
+    settled = true;
+    callback();
+  };
+  const timer = setTimeout(done, maxWaitMs);
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        clearTimeout(timer);
+        done();
+      });
+    });
+  }
+}
+
+/**
+ * Runs an asynchronous document import task while exposing an in-app loading
+ * overlay until parsing completes and the newly loaded document has painted.
+ */
+export async function withDocumentImportLoading<T>(
+  fileName: string | null | undefined,
+  task: () => Promise<T>
+): Promise<T> {
+  const token = ++activeImportLoadingToken;
+  useDocumentStore.getState().setImportingDocumentState(true, fileName ?? null);
+  await waitForNextPaint();
+
+  let succeeded = false;
+  try {
+    const result = await task();
+    succeeded = true;
+    return result;
+  } finally {
+    if (token === activeImportLoadingToken) {
+      if (succeeded) {
+        scheduleAfterPaint(() => {
+          if (token === activeImportLoadingToken) {
+            useDocumentStore.getState().setImportingDocumentState(false);
+          }
+        });
+      } else {
+        useDocumentStore.getState().setImportingDocumentState(false);
+      }
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  usePluginStore.subscribe((pluginState) => {
+    const curLang = useDocumentStore.getState().proofingLanguage;
+    if (!isProofingLanguageUnlocked(curLang, pluginState.installedPlugins)) {
+      useDocumentStore.getState().setProofingLanguage('en-US');
+    }
+  });
 }
 

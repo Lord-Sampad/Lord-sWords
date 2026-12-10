@@ -1,0 +1,13 @@
+{
+  "id": "dict-de-de",
+  "name": "German (Germany) Dictionary",
+  "version": "1.0.0",
+  "author": "wooorm / igerman98",
+  "description": "Open-source igerman98 Hunspell dictionary for German (Germany / Deutsch).",
+  "category": "Proofing & Dictionaries",
+  "entry": "plugin.js",
+  "defaultSettings": {
+    "languageCode": "de-DE"
+  },
+  "settingsSchema": []
+}

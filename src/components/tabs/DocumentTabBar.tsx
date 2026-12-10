@@ -1,6 +1,92 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Plus, X, FileText, Check, Copy, Columns, PanelRightOpen, PanelRightClose } from 'lucide-react';
+import { Plus, X, Check, Copy, Columns, PanelRightOpen, PanelRightClose, Edit2, FolderPlus } from 'lucide-react';
 import { useDocumentStore, DocumentTab } from '../../store/documentStore';
+import { DocxFileIcon } from '../icons/DocxFileIcon';
+import {
+  DesktopContextMenu,
+  DesktopContextMenuItem,
+  useDesktopContextMenu,
+} from '../shared/DesktopContextMenu';
+
+export function buildDocumentTabMenuItems(params: {
+  tab: DocumentTab;
+  totalTabs: number;
+  isActive: boolean;
+  onSwitch: () => void;
+  onRename: () => void;
+  onDuplicate: () => void;
+  onNewTab: () => void;
+  onCloseTab: () => void;
+  onCloseOtherTabs: () => void;
+}): DesktopContextMenuItem[] {
+  const {
+    tab,
+    totalTabs,
+    isActive,
+    onSwitch,
+    onRename,
+    onDuplicate,
+    onNewTab,
+    onCloseTab,
+    onCloseOtherTabs,
+  } = params;
+  return [
+    { type: 'header', label: tab.title || 'Untitled Document' },
+    ...(!isActive
+      ? [
+          {
+            type: 'item' as const,
+            id: 'tab-switch',
+            label: 'Switch to Tab',
+      icon: <DocxFileIcon className="w-3.5 h-3.5 shrink-0" active />,
+            onSelect: onSwitch,
+          },
+        ]
+      : []),
+    {
+      type: 'item',
+      id: 'tab-rename',
+      label: 'Rename Document',
+      icon: <Edit2 className="w-3.5 h-3.5" />,
+      onSelect: onRename,
+    },
+    {
+      type: 'item',
+      id: 'tab-duplicate',
+      label: 'Duplicate Tab',
+      icon: <Copy className="w-3.5 h-3.5" />,
+      onSelect: onDuplicate,
+    },
+    {
+      type: 'item',
+      id: 'tab-new',
+      label: 'New Document Tab',
+      shortcut: 'Ctrl+T',
+      icon: <FolderPlus className="w-3.5 h-3.5" />,
+      onSelect: onNewTab,
+    },
+    { type: 'divider' },
+    {
+      type: 'item',
+      id: 'tab-close',
+      label: 'Close Tab',
+      shortcut: 'Ctrl+W',
+      danger: true,
+      icon: <X className="w-3.5 h-3.5" />,
+      onSelect: onCloseTab,
+    },
+    ...(totalTabs > 1
+      ? [
+          {
+            type: 'item' as const,
+            id: 'tab-close-others',
+            label: 'Close Other Tabs',
+            onSelect: onCloseOtherTabs,
+          },
+        ]
+      : []),
+  ];
+}
 
 export interface DocumentTabBarProps {
   embedded?: boolean;
@@ -22,6 +108,41 @@ export const DocumentTabBar: React.FC<DocumentTabBarProps> = ({ embedded = false
   const [editingTitle, setEditingTitle] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const { menuState: tabMenu, openMenu: openTabMenu, closeMenu: closeTabMenu } =
+    useDesktopContextMenu<DocumentTab>();
+
+  const tabMenuItems: DesktopContextMenuItem[] = tabMenu.payload
+    ? buildDocumentTabMenuItems({
+        tab: tabMenu.payload,
+        totalTabs: documentTabs.length,
+        isActive: tabMenu.payload.id === activeTabId,
+        onSwitch: () => switchDocumentTab(tabMenu.payload!.id),
+        onRename: () => {
+          setEditingTabId(tabMenu.payload!.id);
+          setEditingTitle(tabMenu.payload!.title || '');
+        },
+        onDuplicate: () => {
+          const targetTab = tabMenu.payload!;
+          openNewDocumentTab({
+            title: `${targetTab.title || 'Document'} (Copy)`,
+            content:
+              targetTab.id === activeTabId
+                ? useDocumentStore.getState().content || targetTab.content
+                : targetTab.content,
+          });
+        },
+        onNewTab: () => openNewDocumentTab(),
+        onCloseTab: () => requestCloseTab(tabMenu.payload!.id),
+        onCloseOtherTabs: () => {
+          const keepId = tabMenu.payload!.id;
+          for (const t of documentTabs) {
+            if (t.id !== keepId) {
+              useDocumentStore.getState().closeDocumentTab(t.id);
+            }
+          }
+        },
+      })
+    : [];
 
   // Auto focus input when renaming
   useEffect(() => {
@@ -83,6 +204,7 @@ export const DocumentTabBar: React.FC<DocumentTabBarProps> = ({ embedded = false
                   if (!isActive) switchDocumentTab(tab.id);
                 }}
                 onDoubleClick={(e) => startRename(tab, e)}
+                onContextMenu={(e) => openTabMenu(e, tab)}
                 className={`group relative flex items-center gap-1.5 px-2.5 h-[27px] rounded-t-md transition-all cursor-pointer shrink-0 max-w-[140px] min-w-[70px] border-t-2 ${
                   isActive
                     ? 'bg-white dark:bg-[#1E1E1E] border-t-[#185ABD] dark:border-t-blue-400 text-[#185ABD] dark:text-blue-400 font-semibold shadow-xs border-x border-slate-200 dark:border-slate-700/60'
@@ -90,12 +212,8 @@ export const DocumentTabBar: React.FC<DocumentTabBarProps> = ({ embedded = false
                 }`}
                 title={`${tab.title} (Double-click to rename)`}
               >
-                {/* Document Icon (Word Blue) */}
-                <FileText
-                  className={`w-3 h-3 shrink-0 ${
-                    isActive ? 'text-[#185ABD] dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'
-                  }`}
-                />
+                {/* Document Icon (.docx minimalistic file icon) */}
+                <DocxFileIcon className="w-3.5 h-3.5 shrink-0" active={isActive} muted={!isActive} />
 
                 {/* Title or Inline Edit Input */}
                 {isEditing ? (
@@ -168,6 +286,15 @@ export const DocumentTabBar: React.FC<DocumentTabBarProps> = ({ embedded = false
             <span>Split</span>
           </span>
         )}
+        <DesktopContextMenu
+          isOpen={tabMenu.isOpen}
+          x={tabMenu.x}
+          y={tabMenu.y}
+          onClose={closeTabMenu}
+          items={tabMenuItems}
+          testId="tab-context-menu"
+          ariaLabel="Document Tab Context Menu"
+        />
       </div>
     );
   }
@@ -194,6 +321,7 @@ export const DocumentTabBar: React.FC<DocumentTabBarProps> = ({ embedded = false
                 if (!isActive) switchDocumentTab(tab.id);
               }}
               onDoubleClick={(e) => startRename(tab, e)}
+              onContextMenu={(e) => openTabMenu(e, tab)}
               className={`group relative flex items-center gap-2 px-2.5 h-[30px] rounded-t-md transition-all cursor-pointer shrink-0 max-w-[200px] min-w-[110px] border-t-2 ${
                 isActive
                   ? 'bg-white dark:bg-[#18181b] border-t-[#2b579a] dark:border-t-blue-500 text-slate-800 dark:text-slate-100 font-medium shadow-xs'
@@ -201,7 +329,7 @@ export const DocumentTabBar: React.FC<DocumentTabBarProps> = ({ embedded = false
               }`}
               title={`${tab.title} (Double-click to rename)`}
             >
-              <FileText className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[#185abd] dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'}`} />
+              <DocxFileIcon className="w-3.5 h-3.5 shrink-0" active={isActive} muted={!isActive} />
 
               {isEditing ? (
                 <input
@@ -262,6 +390,15 @@ export const DocumentTabBar: React.FC<DocumentTabBarProps> = ({ embedded = false
           {documentTabs.length} {documentTabs.length === 1 ? 'doc' : 'docs'}
         </span>
       </div>
+      <DesktopContextMenu
+        isOpen={tabMenu.isOpen}
+        x={tabMenu.x}
+        y={tabMenu.y}
+        onClose={closeTabMenu}
+        items={tabMenuItems}
+        testId="tab-context-menu"
+        ariaLabel="Document Tab Context Menu"
+      />
     </div>
   );
 };

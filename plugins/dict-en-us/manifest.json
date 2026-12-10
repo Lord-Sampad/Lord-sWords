@@ -1,0 +1,13 @@
+{
+  "id": "dict-en-us",
+  "name": "English (US) Extended Dictionary",
+  "version": "1.0.0",
+  "author": "wooorm / SCOWL",
+  "description": "Open-source SCOWL & Hunspell English (United States) dictionary pack for Signet Word proofing.",
+  "category": "Proofing & Dictionaries",
+  "entry": "plugin.js",
+  "defaultSettings": {
+    "languageCode": "en-US"
+  },
+  "settingsSchema": []
+}

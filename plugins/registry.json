@@ -1,0 +1,242 @@
+{
+  "schemaVersion": 1,
+  "repository": "Lord-Sampad/Lord-sWords",
+  "branch": "main",
+  "updatedAt": "2026-12-02",
+  "plugins": [
+    {
+      "id": "curly-templates",
+      "name": "Curly Templates",
+      "version": "1.0.0",
+      "author": "Signet Word",
+      "category": "Templates & Automation",
+      "description": "Turn any document into a reusable template using {tags} and IF-ELSE logic blocks. Fill tags from the task pane or spreadsheet data, drag-and-drop tags from a floating palette, and export distinctly named filled files.",
+      "tags": ["templates", "tags", "mail-merge", "if-else", "batch-export"],
+      "manifestPath": "curly-templates/manifest.json",
+      "entryPath": "curly-templates/plugin.js",
+      "sizeLabel": "~14 KB",
+      "ribbonTab": {
+        "id": "plugin_curly_templates",
+        "label": "Curly"
+      },
+      "highlights": [
+        "Curly {tag} creation, renaming & auto-detection",
+        "Floating drag-and-drop Tag Palette dialog",
+        "Visual IF-ELSE conditional logic builder",
+        "Spreadsheet Import & built-in Data Creator grid",
+        "Fill Task Pane & distinct {tag} filename export / send"
+      ]
+    },
+    {
+      "id": "bangla-typing",
+      "name": "Bangla Studio & Typing",
+      "version": "1.0.0",
+      "author": "Signet Word",
+      "category": "Language & Typography",
+      "description": "Feature-rich Bangla (বাংলা) fonts, phonetic & fixed typing (Avro, Probhat, Jatiya, Bijoy Unicode), interactive keyboard keycap map, conjunct builder, Bijoy-Unicode converter, and calibrated DOCX/PDF/Print support.",
+      "tags": ["bangla", "bengali", "fonts", "avro", "probhat", "bijoy", "keyboard", "unicode"],
+      "manifestPath": "bangla-typing/manifest.json",
+      "entryPath": "bangla-typing/plugin.js",
+      "sizeLabel": "~24 KB",
+      "ribbonTab": {
+        "id": "plugin_bangla_typing",
+        "label": "Bangla"
+      },
+      "highlights": [
+        "Avro Phonetic (live candidates), Probhat, Jatiya & Bijoy Unicode typing",
+        "Interactive Keyboard Keys Map dialog with click-to-type & Shift preview",
+        "8 offline OpenType Bangla fonts (Noto, Hind Siliguri, Tiro, Galada, Baloo Da 2)",
+        "Bijoy ANSI (SutonnyMJ) <-> Unicode converter & Conjunct (যুক্তাক্ষর) picker",
+        "Calibrated Bangla line height, Print/PDF rendering & DOCX w:cs round-tripping"
+      ]
+    },
+    {
+      "id": "minimalist-theme",
+      "name": "Minimalistic App & Icons",
+      "version": "1.0.2",
+      "author": "Signet Word",
+      "category": "Themes & Appearance",
+      "description": "Transforms Signet Word into a clean, less-text minimalist workspace with colorful yet uncluttered system icons. Toggle between Minimalism and Legacy anytime in Options.",
+      "tags": ["minimalism", "icons", "theme", "system-design", "ui"],
+      "manifestPath": "minimalist-theme/manifest.json",
+      "entryPath": "minimalist-theme/plugin.js",
+      "sizeLabel": "~12 KB",
+      "highlights": [
+        "Minimalist less-text system interface",
+        "Colorful yet uncluttered semantic icon pack",
+        "Seamless light & dark minimalism chrome",
+        "Instant Options switch between Minimalism & Legacy"
+      ]
+    },
+    {
+      "id": "dict-en-us",
+      "name": "English (US) Extended Dictionary",
+      "version": "1.0.0",
+      "author": "wooorm / SCOWL",
+      "category": "Proofing & Dictionaries",
+      "description": "Open-source SCOWL & Hunspell English (United States) dictionary pack for Signet Word proofing.",
+      "tags": ["dictionary", "proofing", "spellcheck", "english", "en-us", "scowl"],
+      "manifestPath": "dict-en-us/manifest.json",
+      "entryPath": "dict-en-us/plugin.js",
+      "sizeLabel": "~555 KB",
+      "highlights": [
+        "Full SCOWL MIT/BSD US English Hunspell lexicon",
+        "Morphological inflections & contraction rules",
+        "Offline IndexedDB caching after download"
+      ]
+    },
+    {
+      "id": "dict-en-gb",
+      "name": "English (UK) Dictionary",
+      "version": "1.0.0",
+      "author": "wooorm / Marco Pinto & SCOWL",
+      "category": "Proofing & Dictionaries",
+      "description": "Unlocks British English (United Kingdom) proofing with Marco Pinto & SCOWL Hunspell rules.",
+      "tags": ["dictionary", "proofing", "spellcheck", "english", "en-gb", "uk"],
+      "manifestPath": "dict-en-gb/manifest.json",
+      "entryPath": "dict-en-gb/plugin.js",
+      "sizeLabel": "~555 KB",
+      "highlights": [
+        "British spelling rules (-our, -ise, -re)",
+        "Open-source MIT/BSD/LGPL Hunspell pack",
+        "Offline IndexedDB caching after download"
+      ]
+    },
+    {
+      "id": "dict-bn",
+      "name": "Bangla (Bengali) Dictionary",
+      "version": "1.0.0",
+      "author": "LibreOffice / Ankur bn_BD",
+      "category": "Proofing & Dictionaries",
+      "description": "Unlocks Bangla (বাংলা) proofing using the open-source LibreOffice Ankur bn_BD Hunspell dictionary.",
+      "tags": ["dictionary", "proofing", "spellcheck", "bangla", "bengali", "bn-bd"],
+      "manifestPath": "dict-bn/manifest.json",
+      "entryPath": "dict-bn/plugin.js",
+      "sizeLabel": "~2.3 MB",
+      "highlights": [
+        "110k+ Bangla words & conjunct morphology",
+        "Open-source GPL-2.0+ LibreOffice Ankur bn_BD",
+        "Offline IndexedDB caching after download"
+      ]
+    },
+    {
+      "id": "dict-es-es",
+      "name": "Spanish (Spain) Dictionary",
+      "version": "1.0.0",
+      "author": "wooorm / RLA-ES",
+      "category": "Proofing & Dictionaries",
+      "description": "Unlocks Spanish (Spain / Español) proofing with RLA-ES open-source Hunspell rules.",
+      "tags": ["dictionary", "proofing", "spellcheck", "spanish", "es-es", "espanol"],
+      "manifestPath": "dict-es-es/manifest.json",
+      "entryPath": "dict-es-es/plugin.js",
+      "sizeLabel": "~873 KB",
+      "highlights": [
+        "Comprehensive Castilian Spanish verb & gender rules",
+        "Open-source RLA-ES (GPL/LGPL/MPL)",
+        "Offline IndexedDB caching after download"
+      ]
+    },
+    {
+      "id": "dict-fr-fr",
+      "name": "French (France) Dictionary",
+      "version": "1.0.0",
+      "author": "wooorm / Dicollecte",
+      "category": "Proofing & Dictionaries",
+      "description": "Unlocks French (France / Français) proofing powered by the open-source Dicollecte Hunspell pack.",
+      "tags": ["dictionary", "proofing", "spellcheck", "french", "fr-fr", "francais"],
+      "manifestPath": "dict-fr-fr/manifest.json",
+      "entryPath": "dict-fr-fr/plugin.js",
+      "sizeLabel": "~1.4 MB",
+      "highlights": [
+        "Dicollecte French morphology & elisions",
+        "Open-source MPL-2.0 license",
+        "Offline IndexedDB caching after download"
+      ]
+    },
+    {
+      "id": "dict-de-de",
+      "name": "German (Germany) Dictionary",
+      "version": "1.0.0",
+      "author": "wooorm / igerman98",
+      "category": "Proofing & Dictionaries",
+      "description": "Unlocks German (Germany / Deutsch) proofing with igerman98 compound & affix rules.",
+      "tags": ["dictionary", "proofing", "spellcheck", "german", "de-de", "deutsch"],
+      "manifestPath": "dict-de-de/manifest.json",
+      "entryPath": "dict-de-de/plugin.js",
+      "sizeLabel": "~1.1 MB",
+      "highlights": [
+        "igerman98 compound word & umlaut rules",
+        "Open-source GPL-2.0 / GPL-3.0",
+        "Offline IndexedDB caching after download"
+      ]
+    },
+    {
+      "id": "dict-ja-jp",
+      "name": "Japanese Proofing Lexicon",
+      "version": "1.0.0",
+      "author": "open-dict-data / IPADIC",
+      "category": "Proofing & Dictionaries",
+      "description": "Unlocks Japanese (日本語) proofing with the open-source IPADIC lexicon and ICU word segmentation.",
+      "tags": ["dictionary", "proofing", "spellcheck", "japanese", "ja-jp", "ipadic"],
+      "manifestPath": "dict-ja-jp/manifest.json",
+      "entryPath": "dict-ja-jp/plugin.js",
+      "sizeLabel": "~6.8 MB",
+      "highlights": [
+        "120k+ Japanese kanji & kana dictionary entries",
+        "Paired with ICU Intl.Segmenter word boundaries",
+        "Offline IndexedDB caching after download"
+      ]
+    },
+    {
+      "id": "dict-zh-cn",
+      "name": "Simplified Chinese Proofing Lexicon",
+      "version": "1.0.0",
+      "author": "fxsjy / Jieba & CC-CEDICT IPA",
+      "category": "Proofing & Dictionaries",
+      "description": "Unlocks Simplified Chinese (简体中文) proofing with Jieba's 349k+ MIT open lexicon and ICU segmentation.",
+      "tags": ["dictionary", "proofing", "spellcheck", "chinese", "zh-cn", "jieba"],
+      "manifestPath": "dict-zh-cn/manifest.json",
+      "entryPath": "dict-zh-cn/plugin.js",
+      "sizeLabel": "~5.0 MB",
+      "highlights": [
+        "349k+ Simplified Chinese vocabulary & idioms",
+        "Open-source MIT license (fxsjy/jieba)",
+        "Offline IndexedDB caching after download"
+      ]
+    },
+    {
+      "id": "mermaid-diagrams",
+      "name": "Mermaid Diagrams",
+      "version": "1.0.0",
+      "author": "Signet Word",
+      "category": "Diagrams & Graphics",
+      "description": "Edit flowcharts, sequence, state, and pie diagrams as text in a live side pane and embed crisp high-DPI PNG + SVG graphics on .docx export.",
+      "tags": ["mermaid", "flowchart", "diagram", "svg", "docx", "sequence"],
+      "manifestPath": "mermaid-diagrams/manifest.json",
+      "entryPath": "mermaid-diagrams/plugin.js",
+      "sizeLabel": "~28 KB",
+      "highlights": [
+        "Side-pane Mermaid editor with instant SVG preview",
+        "Supports Flowcharts, Sequence, State & Pie diagrams",
+        "Exports clean 2x-4x high-DPI PNG + round-trip metadata in .docx"
+      ]
+    },
+    {
+      "id": "focus-typewriter",
+      "name": "Focus & Typewriter Mode",
+      "version": "1.0.0",
+      "author": "Signet Word",
+      "category": "Writing & Productivity",
+      "description": "Dims surrounding paragraphs, keeps your active typing line vertically centered like a typewriter, and tracks a live session word-count goal.",
+      "tags": ["focus", "typewriter", "distraction-free", "word-goal", "writing"],
+      "manifestPath": "focus-typewriter/manifest.json",
+      "entryPath": "focus-typewriter/plugin.js",
+      "sizeLabel": "~6 KB",
+      "highlights": [
+        "Dims inactive paragraphs while keeping active block crisp",
+        "Locks active line centered vertically inside canvas viewport",
+        "Live session word-count goal & progress indicator"
+      ]
+    }
+  ]
+}

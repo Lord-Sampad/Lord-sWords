@@ -5,6 +5,11 @@
  */
 
 import { hunspellEngine } from './hunspellEngine';
+import {
+  ProofingLanguageId,
+  StoredDictionaryPayload,
+  tokenizeWordsForLanguage,
+} from './proofingDictionaries';
 
 // User dictionary local storage key
 const CUSTOM_DICT_STORAGE_KEY = 'docuword_custom_dictionary_v1';
@@ -482,20 +487,24 @@ export function isWordValid(word: string): boolean {
 function checkWordValidityInternal(word: string): boolean {
   if (!word) return true;
 
-  // Clean punctuation from extremities but preserve internal apostrophes
-  const cleaned = word.replace(/^[^a-zA-Z0-9']+|[^a-zA-Z0-9']+$/g, '');
+  // Clean leading/trailing punctuation while preserving Unicode letters, combining marks, and internal apostrophes
+  const cleaned = word
+    .trim()
+    .replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
   if (!cleaned) return true;
 
   // Ignore numbers, hex colors, percentages, decimals, or currencies
   if (/^[\$€£¥]?\d+(?:[\.,]\d+)?%?$/.test(cleaned)) return true;
   if (/^0x[0-9a-fA-F]+$/i.test(cleaned)) return true;
 
-  // Ignore single letters except 'a' and 'i'
-  if (cleaned.length === 1) {
+  const activeLang = hunspellEngine.getActiveLanguage();
+
+  // Ignore single letters for en-US (except 'a' and 'i'); let CJK/other dictionaries validate directly
+  if (cleaned.length === 1 && activeLang === 'en-US') {
     return cleaned.toLowerCase() === 'a' || cleaned.toLowerCase() === 'i';
   }
 
-  // Ignore acronyms / all caps with length <= 5 (e.g. NASA, KPI, USA, HTML, CSS, AI)
+  // Ignore acronyms / all caps with length <= 6 (e.g. NASA, KPI, USA, HTML, CSS, AI)
   if (/^[A-Z0-9]{2,6}$/.test(cleaned)) return true;
 
   // Ignore URLs, emails, or file paths
@@ -510,10 +519,15 @@ function checkWordValidityInternal(word: string): boolean {
     return true;
   }
 
-  // Check Hunspell JS engine (if ready)
+  // Check Hunspell / wordlist engine (if ready)
   const hunspellResult = hunspellEngine.check(cleaned);
   if (hunspellResult !== null) {
     return hunspellResult;
+  }
+
+  // Only fall back to built-in English affix heuristics when proofing in en-US
+  if (activeLang !== 'en-US') {
+    return true;
   }
 
   // Fallback to base dictionary if Hunspell is still loading in parallel
@@ -685,8 +699,12 @@ const suggestionsCache = new Map<string, string[]>();
  * Generate top spelling suggestions for a misspelled word
  */
 export function getSpellingSuggestions(rawWord: string, maxSuggestions = 5): string[] {
-  const clean = rawWord.trim().replace(/^[^a-zA-Z0-9']+|[^a-zA-Z0-9']+$/g, '');
-  if (!clean || clean.length < 2) return [];
+  const clean = rawWord
+    .trim()
+    .replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
+  const activeLang = hunspellEngine.getActiveLanguage();
+  const minLen = activeLang === 'ja-JP' || activeLang === 'zh-CN' ? 1 : 2;
+  if (!clean || clean.length < minLen) return [];
 
   const lower = clean.toLowerCase();
   if (suggestionsCache.has(lower)) {
@@ -865,14 +883,13 @@ export function scanTextForMisspellings(
     extraIgnoredWords.forEach((w) => ignoredWords.add(w.toLowerCase()));
   }
 
-  // Match words including apostrophes (e.g. "don't", "DocuWord", "pro-active")
-  const wordRegex = /\b[a-zA-Z][a-zA-Z0-9']*[a-zA-Z0-9]?\b/g;
+  const activeLang = hunspellEngine.getActiveLanguage();
+  const tokens = tokenizeWordsForLanguage(text, activeLang);
   const results: MisspelledWord[] = [];
-  let match: RegExpExecArray | null;
 
-  while ((match = wordRegex.exec(text)) !== null) {
-    const rawWord = match[0];
-    const index = match.index;
+  for (let i = 0; i < tokens.length; i++) {
+    const rawWord = tokens[i].word;
+    const index = tokens[i].index;
     const lower = rawWord.toLowerCase();
 
     // Fast check against custom dictionary and session ignored words
@@ -882,7 +899,7 @@ export function scanTextForMisspellings(
 
     // Check if word is valid
     if (!isWordValid(rawWord)) {
-      // Extract surrounding context sentence (up to 40 chars before and after)
+      // Extract surrounding context sentence (up to 35 chars before and after)
       const startContext = Math.max(0, index - 35);
       const endContext = Math.min(text.length, index + rawWord.length + 35);
       const snippet = text.slice(startContext, endContext).replace(/\s+/g, ' ').trim();
@@ -902,10 +919,22 @@ export function scanTextForMisspellings(
   return results;
 }
 
-export const subscribeHunspellLoaded = (cb: (ready: boolean) => void) =>
-  hunspellEngine.subscribe((ready) => {
-    if (ready) wordValidityCache.clear();
-    cb(ready);
+export function setSpellCheckerLanguagePayload(
+  langId: ProofingLanguageId,
+  payload: StoredDictionaryPayload | null
+): void {
+  wordValidityCache.clear();
+  suggestionsCache.clear();
+  hunspellEngine.applySerializedPayload(langId, payload);
+}
+
+export const subscribeHunspellLoaded = (
+  cb: (ready: boolean, langId?: ProofingLanguageId) => void
+) =>
+  hunspellEngine.subscribe((ready, langId) => {
+    wordValidityCache.clear();
+    suggestionsCache.clear();
+    cb(ready, langId);
   });
 
 export const getHunspellStatus = () => hunspellEngine.getStatus();

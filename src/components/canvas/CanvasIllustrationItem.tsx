@@ -1,7 +1,9 @@
 import React from 'react';
-import { RotateCw, Move, Trash2, Layers, Combine, Split } from 'lucide-react';
+import { RotateCw, Move, Trash2, Layers, Combine, Split, Workflow } from 'lucide-react';
 import { IllustrationItem } from '../../services/tauriDocxService';
 import { useDocumentStore } from '../../store/documentStore';
+import { useMermaidDiagramsStore } from '../../store/mermaidDiagramsStore';
+import { usePluginStore } from '../../store/pluginStore';
 import { findShapeDefinition, getDefaultShapeEditPoints, SHAPE_DEFINITIONS } from '../../lib/shapeLibrary';
 import { TauriDocxService } from '../../services/tauriDocxService';
 
@@ -39,6 +41,7 @@ export const CanvasIllustrationItem: React.FC<CanvasIllustrationItemProps> = ({
   const currentDisplayIll = { ...ill, x: displayX, y: displayY, width: displayW, height: displayH };
   const isShapeEditPointsActive = useDocumentStore((s) => s.isShapeEditPointsActive);
   const selectedIllustrationIds = useDocumentStore((s) => s.selectedIllustrationIds);
+  const isMermaidPluginActive = usePluginStore((s) => s.isPluginActive('mermaid-diagrams'));
   const isMultiSelected = selectedIllustrationIds.length > 1;
   const isThisGroup = Boolean(ill.data?.isGroup || ill.data?.kind === 'group' || (ill.data?.kind === 'merged' && ill.data?.sourceChildren));
   const isLine = Boolean(
@@ -217,6 +220,23 @@ export const CanvasIllustrationItem: React.FC<CanvasIllustrationItemProps> = ({
         onSelect(ill, e);
       }}
       onDoubleClick={(e) => {
+        if (ill.data?.kind === 'mermaid') {
+          e.stopPropagation();
+          if (isMermaidPluginActive) {
+            useMermaidDiagramsStore.getState().openForIllustration(ill.id, {
+              source: ill.data?.source,
+              theme: ill.data?.theme,
+              scale: ill.data?.scale,
+            });
+          } else {
+            useDocumentStore.getState().showMessageBox({
+              title: 'Mermaid Diagrams',
+              message: 'Enable the "Mermaid Diagrams" plugin in Plugin Manager or Options to edit this diagram source.',
+              type: 'info',
+            });
+          }
+          return;
+        }
         if (ill.data?.kind === 'signature_line') {
           e.stopPropagation();
           useDocumentStore.getState().setSignatureLineDialogOpen(true, 'sign', ill.id);
@@ -466,6 +486,24 @@ export const CanvasIllustrationItem: React.FC<CanvasIllustrationItemProps> = ({
                   </button>
                 )}
               </>
+            )}
+            {ill.illustrationType === 'drawing' && ill.data?.kind === 'mermaid' && isMermaidPluginActive && (
+              <button
+                type="button"
+                data-testid={`edit-mermaid-${ill.id}`}
+                onClick={() =>
+                  useMermaidDiagramsStore.getState().openForIllustration(ill.id, {
+                    source: ill.data?.source,
+                    theme: ill.data?.theme,
+                    scale: ill.data?.scale,
+                  })
+                }
+                className="flex items-center gap-1 px-1.5 py-0.5 hover:bg-cyan-50 dark:hover:bg-cyan-950/60 rounded text-[11px] text-cyan-600 dark:text-cyan-400 font-semibold transition cursor-pointer"
+                title="Edit Mermaid Diagram in Side Pane"
+              >
+                <Workflow className="w-3.5 h-3.5" />
+                <span>Edit Diagram</span>
+              </button>
             )}
             {ill.illustrationType === 'drawing' && ill.data?.kind === 'signature_line' && (
               <button

@@ -10,6 +10,15 @@ import React, {
 } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useDocumentStore } from '../../store/documentStore';
+import { usePluginStore } from '../../store/pluginStore';
+import { useCurlyTemplatesStore } from '../../store/curlyTemplatesStore';
+import { useBanglaTypingStore } from '../../store/banglaTypingStore';
+import {
+  applyPhoneticCandidateChoice,
+  processBanglaKeyDown,
+} from '../../plugins/bangla-typing/banglaTypingHelpers';
+import { findCommandForKeyEvent } from '../../lib/keyboardShortcuts';
+import { executeWorkspaceShortcutCommand } from '../../lib/shortcutDispatcher';
 import { useSpellCheck } from '../../hooks/useSpellCheck';
 import { reviewService } from '../../services/reviewService';
 import {
@@ -41,16 +50,28 @@ import { ImageOverlay } from './overlays/ImageOverlay';
 import { SmartArtOverlay } from './overlays/SmartArtOverlay';
 import { SpellingPopover } from './SpellingPopover';
 import { WordContextMenu } from './WordContextMenu';
+import {
+  DesktopContextMenu,
+  useDesktopContextMenu,
+} from '../shared/DesktopContextMenu';
 import { useCopilotStore } from '../../store/copilotStore';
 import { MiniFormatToolbar } from './MiniFormatToolbar';
 import { AUTOCORRECT_DELIMITER_REGEX, findAutoCorrectMatch } from '../../lib/autoCorrectUtils';
 import { WebLayoutToolbar } from './WebLayoutToolbar';
+import { tokenizeWordsForLanguage } from '../../lib/proofingDictionaries';
+import {
+  classifyDroppedFile,
+  isExternalFileDrag,
+  readImageFileWithFittedSize,
+} from '../../lib/dropMediaUtils';
 import { ReadModeView } from './ReadModeView';
 import { OutlineView } from './OutlineView';
 import { DraftView } from './DraftView';
 import { CanvasCommentItem } from './CanvasCommentItem';
 import { CanvasIllustrationItem } from './CanvasIllustrationItem';
 import { DrawingCanvasOverlay } from './DrawingCanvasOverlay';
+import { useFocusModeStore } from '../../store/focusModeStore';
+import { FocusModeCanvasPill } from '../../plugins/focus-typewriter/FocusModeHud';
 import { findShapeDefinition, renderShapeSvg, SHAPE_DEFINITIONS } from '../../lib/shapeLibrary';
 import { evaluateMergeText } from '../../lib/mailMergeEngine';
 import { LearningToolsRibbonIcon } from '../icons/OfficeIcons';
@@ -110,6 +131,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     setCurrentPage,
     setTotalPages,
     isSpellCheckEnabled,
+    proofingLanguage,
     setSpellErrorCount,
     replaceDocumentWord,
     content: storeContent,
@@ -178,6 +200,15 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     setActiveCommentId,
     isTrackChangesActive,
     isTrackChangesPaused,
+    activeTab,
+    isBackstageOpen,
+    isFontDialogOpen,
+    isParagraphDialogOpen,
+    isStylesPaneOpen,
+    isCommentModalOpen,
+    isCopilotOpen,
+    isNavigationPaneVisible,
+    isRightSidebarOpen,
   } = useDocumentStore(
     useShallow((s) => ({
       metadata: s.metadata,
@@ -188,6 +219,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       setCurrentPage: s.setCurrentPage,
       setTotalPages: s.setTotalPages,
       isSpellCheckEnabled: s.isSpellCheckEnabled,
+      proofingLanguage: s.proofingLanguage,
       setSpellErrorCount: s.setSpellErrorCount,
       replaceDocumentWord: s.replaceDocumentWord,
       content: s.content,
@@ -256,11 +288,48 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       setActiveCommentId: s.setActiveCommentId,
       isTrackChangesActive: s.isTrackChangesActive,
       isTrackChangesPaused: s.isTrackChangesPaused,
+      activeTab: s.activeTab,
+      isBackstageOpen: s.isBackstageOpen,
+      isFontDialogOpen: s.isFontDialogOpen,
+      isParagraphDialogOpen: s.isParagraphDialogOpen,
+      isStylesPaneOpen: s.isStylesPaneOpen,
+      isCommentModalOpen: s.isCommentModalOpen,
+      isCopilotOpen: s.isCopilotOpen,
+      isNavigationPaneVisible: s.isNavigationPaneVisible,
+      isRightSidebarOpen: s.isRightSidebarOpen,
     }))
   );
 
+  const isPluginManagerOpen = usePluginStore((s) => s.isPluginManagerOpen);
+
   const isAiLoading = useCopilotStore((s) => s.isLoading);
   const generatingRects = useCopilotStore((s) => s.generatingRects);
+  const curlyPluginRecord = usePluginStore((s) => s.installedPlugins['curly-templates']);
+  const curlyRuntime = usePluginStore((s) =>
+    s.installedPlugins['curly-templates']?.enabled ? s.loadedRuntimes['curly-templates'] : null
+  );
+  const isCurlyPreviewFilled = useCurlyTemplatesStore((s) => s.isPreviewFilled);
+  const curlyFillValues = useCurlyTemplatesStore((s) => s.fillValues);
+  const curlyTagFormats = useCurlyTemplatesStore((s) => s.tagFormats);
+  const shouldHighlightCurlyTags =
+    Boolean(curlyRuntime) &&
+    (curlyPluginRecord?.settings?.highlightTagsOnCanvas ?? true);
+  const banglaPhoneticBuffer = useBanglaTypingStore((s) => s.phoneticBuffer);
+  const banglaLastConverted = useBanglaTypingStore((s) => s.lastConvertedBangla);
+  const banglaPhoneticCandidates = useBanglaTypingStore((s) => s.phoneticCandidates);
+  const banglaShowPreview = useBanglaTypingStore((s) => s.showLivePhoneticPreview);
+  const banglaActiveFont = useBanglaTypingStore((s) => s.activeBanglaFont);
+  const isBanglaPluginActive = usePluginStore((s) =>
+    Boolean(s.installedPlugins['bangla-typing']?.enabled && s.loadedRuntimes['bangla-typing'])
+  );
+  const isFocusPluginActive = usePluginStore((s) =>
+    Boolean(s.installedPlugins['focus-typewriter']?.enabled && s.loadedRuntimes['focus-typewriter'])
+  );
+  const isFocusActive = useFocusModeStore((s) => s.isFocusActive);
+  const focusTypewriterCentering = useFocusModeStore((s) => s.typewriterCentering);
+  const focusDimOpacity = useFocusModeStore((s) => s.dimOpacity);
+  const rebaseFocusBaseline = useFocusModeStore((s) => s.rebaseIfDocumentShrank);
+  const isFocusDimEnabled = isFocusPluginActive && isFocusActive && !isSecondarySplit;
 
   const targetTab = documentTab || (splitTabId ? documentTabs.find((t) => t.id === splitTabId) : null);
   const metadata = targetTab?.metadata || storeMetadata;
@@ -303,6 +372,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
 
   const [imageOverlay, setImageOverlay] = useState<any>(null);
   const [openCommentId, setOpenCommentId] = useState<string | null>(null);
+  const [dropTargetPageIdx, setDropTargetPageIdx] = useState<number | null>(null);
   const [activeRevisionFocus, setActiveRevisionFocus] = useState<{
     id: string;
     type: 'insert' | 'delete' | 'format';
@@ -377,6 +447,8 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     target: 'canvas',
     pageIndex: 0,
   });
+  const { menuState: workspaceMenu, openMenu: openWorkspaceMenu, closeMenu: closeWorkspaceMenu } =
+    useDesktopContextMenu();
   const copiedFormattingRef = useRef<any>(null);
 
   // Spell Checker Integration
@@ -833,7 +905,12 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     if (!webEditorRef.current) return;
     const newHtml = webEditorRef.current.innerHTML;
     setContent(newHtml, true);
-    const updated = TauriDocxService.getEngine().loadHtml(newHtml, metadata.title || 'Document');
+    const updated = TauriDocxService.getEngine().loadHtml(newHtml, metadata.title || 'Document', {
+      pageSize: metadata.pageSize,
+      orientation: metadata.orientation,
+      margins: metadata.margins,
+      columns: metadata.columns,
+    });
     setPages([...updated]);
     setTotalPages(updated.length);
     requestAnimationFrame(() => {
@@ -937,6 +1014,9 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
         try {
           const fullHtml = TauriDocxService.getEngine().toHtml();
           setContent(fullHtml, markDirty);
+          if (!isSecondarySplit) {
+            useDocumentStore.getState().syncCommentsFromEngine(splitTabId);
+          }
           if (markDirty) {
             useDocumentStore.getState().setHasUnsavedChanges(true);
           }
@@ -947,6 +1027,8 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     },
     [setContent]
   );
+  const syncContentFromPagesRef = useRef(syncContentFromPages);
+  syncContentFromPagesRef.current = syncContentFromPages;
 
   useEffect(() => {
     return () => {
@@ -1237,6 +1319,58 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
   useEffect(() => {
     refreshPages();
   }, [refreshPages]);
+
+  // Focus & Typewriter Mode: rebase word baseline if document shrank
+  useEffect(() => {
+    if (isFocusPluginActive) {
+      rebaseFocusBaseline(metadata.wordCount || 0);
+    }
+  }, [isFocusPluginActive, metadata.wordCount, rebaseFocusBaseline]);
+
+  // Focus & Typewriter Mode: repaint pages whenever focus spotlight block moves or opacity changes
+  const activeEngineCaretBlockIdx = TauriDocxService.getEngine(splitTabId)?.caret?.block_idx ?? 0;
+  useEffect(() => {
+    requestAnimationFrame(() => {
+      pages.forEach((p, idx) => {
+        const c = canvasRefs.current[idx];
+        if (c) renderPageCanvasRef.current(p, c);
+      });
+    });
+  }, [isFocusDimEnabled, focusDimOpacity, activeEngineCaretBlockIdx, pages]);
+
+  // Focus & Typewriter Mode: keep active caret line centered vertically in scroll viewport
+  useEffect(() => {
+    if (!isFocusDimEnabled || !focusTypewriterCentering || pageMovement === 'side-to-side' || isSecondarySplit) {
+      return;
+    }
+    const raf = requestAnimationFrame(() => {
+      const container = containerRef.current;
+      const pageEl = document.getElementById(`page-sheet-${caret.page_index || 0}`);
+      if (!container || !pageEl) return;
+      const pageRect = pageEl.getBoundingClientRect();
+      const containerRect = container.getBoundingClientRect();
+      const caretCenterInViewport =
+        pageRect.top - containerRect.top + (caret.y + (caret.height || 16) * 0.5) * zoomFactor;
+      const delta = caretCenterInViewport - containerRect.height * 0.5;
+      if (Math.abs(delta) > 2) {
+        container.scrollTo({
+          top: Math.max(0, container.scrollTop + delta),
+          behavior: Math.abs(delta) > 140 ? 'smooth' : 'auto',
+        });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [
+    caret.y,
+    caret.height,
+    caret.page_index,
+    activeEngineCaretBlockIdx,
+    isFocusDimEnabled,
+    focusTypewriterCentering,
+    zoomFactor,
+    pageMovement,
+    isSecondarySplit,
+  ]);
 
   // Caret blink interval
   useEffect(() => {
@@ -1925,10 +2059,33 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       }
 
       // PASS 2: Foreground bullets, text, WordArt, and proofing squiggles (Layer 2)
+      let activeFocusMin = -1;
+      let activeFocusMax = -1;
+      if (isFocusDimEnabled) {
+        const focusEngine = TauriDocxService.getEngine(splitTabId);
+        const sel = focusEngine?.selection;
+        if (sel && (sel.start.block_idx !== sel.end.block_idx || sel.start.char_offset !== sel.end.char_offset)) {
+          activeFocusMin = Math.min(sel.start.block_idx, sel.end.block_idx);
+          activeFocusMax = Math.max(sel.start.block_idx, sel.end.block_idx);
+        } else {
+          const cb = focusEngine?.caret?.block_idx ?? 0;
+          activeFocusMin = cb;
+          activeFocusMax = cb;
+        }
+      }
+
       for (let itemIdx = 0; itemIdx < page.items.length; itemIdx++) {
         const item = page.items[itemIdx];
+        const itemBlockIdx = item.type === 'Text' ? item.block_idx : undefined;
+        const isItemDimmed =
+          isFocusDimEnabled &&
+          itemBlockIdx !== undefined &&
+          (itemBlockIdx < activeFocusMin || itemBlockIdx > activeFocusMax);
         if (item.type === 'Bullet') {
           ctx.save();
+          if (isItemDimmed) {
+            ctx.globalAlpha = focusDimOpacity;
+          }
           ctx.font = `bold ${item.font_size_px}px Calibri, "Segoe UI Symbol", "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
           ctx.fillStyle = isDarkCanvas ? '#E2E8F0' : item.color;
           ctx.fillText(item.text, item.x, item.y);
@@ -1937,6 +2094,9 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
           if (!item.text) {
             if (item.placeholder) {
               ctx.save();
+              if (isItemDimmed) {
+                ctx.globalAlpha = focusDimOpacity;
+              }
               ctx.font = `italic ${item.font_size_px}px Calibri, "Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", "Cambria Math", "Segoe UI", sans-serif`;
               ctx.textBaseline = 'alphabetic';
               ctx.fillStyle = isDarkCanvas ? '#64748B' : '#94A3B8';
@@ -1946,10 +2106,41 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
             continue; // Skip empty placeholder glyphs
           }
           ctx.save();
-          const boldStr = item.bold ? 'bold ' : '';
-          const italicStr = item.italic ? 'italic ' : '';
+          if (isItemDimmed) {
+            ctx.globalAlpha = focusDimOpacity;
+          }
+          // Curly Templates Plugin: resolve tag-level formatting during live Preview Filled
+          let activeCurlyTagFmt:
+            | {
+                bold?: boolean;
+                italic?: boolean;
+                underline?: boolean;
+                color?: string;
+                highlightColor?: string;
+                fontSize?: number;
+              }
+            | undefined;
+          if (isCurlyPreviewFilled && curlyRuntime && item.text.includes('{{')) {
+            const firstTagMatch = item.text.match(/\{\{([a-zA-Z_][a-zA-Z0-9_.-]*)\}\}/);
+            if (firstTagMatch) {
+              const targetLower = firstTagMatch[1].toLowerCase();
+              for (const [k, fmtVal] of Object.entries(curlyTagFormats || {})) {
+                if (k.toLowerCase() === targetLower) {
+                  activeCurlyTagFmt = fmtVal;
+                  break;
+                }
+              }
+            }
+          }
+
+          const boldStr = item.bold || activeCurlyTagFmt?.bold ? 'bold ' : '';
+          const italicStr = item.italic || activeCurlyTagFmt?.italic ? 'italic ' : '';
           const cleanFamily = (item.font_family || 'Calibri').replace(/\s*\([^)]*\)/g, '').trim() || 'Calibri';
-          ctx.font = `${boldStr}${italicStr}${item.font_size_px}px "${cleanFamily}", Calibri, "Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", "Cambria Math", "Segoe UI", sans-serif`;
+          const effectiveFontPx =
+            activeCurlyTagFmt?.fontSize && activeCurlyTagFmt.fontSize > 0
+              ? activeCurlyTagFmt.fontSize * (96 / 72)
+              : item.font_size_px;
+          ctx.font = `${boldStr}${italicStr}${effectiveFontPx}px "${cleanFamily}", Calibri, "Noto Sans Bengali", "Nirmala UI", "Vrinda", "Segoe UI Emoji", "Segoe UI Symbol", "Apple Color Emoji", "Noto Color Emoji", "Cambria Math", "Segoe UI", sans-serif`;
           ctx.textBaseline = 'alphabetic';
 
           // Mail Merge text substitution if Preview Results is active
@@ -1959,8 +2150,30 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
             renderedText = evaluateMergeText(renderedText, currentRec, currentRecipientIndex, recipients.length, fieldMappings);
           }
 
+          // Curly Templates Plugin: live filled preview or {tag} / {#if} highlighting
+          const curlyHighlight =
+            shouldHighlightCurlyTags && !isCurlyPreviewFilled && curlyRuntime?.onCanvasHighlightMatch
+              ? curlyRuntime.onCanvasHighlightMatch(renderedText, { isDarkCanvas })
+              : null;
+          if (curlyRuntime && isCurlyPreviewFilled && curlyRuntime.onCanvasTextTransform) {
+            renderedText = curlyRuntime.onCanvasTextTransform(renderedText, {
+              isPreviewFilled: true,
+              values: curlyFillValues,
+              tagFormats: curlyTagFormats,
+            });
+          }
+
           const renderedWidth =
             renderedText !== item.text ? ctx.measureText(renderedText).width : item.width_px;
+
+          type CurlyHighlightSegment = {
+            start: number;
+            end: number;
+            fill: string;
+            border?: string;
+            textColor?: string;
+          };
+          const curlySegments: CurlyHighlightSegment[] = [];
 
           // Merge Field Highlight
           if (
@@ -1968,31 +2181,108 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
             (item.text.includes('«') || (isPreviewResultsActive && renderedText !== item.text))
           ) {
             ctx.fillStyle = 'rgba(199, 224, 244, 0.75)';
-            ctx.fillRect(item.x - 2, item.y - item.font_size_px * 0.85, renderedWidth + 4, item.font_size_px * 1.15);
+            ctx.fillRect(item.x - 2, item.y - effectiveFontPx * 0.85, renderedWidth + 4, effectiveFontPx * 1.15);
+          } else if (curlyHighlight) {
+            const tokenRe = /(\{\{[a-zA-Z_][a-zA-Z0-9_.-]*\}\}|\{#if\b[^}]*\}|\{#if\b.*$|\{#else\}|\{\/if\})/gi;
+            let tokMatch: RegExpExecArray | null;
+            while ((tokMatch = tokenRe.exec(renderedText)) !== null) {
+              const tokenStr = tokMatch[0];
+              const segStyle =
+                curlyRuntime?.onCanvasHighlightMatch?.(tokenStr, { isDarkCanvas }) || curlyHighlight;
+              curlySegments.push({
+                start: tokMatch.index,
+                end: tokMatch.index + tokenStr.length,
+                fill: segStyle.color,
+                border: segStyle.borderColor,
+                textColor: segStyle.textColor,
+              });
+            }
+
+            const drawTagPill = (rx: number, ry: number, rw: number, rh: number, fill: string, border?: string) => {
+              ctx.save();
+              ctx.fillStyle = fill;
+              if (typeof ctx.roundRect === 'function') {
+                ctx.beginPath();
+                ctx.roundRect(rx, ry, rw, rh, 3);
+                ctx.fill();
+                if (border) {
+                  ctx.strokeStyle = border;
+                  ctx.lineWidth = 0.85;
+                  ctx.stroke();
+                }
+              } else {
+                ctx.fillRect(rx, ry, rw, rh);
+              }
+              ctx.restore();
+            };
+
+            if (curlySegments.length > 0) {
+              for (const seg of curlySegments) {
+                const segX = item.x + ctx.measureText(renderedText.slice(0, seg.start)).width;
+                const segW = ctx.measureText(renderedText.slice(seg.start, seg.end)).width;
+                drawTagPill(
+                  segX - 1.5,
+                  item.y - effectiveFontPx * 0.85,
+                  segW + 3,
+                  effectiveFontPx * 1.15,
+                  seg.fill,
+                  seg.border
+                );
+              }
+            } else {
+              drawTagPill(
+                item.x - 2,
+                item.y - effectiveFontPx * 0.85,
+                renderedWidth + 4,
+                effectiveFontPx * 1.15,
+                curlyHighlight.color,
+                curlyHighlight.borderColor
+              );
+            }
+          } else if (activeCurlyTagFmt?.highlightColor) {
+            ctx.fillStyle = activeCurlyTagFmt.highlightColor;
+            ctx.fillRect(item.x - 2, item.y - effectiveFontPx * 0.85, renderedWidth + 4, effectiveFontPx * 1.15);
           }
 
           if (item.comment_id) {
+            const cMeta = TauriDocxService.getEngine(splitTabId).document.comments?.[item.comment_id];
+            const isResolved = Boolean(cMeta?.resolved);
+            const isActiveAnchor = activeCommentId === item.comment_id;
             ctx.save();
-            ctx.fillStyle = '#FEF08A';
+            ctx.fillStyle = isResolved
+              ? 'rgba(254, 249, 195, 0.55)'
+              : isActiveAnchor
+              ? '#FDE047'
+              : '#FEF08A';
             ctx.fillRect(item.x - 1, item.y - item.font_size_px * 0.85, renderedWidth + 2, item.font_size_px * 1.15);
-            ctx.fillStyle = '#EAB308';
-            ctx.fillRect(item.x - 1, item.y + item.font_size_px * 0.28, renderedWidth + 2, 1.5);
+            ctx.fillStyle = isResolved ? '#CA8A04' : '#EAB308';
+            ctx.fillRect(item.x - 1, item.y + item.font_size_px * 0.28, renderedWidth + 2, isActiveAnchor ? 2 : 1.5);
             ctx.restore();
           } else if (item.highlight && item.highlight !== 'transparent') {
             ctx.fillStyle = item.highlight;
             ctx.fillRect(item.x, item.y - item.font_size_px * 0.85, renderedWidth, item.font_size_px * 1.15);
           }
 
-          // Container contrast check: keep text dark inside light boxes even in dark canvas mode
+          // Container contrast check: keep text dark inside light boxes or highlighted runs even in dark canvas mode
           const hasLightBackground = lightBackgroundBlocks.has(item.block_idx);
-          let textColor = item.color;
+          const hasInlineHighlight =
+            (Boolean(item.highlight) && item.highlight !== 'transparent') ||
+            Boolean(activeCurlyTagFmt?.highlightColor);
+          let textColor = activeCurlyTagFmt?.color || item.color;
           if (item.comment_id) {
             textColor = '#78350F';
+          } else if (curlyHighlight && curlySegments.length === 0) {
+            textColor = curlyHighlight.textColor || (isDarkCanvas ? '#FDE68A' : '#78350F');
           } else if (item.bookmark_name) {
             textColor = isDarkCanvas ? '#93C5FD' : '#1D4ED8';
           } else if (item.link_url) {
             textColor = isDarkCanvas ? '#60A5FA' : '#185ABD';
-          } else if (isDarkCanvas && (item.color === '#000000' || item.color === '#1E293B') && !hasLightBackground) {
+          } else if (
+            isDarkCanvas &&
+            (item.color === '#000000' || item.color === '#1E293B') &&
+            !hasLightBackground &&
+            !hasInlineHighlight
+          ) {
             textColor = '#E2E8F0';
           }
 
@@ -2032,7 +2322,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
               ctx.strokeText(renderedText, item.x, item.y);
               ctx.fillStyle = isDarkCanvas ? '#1E293B' : '#FFFFFF';
               ctx.fillText(renderedText, item.x, item.y);
-            } else {
+            } else if (renderedText !== '\t') {
               ctx.fillText(renderedText, item.x, item.y);
             }
             ctx.restore();
@@ -2070,12 +2360,35 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
               ctx.globalAlpha = 0.25;
               ctx.fillText(renderedText, item.x, -item.y - 2);
               ctx.restore();
-            } else {
-              ctx.fillText(renderedText, item.x, item.y);
+            } else if (renderedText !== '\t') {
+              if (curlySegments.length > 0) {
+                let cursorIdx = 0;
+                for (const seg of curlySegments) {
+                  if (seg.start > cursorIdx) {
+                    const plainSlice = renderedText.slice(cursorIdx, seg.start);
+                    const plainX = item.x + ctx.measureText(renderedText.slice(0, cursorIdx)).width;
+                    ctx.fillStyle = textColor;
+                    ctx.fillText(plainSlice, plainX, item.y);
+                  }
+                  const tokSlice = renderedText.slice(seg.start, seg.end);
+                  const tokX = item.x + ctx.measureText(renderedText.slice(0, seg.start)).width;
+                  ctx.fillStyle = seg.textColor || textColor;
+                  ctx.fillText(tokSlice, tokX, item.y);
+                  cursorIdx = seg.end;
+                }
+                if (cursorIdx < renderedText.length) {
+                  const tailSlice = renderedText.slice(cursorIdx);
+                  const tailX = item.x + ctx.measureText(renderedText.slice(0, cursorIdx)).width;
+                  ctx.fillStyle = textColor;
+                  ctx.fillText(tailSlice, tailX, item.y);
+                }
+              } else {
+                ctx.fillText(renderedText, item.x, item.y);
+              }
             }
           }
 
-          if (item.underline) {
+          if (item.underline || activeCurlyTagFmt?.underline) {
             ctx.strokeStyle = textColor;
             ctx.lineWidth = 1;
             ctx.beginPath();
@@ -2096,13 +2409,13 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
 
           // Real-time Spellcheck Analysis & Wavy Squiggle Rendering
           if (isSpellCheckEnabled && checkWord && renderedText && !renderedText.includes('«')) {
-            const wordRegex = /\b([a-zA-Z]{2,})\b/g;
-            let match: RegExpExecArray | null;
+            const tokens = tokenizeWordsForLanguage(renderedText, proofingLanguage);
 
-            while ((match = wordRegex.exec(renderedText)) !== null) {
-              const matchedWord = match[1];
+            for (let tIdx = 0; tIdx < tokens.length; tIdx++) {
+              const token = tokens[tIdx];
+              const matchedWord = token.word;
               if (!checkWord(matchedWord)) {
-                const prefix = match.index === 0 ? '' : renderedText.substring(0, match.index);
+                const prefix = token.index === 0 ? '' : renderedText.substring(0, token.index);
                 const prefixWidth = prefix ? ctx.measureText(prefix).width : 0;
                 const wordWidth = matchedWord === renderedText ? renderedWidth : ctx.measureText(matchedWord).width;
                 const wordX = item.x + prefixWidth;
@@ -2131,6 +2444,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     [
       checkWord,
       isSpellCheckEnabled,
+      proofingLanguage,
       isPreviewResultsActive,
       isMergeFieldHighlighted,
       recipients,
@@ -2140,6 +2454,15 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       isGridlinesVisible,
       isImmersiveLearningActive,
       immersivePageColor,
+      curlyRuntime,
+      isCurlyPreviewFilled,
+      curlyFillValues,
+      curlyTagFormats,
+      shouldHighlightCurlyTags,
+      activeCommentId,
+      splitTabId,
+      isFocusDimEnabled,
+      focusDimOpacity,
     ]
   );
   renderPageCanvasRef.current = renderPageCanvas;
@@ -2264,7 +2587,12 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       if (webEditorRef.current) {
         const currentHtml = webEditorRef.current.innerHTML;
         setContent(currentHtml, true);
-        const updated = TauriDocxService.getEngine().loadHtml(currentHtml, metadata.title || 'Document');
+        const updated = TauriDocxService.getEngine().loadHtml(currentHtml, metadata.title || 'Document', {
+          pageSize: metadata.pageSize,
+          orientation: metadata.orientation,
+          margins: metadata.margins,
+          columns: metadata.columns,
+        });
         setPages([...updated]);
         setTotalPages(updated.length);
         requestAnimationFrame(() => {
@@ -2302,7 +2630,17 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     if (docIdToLoad && (docIdToLoad !== lastLoadedDocIdRef.current || (isSecondarySplit && pages.length === 0))) {
       lastLoadedDocIdRef.current = docIdToLoad;
       const effectiveContent = content || '<p></p>';
-      TauriDocxService.loadHtml(effectiveContent, metadata.title || 'Document', isSecondarySplit ? splitTabId : undefined).then((updated) => {
+      TauriDocxService.loadHtml(
+        effectiveContent,
+        metadata.title || 'Document',
+        isSecondarySplit ? splitTabId : undefined,
+        {
+          pageSize: metadata.pageSize,
+          orientation: metadata.orientation,
+          margins: metadata.margins,
+          columns: metadata.columns,
+        }
+      ).then((updated) => {
         setPages([...updated]);
         if (!isSecondarySplit) {
           setTotalPages(updated.length);
@@ -2958,19 +3296,26 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     x: number;
     y: number;
   }>({ isVisible: false, x: 0, y: 0 });
+  const miniToolbarHoveredRef = useRef(false);
+  const miniToolbarShownAtRef = useRef(0);
+
+  const hideMiniToolbar = useCallback(() => {
+    miniToolbarHoveredRef.current = false;
+    setMiniToolbarState((prev) => (prev.isVisible ? { isVisible: false, x: 0, y: 0 } : prev));
+  }, []);
 
   const updateMiniToolbar = useCallback(() => {
     if (isDraggingRef.current) return;
     const engine = TauriDocxService.getEngine(splitTabId);
     const selectedText = engine.getSelectedText();
     if (!selectedText || !selectedText.trim()) {
-      setMiniToolbarState((prev) => (prev.isVisible ? { isVisible: false, x: 0, y: 0 } : prev));
+      hideMiniToolbar();
       return;
     }
 
     const rects = engine.getSelectionRects();
     if (!rects || rects.length === 0) {
-      setMiniToolbarState((prev) => (prev.isVisible ? { isVisible: false, x: 0, y: 0 } : prev));
+      hideMiniToolbar();
       return;
     }
 
@@ -3002,12 +3347,14 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     }
     top = Math.max(70, Math.min(window.innerHeight - toolbarHeight - 16, top));
 
+    miniToolbarHoveredRef.current = false;
+    miniToolbarShownAtRef.current = Date.now();
     setMiniToolbarState({
       isVisible: true,
       x: Math.round(left),
       y: Math.round(top),
     });
-  }, [zoomFactor, splitTabId]);
+  }, [zoomFactor, splitTabId, hideMiniToolbar]);
 
   // Keep Mini Toolbar anchored during canvas scrolling or window resizing
   useEffect(() => {
@@ -3024,6 +3371,137 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       window.removeEventListener('resize', handleScrollOrResize);
     };
   }, [miniToolbarState.isVisible, updateMiniToolbar]);
+
+  // Auto-hide Floating Quick Access Bar whenever not used and another UI tool/control is interacted with
+  useEffect(() => {
+    if (!miniToolbarState.isVisible) return;
+
+    let idleTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+      const el = document.querySelector('[data-testid="mini-format-toolbar"]');
+      if (!miniToolbarHoveredRef.current && el?.getAttribute('data-menu-open') !== 'true') {
+        hideMiniToolbar();
+      }
+    }, 5500);
+
+    const clearIdle = () => {
+      if (idleTimer) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+    };
+
+    const isInsideToolbar = (target: EventTarget | null) =>
+      target instanceof Element && Boolean(target.closest('[data-testid="mini-format-toolbar"]'));
+
+    const onPointerDownCapture = (ev: PointerEvent) => {
+      if (!isInsideToolbar(ev.target)) {
+        clearIdle();
+        hideMiniToolbar();
+      } else {
+        clearIdle();
+      }
+    };
+
+    const onContextMenuCapture = (ev: MouseEvent) => {
+      if (!isInsideToolbar(ev.target)) {
+        clearIdle();
+        hideMiniToolbar();
+      }
+    };
+
+    const onKeyDownCapture = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        clearIdle();
+        hideMiniToolbar();
+      }
+    };
+
+    const onMouseMove = (ev: MouseEvent) => {
+      if (isDraggingRef.current) return;
+      const toolbarEl = document.querySelector('[data-testid="mini-format-toolbar"]') as HTMLElement | null;
+      if (!toolbarEl) return;
+      if (toolbarEl.getAttribute('data-menu-open') === 'true') {
+        clearIdle();
+        return;
+      }
+      if (isInsideToolbar(ev.target)) {
+        miniToolbarHoveredRef.current = true;
+        clearIdle();
+        return;
+      }
+
+      // Immediately hide when moving over other workspace functionality (ribbon, titlebar, sidebars, statusbar, dialogs)
+      if (
+        ev.target instanceof Element &&
+        ev.target.closest('.office-ribbon, .signet-titlebar, aside, footer, nav, [role="dialog"]')
+      ) {
+        clearIdle();
+        hideMiniToolbar();
+        return;
+      }
+
+      const rect = toolbarEl.getBoundingClientRect();
+      const dx = Math.max(0, rect.left - ev.clientX, ev.clientX - rect.right);
+      const dy = Math.max(0, rect.top - ev.clientY, ev.clientY - rect.bottom);
+      const dist = Math.max(dx, dy);
+
+      if (miniToolbarHoveredRef.current && dist > 90) {
+        clearIdle();
+        hideMiniToolbar();
+      } else if (!miniToolbarHoveredRef.current && Date.now() - miniToolbarShownAtRef.current > 650 && dist > 260) {
+        clearIdle();
+        hideMiniToolbar();
+      }
+    };
+
+    const onBlur = () => {
+      clearIdle();
+      hideMiniToolbar();
+    };
+
+    window.addEventListener('pointerdown', onPointerDownCapture, true);
+    window.addEventListener('contextmenu', onContextMenuCapture, true);
+    window.addEventListener('keydown', onKeyDownCapture, true);
+    window.addEventListener('mousemove', onMouseMove, { passive: true });
+    window.addEventListener('blur', onBlur);
+    return () => {
+      clearIdle();
+      window.removeEventListener('pointerdown', onPointerDownCapture, true);
+      window.removeEventListener('contextmenu', onContextMenuCapture, true);
+      window.removeEventListener('keydown', onKeyDownCapture, true);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [miniToolbarState.isVisible, hideMiniToolbar]);
+
+  // Hide Floating Quick Access Bar when switching ribbon tabs or opening dialogs/panels/views
+  useEffect(() => {
+    if (miniToolbarState.isVisible) {
+      hideMiniToolbar();
+    }
+    // Intentionally trigger only when other workspace functionality opens/switches (not on miniToolbarState change)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeTab,
+    isBackstageOpen,
+    isFindReplaceOpen,
+    isFontDialogOpen,
+    isParagraphDialogOpen,
+    isStylesPaneOpen,
+    isCommentModalOpen,
+    isCommentsVisible,
+    isCopilotOpen,
+    isNavigationPaneVisible,
+    isRightSidebarOpen,
+    isPluginManagerOpen,
+    activeIllustrationId,
+    isDrawingActive,
+    viewMode,
+    isReadMode,
+    contextMenu.isOpen,
+    spellPopover.isOpen,
+    hideMiniToolbar,
+  ]);
 
   const handleMiniToolbarExecute = useCallback(
     async (command: string, value?: string) => {
@@ -3056,11 +3534,15 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
         setPages([...updated]);
         setCaret(TauriDocxService.getEngine().getCaretRect());
         syncContentFromPages(updated);
+        if (!isSecondarySplit) {
+          useDocumentStore.getState().syncCommentsFromEngine(splitTabId);
+        }
         setIsCaretVisible(true);
         for (const p of updated) {
           if (p.comments && p.comments.length > 0) {
             const latest = p.comments[p.comments.length - 1];
             setOpenCommentId(latest.id);
+            setActiveCommentId(latest.id);
             break;
           }
         }
@@ -3269,6 +3751,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     );
     if (clickedCommentText?.comment_id) {
       setOpenCommentId(clickedCommentText.comment_id);
+      setActiveCommentId(clickedCommentText.comment_id);
     }
 
     // Ctrl+Click on Link to follow
@@ -3999,175 +4482,139 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     });
   };
 
-  // Keyboard Input Handler (Typing, Backspace, Enter, Arrows, Shortcuts)
-  const handleKeyDown = async (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isAiLoading) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-    if (aiPendingDiff) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        handleRejectAiDiff();
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        e.preventDefault();
-        e.stopPropagation();
-        handleAcceptAiDiff();
-        return;
-      }
-    }
-    if (isDocumentProtected) {
-      const isNav = [
-        'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
-        'Home', 'End', 'PageUp', 'PageDown', 'Escape'
-      ].includes(e.key);
-      const isCopy = (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'a');
-      if (!isNav && !isCopy) {
-        e.preventDefault();
-        return;
-      }
-    }
-    if (imageOverlayRef.current && (e.key === 'Delete' || e.key === 'Backspace')) {
-      e.preventDefault();
-      handleDeleteImage();
-      return;
-    }
-    if (imageOverlayRef.current && e.key === 'Escape') {
-      e.preventDefault();
-      handleDeselectImage();
-      return;
-    }
-    const curMultiIll = useDocumentStore.getState().selectedIllustrationIds;
-    if ((activeIllustrationId || curMultiIll.length > 0) && (e.key === 'Delete' || e.key === 'Backspace')) {
-      e.preventDefault();
-      handleDeleteIllustration(activeIllustrationId || curMultiIll[0]);
-      return;
-    }
-    const curSelectedStrokes = useDocumentStore.getState().selectedStrokeIds;
-    if (curSelectedStrokes.length > 0 && (e.key === 'Delete' || e.key === 'Backspace')) {
-      e.preventDefault();
-      useDocumentStore.getState().deleteDrawnStrokes(curSelectedStrokes);
-      return;
-    }
-    if (e.ctrlKey || e.metaKey) {
-      const key = e.key.toLowerCase();
-      if (key === 'z') {
-        e.preventDefault();
-        e.stopPropagation();
-        const res = await (e.shiftKey ? useDocumentStore.getState().redo() : useDocumentStore.getState().undo());
+  // Execute any bound keyboard shortcut command against the active document engine or workspace store
+  const executeEditorShortcutCommand = useCallback(
+    async (commandId: string): Promise<boolean> => {
+      const engine = TauriDocxService.getEngine(splitTabId);
+      const repaintAll = (updatedPages: PageDisplayList[]) => {
+        requestAnimationFrame(() => {
+          updatedPages.forEach((p, idx) => {
+            const c = canvasRefs.current[idx];
+            if (c) renderPageCanvas(p, c);
+          });
+        });
+      };
+
+      const applySimpleFormat = async (cmd: string, val = '') => {
+        const res = await TauriDocxService.applyFormat(cmd, val);
+        setPages([...res.pages]);
+        setCaret(engine.getCaretRect());
+        syncFormatting(res.formatting);
+        syncContentFromPages(res.pages, true);
+        useDocumentStore.getState().setHasUnsavedChanges(true);
+        useDocumentStore.getState().refreshHistory();
+        repaintAll(res.pages);
+      };
+
+      if (commandId === 'undo' || commandId === 'redo') {
+        const res = await (commandId === 'redo'
+          ? useDocumentStore.getState().redo()
+          : useDocumentStore.getState().undo());
         if (res && res.pages) {
           setCaret(res.caret);
           setPages([...res.pages]);
           syncContentFromPages(res.pages, true);
           syncTableState();
           TauriDocxService.getFormatting().then(syncFormatting);
-          requestAnimationFrame(() => {
-            res.pages.forEach((p: PageDisplayList, idx: number) => {
-              const c = canvasRefs.current[idx];
-              if (c) renderPageCanvas(p, c);
-            });
-          });
+          repaintAll(res.pages);
         }
-        return;
+        return true;
       }
-      if (key === 'y') {
-        e.preventDefault();
-        e.stopPropagation();
-        const res = await useDocumentStore.getState().redo();
-        if (res && res.pages) {
-          setCaret(res.caret);
-          setPages([...res.pages]);
-          syncContentFromPages(res.pages, true);
-          syncTableState();
-          TauriDocxService.getFormatting().then(syncFormatting);
-          requestAnimationFrame(() => {
-            res.pages.forEach((p: PageDisplayList, idx: number) => {
-              const c = canvasRefs.current[idx];
-              if (c) renderPageCanvas(p, c);
-            });
-          });
-        }
-        return;
-      }
-      if (key === 's') {
-        e.preventDefault();
-        e.stopPropagation();
+
+      if (commandId === 'saveDocument') {
         await useDocumentStore.getState().saveDocument();
-        return;
+        return true;
       }
-      if (key === 'b') {
-        e.preventDefault();
-        const res = await TauriDocxService.applyFormat('bold');
-        setPages([...res.pages]);
-        syncFormatting(res.formatting);
+
+      const FORMAT_COMMAND_MAP: Record<string, [string, string?]> = {
+        bold: ['bold'],
+        italic: ['italic'],
+        underline: ['underline'],
+        strikethrough: ['strikethrough'],
+        subscript: ['subscript'],
+        superscript: ['superscript'],
+        increaseFontSize: ['increaseFontSize'],
+        decreaseFontSize: ['decreaseFontSize'],
+        clearFormatting: ['clearFormatting'],
+        uppercase: ['changeCase', 'uppercase'],
+        changeCase: ['changeCase', 'toggle'],
+        highlightText: ['hiliteColor', '#FEF08A'],
+        alignLeft: ['justifyLeft'],
+        alignCenter: ['justifyCenter'],
+        alignRight: ['justifyRight'],
+        alignJustify: ['justifyFull'],
+        bulletList: ['insertUnorderedList'],
+        numberedList: ['insertOrderedList'],
+        increaseIndent: ['indent'],
+        decreaseIndent: ['outdent'],
+        lineSpacing1: ['lineSpacing', '1'],
+        lineSpacing15: ['lineSpacing', '1.5'],
+        lineSpacing2: ['lineSpacing', '2'],
+        insertCodeBlock: ['toggleCodeBlock'],
+      };
+
+      if (commandId in FORMAT_COMMAND_MAP) {
+        const [fmtCmd, fmtVal] = FORMAT_COMMAND_MAP[commandId];
+        await applySimpleFormat(fmtCmd, fmtVal || '');
+        return true;
+      }
+
+      if (commandId === 'doubleUnderline') {
+        const updated = await TauriDocxService.setUnderlineStyle('double');
+        setPages([...updated]);
+        syncContentFromPages(updated, true);
         useDocumentStore.getState().setHasUnsavedChanges(true);
         useDocumentStore.getState().refreshHistory();
-        requestAnimationFrame(() => {
-          res.pages.forEach((p, idx) => {
-            const c = canvasRefs.current[idx];
-            if (c) renderPageCanvas(p, c);
-          });
-        });
-        return;
+        repaintAll(updated);
+        return true;
       }
-      if (key === 'i') {
-        e.preventDefault();
-        const res = await TauriDocxService.applyFormat('italic');
+
+      const STYLE_MAP: Record<string, string> = {
+        styleNormal: 'Normal',
+        styleHeading1: 'Heading 1',
+        styleHeading2: 'Heading 2',
+        styleHeading3: 'Heading 3',
+      };
+      if (commandId in STYLE_MAP) {
+        const res = await TauriDocxService.applyStyle(STYLE_MAP[commandId]);
         setPages([...res.pages]);
         syncFormatting(res.formatting);
+        syncContentFromPages(res.pages, true);
         useDocumentStore.getState().setHasUnsavedChanges(true);
         useDocumentStore.getState().refreshHistory();
-        requestAnimationFrame(() => {
-          res.pages.forEach((p, idx) => {
-            const c = canvasRefs.current[idx];
-            if (c) renderPageCanvas(p, c);
-          });
-        });
-        return;
+        repaintAll(res.pages);
+        return true;
       }
-      if (key === 'u') {
-        e.preventDefault();
-        const res = await TauriDocxService.applyFormat('underline');
-        setPages([...res.pages]);
-        syncFormatting(res.formatting);
-        useDocumentStore.getState().setHasUnsavedChanges(true);
-        useDocumentStore.getState().refreshHistory();
-        requestAnimationFrame(() => {
-          res.pages.forEach((p, idx) => {
-            const c = canvasRefs.current[idx];
-            if (c) renderPageCanvas(p, c);
-          });
-        });
-        return;
+
+      if (commandId === 'copyFormatting') {
+        const fmt = engine.getActiveFormatting();
+        copiedFormattingRef.current = fmt;
+        useDocumentStore.getState().setFormatPainter(true, fmt as any);
+        return true;
       }
-      if (key === 'a') {
-        e.preventDefault();
-        TauriDocxService.getEngine(splitTabId).selectAll();
+
+      if (commandId === 'selectAll') {
+        engine.selectAll();
         notifySelectionChange();
         pages.forEach((p, idx) => {
           const c = canvasRefs.current[idx];
           if (c) renderPageCanvas(p, c);
         });
         updateMiniToolbar();
-        return;
+        return true;
       }
-      if (key === 'c') {
-        const selText = TauriDocxService.getEngine(splitTabId).getSelectedText();
-        if (selText) {
-          e.preventDefault();
-          navigator.clipboard.writeText(selText).catch(() => {});
-        }
-        return;
-      }
-      if (key === 'x') {
-        const engine = TauriDocxService.getEngine(splitTabId);
+
+      if (commandId === 'copy') {
         const selText = engine.getSelectedText();
         if (selText) {
-          e.preventDefault();
+          navigator.clipboard.writeText(selText).catch(() => {});
+        }
+        return true;
+      }
+
+      if (commandId === 'cut') {
+        const selText = engine.getSelectedText();
+        if (selText) {
           navigator.clipboard.writeText(selText).catch(() => {});
           const state = useDocumentStore.getState();
           if (state.isTrackChangesActive && !state.isTrackChangesPaused) {
@@ -4194,19 +4641,15 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
           syncContentFromPages(res.pages, true);
           useDocumentStore.getState().setHasUnsavedChanges(true);
           useDocumentStore.getState().refreshHistory();
-          pages.forEach((p, idx) => {
-            const c = canvasRefs.current[idx];
-            if (c) renderPageCanvas(p, c);
-          });
+          repaintAll(res.pages);
         }
-        return;
+        return true;
       }
-      if (key === 'v') {
-        e.preventDefault();
+
+      if (commandId === 'paste' || commandId === 'pastePlainText') {
         try {
           const clipText = await navigator.clipboard.readText();
           if (clipText) {
-            const engine = TauriDocxService.getEngine(splitTabId);
             const state = useDocumentStore.getState();
             if (state.isTrackChangesActive && !state.isTrackChangesPaused && engine.selection) {
               const selText = engine.getSelectedText();
@@ -4250,16 +4693,162 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
               });
             }
 
-            requestAnimationFrame(() => {
-              res.pages.forEach((p, idx) => {
-                const c = canvasRefs.current[idx];
-                if (c) renderPageCanvas(p, c);
-              });
-            });
+            repaintAll(res.pages);
           }
         } catch {}
+        return true;
+      }
+
+      if (commandId === 'insertPageBreak') {
+        const updated = await TauriDocxService.insertPageBreak('dotted');
+        setPages([...updated]);
+        setCaret(engine.getCaretRect());
+        syncContentFromPages(updated, true);
+        setIsCaretVisible(true);
+        useDocumentStore.getState().refreshHistory();
+        repaintAll(updated);
+        return true;
+      }
+
+      if (commandId === 'insertBlankPage') {
+        const updated = await TauriDocxService.insertBlankPage();
+        setPages([...updated]);
+        setCaret(engine.getCaretRect());
+        syncContentFromPages(updated, true);
+        setIsCaretVisible(true);
+        useDocumentStore.getState().refreshHistory();
+        repaintAll(updated);
+        return true;
+      }
+
+      if (commandId === 'insertDate' || commandId === 'insertTime') {
+        const text =
+          commandId === 'insertDate'
+            ? new Date().toLocaleDateString()
+            : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const res = await TauriDocxService.insertText(text, splitTabId);
+        setCaret(res.caret);
+        syncTableState();
+        setPages(res.pages);
+        syncContentFromPages(res.pages, true);
+        useDocumentStore.getState().setHasUnsavedChanges(true);
+        useDocumentStore.getState().refreshHistory();
+        repaintAll(res.pages);
+        return true;
+      }
+
+      return executeWorkspaceShortcutCommand(commandId, {
+        selectedText: engine.getSelectedText(),
+      });
+    },
+    [
+      caret.height,
+      caret.page_index,
+      caret.x,
+      caret.y,
+      notifySelectionChange,
+      pages,
+      renderPageCanvas,
+      splitTabId,
+      syncContentFromPages,
+      syncFormatting,
+      syncTableState,
+      updateMiniToolbar,
+    ]
+  );
+
+  // Keyboard Input Handler (Typing, Backspace, Enter, Arrows, Customizable Shortcuts)
+  const handleKeyDown = async (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isAiLoading) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (aiPendingDiff) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleRejectAiDiff();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleAcceptAiDiff();
+        return;
+      }
+    }
+    const currentKeyBindings = useDocumentStore.getState().keyBindings;
+    const matchedShortcutCommand = findCommandForKeyEvent(currentKeyBindings, e);
+
+    if (isDocumentProtected) {
+      const isNav = [
+        'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+        'Home', 'End', 'PageUp', 'PageDown', 'Escape'
+      ].includes(e.key);
+      const isAllowed =
+        matchedShortcutCommand === 'copy' ||
+        matchedShortcutCommand === 'selectAll' ||
+        matchedShortcutCommand === 'find';
+      if (!isNav && !isAllowed) {
+        e.preventDefault();
+        return;
+      }
+    }
+    if (imageOverlayRef.current && (e.key === 'Delete' || e.key === 'Backspace')) {
+      e.preventDefault();
+      handleDeleteImage();
+      return;
+    }
+    if (imageOverlayRef.current && e.key === 'Escape') {
+      e.preventDefault();
+      handleDeselectImage();
+      return;
+    }
+    const curMultiIll = useDocumentStore.getState().selectedIllustrationIds;
+    if ((activeIllustrationId || curMultiIll.length > 0) && (e.key === 'Delete' || e.key === 'Backspace')) {
+      e.preventDefault();
+      handleDeleteIllustration(activeIllustrationId || curMultiIll[0]);
+      return;
+    }
+    const curSelectedStrokes = useDocumentStore.getState().selectedStrokeIds;
+    if (curSelectedStrokes.length > 0 && (e.key === 'Delete' || e.key === 'Backspace')) {
+      e.preventDefault();
+      useDocumentStore.getState().deleteDrawnStrokes(curSelectedStrokes);
+      return;
+    }
+    if (matchedShortcutCommand) {
+      e.preventDefault();
+      e.stopPropagation();
+      await executeEditorShortcutCommand(matchedShortcutCommand);
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyZ') {
+      e.preventDefault();
+      e.stopPropagation();
+      await executeEditorShortcutCommand('redo');
+      return;
+    }
+
+    const banglaHandled = await processBanglaKeyDown(e, splitTabId);
+    if (banglaHandled.handled) {
+      if (banglaHandled.res) {
+        const bRes = banglaHandled.res;
+        setCaret(bRes.caret);
+        syncTableState();
+        setPages([...bRes.pages]);
+        syncContentFromPages(bRes.pages, true);
+        syncFormatting(TauriDocxService.getEngine(splitTabId).getActiveFormatting());
+        useDocumentStore.getState().setHasUnsavedChanges(true);
+        setIsCaretVisible(true);
+        triggerRefreshHistory(false);
+        const bIdx = bRes.caret.page_index;
+        const bCanvas = canvasRefs.current[bIdx];
+        if (bCanvas && bRes.pages[bIdx]) {
+          (renderPageCanvasRef.current || renderPageCanvas)(bRes.pages[bIdx], bCanvas);
+        }
+      }
+      return;
     }
 
     const handleNavKey = (dir: 'left' | 'right' | 'up' | 'down' | 'home' | 'end', isShift: boolean) => {
@@ -4801,9 +5390,72 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     });
   }, [splitTabId, syncContentFromPages, renderPageCanvas]);
 
+  const performInsertImage = useCallback(
+    async (src: string, width: number = 350, height: number = 220) => {
+      const updated = await TauriDocxService.insertImage(src, width, height);
+      setPages([...updated]);
+      const newCaret = TauriDocxService.getEngine().getCaretRect();
+      setCaret(newCaret);
+      syncContentFromPages(updated, true);
+      const engine = TauriDocxService.getEngine();
+      const insertedBlock = engine.document?.body?.[engine.caret.block_idx];
+      const imgBlock = (insertedBlock?.type === 'image' ? insertedBlock.data : undefined) || engine.getImage();
+      let pageIdx = newCaret.page_index || 0;
+      let imgItem = updated[pageIdx]?.items.find(
+        (it): it is ({ type: 'Image' } & ImageItem) => it.type === 'Image' && it.id === imgBlock?.id
+      );
+      if (!imgItem && imgBlock?.id) {
+        for (let pi = 0; pi < updated.length; pi++) {
+          const match = updated[pi]?.items.find(
+            (it): it is ({ type: 'Image' } & ImageItem) => it.type === 'Image' && it.id === imgBlock.id
+          );
+          if (match) {
+            imgItem = match;
+            pageIdx = pi;
+            break;
+          }
+        }
+      }
+      if (!imgItem) {
+        for (let pi = updated.length - 1; pi >= 0; pi--) {
+          const imgs = updated[pi]?.items.filter((it): it is ({ type: 'Image' } & ImageItem) => it.type === 'Image') || [];
+          if (imgs.length > 0) {
+            imgItem = imgs[imgs.length - 1];
+            pageIdx = pi;
+            break;
+          }
+        }
+      }
+      setImageOverlay({
+        id: imgBlock?.id || imgItem?.id || `img-${Date.now()}`,
+        pageIndex: pageIdx,
+        top: imgItem?.y ?? newCaret.y,
+        left: imgItem?.x ?? newCaret.x,
+        width: imgItem?.width ?? width,
+        height: imgItem?.height ?? height,
+        src,
+      });
+      useDocumentStore.getState().setIsPictureActive(true);
+      useDocumentStore.getState().setActiveTab('picture_format');
+      useDocumentStore.getState().setActivePictureSrc(src);
+      useDocumentStore.getState().setPictureDimensions({ width: imgItem?.width ?? width, height: imgItem?.height ?? height });
+      setIsCaretVisible(true);
+      requestAnimationFrame(() => {
+        updated.forEach((p, idx) => {
+          const c = canvasRefs.current[idx];
+          if (c) renderPageCanvas(p, c);
+        });
+      });
+      useDocumentStore.getState().refreshHistory();
+    },
+    [syncContentFromPages, renderPageCanvas]
+  );
+
   // Complete 100% DocumentCanvasHandle Implementation
   useImperativeHandle(ref, () => ({
+    executeShortcutCommand: executeEditorShortcutCommand,
     executeCommand: async (command: string, value?: string) => {
+      hideMiniToolbar();
       try {
         if (command === 'insertText' && value) {
           const engine = TauriDocxService.getEngine(splitTabId);
@@ -4993,8 +5645,8 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
         setPages([...res.pages]);
         setCaret(TauriDocxService.getEngine().getCaretRect());
         syncFormatting(res.formatting);
-        if (command === 'dropCap') {
-          syncContentFromPages(res.pages);
+        if (command === 'dropCap' || usePluginStore.getState().isPluginActive('curly-templates')) {
+          syncContentFromPages(res.pages, command !== 'dropCap');
         }
         useDocumentStore.getState().refreshHistory();
         requestAnimationFrame(() => {
@@ -5451,61 +6103,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     },
 
     insertImage: async (src: string, width: number = 350, height: number = 220) => {
-      const updated = await TauriDocxService.insertImage(src, width, height);
-      setPages([...updated]);
-      const newCaret = TauriDocxService.getEngine().getCaretRect();
-      setCaret(newCaret);
-      syncContentFromPages(updated);
-      const engine = TauriDocxService.getEngine();
-      const insertedBlock = engine.document?.body?.[engine.caret.block_idx];
-      const imgBlock = (insertedBlock?.type === 'image' ? insertedBlock.data : undefined) || engine.getImage();
-      let pageIdx = newCaret.page_index || 0;
-      let imgItem = updated[pageIdx]?.items.find(
-        (it): it is ({ type: 'Image' } & ImageItem) => it.type === 'Image' && it.id === imgBlock?.id
-      );
-      if (!imgItem && imgBlock?.id) {
-        for (let pi = 0; pi < updated.length; pi++) {
-          const match = updated[pi]?.items.find(
-            (it): it is ({ type: 'Image' } & ImageItem) => it.type === 'Image' && it.id === imgBlock.id
-          );
-          if (match) {
-            imgItem = match;
-            pageIdx = pi;
-            break;
-          }
-        }
-      }
-      if (!imgItem) {
-        for (let pi = updated.length - 1; pi >= 0; pi--) {
-          const imgs = updated[pi]?.items.filter((it): it is ({ type: 'Image' } & ImageItem) => it.type === 'Image') || [];
-          if (imgs.length > 0) {
-            imgItem = imgs[imgs.length - 1];
-            pageIdx = pi;
-            break;
-          }
-        }
-      }
-      setImageOverlay({
-        id: imgBlock?.id || imgItem?.id || `img-${Date.now()}`,
-        pageIndex: pageIdx,
-        top: imgItem?.y ?? newCaret.y,
-        left: imgItem?.x ?? newCaret.x,
-        width: imgItem?.width ?? width,
-        height: imgItem?.height ?? height,
-        src,
-      });
-      useDocumentStore.getState().setIsPictureActive(true);
-      useDocumentStore.getState().setActiveTab('picture_format');
-      useDocumentStore.getState().setActivePictureSrc(src);
-      useDocumentStore.getState().setPictureDimensions({ width: imgItem?.width ?? width, height: imgItem?.height ?? height });
-      setIsCaretVisible(true);
-      requestAnimationFrame(() => {
-        updated.forEach((p, idx) => {
-          const c = canvasRefs.current[idx];
-          if (c) renderPageCanvas(p, c);
-        });
-      });
-      useDocumentStore.getState().refreshHistory();
+      await performInsertImage(src, width, height);
     },
 
     getSelectedText: () => TauriDocxService.getEngine().getSelectedText(),
@@ -5949,11 +6547,15 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       setPages([...updated]);
       setCaret(TauriDocxService.getEngine().getCaretRect());
       syncContentFromPages(updated);
+      if (!isSecondarySplit) {
+        useDocumentStore.getState().syncCommentsFromEngine();
+      }
       setIsCaretVisible(true);
       for (const p of updated) {
         if (p.comments && p.comments.length > 0) {
           const latest = p.comments[p.comments.length - 1];
           setOpenCommentId(latest.id);
+          setActiveCommentId(latest.id);
           break;
         }
       }
@@ -6653,6 +7255,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       const pageList = customEvent?.detail?.pages || (await TauriDocxService.getPages(splitTabId));
       setPages([...pageList]);
       syncContentFromPages(pageList, true);
+      useDocumentStore.getState().syncCommentsFromEngine(splitTabId);
       const activeCaret = await TauriDocxService.getCaret(splitTabId);
       setCaret(activeCaret);
       syncTableState();
@@ -6694,85 +7297,85 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     return () => window.removeEventListener('native-docx-caret-jump', handleCaretJump);
   }, [syncFormatting]);
 
-  // Watch for Theme changes
-  useEffect(() => {
-    if (metadata.theme) {
-      TauriDocxService.setTheme(metadata.theme).then((updated) => {
-        setPages([...updated]);
-        syncContentFromPages(updated);
-        requestAnimationFrame(() => {
-          updated.forEach((p, idx) => {
-            const c = canvasRefs.current[idx];
-            if (c) renderPageCanvas(p, c);
-          });
-        });
-      });
-    }
-  }, [metadata.theme, syncContentFromPages, renderPageCanvas]);
+  // Watch for Theme, Style Set, Color Palette, Font Pairing, and Paragraph Spacing changes
+  // Only apply document-wide rewrites when the active tab's design property actually changes,
+  // avoiding unintended font/spacing overwrites on mount, tab switch, or canvas callback updates.
+  const prevDesignRef = useRef<{
+    docId?: string;
+    theme?: string;
+    styleSet?: string;
+    colorPalette?: string;
+    fontPairing?: string;
+    paragraphSpacing?: string;
+  }>({
+    docId: metadata.id,
+    theme: metadata.theme,
+    styleSet: metadata.styleSet,
+    colorPalette: metadata.colorPalette,
+    fontPairing: metadata.fontPairing,
+    paragraphSpacing: metadata.paragraphSpacing,
+  });
 
-  // Watch for Style Set changes
-  useEffect(() => {
-    if (metadata.styleSet) {
-      TauriDocxService.setStyleSet(metadata.styleSet).then((updated) => {
-        setPages([...updated]);
-        syncContentFromPages(updated);
-        requestAnimationFrame(() => {
-          updated.forEach((p, idx) => {
-            const c = canvasRefs.current[idx];
-            if (c) renderPageCanvas(p, c);
-          });
-        });
+  const paintUpdatedPages = (updated: PageDisplayList[]) => {
+    setPages([...updated]);
+    syncContentFromPagesRef.current(updated);
+    requestAnimationFrame(() => {
+      updated.forEach((p, idx) => {
+        const c = canvasRefs.current[idx];
+        if (c) renderPageCanvasRef.current(p, c);
       });
-    }
-  }, [metadata.styleSet, syncContentFromPages, renderPageCanvas]);
+    });
+  };
 
-  // Watch for Color Palette changes
   useEffect(() => {
-    if (metadata.colorPalette) {
-      TauriDocxService.setColorPalette(metadata.colorPalette).then((updated) => {
-        setPages([...updated]);
-        syncContentFromPages(updated);
-        requestAnimationFrame(() => {
-          updated.forEach((p, idx) => {
-            const c = canvasRefs.current[idx];
-            if (c) renderPageCanvas(p, c);
-          });
-        });
-      });
+    if (prevDesignRef.current.docId !== metadata.id) {
+      prevDesignRef.current = {
+        docId: metadata.id,
+        theme: metadata.theme,
+        styleSet: metadata.styleSet,
+        colorPalette: metadata.colorPalette,
+        fontPairing: metadata.fontPairing,
+        paragraphSpacing: metadata.paragraphSpacing,
+      };
+      return;
     }
-  }, [metadata.colorPalette, syncContentFromPages, renderPageCanvas]);
+    if (metadata.theme && prevDesignRef.current.theme !== metadata.theme) {
+      prevDesignRef.current.theme = metadata.theme;
+      TauriDocxService.setTheme(metadata.theme).then(paintUpdatedPages);
+    }
+  }, [metadata.id, metadata.theme]);
 
-  // Watch for Font Pairing changes
   useEffect(() => {
-    if (metadata.fontPairing) {
-      TauriDocxService.setFontPairing(metadata.fontPairing).then((updated) => {
-        setPages([...updated]);
-        syncContentFromPages(updated);
-        requestAnimationFrame(() => {
-          updated.forEach((p, idx) => {
-            const c = canvasRefs.current[idx];
-            if (c) renderPageCanvas(p, c);
-          });
-        });
-      });
+    if (prevDesignRef.current.docId !== metadata.id) return;
+    if (metadata.styleSet && prevDesignRef.current.styleSet !== metadata.styleSet) {
+      prevDesignRef.current.styleSet = metadata.styleSet;
+      TauriDocxService.setStyleSet(metadata.styleSet).then(paintUpdatedPages);
     }
-  }, [metadata.fontPairing, syncContentFromPages, renderPageCanvas]);
+  }, [metadata.id, metadata.styleSet]);
 
-  // Watch for Document Paragraph Spacing changes
   useEffect(() => {
-    if (metadata.paragraphSpacing) {
-      TauriDocxService.setDocParagraphSpacing(metadata.paragraphSpacing).then((updated) => {
-        setPages([...updated]);
-        syncContentFromPages(updated);
-        requestAnimationFrame(() => {
-          updated.forEach((p, idx) => {
-            const c = canvasRefs.current[idx];
-            if (c) renderPageCanvas(p, c);
-          });
-        });
-      });
+    if (prevDesignRef.current.docId !== metadata.id) return;
+    if (metadata.colorPalette && prevDesignRef.current.colorPalette !== metadata.colorPalette) {
+      prevDesignRef.current.colorPalette = metadata.colorPalette;
+      TauriDocxService.setColorPalette(metadata.colorPalette).then(paintUpdatedPages);
     }
-  }, [metadata.paragraphSpacing, syncContentFromPages, renderPageCanvas]);
+  }, [metadata.id, metadata.colorPalette]);
+
+  useEffect(() => {
+    if (prevDesignRef.current.docId !== metadata.id) return;
+    if (metadata.fontPairing && prevDesignRef.current.fontPairing !== metadata.fontPairing) {
+      prevDesignRef.current.fontPairing = metadata.fontPairing;
+      TauriDocxService.setFontPairing(metadata.fontPairing).then(paintUpdatedPages);
+    }
+  }, [metadata.id, metadata.fontPairing]);
+
+  useEffect(() => {
+    if (prevDesignRef.current.docId !== metadata.id) return;
+    if (metadata.paragraphSpacing && prevDesignRef.current.paragraphSpacing !== metadata.paragraphSpacing) {
+      prevDesignRef.current.paragraphSpacing = metadata.paragraphSpacing;
+      TauriDocxService.setDocParagraphSpacing(metadata.paragraphSpacing).then(paintUpdatedPages);
+    }
+  }, [metadata.id, metadata.paragraphSpacing]);
 
   // Watch for Page Color changes
   useEffect(() => {
@@ -6782,12 +7385,12 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
         requestAnimationFrame(() => {
           updated.forEach((p, idx) => {
             const c = canvasRefs.current[idx];
-            if (c) renderPageCanvas(p, c);
+            if (c) renderPageCanvasRef.current(p, c);
           });
         });
       });
     }
-  }, [metadata.pageColor, renderPageCanvas]);
+  }, [metadata.pageColor]);
 
   // Watch for Header & Footer changes
   useEffect(() => {
@@ -6801,7 +7404,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     requestAnimationFrame(() => {
       updated.forEach((p, idx) => {
         const c = canvasRefs.current[idx];
-        if (c) renderPageCanvas(p, c);
+        if (c) renderPageCanvasRef.current(p, c);
       });
     });
   }, [
@@ -6809,7 +7412,6 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     metadata.footerText,
     metadata.showHeader,
     metadata.showFooter,
-    renderPageCanvas,
   ]);
 
   // Watch for Page Number changes
@@ -6822,10 +7424,10 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     requestAnimationFrame(() => {
       updated.forEach((p, idx) => {
         const c = canvasRefs.current[idx];
-        if (c) renderPageCanvas(p, c);
+        if (c) renderPageCanvasRef.current(p, c);
       });
     });
-  }, [metadata.pageNumberFormat, metadata.pageNumberPosition, renderPageCanvas]);
+  }, [metadata.pageNumberFormat, metadata.pageNumberPosition]);
 
   // Read Mode View Layout
   if (isReadMode || viewMode === 'read') {
@@ -6939,6 +7541,13 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
         paddingLeft: pageMovement === 'side-to-side' ? 'max(48px, calc(50% - 440px))' : undefined,
         paddingRight: pageMovement === 'side-to-side' ? 'max(48px, calc(50% - 440px))' : undefined,
       }}
+      onContextMenu={(e) => {
+        const el = e.target as HTMLElement | null;
+        if (el?.closest('[data-page-index]') || el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA') {
+          return;
+        }
+        openWorkspaceMenu(e);
+      }}
       onClick={(e) => {
         // If clicking on the canvas background outside page sheets
         if (e.target === e.currentTarget) {
@@ -6954,6 +7563,9 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
         inputRef.current?.focus();
       }}
     >
+      {/* Focus & Typewriter Mode Sticky HUD Pill */}
+      {!isSecondarySplit && !isReadMode && <FocusModeCanvasPill />}
+
       {/* Immersive Learning Tools Header Bar */}
       {isImmersiveLearningActive && (
         <div className="w-full bg-titlebar-bg text-titlebar-text border-b border-titlebar-border px-4 py-2 flex flex-wrap items-center justify-between text-xs shrink-0 mb-4 shadow-md z-30 no-print">
@@ -7163,6 +7775,14 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
           style={{
             width: isMultiPageLayout ? `${pageWidth * 2 + 64}px` : undefined,
             maxWidth: isMultiPageLayout ? `${pageWidth * 2 + 64}px` : undefined,
+            paddingTop:
+              isFocusDimEnabled && focusTypewriterCentering && pageMovement !== 'side-to-side'
+                ? '30vh'
+                : undefined,
+            paddingBottom:
+              isFocusDimEnabled && focusTypewriterCentering && pageMovement !== 'side-to-side'
+                ? '42vh'
+                : undefined,
           }}
           onClick={(e) => {
             if (e.target === e.currentTarget) {
@@ -7186,6 +7806,8 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
               pageSheetRefs.current[idx] = el;
             }}
             className={`relative shadow-[0_4px_20px_rgba(0,0,0,0.15)] bg-canvas-paper ${
+              dropTargetPageIdx === page.page_index ? 'ring-2 ring-[#185ABD] ring-offset-2' : ''
+            } ${
               pendingShapeToDraw
                 ? '!cursor-crosshair'
                 : colDragRef.current || isOverColBorder
@@ -7209,6 +7831,109 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
             onClick={(e) => handlePageClick(e, page.page_index)}
             onDoubleClick={(e) => handlePageDoubleClick(e, page.page_index)}
             onContextMenu={(e) => handleContextMenu(e, page.page_index)}
+            onDragOver={async (e) => {
+              if (e.dataTransfer?.types?.includes('application/x-signet-curly-tag')) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.dataTransfer.dropEffect = 'copy';
+                return;
+              }
+              if (isExternalFileDrag(e.dataTransfer)) {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+                setDropTargetPageIdx(page.page_index);
+                const hasImgItem = Array.from(e.dataTransfer?.items || []).some(
+                  (it) => it.kind === 'file' && it.type.toLowerCase().startsWith('image/')
+                );
+                if (hasImgItem) {
+                  const sheetEl = pageSheetRefs.current[page.page_index];
+                  if (sheetEl) {
+                    const rect = sheetEl.getBoundingClientRect();
+                    const localX = (e.clientX - rect.left) / zoomFactor;
+                    const localY = (e.clientY - rect.top) / zoomFactor;
+                    try {
+                      const hitCaret = await TauriDocxService.hitTest(page.page_index, localX, localY);
+                      setCaret(hitCaret);
+                      setIsCaretVisible(true);
+                    } catch {}
+                  }
+                }
+              }
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                setDropTargetPageIdx((cur) => (cur === page.page_index ? null : cur));
+              }
+            }}
+            onDrop={async (e) => {
+              setDropTargetPageIdx(null);
+              const tagToken = e.dataTransfer?.getData('application/x-signet-curly-tag');
+              if (tagToken) {
+                e.preventDefault();
+                e.stopPropagation();
+                window.dispatchEvent(new CustomEvent('signet:file-drop-handled'));
+                const sheetEl = pageSheetRefs.current[page.page_index];
+                if (sheetEl) {
+                  const rect = sheetEl.getBoundingClientRect();
+                  const localX = (e.clientX - rect.left) / zoomFactor;
+                  const localY = (e.clientY - rect.top) / zoomFactor;
+                  try {
+                    const hitCaret = await TauriDocxService.hitTest(page.page_index, localX, localY);
+                    setCaret(hitCaret);
+                  } catch {}
+                }
+                const res = await TauriDocxService.insertText(tagToken, splitTabId);
+                setCaret(res.caret);
+                syncTableState();
+                setPages(res.pages);
+                syncContentFromPages(res.pages, true);
+                useDocumentStore.getState().setHasUnsavedChanges(true);
+                useDocumentStore.getState().refreshHistory();
+                useCurlyTemplatesStore.getState().syncTagsFromContent(TauriDocxService.getEngine(splitTabId).toHtml());
+                setIsCaretVisible(true);
+                inputRef.current?.focus();
+                requestAnimationFrame(() => {
+                  res.pages.forEach((p, pageIdx) => {
+                    const c = canvasRefs.current[pageIdx];
+                    if (c) renderPageCanvas(p, c);
+                  });
+                });
+                return;
+              }
+
+              const droppedFiles = Array.from(e.dataTransfer?.files || []);
+              const imageFiles = droppedFiles.filter((f) => classifyDroppedFile(f) === 'image');
+              if (imageFiles.length === 0) {
+                // Let document files (.docx, .md, .txt, .html) bubble up to the global importer
+                return;
+              }
+
+              e.preventDefault();
+              e.stopPropagation();
+              window.dispatchEvent(new CustomEvent('signet:file-drop-handled'));
+
+              const sheetEl = pageSheetRefs.current[page.page_index];
+              if (sheetEl) {
+                const rect = sheetEl.getBoundingClientRect();
+                const localX = (e.clientX - rect.left) / zoomFactor;
+                const localY = (e.clientY - rect.top) / zoomFactor;
+                try {
+                  const hitCaret = await TauriDocxService.hitTest(page.page_index, localX, localY);
+                  setCaret(hitCaret);
+                } catch {}
+              }
+
+              for (const imgFile of imageFiles) {
+                try {
+                  if (imgFile.size === 0) continue;
+                  const { src, width, height } = await readImageFileWithFittedSize(imgFile);
+                  await performInsertImage(src, width, height);
+                } catch (err) {
+                  console.warn('Dropped image insertion failed:', err);
+                }
+              }
+              inputRef.current?.focus();
+            }}
           >
                 {/* Native Hardware-Accelerated 2D Canvas */}
                 <canvas
@@ -7374,6 +8099,36 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
                   </div>
                 ))}
 
+                {/* Document Comment Anchor Yellow Highlight Spans */}
+                {page.items
+                  .filter((it): it is ({ type: 'Text' } & TextItem) => it.type === 'Text' && Boolean(it.comment_id))
+                  .map((it, anchorIdx) => {
+                    const cMeta = TauriDocxService.getEngine(splitTabId).document.comments?.[it.comment_id!];
+                    const isResolved = Boolean(cMeta?.resolved);
+                    const isFocused = activeCommentId === it.comment_id || openCommentId === it.comment_id;
+                    return (
+                      <span
+                        key={`comment-anchor-span-${it.comment_id}-${anchorIdx}`}
+                        data-comment-anchor-id={it.comment_id}
+                        data-testid={`comment-anchor-span-${it.comment_id}`}
+                        data-resolved={isResolved ? 'true' : 'false'}
+                        className={`doc-comment-anchor-span absolute pointer-events-none rounded-[2px] border-b-2 transition-colors no-print ${
+                          isResolved
+                            ? 'bg-yellow-200/35 border-amber-400/50 z-15'
+                            : isFocused
+                            ? 'bg-yellow-300/60 border-amber-600 ring-1 ring-amber-400/70 z-20'
+                            : 'bg-yellow-300/40 border-amber-500/80 z-15'
+                        }`}
+                        style={{
+                          left: `${it.x - 1}px`,
+                          top: `${it.y - it.font_size_px * 0.85}px`,
+                          width: `${it.width_px + 2}px`,
+                          height: `${it.font_size_px * 1.15}px`,
+                        }}
+                      />
+                    );
+                  })}
+
                 {/* Search Match Overlay Spans (DOM representation for all matches on canvas) */}
                 {findMatches && findMatches.length > 0 && findMatches
                   .filter((m) => m.pageIndex === page.page_index)
@@ -7430,6 +8185,69 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
                     }}
                   />
                 )}
+
+                {/* Live Bangla Phonetic Candidate Bar */}
+                {isBanglaPluginActive &&
+                  caret.page_index === page.page_index &&
+                  banglaShowPreview &&
+                  banglaPhoneticBuffer &&
+                  banglaPhoneticCandidates.length > 0 && (
+                    <div
+                      data-testid="bangla-phonetic-bar"
+                      onMouseDown={(ev) => {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                      }}
+                      className="absolute z-40 no-print bg-surface-primary border border-emerald-500/40 rounded-lg shadow-xl px-2 py-1 flex items-center gap-1.5 text-xs"
+                      style={{
+                        left: `${Math.max(16, Math.min(page.width_px - 220, caret.x))}px`,
+                        top: `${Math.min(page.height_px - 42, caret.y + caret.height + 6)}px`,
+                      }}
+                    >
+                      <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
+                        {banglaPhoneticBuffer}
+                      </span>
+                      {banglaPhoneticCandidates.slice(0, 3).map((cand, cIdx) => {
+                        const isSelectedCand = banglaLastConverted ? cand === banglaLastConverted : cIdx === 0;
+                        return (
+                          <button
+                            key={`${cand}-${cIdx}`}
+                            type="button"
+                            data-testid={`bangla-phonetic-candidate-${cIdx}`}
+                            title={`Choose spelling "${cand}" (Alt+${cIdx + 1})`}
+                            onClick={async () => {
+                              const updated = await applyPhoneticCandidateChoice(cand, splitTabId);
+                              if (updated) {
+                                setCaret(updated.caret);
+                                syncTableState();
+                                setPages([...updated.pages]);
+                                syncContentFromPages(updated.pages, true);
+                                const cCanvas = canvasRefs.current[updated.caret.page_index];
+                                if (cCanvas && updated.pages[updated.caret.page_index]) {
+                                  (renderPageCanvasRef.current || renderPageCanvas)(
+                                    updated.pages[updated.caret.page_index],
+                                    cCanvas
+                                  );
+                                }
+                              }
+                              inputRef.current?.focus();
+                            }}
+                            className={`px-2 py-0.5 rounded transition cursor-pointer flex items-center gap-1 ${
+                              isSelectedCand
+                                ? 'bg-emerald-600 text-white font-semibold'
+                                : 'hover:bg-surface-hover text-surface-text'
+                            }`}
+                            style={{ fontFamily: `"${banglaActiveFont}", "Noto Sans Bengali", sans-serif` }}
+                          >
+                            <span className={`text-[9px] font-mono ${isSelectedCand ? 'text-emerald-100' : 'text-surface-text-muted'}`}>
+                              {cIdx + 1}
+                            </span>
+                            <span>{cand}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
 
                 {/* Hybrid HTML DOM Illustrations (SmartArt, Chart, Drawing) */}
                 {page.items
@@ -7891,6 +8709,69 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
             autoRun: true,
           });
         }}
+      />
+      <DesktopContextMenu
+        isOpen={workspaceMenu.isOpen}
+        x={workspaceMenu.x}
+        y={workspaceMenu.y}
+        onClose={closeWorkspaceMenu}
+        testId="canvas-workspace-context-menu"
+        ariaLabel="Canvas Workspace Context Menu"
+        items={(() => {
+          const store = useDocumentStore.getState();
+          const curZoom = store.metadata.zoom || 100;
+          return [
+            { type: 'header', label: 'Workspace & View' },
+            {
+              type: 'item',
+              id: 'ws-zoom-100',
+              label: 'Zoom to 100%',
+              checked: curZoom === 100,
+              onSelect: () => store.setZoom(100),
+            },
+            {
+              type: 'item',
+              id: 'ws-zoom-in',
+              label: 'Zoom In (+10%)',
+              onSelect: () => store.setZoom(Math.min(200, curZoom + 10)),
+            },
+            {
+              type: 'item',
+              id: 'ws-zoom-out',
+              label: 'Zoom Out (-10%)',
+              onSelect: () => store.setZoom(Math.max(50, curZoom - 10)),
+            },
+            { type: 'divider' },
+            {
+              type: 'item',
+              id: 'ws-dark-canvas',
+              label: 'Dark Canvas Page',
+              checked: store.isDarkCanvas,
+              onSelect: () => store.toggleDarkCanvas(),
+            },
+            {
+              type: 'item',
+              id: 'ws-ruler',
+              label: 'Show Ruler',
+              checked: store.isRulerVisible,
+              onSelect: () => store.toggleRuler(),
+            },
+            {
+              type: 'item',
+              id: 'ws-gridlines',
+              label: 'Show Gridlines',
+              checked: store.isGridlinesVisible,
+              onSelect: () => store.toggleGridlines(),
+            },
+            { type: 'divider' },
+            {
+              type: 'item',
+              id: 'ws-page-setup',
+              label: 'Page Setup...',
+              onSelect: () => store.setPageSetupDialogOpen(true),
+            },
+          ];
+        })()}
       />
     </div>
   );

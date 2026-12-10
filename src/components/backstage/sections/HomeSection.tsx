@@ -1,16 +1,21 @@
 import React, { useMemo } from 'react';
 import {
-  FileText,
   FolderOpen,
   ArrowRight,
   Clock,
   Trash2,
   Sparkles,
 } from 'lucide-react';
+import { DocxFileIcon } from '../../icons/DocxFileIcon';
 import { DOCUMENT_TEMPLATES } from '../../../lib/templates';
 import { useDocumentStore } from '../../../store/documentStore';
 import { BackstageSection } from '../../../types/document';
 import { renderPaperPreview } from './NewSection';
+import {
+  DesktopContextMenu,
+  DesktopContextMenuItem,
+  useDesktopContextMenu,
+} from '../../shared/DesktopContextMenu';
 
 interface HomeSectionProps {
   onOpenFileClick: () => void;
@@ -25,6 +30,11 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
 }) => {
   const { recentDocuments, loadTemplate, loadDocument, deleteRecentDocument, content } =
     useDocumentStore();
+  const { menuState: homeMenu, openMenu: openHomeMenu, closeMenu: closeHomeMenu } =
+    useDesktopContextMenu<
+      | { kind: 'template'; id: string; name: string }
+      | { kind: 'recent'; doc: (typeof recentDocuments)[number] }
+    >();
 
   const greeting = useMemo(() => {
     const hour = new Date().getHours();
@@ -43,17 +53,11 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
       {/* 1. Header Greeting & Quick Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-border">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-bold text-surface-text tracking-tight">
-              {greeting}
-            </h1>
-            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold text-brand-primary bg-brand-primary/10 border border-brand-primary/20 px-2.5 py-0.5 rounded-full">
-              <Sparkles className="w-3 h-3 text-amber-500" />
-              Word 365
-            </span>
-          </div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-surface-text tracking-tight">
+            {greeting}
+          </h1>
           <p className="text-xs text-surface-text-muted mt-1">
-            Create a clean new document or resume your recent work offline.
+            Start a new document or pick up where you left off.
           </p>
         </div>
 
@@ -61,7 +65,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
           <button
             onClick={onOpenFileClick}
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-surface-text bg-backstage-card-bg border border-backstage-border rounded-md hover:bg-surface-hover shadow-2xs transition cursor-pointer"
-            title="Open an existing Word or text document from your device"
+            title="Open an existing document from your device"
           >
             <FolderOpen className="w-4 h-4 text-amber-500" />
             <span>Browse Files...</span>
@@ -91,6 +95,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
               <div
                 key={tmpl.id}
                 onClick={() => loadTemplate(tmpl.id)}
+                onContextMenu={(e) => openHomeMenu(e, { kind: 'template', id: tmpl.id, name: tmpl.name })}
                 className={`group relative bg-backstage-card-bg border rounded-lg p-3.5 cursor-pointer transition-all flex flex-col justify-between h-52 text-left shadow-2xs hover:shadow-md ${
                   isBlank
                     ? 'border-brand-primary hover:border-brand-primary-hover ring-1 ring-brand-primary/20'
@@ -155,7 +160,7 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
         {recentDocuments.length === 0 ? (
           <div className="bg-backstage-card-bg/50 border border-dashed border-backstage-border rounded-lg p-8 text-center">
             <div className="w-12 h-12 mx-auto rounded-full bg-brand-primary/10 flex items-center justify-center mb-3">
-              <FileText className="w-6 h-6 text-brand-primary" />
+              <DocxFileIcon className="w-6 h-6 shrink-0" active />
             </div>
             <h3 className="text-sm font-semibold text-surface-text mb-1">
               No recent documents yet
@@ -188,11 +193,12 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
                   loadDocument(doc.title, doc.content);
                   onCloseBackstage();
                 }}
+                onContextMenu={(e) => openHomeMenu(e, { kind: 'recent', doc })}
                 className="group p-3 sm:px-4 sm:py-3.5 hover:bg-surface-hover flex items-center justify-between transition cursor-pointer"
               >
                 <div className="flex items-center gap-3.5 min-w-0 flex-1 mr-3">
                   <div className="w-9 h-9 rounded bg-brand-primary/10 border border-brand-primary/20 flex items-center justify-center shrink-0 group-hover:bg-brand-primary/20 transition">
-                    <FileText className="w-5 h-5 text-brand-primary" />
+                    <DocxFileIcon className="w-5 h-5 shrink-0" active />
                   </div>
                   <div className="min-w-0 flex-1">
                     <h4 className="font-semibold text-xs text-surface-text group-hover:text-brand-primary transition truncate">
@@ -234,6 +240,60 @@ export const HomeSection: React.FC<HomeSectionProps> = ({
           </div>
         )}
       </section>
+      <DesktopContextMenu
+        isOpen={homeMenu.isOpen}
+        x={homeMenu.x}
+        y={homeMenu.y}
+        onClose={closeHomeMenu}
+        testId="backstage-home-context-menu"
+        ariaLabel="Document Item Context Menu"
+        items={(() => {
+          const p = homeMenu.payload;
+          if (!p) return [];
+          if (p.kind === 'template') {
+            return [
+              { type: 'header', label: p.name },
+              {
+                type: 'item',
+                id: 'home-open-template',
+                label: 'Create from Template',
+                icon: <Sparkles className="w-3.5 h-3.5" />,
+                onSelect: () => loadTemplate(p.id),
+              },
+            ];
+          }
+          const list: DesktopContextMenuItem[] = [
+            { type: 'header', label: p.doc.title },
+            {
+              type: 'item',
+              id: 'home-open-recent',
+              label: 'Open Document',
+              icon: <DocxFileIcon className="w-3.5 h-3.5 shrink-0" active />,
+              onSelect: () => {
+                if (!p.doc.content || !p.doc.content.trim()) {
+                  useDocumentStore.getState().showMessageBox({
+                    title: 'File Not Found',
+                    message: `Cannot open "${p.doc.title}". The file is not present on this device or has been moved, renamed, or deleted.`,
+                    type: 'error',
+                  });
+                  return;
+                }
+                loadDocument(p.doc.title, p.doc.content);
+                onCloseBackstage();
+              },
+            },
+            {
+              type: 'item',
+              id: 'home-remove-recent',
+              label: 'Remove from Recent',
+              danger: true,
+              icon: <Trash2 className="w-3.5 h-3.5" />,
+              onSelect: () => deleteRecentDocument(p.doc.id),
+            },
+          ];
+          return list;
+        })()}
+      />
     </div>
   );
 };

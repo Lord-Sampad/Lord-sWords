@@ -9,8 +9,12 @@ import {
   Sparkles,
   Info,
   FolderOpen,
+  Braces,
+  Tag,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { usePluginStore } from '../../../store/pluginStore';
+import { useCurlyTemplatesStore } from '../../../store/curlyTemplatesStore';
 import { TauriDocxService } from '../../../services/tauriDocxService';
 import {
   exportToDocx,
@@ -22,6 +26,7 @@ import {
   exportToMarkdown,
 } from '../../../lib/exportEngine';
 import { printDocument } from '../../../services/printService';
+import { DocxFileIcon } from '../../icons/DocxFileIcon';
 
 export type SaveAsFormat = 'docx' | 'pdf' | 'odt' | 'rtf' | 'txt' | 'html' | 'md';
 
@@ -50,13 +55,13 @@ interface FormatInfo {
 const FORMAT_LIST: FormatInfo[] = [
   {
     id: 'docx',
-    name: 'Word Document',
+    name: 'Signet Word Document',
     ext: '.docx',
     category: 'document',
     badge: 'DOCX',
     badgeBg: 'bg-blue-500/10 dark:bg-blue-500/20',
     badgeText: 'text-blue-600 dark:text-blue-400',
-    desc: 'Standard OpenXML file format compatible with Microsoft Word 2016-365, Google Docs, and LibreOffice.',
+    desc: 'Standard OpenXML document format (.docx) with portable layout and styling.',
     compatibility: 'Full formatting, typography, images, headers, and tables supported.',
   },
   {
@@ -152,7 +157,48 @@ export const SaveAsSection: React.FC<SaveAsSectionProps> = ({
   const [isExporting, setIsExporting] = useState(false);
   const [pdfProgress, setPdfProgress] = useState<{ current: number; total: number } | null>(null);
 
+  const isCurlyActive = usePluginStore((s) => s.isPluginActive('curly-templates'));
+  const curlyRuntime = usePluginStore((s) => s.getCurlyRuntime());
+  const curlyTagDefs = useCurlyTemplatesStore((s) => s.tagDefs);
+  const curlyDetectedTags = useCurlyTemplatesStore((s) => s.detectedTags);
+  const curlyFillValues = useCurlyTemplatesStore((s) => s.fillValues);
+  const curlyDatasetRows = useCurlyTemplatesStore((s) => s.datasetRows);
+  const curlyActiveRecordIdx = useCurlyTemplatesStore((s) => s.activeRecordIndex);
+
   const totalPages = TauriDocxService.getEngine().pages?.length || 1;
+  const rawEngineHtml = TauriDocxService.getEngine().toHtml() || content;
+  const activeCurlyValues =
+    curlyDatasetRows.length > 0
+      ? curlyDatasetRows[curlyActiveRecordIdx] || curlyFillValues
+      : curlyFillValues;
+
+  const curlyAvailableTags = React.useMemo(() => {
+    if (!isCurlyActive) return [];
+    const set = new Set<string>(['Title', 'Date', 'Index']);
+    const extracted = curlyRuntime ? curlyRuntime.extractCurlyTags(rawEngineHtml) : [];
+    for (const t of extracted) set.add(t);
+    for (const t of curlyDetectedTags) set.add(t);
+    for (const d of curlyTagDefs) set.add(d.name);
+    for (const r of curlyDatasetRows) {
+      for (const k of Object.keys(r)) set.add(k);
+    }
+    return Array.from(set);
+  }, [isCurlyActive, curlyRuntime, rawEngineHtml, curlyDetectedTags, curlyTagDefs, curlyDatasetRows]);
+
+  const [fillCurlyOnExport, setFillCurlyOnExport] = useState(true);
+  const fileNameHasCurlyTags = /\{\{[^}]+\}\}/.test(fileName || '');
+  const resolvedExportName = React.useMemo(() => {
+    const raw = (fileName || metadata.title || 'Untitled document').trim();
+    if (!isCurlyActive || !curlyRuntime || !/\{\{[^}]+\}\}/.test(raw)) return raw;
+    const settings =
+      usePluginStore.getState().installedPlugins['curly-templates']?.settings || {};
+    return curlyRuntime.resolveFilenamePattern(raw, activeCurlyValues, {
+      spaceMode: settings.filenameSpaceMode || 'underscore',
+      documentTitle: metadata.title || 'Document',
+      fallbackName: metadata.title || 'Untitled document',
+      recordIndex: curlyActiveRecordIdx,
+    });
+  }, [fileName, metadata.title, isCurlyActive, curlyRuntime, activeCurlyValues, curlyActiveRecordIdx]);
 
   const showToast = (msg: string) => {
     if (onShowToast) {
@@ -165,10 +211,16 @@ export const SaveAsSection: React.FC<SaveAsSectionProps> = ({
   const handleExecuteSave = async (overrideFormat?: SaveAsFormat) => {
     if (isExporting) return;
     const targetFormat = overrideFormat || activeFormat;
-    const targetName = (fileName || metadata.title || 'Untitled document').trim();
+    const rawTargetName = (fileName || metadata.title || 'Untitled document').trim();
+    const targetName =
+      isCurlyActive && curlyRuntime && /\{\{[^}]+\}\}/.test(rawTargetName)
+        ? resolvedExportName
+        : rawTargetName;
 
-    // Update document title if customized
-    setTitle(targetName);
+    // Preserve source template title when saving with dynamic {{tag}} filename
+    if (!/\{\{[^}]+\}\}/.test(rawTargetName)) {
+      setTitle(targetName);
+    }
 
     setIsExporting(true);
     if (targetFormat === 'pdf') {
@@ -176,7 +228,16 @@ export const SaveAsSection: React.FC<SaveAsSectionProps> = ({
     }
 
     try {
-      const docHtml = TauriDocxService.getEngine().toHtml() || content;
+      const rawHtml = TauriDocxService.getEngine().toHtml() || content;
+      const shouldFillContent = isCurlyActive && curlyRuntime && fillCurlyOnExport;
+      const tagFormats = useCurlyTemplatesStore.getState().tagFormats;
+      const docHtml = shouldFillContent
+        ? curlyRuntime.renderCurlyTemplate(rawHtml, activeCurlyValues, {
+            isHtml: true,
+            keepMissing: false,
+            tagFormats,
+          })
+        : rawHtml;
 
       switch (targetFormat) {
         case 'docx':
@@ -186,18 +247,29 @@ export const SaveAsSection: React.FC<SaveAsSectionProps> = ({
           });
           showToast(`Saved "${targetName}.docx" successfully!`);
           break;
-        case 'pdf':
-          await exportToPdf(targetName, {
-            quality: pdfQuality,
-            pageRange: pdfPageRange,
-            customRange: pdfCustomRange,
-            currentPage: 1,
-            onProgress: (current, total) => {
-              setPdfProgress({ current, total });
-            },
-          });
+        case 'pdf': {
+          const originalTitle = metadata.title || 'Untitled document';
+          try {
+            if (shouldFillContent) {
+              TauriDocxService.loadHtml(docHtml, targetName);
+            }
+            await exportToPdf(targetName, {
+              quality: pdfQuality,
+              pageRange: pdfPageRange,
+              customRange: pdfCustomRange,
+              currentPage: 1,
+              onProgress: (current, total) => {
+                setPdfProgress({ current, total });
+              },
+            });
+          } finally {
+            if (shouldFillContent) {
+              TauriDocxService.loadHtml(rawHtml, originalTitle);
+            }
+          }
           showToast(`Exported "${targetName}.pdf" successfully!`);
           break;
+        }
         case 'odt':
           await exportToOdt(targetName, docHtml, {
             margins: metadata.margins,
@@ -209,10 +281,17 @@ export const SaveAsSection: React.FC<SaveAsSectionProps> = ({
           await exportToRtf(targetName, docHtml);
           showToast(`Saved "${targetName}.rtf" successfully!`);
           break;
-        case 'txt':
-          await exportToTxt(targetName, content);
+        case 'txt': {
+          const textOut = shouldFillContent
+            ? curlyRuntime.renderCurlyTemplate(content, activeCurlyValues, {
+                isHtml: false,
+                keepMissing: false,
+              })
+            : content;
+          await exportToTxt(targetName, textOut);
           showToast(`Saved "${targetName}.txt" successfully!`);
           break;
+        }
         case 'html':
           await exportToHtml(targetName, docHtml);
           showToast(`Saved "${targetName}.html" successfully!`);
@@ -267,6 +346,59 @@ export const SaveAsSection: React.FC<SaveAsSectionProps> = ({
               <span className="text-[11px]">Windows File Explorer</span>
             </div>
           </div>
+
+          {isCurlyActive && (
+            <div
+              data-testid="saveas-curly-export-bar"
+              className="pt-2.5 border-t border-surface-border/70 space-y-2 text-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  <Braces className="w-3.5 h-3.5" />
+                  <span>Insert {'{{tag}}'} into Exported Filename</span>
+                </span>
+                <label className="flex items-center gap-1.5 text-[11px] text-surface-text cursor-pointer">
+                  <input
+                    type="checkbox"
+                    data-testid="saveas-curly-fill-checkbox"
+                    checked={fillCurlyOnExport}
+                    onChange={(e) => setFillCurlyOnExport(e.target.checked)}
+                    className="rounded text-brand-primary cursor-pointer"
+                  />
+                  <span>Fill {'{{tags}}'} &amp; IF-ELSE content in exported file</span>
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {curlyAvailableTags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    data-testid={`saveas-curly-chip-${tag}`}
+                    onClick={() => {
+                      const trimmed = (fileName || '').trim();
+                      const sep = trimmed && !/[_\-\s]$/.test(trimmed) ? '_' : '';
+                      setFileName(`${trimmed}${sep}{{${tag}}}`);
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-300/70 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-200 font-mono text-[10.5px] cursor-pointer transition"
+                  >
+                    <Tag className="w-2.5 h-2.5" />
+                    <span>{`{{${tag}}}`}</span>
+                  </button>
+                ))}
+              </div>
+              {fileNameHasCurlyTags && (
+                <div className="px-2.5 py-1.5 rounded bg-surface-primary border border-surface-border flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-surface-text-muted">Resolved Output Name:</span>
+                  <code
+                    data-testid="saveas-curly-resolved-preview"
+                    className="font-mono font-semibold text-brand-primary break-all"
+                  >
+                    {`${resolvedExportName}${selectedFormatInfo.ext}`}
+                  </code>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Format Selection Grid */}
@@ -291,9 +423,14 @@ export const SaveAsSection: React.FC<SaveAsSectionProps> = ({
                   >
                     <div>
                       <div className="flex items-center justify-between mb-2">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${fmt.badgeBg} ${fmt.badgeText}`}>
-                          {fmt.badge}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {fmt.id === 'docx' && (
+                            <DocxFileIcon className="w-4 h-4 shrink-0" active={isSelected} />
+                          )}
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${fmt.badgeBg} ${fmt.badgeText}`}>
+                            {fmt.badge}
+                          </span>
+                        </div>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -334,9 +471,14 @@ export const SaveAsSection: React.FC<SaveAsSectionProps> = ({
                   >
                     <div>
                       <div className="flex items-center justify-between mb-2">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${fmt.badgeBg} ${fmt.badgeText}`}>
-                          {fmt.badge}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {fmt.id === 'docx' && (
+                            <DocxFileIcon className="w-4 h-4 shrink-0" active={isSelected} />
+                          )}
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${fmt.badgeBg} ${fmt.badgeText}`}>
+                            {fmt.badge}
+                          </span>
+                        </div>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();

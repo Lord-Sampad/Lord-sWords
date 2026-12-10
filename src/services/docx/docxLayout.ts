@@ -71,10 +71,10 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
     doc.section.orientation
   );
 
-  const marginLeftPx = Math.max(36, twipsToPx(doc.section.margins.left_twips));
-  const marginRightPx = Math.max(36, twipsToPx(doc.section.margins.right_twips));
-  const marginTopPx = Math.max(36, twipsToPx(doc.section.margins.top_twips));
-  const marginBottomPx = Math.max(36, twipsToPx(doc.section.margins.bottom_twips));
+  const marginLeftPx = Math.max(12, twipsToPx(doc.section.margins.left_twips));
+  const marginRightPx = Math.max(12, twipsToPx(doc.section.margins.right_twips));
+  const marginTopPx = Math.max(12, twipsToPx(doc.section.margins.top_twips));
+  const marginBottomPx = Math.max(12, twipsToPx(doc.section.margins.bottom_twips));
 
   const totalContentWidth = Math.max(200, pageWidthPx - marginLeftPx - marginRightPx);
   const totalContentHeight = Math.max(200, pageHeightPx - marginTopPx - marginBottomPx);
@@ -204,53 +204,81 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
       if (customStyle === 'circle') return '◦';
       if (customStyle === 'square') return '▪';
       if (customStyle === 'dash') return '–';
-      if (customStyle === 'arrow') return '›';
-      const bulletGlyphs = ['•', '◦', '▪', '–', '›'];
+      if (customStyle === 'arrow') return '➢';
+      const bulletGlyphs = ['•', '◦', '▪', '–', '➢'];
       return bulletGlyphs[level % bulletGlyphs.length] || '•';
-    } else {
-      const lvl = level % 5;
-      if (lvl === 0) {
-        return `${counter}.`;
-      } else if (lvl === 1) {
-        const letter = String.fromCharCode(97 + ((counter - 1) % 26));
-        return `${letter}.`;
-      } else if (lvl === 2) {
-        const romans = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii'];
-        return `${romans[counter - 1] || counter}.`;
-      } else if (lvl === 3) {
-        const letter = String.fromCharCode(65 + ((counter - 1) % 26));
-        return `${letter}.`;
-      } else {
-        const romans = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-        return `${romans[counter - 1] || counter}.`;
-      }
     }
+    const formatNum = (fmt: string, val: number) => {
+      if (fmt === 'lower-alpha') return `${String.fromCharCode(97 + ((val - 1) % 26))}.`;
+      if (fmt === 'upper-alpha') return `${String.fromCharCode(65 + ((val - 1) % 26))}.`;
+      if (fmt === 'lower-roman') {
+        const romans = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii'];
+        return `${romans[val - 1] || val}.`;
+      }
+      if (fmt === 'upper-roman') {
+        const romans = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+        return `${romans[val - 1] || val}.`;
+      }
+      return `${val}.`;
+    };
+    if (customStyle && ['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman'].includes(customStyle)) {
+      return formatNum(customStyle, counter);
+    }
+    const lvl = level % 5;
+    if (lvl === 1) return formatNum('lower-alpha', counter);
+    if (lvl === 2) return formatNum('lower-roman', counter);
+    if (lvl === 3) return formatNum('upper-alpha', counter);
+    if (lvl === 4) return formatNum('upper-roman', counter);
+    return formatNum('decimal', counter);
   }
 
   // Iterate Block Elements
   const listCounters: number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const listCountersById = new Map<string, number[]>();
   let lastListType: 'bullet' | 'number' | null = null;
   let lastListId: string | null = null;
   const seenImageIds = new Set<string>();
   let layoutImageSeq = 0;
+  let prevParaAfterPx = 0;
+  let prevParaContextual = false;
+  let prevParaKey = '';
+  const floatingZonesByPage = new Map<number, Array<{ x: number; y: number; width: number; height: number; wrap: string }>>();
 
   for (let blockIdx = 0; blockIdx < doc.body.length; blockIdx++) {
     const block = doc.body[blockIdx];
 
+    let activeParaCounterVal = 1;
     if (block.type === 'paragraph') {
       const p = block.data;
       if (p.list_type === 'number') {
         const lvl = Math.min(8, Math.max(0, p.list_level || 0));
-        const listId = p.list_id || 'default_num_list';
-        if (lastListType !== 'number' || (p.list_id && p.list_id !== lastListId)) {
-          listCounters.fill(0);
+        if (p.list_id) {
+          let counters = listCountersById.get(p.list_id);
+          if (!counters) {
+            counters = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+            listCountersById.set(p.list_id, counters);
+          }
+          if (counters[lvl] === 0 && p.list_start && p.list_start > 1) {
+            counters[lvl] = p.list_start - 1;
+          }
+          counters[lvl]++;
+          for (let k = lvl + 1; k < counters.length; k++) counters[k] = 0;
+          activeParaCounterVal = counters[lvl];
+          lastListId = p.list_id;
+          lastListType = 'number';
+        } else {
+          if (lastListType !== 'number' || lastListId !== 'default_num_list') {
+            listCounters.fill(0);
+          }
+          if (listCounters[lvl] === 0 && p.list_start && p.list_start > 1) {
+            listCounters[lvl] = p.list_start - 1;
+          }
+          listCounters[lvl]++;
+          for (let k = lvl + 1; k < listCounters.length; k++) listCounters[k] = 0;
+          activeParaCounterVal = listCounters[lvl];
+          lastListType = 'number';
+          lastListId = 'default_num_list';
         }
-        listCounters[lvl]++;
-        for (let k = lvl + 1; k < listCounters.length; k++) {
-          listCounters[k] = 0;
-        }
-        lastListType = 'number';
-        lastListId = listId;
       } else if (p.list_type === 'bullet') {
         lastListType = 'bullet';
       } else {
@@ -259,6 +287,12 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         lastListId = null;
       }
     } else {
+      if (prevParaAfterPx > 0) {
+        cursorY += prevParaAfterPx;
+        prevParaAfterPx = 0;
+      }
+      prevParaContextual = false;
+      prevParaKey = '';
       listCounters.fill(0);
       lastListType = null;
       lastListId = null;
@@ -377,35 +411,58 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
       const displayH = (img.height_px * displayW) / (img.width_px || 1);
       const wrap = img.wrapMode || 'inline';
 
-      let imgX = getColumnLeft(currentColumn);
+      const beforePx = img.spacing_before_twips !== undefined ? twipsToPx(img.spacing_before_twips) : 0;
+      const afterPx = img.spacing_after_twips !== undefined ? twipsToPx(img.spacing_after_twips) : 8;
+      if (wrap !== 'behind' && wrap !== 'in_front' && img.position?.y === undefined) {
+        cursorY += beforePx;
+        if (cursorY + displayH > marginTopPx + totalContentHeight) {
+          advanceToNextPageOrColumn();
+        }
+      }
+
+      const colLeft = getColumnLeft(currentColumn);
+      let imgX = colLeft;
       let imgY = cursorY;
 
       if (img.position) {
         if (img.position.alignH === 'left') {
-          imgX = marginLeftPx;
+          imgX = img.position.relativeH === 'page' ? 0 : colLeft;
         } else if (img.position.alignH === 'center') {
-          imgX = Math.round((pageWidthPx - displayW) / 2);
+          imgX = img.position.relativeH === 'page'
+            ? Math.round((pageWidthPx - displayW) / 2)
+            : Math.round(colLeft + (columnWidthPx - displayW) / 2);
         } else if (img.position.alignH === 'right') {
-          imgX = pageWidthPx - marginRightPx - displayW;
+          imgX = img.position.relativeH === 'page'
+            ? pageWidthPx - displayW
+            : colLeft + columnWidthPx - displayW;
         } else if (img.position.x !== undefined) {
-          imgX = img.position.x;
+          const relH = img.position.relativeH;
+          if (relH === 'margin' || relH === 'column' || relH === 'leftMargin' || relH === 'character') {
+            imgX = colLeft + img.position.x;
+          } else if (relH === 'rightMargin') {
+            imgX = pageWidthPx - marginRightPx + img.position.x;
+          } else {
+            imgX = img.position.x;
+          }
         }
 
         if (img.position.alignV === 'top') {
-          imgY = marginTopPx;
+          imgY = img.position.relativeV === 'page' ? 0 : marginTopPx;
         } else if (img.position.alignV === 'middle') {
           imgY = Math.round((pageHeightPx - displayH) / 2);
         } else if (img.position.alignV === 'bottom') {
-          imgY = pageHeightPx - marginBottomPx - displayH;
+          imgY = img.position.relativeV === 'page'
+            ? pageHeightPx - displayH
+            : pageHeightPx - marginBottomPx - displayH;
         } else if (img.position.y !== undefined) {
-          imgY = img.position.y;
-        }
-      }
-
-      if (wrap !== 'behind' && wrap !== 'in_front') {
-        if (cursorY + displayH > marginTopPx + totalContentHeight) {
-          advanceToNextPageOrColumn();
-          imgY = cursorY;
+          const relV = img.position.relativeV;
+          if (relV === 'margin' || relV === 'topMargin') {
+            imgY = marginTopPx + img.position.y;
+          } else if (relV === 'paragraph' || relV === 'line') {
+            imgY = cursorY + img.position.y;
+          } else {
+            imgY = img.position.y;
+          }
         }
       }
 
@@ -437,8 +494,12 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         vectorSvg: img.vectorSvg,
       });
 
-      if (wrap !== 'behind' && wrap !== 'in_front') {
-        cursorY = Math.max(cursorY, imgY + displayH + 16);
+      if (wrap !== 'behind' && wrap !== 'in_front' && img.position?.y === undefined) {
+        cursorY = Math.max(cursorY, imgY + displayH + afterPx);
+      } else if (wrap === 'square' || wrap === 'tight' || wrap === 'top_bottom') {
+        const zones = floatingZonesByPage.get(currentPage.page_index) || [];
+        zones.push({ x: imgX, y: imgY, width: displayW, height: displayH, wrap });
+        floatingZonesByPage.set(currentPage.page_index, zones);
       }
       continue;
     }
@@ -451,35 +512,55 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
       const displayH = ill.height_px || 240;
       const wrap = ill.wrapMode || 'inline';
 
-      let illX = getColumnLeft(currentColumn);
+      if (wrap !== 'behind' && wrap !== 'in_front' && ill.position?.y === undefined) {
+        if (cursorY + displayH > marginTopPx + totalContentHeight) {
+          advanceToNextPageOrColumn();
+        }
+      }
+
+      const colLeft = getColumnLeft(currentColumn);
+      let illX = colLeft;
       let illY = cursorY;
 
       if (ill.position) {
         if (ill.position.alignH === 'left') {
-          illX = marginLeftPx;
+          illX = ill.position.relativeH === 'page' ? 0 : colLeft;
         } else if (ill.position.alignH === 'center') {
-          illX = Math.round((pageWidthPx - displayW) / 2);
+          illX = ill.position.relativeH === 'page'
+            ? Math.round((pageWidthPx - displayW) / 2)
+            : Math.round(colLeft + (columnWidthPx - displayW) / 2);
         } else if (ill.position.alignH === 'right') {
-          illX = pageWidthPx - marginRightPx - displayW;
+          illX = ill.position.relativeH === 'page'
+            ? pageWidthPx - displayW
+            : colLeft + columnWidthPx - displayW;
         } else if (ill.position.x !== undefined) {
-          illX = ill.position.x;
+          const relH = ill.position.relativeH;
+          if (relH === 'margin' || relH === 'column' || relH === 'leftMargin' || relH === 'character') {
+            illX = colLeft + ill.position.x;
+          } else if (relH === 'rightMargin') {
+            illX = pageWidthPx - marginRightPx + ill.position.x;
+          } else {
+            illX = ill.position.x;
+          }
         }
 
         if (ill.position.alignV === 'top') {
-          illY = marginTopPx;
+          illY = ill.position.relativeV === 'page' ? 0 : marginTopPx;
         } else if (ill.position.alignV === 'middle') {
           illY = Math.round((pageHeightPx - displayH) / 2);
         } else if (ill.position.alignV === 'bottom') {
-          illY = pageHeightPx - marginBottomPx - displayH;
+          illY = ill.position.relativeV === 'page'
+            ? pageHeightPx - displayH
+            : pageHeightPx - marginBottomPx - displayH;
         } else if (ill.position.y !== undefined) {
-          illY = ill.position.y;
-        }
-      }
-
-      if (wrap !== 'behind' && wrap !== 'in_front') {
-        if (cursorY + displayH > marginTopPx + totalContentHeight) {
-          advanceToNextPageOrColumn();
-          illY = cursorY;
+          const relV = ill.position.relativeV;
+          if (relV === 'margin' || relV === 'topMargin') {
+            illY = marginTopPx + ill.position.y;
+          } else if (relV === 'paragraph' || relV === 'line') {
+            illY = cursorY + ill.position.y;
+          } else {
+            illY = ill.position.y;
+          }
         }
       }
 
@@ -502,8 +583,12 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         vectorSvg: ill.vectorSvg,
       });
 
-      if (wrap !== 'behind' && wrap !== 'in_front') {
+      if (wrap !== 'behind' && wrap !== 'in_front' && ill.position?.y === undefined) {
         cursorY = Math.max(cursorY, illY + displayH + 16);
+      } else if (wrap === 'square' || wrap === 'tight' || wrap === 'top_bottom') {
+        const zones = floatingZonesByPage.get(currentPage.page_index) || [];
+        zones.push({ x: illX, y: illY, width: displayW, height: displayH, wrap });
+        floatingZonesByPage.set(currentPage.page_index, zones);
       }
       continue;
     }
@@ -511,10 +596,9 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
     if (block.type === 'table') {
       const tbl = block.data;
       const themeColor = tbl.theme_color || '#185ABD';
-      const styleOptions = tbl.style_options || { headerRow: true, bandedRows: true };
-      const startX = getColumnLeft(currentColumn);
+      const styleOptions = tbl.style_options || { headerRow: false, bandedRows: false };
+      const colLeftBase = getColumnLeft(currentColumn);
 
-      // 1. Determine number of columns and column widths
       let numCols = 1;
       if (tbl.rows.length > 0 && tbl.rows[0].cells.length > 0) {
         numCols = tbl.rows[0].cells.reduce((sum, cell) => sum + (cell.col_span || 1), 0);
@@ -530,14 +614,25 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         tbl.rows[0].cells.some((c) => c.width_px || (c.width_twips && c.width_twips !== 2880))
       ) {
         colWidths = tbl.rows[0].cells.map((c) => c.width_px || (c.width_twips ? twipsToPx(c.width_twips) : columnWidthPx / numCols));
-        tbl.col_widths_px = [...colWidths];
       } else {
         const defaultColW = columnWidthPx / numCols;
         colWidths = Array(numCols).fill(defaultColW);
-        tbl.col_widths_px = [...colWidths];
       }
 
-      // Compute starting X position for each column
+      const rawSumW = colWidths.reduce((s, w) => s + w, 0);
+      if (rawSumW > columnWidthPx + 4 && rawSumW > 0) {
+        const scale = columnWidthPx / rawSumW;
+        colWidths = colWidths.map((w) => Math.max(24, Math.round(w * scale)));
+      }
+      tbl.col_widths_px = [...colWidths];
+      const tableTotalW = colWidths.reduce((s, w) => s + w, 0);
+      const startX =
+        tbl.alignment === 'center'
+          ? colLeftBase + Math.max(0, (columnWidthPx - tableTotalW) / 2)
+          : tbl.alignment === 'right'
+          ? colLeftBase + Math.max(0, columnWidthPx - tableTotalW)
+          : colLeftBase;
+
       const colX: number[] = [];
       let currentX = startX;
       for (let c = 0; c < numCols; c++) {
@@ -545,15 +640,30 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         currentX += colWidths[c];
       }
 
+      interface SpanRectRecord {
+        rectItem: any;
+        startRow: number;
+        endRow: number;
+        pageIndex: number;
+        yTop: number;
+      }
+      const rowHeights: number[] = [];
+      const rowPageIndices: number[] = [];
+      const rowYTops: number[] = [];
+      const pendingSpanRects: SpanRectRecord[] = [];
+
       for (let rIdx = 0; rIdx < tbl.rows.length; rIdx++) {
         const row = tbl.rows[rIdx];
 
-        // 2. First pass: Measure text wrapping for every cell in this row to determine required row height
         interface CellLayoutInfo {
           cell: TableCell;
           cIdx: number;
           cellX: number;
           cellWidth: number;
+          padTop: number;
+          padBottom: number;
+          padLeft: number;
+          padRight: number;
           lines: {
             fragments: {
               run: Run;
@@ -578,7 +688,7 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         }
 
         const rowCellInfos: (CellLayoutInfo | null)[] = [];
-        let maxRowHeight = 28; // Base minimum row height
+        let maxRowHeight = Math.max(24, row.height_px || 26);
         let gridCol = 0;
 
         for (let cIdx = 0; cIdx < row.cells.length; cIdx++) {
@@ -599,12 +709,12 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           gridCol += span;
 
           const preset = tbl.style_preset || 'plain_grid';
-          const isHeader = (styleOptions.headerRow !== false && rIdx === 0);
-          const isTotal = (Boolean(styleOptions.totalRow) && rIdx === tbl.rows.length - 1);
-          const isFirstCol = (Boolean(styleOptions.firstColumn) && cIdx === 0);
-          const isLastCol = (Boolean(styleOptions.lastColumn) && cIdx === row.cells.length - 1);
-          const isBandedRow = (Boolean(styleOptions.bandedRows) && rIdx % 2 === 1 && !isHeader && !isTotal);
-          const isBandedCol = (Boolean(styleOptions.bandedColumns) && cIdx % 2 === 1 && !isFirstCol && !isLastCol);
+          const isHeader = Boolean(row.is_header || (styleOptions.headerRow === true && rIdx === 0));
+          const isTotal = Boolean(styleOptions.totalRow && rIdx === tbl.rows.length - 1);
+          const isFirstCol = Boolean(styleOptions.firstColumn && cIdx === 0);
+          const isLastCol = Boolean(styleOptions.lastColumn && cIdx === row.cells.length - 1);
+          const isBandedRow = Boolean(styleOptions.bandedRows && rIdx % 2 === 1 && !isHeader && !isTotal);
+          const isBandedCol = Boolean(styleOptions.bandedColumns && cIdx % 2 === 1 && !isFirstCol && !isLastCol);
 
           let cellFill = cell.shading;
           if (!cellFill) {
@@ -612,7 +722,8 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
               if (preset === 'borderless') cellFill = 'transparent';
               else if (preset === 'dark_slate') cellFill = '#1E293B';
               else if (preset === 'list_table') cellFill = 'transparent';
-              else cellFill = themeColor;
+              else if (preset === 'light_grid') cellFill = `${themeColor}1A`;
+              else cellFill = preset === 'plain_grid' && !tbl.theme_color ? 'transparent' : themeColor;
             } else if (isTotal) {
               cellFill = '#F1F5F9';
             } else if (isFirstCol || isLastCol) {
@@ -639,11 +750,16 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             defaultStroke = `${themeColor}38`;
           }
 
+          const padTop = cell.padding_top_twips !== undefined ? twipsToPx(cell.padding_top_twips) : 4;
+          const padBottom = cell.padding_bottom_twips !== undefined ? twipsToPx(cell.padding_bottom_twips) : 4;
+          const padLeft = cell.padding_left_twips !== undefined ? twipsToPx(cell.padding_left_twips) : 7;
+          const padRight = cell.padding_right_twips !== undefined ? twipsToPx(cell.padding_right_twips) : 7;
+
           if (!cell.paragraphs || cell.paragraphs.length === 0) {
             cell.paragraphs = [createDefaultParagraph('')];
           }
 
-          const usableW = Math.max(20, cellWidth - 12); // 6px left and right padding
+          const usableW = Math.max(20, cellWidth - padLeft - padRight);
           const cellLines: CellLayoutInfo['lines'] = [];
 
           for (const p of cell.paragraphs) {
@@ -654,30 +770,31 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
 
             let curLineFrags: CellLayoutInfo['lines'][0]['fragments'] = [];
             let curLineWidth = 0;
-            let curLineHeight = 18;
+            let curLineHeight = 16;
 
             for (let runIdx = 0; runIdx < p.runs.length; runIdx++) {
               const r = p.runs[runIdx];
-              const isHeaderBold = (rIdx === 0 && styleOptions.headerRow !== false);
-              const isTotalBold = (rIdx === tbl.rows.length - 1 && styleOptions.totalRow);
-              const isFirstColBold = (cIdx === 0 && styleOptions.firstColumn);
-              const isLastColBold = (cIdx === row.cells.length - 1 && styleOptions.lastColumn);
+              const isHeaderBold = Boolean(row.is_header || (rIdx === 0 && styleOptions.headerRow === true));
+              const isTotalBold = Boolean(rIdx === tbl.rows.length - 1 && styleOptions.totalRow);
+              const isFirstColBold = Boolean(cIdx === 0 && styleOptions.firstColumn);
+              const isLastColBold = Boolean(cIdx === row.cells.length - 1 && styleOptions.lastColumn);
               const runBold = Boolean(r.bold || isHeaderBold || isTotalBold || isFirstColBold || isLastColBold);
 
               let runColor = r.color || '#1E293B';
-              if (isHeader && cellFill && cellFill !== 'transparent') {
-                runColor = isColorDark(cellFill) ? '#FFFFFF' : '#0F172A';
+              if (!cell.shading && isHeader && cellFill && cellFill !== 'transparent' && isColorDark(cellFill) && !r.color) {
+                runColor = '#FFFFFF';
               }
               const isSub = Boolean(r.subscript);
               const isSuper = Boolean(r.superscript);
               const scale = (isSub || isSuper) ? 0.7 : 1.0;
-              const effectiveFontPt = Math.max(6, Math.round((r.font_size_pt || 10.5) * scale));
+              const effectiveFontPt = Math.max(6, Math.round((r.font_size_pt || 10.5) * scale * 10) / 10);
               const fontPt = effectiveFontPt;
               const fontPx = ptToPx(fontPt);
-              const fragLineH = Math.max(18, Math.round(fontPx * 1.3));
+              const text = r.text || '';
+              const hasBanglaText = /[\u0980-\u09FF]/.test(text);
+              const fragLineH = Math.max(15, Math.round(fontPx * (hasBanglaText ? 1.38 : 1.24)));
               if (fragLineH > curLineHeight) curLineHeight = fragLineH;
 
-              const text = r.text || '';
               if (!text) {
                 curLineFrags.push({
                   run: r,
@@ -693,15 +810,16 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
                 continue;
               }
 
-              // Word-wrapping logic: split by whitespace while keeping delimiter
-              const tokens = text.split(/(\s+)/);
+              const tokens = text.split(/(\t|[ ]+)/);
               let runCharOffset = 0;
 
               for (const token of tokens) {
                 if (!token) continue;
-                const tokenW = measureText(token, r.font_family || 'Calibri', fontPt, runBold, Boolean(r.italic));
+                const tokenW =
+                  token === '\t'
+                    ? Math.max(8, (Math.floor(curLineWidth / 48 + 1) * 48) - curLineWidth)
+                    : measureText(token, r.font_family || 'Calibri', fontPt, runBold, Boolean(r.italic));
 
-                // If adding this word exceeds usable cell width, wrap to new line
                 if (curLineWidth > 0 && curLineWidth + tokenW > usableW) {
                   cellLines.push({
                     fragments: curLineFrags,
@@ -740,10 +858,9 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             }
           }
 
-          // Calculate height required by this cell: sum of line heights + 10px padding
           const totalTextHeight = cellLines.reduce((sum, l) => sum + l.lineHeight, 0);
-          const requiredHeight = Math.max(28, totalTextHeight + 10);
-          if (requiredHeight > maxRowHeight) {
+          const requiredHeight = Math.max(24, totalTextHeight + padTop + padBottom);
+          if ((cell.row_span || 1) <= 1 && requiredHeight > maxRowHeight) {
             maxRowHeight = requiredHeight;
           }
 
@@ -752,6 +869,10 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             cIdx,
             cellX,
             cellWidth,
+            padTop,
+            padBottom,
+            padLeft,
+            padRight,
             lines: cellLines,
             cellFill,
             defaultStroke,
@@ -763,18 +884,18 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
 
         const rowHeight = maxRowHeight;
 
-        // Advance to next page if row exceeds available vertical space
         if (cursorY + rowHeight > marginTopPx + totalContentHeight) {
           advanceToNextPageOrColumn();
         }
+        rowHeights[rIdx] = rowHeight;
+        rowPageIndices[rIdx] = currentPage.page_index;
+        rowYTops[rIdx] = cursorY;
 
-        // 3. Second pass: Emit Rect and wrapped Text items with exact rowHeight
         for (const info of rowCellInfos) {
           if (!info) continue;
-          const { cell, cIdx, cellX, cellWidth, lines, cellFill, defaultStroke, defaultWidth, defaultEdges } = info;
+          const { cell, cIdx, cellX, cellWidth, padTop, padBottom, padLeft, padRight, lines, cellFill, defaultStroke, defaultWidth, defaultEdges } = info;
 
-          // Cell Rect item
-          currentPage.items.push({
+          const rectItem: any = {
             type: 'Rect',
             x: cellX,
             y: cursorY,
@@ -786,20 +907,37 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             border_edges: cell.border_edges ?? defaultEdges,
             block_idx: blockIdx,
             table_cell: { row_idx: rIdx, col_idx: cIdx },
-          });
+          };
+          currentPage.items.push(rectItem);
 
-          // Text lines placed inside cell
-          let lineY = cursorY + 6;
+          if ((cell.row_span || 1) > 1) {
+            pendingSpanRects.push({
+              rectItem,
+              startRow: rIdx,
+              endRow: Math.min(tbl.rows.length - 1, rIdx + (cell.row_span || 1) - 1),
+              pageIndex: currentPage.page_index,
+              yTop: cursorY,
+            });
+          }
+
+          const totalTextH = lines.reduce((sum, l) => sum + l.lineHeight, 0);
+          const extraV = Math.max(0, rowHeight - padTop - padBottom - totalTextH);
+          let lineY =
+            cursorY +
+            padTop +
+            (cell.vertical_align === 'center' ? extraV / 2 : cell.vertical_align === 'bottom' ? extraV : 0);
+
           for (const line of lines) {
-            let lineStartX = cellX + 6;
+            let lineStartX = cellX + padLeft;
+            const innerCellW = Math.max(10, cellWidth - padLeft - padRight);
             if (line.alignment === 'center') {
-              lineStartX = cellX + Math.max(6, (cellWidth - line.lineWidth) / 2);
+              lineStartX = cellX + padLeft + Math.max(0, (innerCellW - line.lineWidth) / 2);
             } else if (line.alignment === 'right') {
-              lineStartX = cellX + Math.max(6, cellWidth - 6 - line.lineWidth);
+              lineStartX = cellX + padLeft + Math.max(0, innerCellW - line.lineWidth);
             }
 
             let curX = lineStartX;
-            const baselineY = lineY + Math.round(line.lineHeight * 0.72);
+            const baselineY = lineY + Math.round(line.lineHeight * 0.74);
 
             for (const frag of line.fragments) {
               const isSub = Boolean(frag.run.subscript);
@@ -847,29 +985,75 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         cursorY += rowHeight;
       }
 
+      for (const spanRec of pendingSpanRects) {
+        let totalSpanH = 0;
+        for (let rr = spanRec.startRow; rr <= spanRec.endRow; rr++) {
+          if (rowPageIndices[rr] === spanRec.pageIndex) {
+            totalSpanH += rowHeights[rr] || 0;
+          }
+        }
+        if (totalSpanH > spanRec.rectItem.height) {
+          spanRec.rectItem.height = totalSpanH;
+        }
+      }
+
       cursorY += 12;
       continue;
     }
 
     if (block.type === 'paragraph') {
       const p = block.data;
+      if (p.page_break_before && cursorY > marginTopPx + 1) {
+        prevParaAfterPx = 0;
+        advanceToNextPageOrColumn();
+      }
       const level = Math.min(8, Math.max(0, p.list_level || 0));
       let indentLeft = twipsToPx(p.indent_left_twips || 0);
       if (p.list_type && indentLeft < (24 + level * 24)) {
         indentLeft = 24 + level * 24;
       }
       const indentRight = twipsToPx(p.indent_right_twips || 0);
-      const firstLineIndent = twipsToPx(p.first_line_twips || 0);
+      const firstLineIndent = twipsToPx(p.first_line_twips || (p.list_type ? -360 : 0));
       const prevBlock = blockIdx > 0 ? doc.body[blockIdx - 1] : null;
       const nextBlock = blockIdx + 1 < doc.body.length ? doc.body[blockIdx + 1] : null;
+      const isPrevPara = Boolean(prevBlock && prevBlock.type === 'paragraph');
       const isPrevCode = prevBlock && prevBlock.type === 'paragraph' && Boolean(prevBlock.data.is_code_block);
       const isNextCode = nextBlock && nextBlock.type === 'paragraph' && Boolean(nextBlock.data.is_code_block);
 
-      const spaceBefore = twipsToPx(p.spacing_before_twips !== undefined ? p.spacing_before_twips : (isPrevCode ? 0 : 0));
-      const spaceAfter = twipsToPx(p.spacing_after_twips !== undefined ? p.spacing_after_twips : (isNextCode ? 0 : 0));
-      const lineMultiplier = Math.max(1.0, p.line_spacing_multiplier || (p.is_code_block ? 1.25 : 1.15));
+      const spaceBefore = twipsToPx(p.spacing_before_twips !== undefined ? p.spacing_before_twips : 0);
+      const spaceAfter = twipsToPx(p.spacing_after_twips !== undefined ? p.spacing_after_twips : 0);
+      const curParaKey = `${p.heading_level || 0}:${p.list_type || ''}`;
+      const contextualCollapse = Boolean(p.contextual_spacing && prevParaContextual && prevParaKey === curParaKey);
+      const effectiveGapBefore = isPrevCode
+        ? 0
+        : contextualCollapse
+        ? 0
+        : isPrevPara
+        ? Math.max(prevParaAfterPx, spaceBefore)
+        : spaceBefore;
+      cursorY += effectiveGapBefore;
 
-      cursorY += isPrevCode ? 0 : spaceBefore;
+      // Push cursor past any top_bottom floating obstacles overlapping cursorY
+      const activeZones = floatingZonesByPage.get(currentPage.page_index) || [];
+      for (const z of activeZones) {
+        if (z.wrap === 'top_bottom' && cursorY >= z.y - 2 && cursorY < z.y + z.height + 4) {
+          cursorY = z.y + z.height + 4;
+        }
+      }
+
+      const hasBanglaRuns = p.runs.some((r) => /[\u0980-\u09FF]/.test(r.text || ''));
+      const lineMultiplier = Math.max(0.5, p.line_spacing_multiplier || (p.is_code_block ? 1.25 : 1.15));
+      const WORD_SINGLE_LINE_RATIO = hasBanglaRuns ? 1.28 : 1.16;
+      const computeParagraphLineHeight = (maxFontPx: number): number => {
+        if (p.line_rule === 'exact' && p.line_spacing_twips) {
+          return Math.max(8, twipsToPx(p.line_spacing_twips));
+        }
+        const naturalHeight = maxFontPx * WORD_SINGLE_LINE_RATIO * lineMultiplier;
+        if (p.line_rule === 'atLeast' && p.line_spacing_twips) {
+          return Math.max(naturalHeight, twipsToPx(p.line_spacing_twips));
+        }
+        return naturalHeight;
+      };
 
       const hasBorderEdges = Boolean(p.border_edges && (p.border_edges.top || p.border_edges.bottom || p.border_edges.left || p.border_edges.right));
       const hasBorder = Boolean(p.border && p.border !== 'none') || hasBorderEdges || Boolean(p.is_code_block);
@@ -877,13 +1061,15 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
       const padX = isBoxed ? (p.padding_pt ? ptToPx(p.padding_pt) : (p.is_code_block ? 14 : (p.is_textbox ? 16 : 8))) : 0;
       const padY = isBoxed ? (p.padding_pt ? ptToPx(p.padding_pt) * 0.75 : (p.is_code_block ? 8 : (p.is_textbox ? 12 : 4))) : 0;
 
-      const bulletStr = p.list_type ? getBulletString(p.list_type, level, listCounters[level] || 1, p.list_style) : '';
+      const bulletStr = p.list_type
+        ? (p.list_prefix ? p.list_prefix.trim() : getBulletString(p.list_type, level, activeParaCounterVal, p.list_style))
+        : '';
 
       const hasAnyText = p.runs.some((r) => r.text.replace(/\r?\n/g, '').length > 0);
       if (!hasAnyText) {
         const primaryRun = p.runs[0] || createDefaultRun('');
         const fontSizePx = ptToPx(primaryRun.font_size_pt);
-        const lineHeight = fontSizePx * lineMultiplier;
+        const lineHeight = computeParagraphLineHeight(fontSizePx);
         const totalBoxHeight = lineHeight + padY * 2;
 
         if (cursorY + totalBoxHeight > marginTopPx + totalContentHeight) {
@@ -993,14 +1179,36 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           height_px: lineHeight,
         });
 
-        cursorY += totalBoxHeight + (isNextCode ? 0 : spaceAfter);
+        cursorY += totalBoxHeight;
+        prevParaAfterPx = isNextCode ? 0 : spaceAfter;
+        prevParaContextual = Boolean(p.contextual_spacing);
+        prevParaKey = curParaKey;
         continue;
       }
 
       const lines: LayoutLine[] = [];
       let curLineFrags: LineFragment[] = [];
       let curLineWidth = 0;
-      let curLineMaxFontSize = 14;
+      let curLineMaxFontSize = 0;
+      const fallbackFontPx = ptToPx(p.runs[0]?.font_size_pt || 11);
+      const explicitTabSpecs = p.tab_stops && p.tab_stops.length > 0
+        ? p.tab_stops.map((s) => ({ posPx: twipsToPx(s.pos_twips), align: s.align }))
+        : (p.tab_stops_twips || []).map((t) => ({ posPx: twipsToPx(t), align: 'left' as const }));
+      const implicitHangStop = firstLineIndent < 0 ? [{ posPx: indentLeft, align: 'left' as const }] : [];
+      const mergedStops = [...implicitHangStop, ...explicitTabSpecs].sort((a, b) => a.posPx - b.posPx);
+
+      const computeTabAdvance = (currentLineW: number, lineIndex: number): number => {
+        const effectiveFirstIndent = p.list_type && firstLineIndent < 0 ? 0 : firstLineIndent;
+        const lineBaseOffset = indentLeft + (lineIndex === 0 ? effectiveFirstIndent : 0);
+        const absX = lineBaseOffset + currentLineW;
+        const nextExplicit = mergedStops.find((s) => s.posPx > absX + 2);
+        if (nextExplicit !== undefined) {
+          return Math.max(8, nextExplicit.posPx - absX);
+        }
+        const defaultTabPx = 48; // Word default 0.5 inch tab stops
+        const nextDefault = Math.floor(absX / defaultTabPx + 1) * defaultTabPx;
+        return Math.max(8, nextDefault - absX);
+      };
 
       // Drop Cap metrics (ECMA-376 w:framePr Word parity)
       const hasDropCap = (p.drop_cap === 'drop' || p.drop_cap === 'margin') && !p.is_code_block && !p.list_type;
@@ -1069,7 +1277,8 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         for (let lIdx = 0; lIdx < textLines.length; lIdx++) {
           if (lIdx > 0) {
             // Explicit soft line break: flush current line
-            const lineHeight = curLineMaxFontSize * lineMultiplier;
+            const resolvedFontPx = curLineMaxFontSize > 0 ? curLineMaxFontSize : (fontSizePx || fallbackFontPx);
+            const lineHeight = computeParagraphLineHeight(resolvedFontPx);
             const isBulletLine = lines.length === 0 && Boolean(p.list_type);
             lines.push({
               fragments: curLineFrags.length > 0 ? curLineFrags : [{
@@ -1083,12 +1292,12 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
               }],
               width: curLineWidth,
               height: lineHeight,
-              ascent: curLineMaxFontSize * 0.85,
+              ascent: resolvedFontPx * 0.88,
               block_idx: blockIdx,
               align: p.alignment,
               isBullet: isBulletLine,
               bulletText: bulletStr,
-              bulletFontSizePx: curLineMaxFontSize,
+              bulletFontSizePx: resolvedFontPx,
             });
 
             curLineFrags = [];
@@ -1100,38 +1309,47 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           const lineSegment = textLines[lIdx];
           if (!lineSegment) continue;
 
-          const words = isBookmarkTag ? [lineSegment] : (p.is_code_block ? lineSegment.split(/(?<=\t| )/) : lineSegment.split(/(?<=\s)/));
+          const words = isBookmarkTag ? [lineSegment] : lineSegment.split(/(\t|[ ]+)/);
 
           for (const word of words) {
             if (!word) continue;
-            const wordWidth = measureText(
-              word,
-              runFontFamily,
-              effectiveFontSizePt,
-              run.bold,
-              run.italic
-            );
+            const wordWidth =
+              word === '\t'
+                ? computeTabAdvance(curLineWidth, lines.length)
+                : measureText(
+                    word,
+                    runFontFamily,
+                    effectiveFontSizePt,
+                    run.bold,
+                    run.italic
+                  );
 
             if (curLineWidth + wordWidth > effectiveMaxWidth && curLineFrags.length > 0) {
-              const lineHeight = curLineMaxFontSize * lineMultiplier;
+              const resolvedFontPx = curLineMaxFontSize > 0 ? curLineMaxFontSize : fallbackFontPx;
+              const lineHeight = computeParagraphLineHeight(resolvedFontPx);
               const isBulletLine = lines.length === 0 && Boolean(p.list_type);
               lines.push({
                 fragments: curLineFrags,
                 width: curLineWidth,
                 height: lineHeight,
-                ascent: curLineMaxFontSize * 0.85,
+                ascent: resolvedFontPx * 0.88,
                 block_idx: blockIdx,
                 align: p.alignment,
                 isBullet: isBulletLine,
                 bulletText: bulletStr,
-                bulletFontSizePx: curLineMaxFontSize,
+                bulletFontSizePx: resolvedFontPx,
               });
 
               curLineFrags = [];
               curLineWidth = 0;
-              curLineMaxFontSize = 14;
+              curLineMaxFontSize = 0;
               effectiveMaxWidth = computeMaxWidthForLine(lines.length);
             }
+
+            const finalWordWidth =
+              word === '\t' && curLineWidth === 0
+                ? computeTabAdvance(0, lines.length)
+                : wordWidth;
 
             curLineFrags.push({
               run,
@@ -1139,11 +1357,11 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
               block_idx: blockIdx,
               run_idx: rIdx,
               char_start: charStart,
-              width: wordWidth,
+              width: finalWordWidth,
               fontSizePx,
             });
 
-            curLineWidth += wordWidth;
+            curLineWidth += finalWordWidth;
             curLineMaxFontSize = Math.max(curLineMaxFontSize, fontSizePx);
             charStart += word.length;
           }
@@ -1151,18 +1369,19 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
       }
 
       if (curLineFrags.length > 0) {
-        const lineHeight = curLineMaxFontSize * lineMultiplier;
+        const resolvedFontPx = curLineMaxFontSize > 0 ? curLineMaxFontSize : fallbackFontPx;
+        const lineHeight = computeParagraphLineHeight(resolvedFontPx);
         const isBulletLine = lines.length === 0 && Boolean(p.list_type);
         lines.push({
           fragments: curLineFrags,
           width: curLineWidth,
           height: lineHeight,
-          ascent: curLineMaxFontSize * 0.85,
+          ascent: resolvedFontPx * 0.88,
           block_idx: blockIdx,
           align: p.alignment,
           isBullet: isBulletLine,
           bulletText: bulletStr,
-          bulletFontSizePx: curLineMaxFontSize,
+          bulletFontSizePx: resolvedFontPx,
         });
       }
 
@@ -1267,9 +1486,26 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         const line = lines[lIdx];
 
         const lineDropOffset = (isDropCapActive && p.drop_cap === 'drop' && lIdx < linesToDrop) ? dropIndentPx : 0;
-        let lineX = getColumnLeft(currentColumn) + indentLeft + padX + (lIdx === 0 ? firstLineIndent : 0) + lineDropOffset;
+        const effectiveFirstIndent = p.list_type && firstLineIndent < 0 ? 0 : firstLineIndent;
+        let lineX = getColumnLeft(currentColumn) + indentLeft + padX + (lIdx === 0 ? effectiveFirstIndent : 0) + lineDropOffset;
+        let availWidth = columnWidthPx - indentLeft - indentRight - padX * 2 - (lIdx === 0 ? effectiveFirstIndent : 0) - lineDropOffset;
 
-        const availWidth = columnWidthPx - indentLeft - indentRight - padX * 2 - (lIdx === 0 ? firstLineIndent : 0) - lineDropOffset;
+        // Square/Tight floating obstacle avoidance on this line band
+        for (const z of activeZones) {
+          if ((z.wrap === 'square' || z.wrap === 'tight') && lineCursorY + line.height > z.y && lineCursorY < z.y + z.height) {
+            const zRight = z.x + z.width + 8;
+            if (z.x <= lineX + 24 && zRight > lineX) {
+              const shift = Math.min(availWidth - 40, zRight - lineX);
+              if (shift > 0) {
+                lineX += shift;
+                availWidth -= shift;
+              }
+            } else if (z.x < lineX + availWidth && z.x > lineX + 40) {
+              availWidth = Math.max(40, z.x - 8 - lineX);
+            }
+          }
+        }
+
         if (line.align === 'center') {
           lineX += Math.max(0, (availWidth - line.width) / 2);
         } else if (line.align === 'right') {
@@ -1277,12 +1513,16 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
         }
 
         if (line.isBullet) {
-          const bulletW = measureText(line.bulletText || bulletStr, 'Calibri', 11, false, false);
+          const bulletTextVal = line.bulletText || bulletStr;
+          const bulletW = measureText(bulletTextVal, 'Calibri', 11, false, false);
+          const bulletX = firstLineIndent < 0
+            ? Math.max(getColumnLeft(currentColumn), getColumnLeft(currentColumn) + indentLeft + firstLineIndent)
+            : Math.max(marginLeftPx, lineX - bulletW - 6);
           currentPage.items.push({
             type: 'Bullet',
-            x: Math.max(marginLeftPx, lineX - bulletW - 6),
+            x: bulletX,
             y: lineCursorY + line.ascent,
-            text: line.bulletText || bulletStr,
+            text: bulletTextVal,
             font_size_px: line.bulletFontSizePx || 14,
             color: '#1E293B',
             level: level,
@@ -1290,9 +1530,41 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
           });
         }
 
+        // Justify spacing distribution on wrapped non-final lines
+        let extraSpacePerGap = 0;
+        if (line.align === 'justify' && lIdx < lines.length - 1 && availWidth > line.width + 4) {
+          const spaceFrags = line.fragments.filter((f) => f.text.trim() === '' && f.text !== '\t');
+          if (spaceFrags.length > 0) {
+            extraSpacePerGap = (availWidth - line.width) / spaceFrags.length;
+          }
+        }
+
+        // Apply right/center tab stop alignment adjustments on \t fragments
+        if (explicitTabSpecs.some((s) => s.align === 'right' || s.align === 'center')) {
+          let runningRelX = 0;
+          for (let fIdx = 0; fIdx < line.fragments.length; fIdx++) {
+            const frag = line.fragments[fIdx];
+            if (frag.text === '\t') {
+              const absBeforeTab = (lIdx === 0 ? effectiveFirstIndent : 0) + indentLeft + runningRelX;
+              const targetStop = mergedStops.find((s) => s.posPx > absBeforeTab + 2);
+              if (targetStop && (targetStop.align === 'right' || targetStop.align === 'center')) {
+                let segW = 0;
+                for (let k = fIdx + 1; k < line.fragments.length && line.fragments[k].text !== '\t'; k++) {
+                  segW += line.fragments[k].width;
+                }
+                const targetEndRel = targetStop.posPx - ((lIdx === 0 ? effectiveFirstIndent : 0) + indentLeft);
+                const desiredStartRel = targetStop.align === 'right' ? targetEndRel - segW : targetEndRel - segW / 2;
+                frag.width = Math.max(4, desiredStartRel - runningRelX);
+              }
+            }
+            runningRelX += frag.width;
+          }
+        }
+
         let fragX = lineX;
         for (let fIdx = 0; fIdx < line.fragments.length; fIdx++) {
           const frag = line.fragments[fIdx];
+          const fragExtraW = extraSpacePerGap > 0 && frag.text.trim() === '' && frag.text !== '\t' ? extraSpacePerGap : 0;
           const isSub = Boolean(frag.run.subscript);
           const isSuper = Boolean(frag.run.superscript);
           const vertShift = isSuper ? -ptToPx(frag.run.font_size_pt) * 0.35 : (isSub ? ptToPx(frag.run.font_size_pt) * 0.20 : 0);
@@ -1344,8 +1616,12 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
                 y: anchorY,
                 author: meta?.author || 'Reviewer',
                 date: meta?.date || 'Just now',
+                timestamp: meta?.timestamp || meta?.date || '',
                 text: meta?.text || 'Comment',
                 selectedText: meta?.selectedText || (frag.text ? frag.text.trim() : undefined),
+                replies: Array.isArray(meta?.replies) ? meta!.replies : [],
+                resolved: Boolean(meta?.resolved),
+                pageIndex: currentPage.page_index,
               });
             } else {
               existing.x = Math.max(existing.x, anchorX);
@@ -1353,13 +1629,16 @@ export function layoutDocxDocument(doc: DocxDocument): PageDisplayList[] {
             }
           }
 
-          fragX += frag.width;
+          fragX += frag.width + fragExtraW;
         }
 
         lineCursorY += line.height;
       }
 
-      cursorY += totalBoxHeight + (isNextCode ? 0 : spaceAfter);
+      cursorY += totalBoxHeight;
+      prevParaAfterPx = isNextCode ? 0 : spaceAfter;
+      prevParaContextual = Boolean(p.contextual_spacing);
+      prevParaKey = curParaKey;
     }
   }
 

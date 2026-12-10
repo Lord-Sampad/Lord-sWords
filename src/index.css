@@ -1105,7 +1105,7 @@
   border-color: var(--dialog-border) !important;
 }
 
-.dark [role="dialog"],
+.dark [role="dialog"]:not(.fixed),
 .dark .office-dialog-window,
 .office-dialog-window {
   background-color: var(--dialog-bg) !important;

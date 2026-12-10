@@ -24,6 +24,11 @@ import { useDocumentStore } from '../../store/documentStore';
 import { useCopilotStore } from '../../store/copilotStore';
 import { generateCopilotContent, isNoDataResponse, extractProofreadCleanText } from '../../services/aiService';
 import { TauriDocxService } from '../../services/tauriDocxService';
+import {
+  DesktopContextMenu,
+  DesktopContextMenuItem,
+  useDesktopContextMenu,
+} from '../shared/DesktopContextMenu';
 
 export interface CopilotDrawerProps {
   onInsertHtml: (html: string) => void;
@@ -60,6 +65,8 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const { menuState: copilotMenu, openMenu: openCopilotMenu, closeMenu: closeCopilotMenu } =
+    useDesktopContextMenu<(typeof messages)[number]>();
 
   // Resize handling
   const isResizingRef = useRef(false);
@@ -484,7 +491,10 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
                 {msg.content}
               </div>
             ) : (
-              <div className="bg-white dark:bg-[#232323] border border-slate-200/90 dark:border-slate-700/80 rounded-2xl p-4 text-xs text-slate-800 dark:text-slate-100 space-y-3 shadow-xs">
+              <div
+                onContextMenu={(e) => openCopilotMenu(e, msg)}
+                className="bg-white dark:bg-[#232323] border border-slate-200/90 dark:border-slate-700/80 rounded-2xl p-4 text-xs text-slate-800 dark:text-slate-100 space-y-3 shadow-xs"
+              >
                 {/* Header */}
                 <div className="flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500 border-b border-slate-100 dark:border-slate-800 pb-2">
                   <span className="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
@@ -662,6 +672,54 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
           </div>
         </div>
       </div>
+      <DesktopContextMenu
+        isOpen={copilotMenu.isOpen}
+        x={copilotMenu.x}
+        y={copilotMenu.y}
+        onClose={closeCopilotMenu}
+        testId="copilot-context-menu"
+        ariaLabel="Copilot Message Context Menu"
+        items={(() => {
+          const msg = copilotMenu.payload;
+          if (!msg) return [];
+          const cleanHtml =
+            msg.action === 'proofread' ? extractProofreadCleanText(msg.content) : msg.content;
+          const plainText =
+            msg.action === 'proofread'
+              ? extractProofreadCleanText(msg.rawText || msg.content)
+              : msg.rawText || msg.content;
+          const hasSelection = Boolean(selectedText && selectedText.trim().length > 0);
+          const list: DesktopContextMenuItem[] = [
+            { type: 'header', label: 'Copilot Response' },
+            {
+              type: 'item',
+              id: 'copilot-copy',
+              label: 'Copy Text',
+              icon: <Copy className="w-3.5 h-3.5" />,
+              onSelect: () => handleCopy(msg.id, plainText),
+            },
+          ];
+          if (msg.action !== 'error' && msg.action !== 'warning' && !isNoDataResponse(msg.rawText)) {
+            list.push({
+              type: 'item',
+              id: 'copilot-insert',
+              label: 'Insert at Cursor',
+              icon: <CornerDownLeft className="w-3.5 h-3.5" />,
+              onSelect: () => handleInsert(cleanHtml),
+            });
+            if (hasSelection) {
+              list.push({
+                type: 'item',
+                id: 'copilot-replace',
+                label: 'Replace Selection',
+                icon: <Replace className="w-3.5 h-3.5" />,
+                onSelect: () => handleReplace(cleanHtml),
+              });
+            }
+          }
+          return list;
+        })()}
+      />
     </div>
   );
 };

@@ -21,6 +21,7 @@ import {
 import { findChartType } from '../lib/chartTypes';
 import { findShapeDefinition, renderShapeSvg, SHAPE_DEFINITIONS } from '../lib/shapeLibrary';
 import { buildSignatureLineHtml, SignatureLineConfig } from '../lib/signatureLine';
+import { CommentReply } from '../types/document';
 
 export type { HistoryEntry, SearchMatchHighlight, SearchResultInfo };
 
@@ -30,8 +31,12 @@ export interface CommentDisplay {
   y: number;
   author: string;
   date: string;
+  timestamp?: string;
   text: string;
   selectedText?: string;
+  replies?: CommentReply[];
+  resolved?: boolean;
+  pageIndex?: number;
 }
 
 export interface PageDisplayList {
@@ -896,9 +901,19 @@ export const TauriDocxService = {
     return localEngine.setPageColor(color);
   },
 
-  async loadHtml(html: string, title: string = 'Document1', tabId?: string): Promise<PageDisplayList[]> {
+  async loadHtml(
+    html: string,
+    title: string = 'Document1',
+    tabId?: string,
+    sectionMeta?: {
+      pageSize?: string;
+      orientation?: 'portrait' | 'landscape';
+      margins?: { top: number; right: number; bottom: number; left: number };
+      columns?: number;
+    }
+  ): Promise<PageDisplayList[]> {
     sampleDocBackup = null;
-    return this.getEngine(tabId).loadHtml(html, title);
+    return this.getEngine(tabId).loadHtml(html, title, sectionMeta);
   },
 
   async exportFile(path: string): Promise<boolean> {
@@ -1046,6 +1061,56 @@ export const TauriDocxService = {
       data: { dataUrl, fill: '#FFFFFF', stroke: '#0078D4', strokeWidth: 1.5, shadow: true, ...drawingData },
     };
     return localEngine.insertIllustration(block);
+  },
+  async insertMermaidDiagram(
+    source: string,
+    svg: string,
+    width: number = 520,
+    height: number = 300,
+    meta?: { theme?: string; scale?: number; diagramType?: string }
+  ): Promise<PageDisplayList[]> {
+    const encodedSource = encodeURIComponent(source);
+    const html = `<div class="doc-drawing-wrapper doc-mermaid-wrapper" data-mermaid-source="${encodedSource}" style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:#ffffff;border-radius:6px;">${svg}</div>`;
+    const block = {
+      id: `mermaid-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      illustrationType: 'drawing' as const,
+      html,
+      width_px: Math.max(180, Math.min(640, Math.round(width))),
+      height_px: Math.max(120, Math.min(720, Math.round(height))),
+      data: {
+        kind: 'mermaid',
+        source,
+        svg,
+        theme: meta?.theme || 'ocean',
+        scale: meta?.scale || 3,
+        diagramType: meta?.diagramType || 'flowchart',
+      },
+    };
+    return localEngine.insertIllustration(block);
+  },
+  async updateMermaidDiagram(
+    id: string,
+    source: string,
+    svg: string,
+    width: number = 520,
+    height: number = 300,
+    meta?: { theme?: string; scale?: number; diagramType?: string }
+  ): Promise<PageDisplayList[]> {
+    const encodedSource = encodeURIComponent(source);
+    const html = `<div class="doc-drawing-wrapper doc-mermaid-wrapper" data-mermaid-source="${encodedSource}" style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:#ffffff;border-radius:6px;">${svg}</div>`;
+    return localEngine.updateIllustration(id, {
+      html,
+      width_px: Math.max(180, Math.min(640, Math.round(width))),
+      height_px: Math.max(120, Math.min(720, Math.round(height))),
+      data: {
+        kind: 'mermaid',
+        source,
+        svg,
+        theme: meta?.theme || 'ocean',
+        scale: meta?.scale || 3,
+        diagramType: meta?.diagramType || 'flowchart',
+      },
+    });
   },
   async updateActiveDrawing(updates?: any, id?: string): Promise<PageDisplayList[]> {
     return localEngine.updateDrawing(id, updates);
@@ -1320,6 +1385,31 @@ export const TauriDocxService = {
     const res = this.getEngine(tabId).deleteAllComments();
     if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
       localEngine.deleteAllComments();
+    }
+    return res;
+  },
+
+  replyToComment(
+    commentId: string,
+    replyText: string,
+    author?: string,
+    tabId?: string
+  ): PageDisplayList[] {
+    const res = this.getEngine(tabId).replyToComment(commentId, replyText, author);
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.replyToComment(commentId, replyText, author);
+    }
+    return res;
+  },
+
+  toggleResolveComment(
+    commentId: string,
+    resolved?: boolean,
+    tabId?: string
+  ): PageDisplayList[] {
+    const res = this.getEngine(tabId).toggleResolveComment(commentId, resolved);
+    if (tabId && tabEngineMap.has(tabId) && this.getEngine(tabId) !== localEngine) {
+      localEngine.toggleResolveComment(commentId, resolved);
     }
     return res;
   },

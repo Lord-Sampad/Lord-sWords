@@ -229,11 +229,11 @@ export function useSpellCheck(
     [onReplaceWord]
   );
 
-  // Check single word
-  const checkWord = useCallback((word: string) => isWordValid(word), []);
+  // Check single word (deps include dictVersion so canvases re-paint immediately when active dictionary changes)
+  const checkWord = useCallback((word: string) => isWordValid(word), [dictVersion]);
 
   // Get suggestions for word
-  const getSuggestions = useCallback((word: string) => getSpellingSuggestions(word, 5), []);
+  const getSuggestions = useCallback((word: string) => getSpellingSuggestions(word, 5), [dictVersion]);
 
   const customDictionary = useMemo(() => getCustomDictionaryWords(), [dictVersion]);
 

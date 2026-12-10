@@ -4,6 +4,7 @@ import { ptToPx, twipsToPx } from '../docxUnits';
 import { createDefaultRun, createDefaultParagraph } from '../docxFactory';
 import { htmlToDocx, docxToHtml } from '../docxHtmlConverter';
 import { DocxSelectionEngine } from './docxSelectionEngine';
+import { usePluginStore } from '../../../store/pluginStore';
 
 export class DocxEditingEngine extends DocxSelectionEngine {
   public insertText(text: string): { caret: CaretRect; pages: PageDisplayList[] } {
@@ -85,6 +86,87 @@ export class DocxEditingEngine extends DocxSelectionEngine {
     };
   }
 
+  private tryDeleteCurlyTagBeforeCaret(
+    runs: Run[],
+    startRunIdx: number,
+    startCharOffset: number
+  ): { deleted: boolean; nextRunIdx: number; nextCharOffset: number } {
+    if (!usePluginStore.getState().isPluginActive('curly-templates')) {
+      return { deleted: false, nextRunIdx: startRunIdx, nextCharOffset: startCharOffset };
+    }
+    if (!runs || runs.length === 0) {
+      return { deleted: false, nextRunIdx: startRunIdx, nextCharOffset: startCharOffset };
+    }
+
+    const safeRunIdx = Math.max(0, Math.min(startRunIdx, runs.length - 1));
+    const safeOffset = Math.max(0, Math.min(startCharOffset, runs[safeRunIdx]?.text?.length || 0));
+
+    let globalCaret = 0;
+    for (let i = 0; i < safeRunIdx; i++) {
+      globalCaret += (runs[i].text || '').length;
+    }
+    globalCaret += safeOffset;
+    if (globalCaret === 0) {
+      return { deleted: false, nextRunIdx: safeRunIdx, nextCharOffset: safeOffset };
+    }
+
+    const fullText = runs.map((r) => r.text || '').join('');
+    const tagRe = /\{\{[a-zA-Z_][a-zA-Z0-9_.-]*\}\}/g;
+    let match: RegExpExecArray | null;
+    let deleteStart = -1;
+    let deleteEnd = -1;
+    while ((match = tagRe.exec(fullText)) !== null) {
+      const mStart = match.index;
+      const mEnd = mStart + match[0].length;
+      if (mStart < globalCaret && globalCaret <= mEnd) {
+        deleteStart = mStart;
+        deleteEnd = mEnd;
+        break;
+      }
+    }
+
+    if (deleteStart < 0 || deleteEnd <= deleteStart) {
+      return { deleted: false, nextRunIdx: safeRunIdx, nextCharOffset: safeOffset };
+    }
+
+    let pos = 0;
+    let nextRunIdx = 0;
+    let nextCharOffset = 0;
+    let caretAssigned = false;
+
+    for (let i = 0; i < runs.length; i++) {
+      const txt = runs[i].text || '';
+      const rStart = pos;
+      const rEnd = pos + txt.length;
+      pos = rEnd;
+
+      if (rEnd <= deleteStart) continue;
+      if (rStart >= deleteEnd) break;
+
+      const localDelStart = Math.max(0, deleteStart - rStart);
+      const localDelEnd = Math.min(txt.length, deleteEnd - rStart);
+      runs[i].text = txt.slice(0, localDelStart) + txt.slice(localDelEnd);
+      if (!caretAssigned) {
+        nextRunIdx = i;
+        nextCharOffset = localDelStart;
+        caretAssigned = true;
+      }
+    }
+
+    for (let i = runs.length - 1; i >= 0; i--) {
+      if (runs.length > 1 && (!runs[i].text || runs[i].text.length === 0) && i !== nextRunIdx) {
+        runs.splice(i, 1);
+        if (i < nextRunIdx) {
+          nextRunIdx -= 1;
+        }
+      }
+    }
+
+    nextRunIdx = Math.max(0, Math.min(nextRunIdx, runs.length - 1));
+    nextCharOffset = Math.max(0, Math.min(nextCharOffset, (runs[nextRunIdx]?.text || '').length));
+    return { deleted: true, nextRunIdx, nextCharOffset };
+  }
+
   public deleteBackspace(): { caret: CaretRect; pages: PageDisplayList[] } {
     if (this.selection) {
       return this.deleteSelection();
@@ -98,6 +180,20 @@ export class DocxEditingEngine extends DocxSelectionEngine {
       const cell = block.data.rows[rIdx]?.cells[cIdx];
       if (cell && cell.paragraphs[0]) {
         const p = cell.paragraphs[0];
+        const atomicCurly = this.tryDeleteCurlyTagBeforeCaret(
+          p.runs,
+          this.caret.run_idx,
+          this.caret.char_offset
+        );
+        if (atomicCurly.deleted) {
+          this.caret.run_idx = atomicCurly.nextRunIdx;
+          this.caret.char_offset = atomicCurly.nextCharOffset;
+          this.refreshLayout();
+          return {
+            caret: this.getCaretRect(),
+            pages: this.pages,
+          };
+        }
         const run = p.runs[this.caret.run_idx] || p.runs[0];
         if (run && this.caret.char_offset > 0) {
           const offset = Math.min(this.caret.char_offset, run.text.length);
@@ -153,6 +249,21 @@ export class DocxEditingEngine extends DocxSelectionEngine {
             pages: this.pages,
           };
         }
+      }
+
+      const atomicCurly = this.tryDeleteCurlyTagBeforeCaret(
+        block.data.runs,
+        this.caret.run_idx,
+        this.caret.char_offset
+      );
+      if (atomicCurly.deleted) {
+        this.caret.run_idx = atomicCurly.nextRunIdx;
+        this.caret.char_offset = atomicCurly.nextCharOffset;
+        this.refreshLayout();
+        return {
+          caret: this.getCaretRect(),
+          pages: this.pages,
+        };
       }
 
       const run = block.data.runs[this.caret.run_idx];
@@ -1051,8 +1162,32 @@ export class DocxEditingEngine extends DocxSelectionEngine {
     return this.pages;
   }
 
-  public loadHtml(html: string, title: string = 'Untitled document'): PageDisplayList[] {
+  public loadHtml(
+    html: string,
+    title: string = 'Untitled document',
+    sectionMeta?: {
+      pageSize?: string;
+      orientation?: 'portrait' | 'landscape';
+      margins?: { top: number; right: number; bottom: number; left: number };
+      columns?: number;
+    }
+  ): PageDisplayList[] {
     this.document = htmlToDocx(html, title);
+    if (sectionMeta) {
+      if (sectionMeta.pageSize) this.document.section.page_size = sectionMeta.pageSize as any;
+      if (sectionMeta.orientation) this.document.section.orientation = sectionMeta.orientation;
+      if (sectionMeta.margins) {
+        this.document.section.margins = {
+          top_twips: Math.round(sectionMeta.margins.top * 1440),
+          right_twips: Math.round(sectionMeta.margins.right * 1440),
+          bottom_twips: Math.round(sectionMeta.margins.bottom * 1440),
+          left_twips: Math.round(sectionMeta.margins.left * 1440),
+        };
+      }
+      if (sectionMeta.columns && sectionMeta.columns > 1) {
+        this.document.section.columns = sectionMeta.columns;
+      }
+    }
     this.caret = { block_idx: 0, run_idx: 0, char_offset: 0 };
     this.selection = null;
     this.refreshLayout();

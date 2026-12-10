@@ -1,0 +1,68 @@
+{
+  "id": "curly-templates",
+  "name": "Curly Templates",
+  "version": "1.0.0",
+  "author": "Signet Word",
+  "description": "Turn any document into a reusable template with {tags}, IF-ELSE logic, floating drag-and-drop tag palette, data import/creator, task pane filling, and distinct {tag} filename export.",
+  "category": "Templates & Automation",
+  "entry": "plugin.js",
+  "ribbonTab": {
+    "id": "plugin_curly_templates",
+    "label": "Curly"
+  },
+  "defaultSettings": {
+    "defaultFilenamePattern": "{{Title}}_{{ClientName}}",
+    "defaultExportFormat": "docx",
+    "filenameSpaceMode": "underscore",
+    "highlightTagsOnCanvas": true,
+    "autoSaveTemplateOnNormalSave": true,
+    "sendDefaultSubject": "{{Title}} - {{ClientName}}"
+  },
+  "settingsSchema": [
+    {
+      "key": "defaultFilenamePattern",
+      "label": "Default Output Filename Pattern",
+      "type": "text",
+      "description": "Pattern containing {tags} used when saving filled files from the Curly Templates ribbon or task pane."
+    },
+    {
+      "key": "defaultExportFormat",
+      "label": "Default Filled Export Format",
+      "type": "select",
+      "options": [
+        { "value": "docx", "label": "Document (.docx)" },
+        { "value": "pdf", "label": "PDF Document (.pdf)" }
+      ],
+      "description": "File format used for Save Filled File exports."
+    },
+    {
+      "key": "filenameSpaceMode",
+      "label": "Filename Space Handling",
+      "type": "select",
+      "options": [
+        { "value": "underscore", "label": "Replace spaces with underscore (_)" },
+        { "value": "dash", "label": "Replace spaces with hyphen (-)" },
+        { "value": "preserve", "label": "Keep spaces as written" }
+      ],
+      "description": "How spaces resolved from {tag} values are formatted in exported filenames."
+    },
+    {
+      "key": "highlightTagsOnCanvas",
+      "label": "Highlight {tags} & IF-ELSE Blocks on Canvas",
+      "type": "boolean",
+      "description": "Tint {tag} placeholders and {#if} blocks visually while editing."
+    },
+    {
+      "key": "autoSaveTemplateOnNormalSave",
+      "label": "Save Documents with {tags} to Reusable Templates on Ctrl+S",
+      "type": "boolean",
+      "description": "When saving via standard Save (Ctrl+S / File > Save), automatically snapshot documents containing {tags} into Saved Curly Templates."
+    },
+    {
+      "key": "sendDefaultSubject",
+      "label": "Default Email / Send Subject Pattern",
+      "type": "text",
+      "description": "Subject template with {tags} used in the Send Filled dialog."
+    }
+  ]
+}

@@ -27,7 +27,7 @@ export const OfficeMessageDialog: React.FC = () => {
   if (!messageDialog) return null;
 
   const {
-    title = 'Microsoft Word',
+    title = 'Signet Word',
     message,
     type = 'info',
     confirmLabel = 'OK',
@@ -62,9 +62,7 @@ export const OfficeMessageDialog: React.FC = () => {
         {/* Header Bar */}
         <div className="bg-dialog-header-bg text-dialog-header-text px-4 py-2.5 flex items-center justify-between border-b border-dialog-border select-none">
           <div className="flex items-center gap-2">
-            <div className="w-4.5 h-4.5 bg-white rounded-[2px] shadow-xs flex items-center justify-center">
-              <span className="text-brand-primary font-black text-[10px] leading-none font-sans">W</span>
-            </div>
+            <img src="/app-icon.png" alt="Signet Word" className="w-4 h-4 rounded-[2px] object-contain" />
             <span className="font-semibold text-xs tracking-wide">{title}</span>
           </div>
           <button

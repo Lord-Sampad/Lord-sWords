@@ -127,7 +127,7 @@ export const OnlineVideoModal: React.FC<OnlineVideoModalProps> = ({ isOpen, onCl
               />
             </div>
             <p className="text-[11px] text-slate-500 mt-1">
-              Supports YouTube, Vimeo, Microsoft Stream, and direct video links (.mp4).
+              Supports YouTube, Vimeo, and direct video links (.mp4).
             </p>
           </div>
 

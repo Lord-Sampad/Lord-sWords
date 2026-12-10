@@ -368,7 +368,7 @@ export const EquationModal: React.FC<EquationModalProps> = ({ isOpen, onClose, o
         {/* Footer */}
         <div className="bg-slate-50 border-t border-slate-200 px-4 py-2.5 flex items-center justify-between shrink-0 dark:bg-[#252526] dark:border-slate-700">
           <span className="text-[11px] text-slate-500">
-            Word 365 Math will be inserted at your current cursor position.
+            Math equation will be inserted at your cursor position.
           </span>
           <div className="flex items-center gap-2">
             <button

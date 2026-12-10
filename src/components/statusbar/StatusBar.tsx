@@ -15,8 +15,27 @@ import {
   AlignRight,
   Sliders,
   Save,
+  Lock,
+  Download,
+  Loader2,
 } from 'lucide-react';
-import { useDocumentStore, formatPageNumber, formatAutoSaveInterval } from '../../store/documentStore';
+import { usePluginStore } from '../../store/pluginStore';
+import { useBanglaTypingStore } from '../../store/banglaTypingStore';
+import { FocusModeStatusWidget } from '../../plugins/focus-typewriter/FocusModeHud';
+import {
+  PROOFING_LANGUAGES,
+  getProofingLanguageDef,
+  isDictionaryPluginDownloaded,
+  isProofingLanguageUnlocked,
+} from '../../lib/proofingDictionaries';
+import {
+  useDocumentStore,
+  formatPageNumber,
+  formatAutoSaveInterval,
+  DEFAULT_STATUS_BAR_ITEMS,
+  StatusBarItemId,
+} from '../../store/documentStore';
+import { broadcastContextMenuOpen } from '../shared/DesktopContextMenu';
 import { useShallow } from 'zustand/react/shallow';
 import { PageNumberFormat, PageNumberPosition } from '../../types/document';
 import { subscribeHunspellLoaded, getHunspellStatus } from '../../lib/spellChecker';
@@ -36,6 +55,8 @@ export const StatusBar: React.FC = React.memo(() => {
     setPageNumberModalOpen,
     spellErrorCount,
     isSpellCheckEnabled,
+    proofingLanguage,
+    setProofingLanguage,
     setSpellingDialogOpen,
     viewMode,
     setViewMode,
@@ -48,6 +69,9 @@ export const StatusBar: React.FC = React.memo(() => {
     hasUnsavedChanges,
     isSaving,
     isAutoSaving,
+    visibleStatusBarItems,
+    toggleStatusBarItem,
+    resetStatusBarItems,
   } = useDocumentStore(
     useShallow((s) => ({
       zoom: s.metadata.zoom,
@@ -63,6 +87,8 @@ export const StatusBar: React.FC = React.memo(() => {
       setPageNumberModalOpen: s.setPageNumberModalOpen,
       spellErrorCount: s.spellErrorCount,
       isSpellCheckEnabled: s.isSpellCheckEnabled,
+      proofingLanguage: s.proofingLanguage,
+      setProofingLanguage: s.setProofingLanguage,
       setSpellingDialogOpen: s.setSpellingDialogOpen,
       viewMode: s.viewMode,
       setViewMode: s.setViewMode,
@@ -75,6 +101,9 @@ export const StatusBar: React.FC = React.memo(() => {
       hasUnsavedChanges: s.hasUnsavedChanges,
       isSaving: s.isSaving,
       isAutoSaving: s.isAutoSaving,
+      visibleStatusBarItems: s.visibleStatusBarItems,
+      toggleStatusBarItem: s.toggleStatusBarItem,
+      resetStatusBarItems: s.resetStatusBarItems,
     }))
   );
   const metadata = React.useMemo(
@@ -84,10 +113,23 @@ export const StatusBar: React.FC = React.memo(() => {
 
   const [showPageMenu, setShowPageMenu] = useState(false);
   const [showZoomMenu, setShowZoomMenu] = useState(false);
+  const [showLanguageMenu, setShowLanguageMenu] = useState(false);
+  const [showCustomizeMenu, setShowCustomizeMenu] = useState(false);
+  const [customizeMenuX, setCustomizeMenuX] = useState(12);
   const [customZoomInput, setCustomZoomInput] = useState(metadata.zoom.toString());
   const [hunspellReady, setHunspellReady] = useState(() => getHunspellStatus().isReady);
   const menuRef = useRef<HTMLDivElement>(null);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
+  const languageMenuRef = useRef<HTMLDivElement>(null);
+  const customizeMenuRef = useRef<HTMLDivElement>(null);
+
+  const installedPlugins = usePluginStore((s) => s.installedPlugins);
+  const downloadingPlugins = usePluginStore((s) => s.downloadingPlugins);
+  const installPlugin = usePluginStore((s) => s.installPlugin);
+  const isBanglaPluginActive = usePluginStore((s) => s.isPluginActive('bangla-typing'));
+  const isBanglaTypingActive = useBanglaTypingStore((s) => s.isTypingActive);
+  const banglaLayout = useBanglaTypingStore((s) => s.activeLayout);
+  const activeLangDef = getProofingLanguageDef(proofingLanguage);
 
   useEffect(() => {
     return subscribeHunspellLoaded((ready) => {
@@ -107,14 +149,73 @@ export const StatusBar: React.FC = React.memo(() => {
       if (zoomMenuRef.current && !zoomMenuRef.current.contains(e.target as Node)) {
         setShowZoomMenu(false);
       }
+      if (languageMenuRef.current && !languageMenuRef.current.contains(e.target as Node)) {
+        setShowLanguageMenu(false);
+      }
+      if (customizeMenuRef.current && !customizeMenuRef.current.contains(e.target as Node)) {
+        setShowCustomizeMenu(false);
+      }
     };
-    if (showPageMenu || showZoomMenu) {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowPageMenu(false);
+        setShowZoomMenu(false);
+        setShowLanguageMenu(false);
+        setShowCustomizeMenu(false);
+      }
+    };
+    if (showPageMenu || showZoomMenu || showLanguageMenu || showCustomizeMenu) {
       document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKeyDown);
     }
+    const handleExternalMenu = (ev: Event) => {
+      if ((ev as CustomEvent<string>).detail !== 'status-bar') {
+        setShowCustomizeMenu(false);
+      }
+    };
+    window.addEventListener('signet:contextmenu-open', handleExternalMenu);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('signet:contextmenu-open', handleExternalMenu);
     };
-  }, [showPageMenu, showZoomMenu]);
+  }, [showPageMenu, showZoomMenu, showLanguageMenu, showCustomizeMenu]);
+
+  const isItemVisible = (id: StatusBarItemId) => visibleStatusBarItems.includes(id);
+
+  const handleStatusBarContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    broadcastContextMenuOpen('status-bar');
+    setShowPageMenu(false);
+    setShowZoomMenu(false);
+    const maxW = typeof window !== 'undefined' ? window.innerWidth - 280 : 800;
+    setCustomizeMenuX(Math.max(8, Math.min(e.clientX, maxW)));
+    setShowCustomizeMenu(true);
+  };
+
+  const getStatusPreviewValue = (id: StatusBarItemId): string => {
+    switch (id) {
+      case 'pageNumber':
+        return currentDisplayStr;
+      case 'wordCount':
+        return `${metadata.wordCount} words`;
+      case 'spellCheck':
+        return !isSpellCheckEnabled ? 'Off' : spellErrorCount > 0 ? `${spellErrorCount} errors` : 'No errors';
+      case 'autoSave':
+        return isAutoSaveEnabled && autoSaveIntervalSeconds > 0 ? 'On' : 'Off';
+      case 'language':
+        return 'English (US)';
+      case 'zoomSlider':
+        return `${metadata.zoom}%`;
+      case 'viewModes':
+        return viewMode === 'read' ? 'Read' : viewMode === 'web' ? 'Web' : 'Print';
+      case 'hunspellStatus':
+        return hunspellReady ? 'Ready' : 'Loading';
+      case 'workersStatus':
+        return 'Ready';
+    }
+  };
 
   const handleZoomChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setZoom(parseInt(e.target.value, 10));
@@ -143,7 +244,69 @@ export const StatusBar: React.FC = React.memo(() => {
   ];
 
   return (
-    <div className="relative h-6 bg-statusbar-bg text-statusbar-text flex items-center justify-between px-3 select-none text-[11px] font-sans border-t border-statusbar-border shrink-0 no-print z-40">
+    <div
+      onContextMenu={handleStatusBarContextMenu}
+      data-testid="status-bar"
+      className="signet-statusbar relative h-6 bg-statusbar-bg text-statusbar-text flex items-center justify-between px-3 select-none text-[11px] font-sans border-t border-statusbar-border shrink-0 no-print z-40"
+    >
+      {/* Customize Status Bar Right-Click Context Menu */}
+      {showCustomizeMenu && (
+        <div
+          ref={customizeMenuRef}
+          role="menu"
+          aria-label="Customize Status Bar"
+          style={{ left: `${customizeMenuX}px` }}
+          className="fixed bottom-7 w-64 bg-surface-primary text-surface-text rounded-lg shadow-2xl border border-surface-border py-1.5 z-50"
+        >
+          <div className="flex items-center justify-between px-3 py-1.5 border-b border-surface-border mb-1">
+            <span className="font-semibold text-xs text-surface-text">Customize Status Bar</span>
+            <button
+              type="button"
+              onClick={() => resetStatusBarItems()}
+              className="text-[10px] font-medium text-brand-primary hover:underline cursor-pointer"
+            >
+              Reset
+            </button>
+          </div>
+          <div className="max-h-72 overflow-y-auto px-1">
+            {DEFAULT_STATUS_BAR_ITEMS.map((item, idx) => {
+              const checked = isItemVisible(item.id);
+              const prevItem = idx > 0 ? DEFAULT_STATUS_BAR_ITEMS[idx - 1] : null;
+              const showDivider = prevItem && prevItem.section !== item.section;
+              return (
+                <React.Fragment key={item.id}>
+                  {showDivider && <div className="my-1 border-t border-surface-border" />}
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={checked}
+                    data-status-bar-toggle={item.id}
+                    onClick={() => toggleStatusBarItem(item.id)}
+                    className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded text-xs hover:bg-surface-hover transition cursor-pointer text-left"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 transition ${
+                          checked
+                            ? 'bg-brand-primary border-brand-primary text-white'
+                            : 'border-surface-border bg-surface-secondary'
+                        }`}
+                      >
+                        {checked && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                      </span>
+                      <span className="truncate font-medium text-surface-text">{item.label}</span>
+                    </span>
+                    <span className="text-[10px] text-surface-text-muted font-mono shrink-0">
+                      {getStatusPreviewValue(item.id)}
+                    </span>
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Page Numbering Popover Menu (Pops UP directly above status bar) */}
       {showPageMenu && (
         <div
@@ -235,8 +398,9 @@ export const StatusBar: React.FC = React.memo(() => {
             <Layout className="w-3 h-3 text-cyan-200" />
             <span>Web Layout (Continuous)</span>
           </button>
-        ) : (
+        ) : isItemVisible('pageNumber') ? (
           <button
+            data-status-bar-item="pageNumber"
             onClick={() => setShowPageMenu(!showPageMenu)}
             className="hover:bg-white/20 px-2 py-0.5 rounded cursor-pointer transition flex items-center gap-1 text-white font-medium bg-white/10"
             title="Click to toggle 'Page X of Y' and change page numbering style"
@@ -245,179 +409,329 @@ export const StatusBar: React.FC = React.memo(() => {
             <span>{currentDisplayStr}</span>
             <span className="text-[9px] text-white/70">▾</span>
           </button>
-        )}
+        ) : null}
 
         {/* Word count - Clickable to open Word Statistics dialog */}
-        <button
-          onClick={() => setStatsOpen(true)}
-          className="hover:bg-white/15 px-1.5 py-0.5 rounded cursor-pointer transition flex items-center gap-1 font-mono tabular-nums text-white"
-          title="Click to view detailed document statistics"
-        >
-          <span>{metadata.wordCount} words</span>
-        </button>
+        {isItemVisible('wordCount') && (
+          <button
+            data-status-bar-item="wordCount"
+            onClick={() => setStatsOpen(true)}
+            className="hover:bg-white/15 px-1.5 py-0.5 rounded cursor-pointer transition flex items-center gap-1 font-mono tabular-nums text-white"
+            title="Click to view detailed document statistics"
+          >
+            <span>{metadata.wordCount} words</span>
+          </button>
+        )}
 
         {/* Proofing status */}
-        <button
-          onClick={() => setSpellingDialogOpen(true)}
-          className={`hidden sm:flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer transition ${
-            !isSpellCheckEnabled
-              ? 'text-white/60 hover:bg-white/15'
-              : spellErrorCount > 0
-              ? 'bg-rose-500/80 hover:bg-rose-500 text-white font-medium shadow-xs animate-pulse'
-              : 'text-white/90 hover:bg-white/15'
-          }`}
-          title={
-            !isSpellCheckEnabled
-              ? 'Spellcheck is disabled (Click to open Proofing Editor)'
-              : spellErrorCount > 0
-              ? `Proofing: ${spellErrorCount} ${spellErrorCount === 1 ? 'issue' : 'issues'} found (Click to review)`
-              : 'Proofing: No errors detected (Click to open Proofing Editor)'
-          }
-        >
-          {!isSpellCheckEnabled ? (
-            <>
-              <CheckCircle2 className="w-3 h-3 text-white/50" />
-              <span className="hidden md:inline">Proofing off</span>
-            </>
-          ) : spellErrorCount > 0 ? (
-            <>
-              <AlertCircle className="w-3 h-3 text-rose-100" />
-              <span className="hidden md:inline font-semibold">
-                {spellErrorCount} {spellErrorCount === 1 ? 'error' : 'errors'}
+        {isItemVisible('spellCheck') && (
+          <button
+            data-status-bar-item="spellCheck"
+            onClick={() => setSpellingDialogOpen(true)}
+            className={`hidden sm:flex items-center gap-1 px-1.5 py-0.5 rounded cursor-pointer transition ${
+              !isSpellCheckEnabled
+                ? 'text-white/60 hover:bg-white/15'
+                : spellErrorCount > 0
+                ? 'bg-rose-500/80 hover:bg-rose-500 text-white font-medium shadow-xs animate-pulse'
+                : 'text-white/90 hover:bg-white/15'
+            }`}
+            title={
+              !isSpellCheckEnabled
+                ? 'Spellcheck is disabled (Click to open Proofing Editor)'
+                : spellErrorCount > 0
+                ? `Proofing: ${spellErrorCount} ${spellErrorCount === 1 ? 'issue' : 'issues'} found (Click to review)`
+                : 'Proofing: No errors detected (Click to open Proofing Editor)'
+            }
+          >
+            {!isSpellCheckEnabled ? (
+              <>
+                <CheckCircle2 className="w-3 h-3 text-white/50" />
+                <span className="hidden md:inline">Proofing off</span>
+              </>
+            ) : spellErrorCount > 0 ? (
+              <>
+                <AlertCircle className="w-3 h-3 text-rose-100" />
+                <span className="hidden md:inline font-semibold">
+                  {spellErrorCount} {spellErrorCount === 1 ? 'error' : 'errors'}
+                </span>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="w-3 h-3 text-emerald-300" />
+                <span className="hidden md:inline">No errors</span>
+              </>
+            )}
+          </button>
+        )}
+
+        {/* AutoSave Status Pill & Save State Indicator */}
+        {isItemVisible('autoSave') && (
+          <>
+            <button
+              data-status-bar-item="autoSave"
+              onClick={toggleAutoSave}
+              className="hidden sm:flex items-center gap-1.5 text-white/80 hover:bg-white/15 px-2 py-0.5 rounded cursor-pointer transition select-none"
+              title={
+                isAutoSaveEnabled && autoSaveIntervalSeconds > 0
+                  ? `AutoSave is active (saving every ${formatAutoSaveInterval(autoSaveIntervalSeconds)}). Click to toggle.`
+                  : 'AutoSave is off. Click to turn on auto-save.'
+              }
+            >
+              <Save className={`w-3 h-3 ${isAutoSaveEnabled && autoSaveIntervalSeconds > 0 ? 'text-emerald-300' : 'text-white/40'}`} />
+              <span className="hidden md:inline">
+                {isAutoSaveEnabled && autoSaveIntervalSeconds > 0
+                  ? `AutoSave (${formatAutoSaveInterval(autoSaveIntervalSeconds)})`
+                  : 'AutoSave Off'}
               </span>
-            </>
-          ) : (
-            <>
-              <CheckCircle2 className="w-3 h-3 text-emerald-300" />
-              <span className="hidden md:inline">No errors</span>
-            </>
-          )}
-        </button>
+            </button>
 
-        {/* AutoSave Status Pill */}
-        <button
-          onClick={toggleAutoSave}
-          className="hidden sm:flex items-center gap-1.5 text-white/80 hover:bg-white/15 px-2 py-0.5 rounded cursor-pointer transition select-none"
-          title={
-            isAutoSaveEnabled && autoSaveIntervalSeconds > 0
-              ? `AutoSave is active (saving every ${formatAutoSaveInterval(autoSaveIntervalSeconds)}). Click to toggle.`
-              : 'AutoSave is off. Click to turn on auto-save.'
-          }
-        >
-          <Save className={`w-3 h-3 ${isAutoSaveEnabled && autoSaveIntervalSeconds > 0 ? 'text-emerald-300' : 'text-white/40'}`} />
-          <span className="hidden md:inline">
-            {isAutoSaveEnabled && autoSaveIntervalSeconds > 0
-              ? `AutoSave (${formatAutoSaveInterval(autoSaveIntervalSeconds)})`
-              : 'AutoSave Off'}
-          </span>
-        </button>
-
-        {/* Save State Indicator */}
-        <div className="hidden sm:flex items-center gap-1 text-[11px] px-1.5 py-0.5 select-none font-medium">
-          {isAutoSaving || isSaving ? (
-            <span className="text-cyan-200 animate-pulse flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-ping" />
-              <span>Saving...</span>
-            </span>
-          ) : hasUnsavedChanges ? (
-            <span className="text-amber-300 flex items-center gap-1" title={isAutoSaveEnabled ? 'Changes will be saved automatically.' : 'Unsaved changes (Press Ctrl+S)'}>
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-              <span>Unsaved</span>
-            </span>
-          ) : (
-            <span className="text-emerald-300 flex items-center gap-1" title="All changes saved">
-              <Check className="w-3 h-3 text-emerald-400" />
-              <span>Saved</span>
-            </span>
-          )}
-        </div>
+            <div className="hidden sm:flex items-center gap-1 text-[11px] px-1.5 py-0.5 select-none font-medium">
+              {isAutoSaving || isSaving ? (
+                <span className="text-cyan-200 animate-pulse flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-ping" />
+                  <span>Saving...</span>
+                </span>
+              ) : hasUnsavedChanges ? (
+                <span className="text-amber-300 flex items-center gap-1" title={isAutoSaveEnabled ? 'Changes will be saved automatically.' : 'Unsaved changes (Press Ctrl+S)'}>
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                  <span>Unsaved</span>
+                </span>
+              ) : (
+                <span className="text-emerald-300 flex items-center gap-1" title="All changes saved">
+                  <Check className="w-3 h-3 text-emerald-400" />
+                  <span>Saved</span>
+                </span>
+              )}
+            </div>
+          </>
+        )}
 
         {/* Language */}
-        <div className="hidden lg:flex items-center gap-1 text-white/80 hover:bg-white/15 px-1.5 py-0.5 rounded cursor-default">
-          <Globe className="w-3 h-3 text-white/70" />
-          <span>English (United States)</span>
-        </div>
+        {isItemVisible('language') && (
+          <div className="relative hidden sm:block" ref={languageMenuRef}>
+            <button
+              type="button"
+              data-status-bar-item="language"
+              data-lang-id={activeLangDef.id}
+              data-dict-ready={hunspellReady ? 'true' : 'false'}
+              onClick={() => {
+                setShowLanguageMenu((prev) => !prev);
+                setShowPageMenu(false);
+                setShowZoomMenu(false);
+                setShowCustomizeMenu(false);
+              }}
+              className="flex items-center gap-1 text-white/85 hover:bg-white/15 px-1.5 py-0.5 rounded cursor-pointer transition"
+              title={`Proofing Language: ${activeLangDef.name} (${activeLangDef.sourceName})`}
+            >
+              <Globe className="w-3 h-3 text-white/75" />
+              <span>{activeLangDef.name}</span>
+            </button>
 
-        {/* Hunspell JS Engine Status Indicator */}
-        <div
-          className="hidden md:flex items-center gap-1.5 text-white/90 hover:bg-white/15 px-2 py-0.5 rounded cursor-default select-none bg-white/10"
-          title={
-            hunspellReady
-              ? "Hunspell JS Engine Active: Parallel-loaded English dictionary (~49.5k roots & affix rules)."
-              : "Hunspell JS Engine: Loading dictionary in parallel with document..."
-          }
-        >
-          <span className={`w-1.5 h-1.5 rounded-full ${hunspellReady ? "bg-cyan-300" : "bg-amber-300 animate-pulse"}`} />
-          <span>{hunspellReady ? "Hunspell: Ready" : "Hunspell: Loading..."}</span>
-        </div>
+            {showLanguageMenu && (
+              <div
+                data-testid="statusbar-language-popover"
+                className="absolute bottom-8 left-0 w-72 max-h-80 overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl p-1.5 z-50 text-slate-800 dark:text-slate-100"
+              >
+                <div className="flex items-center justify-between px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <span>Proofing Language</span>
+                  <span className="text-amber-600 flex items-center gap-0.5 font-medium normal-case">
+                    <Lock className="w-2.5 h-2.5" /> Locked until downloaded
+                  </span>
+                </div>
+                <div className="space-y-0.5">
+                  {PROOFING_LANGUAGES.map((lang) => {
+                    const unlocked = isProofingLanguageUnlocked(lang.id, installedPlugins);
+                    const downloaded = isDictionaryPluginDownloaded(lang.id, installedPlugins);
+                    const isSelected = proofingLanguage === lang.id;
+                    const dl = downloadingPlugins[lang.pluginId];
 
-        {/* Parallel Microservices Status Indicator */}
-        <div
-          className="hidden xl:flex items-center gap-1.5 text-white/90 hover:bg-white/15 px-2 py-0.5 rounded cursor-pointer transition select-none bg-white/10"
-          title="Parallel Microservices Pipeline Active: 4 background workers executing parallel spellcheck, linguistic analysis, search indexing, and auto-archive."
-        >
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          <span>Parallel Workers: 4 Active</span>
-        </div>
+                    return (
+                      <div
+                        key={lang.id}
+                        className={`flex items-center justify-between gap-1.5 px-1.5 py-1 rounded ${
+                          isSelected
+                            ? 'bg-blue-50 dark:bg-blue-950/60 text-[#185ABD] dark:text-blue-300'
+                            : 'hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          disabled={!unlocked}
+                          onClick={() => {
+                            if (!unlocked) return;
+                            setProofingLanguage(lang.id);
+                            setShowLanguageMenu(false);
+                          }}
+                          className={`flex-1 min-w-0 text-left flex items-center gap-1.5 ${
+                            unlocked ? 'cursor-pointer' : 'cursor-not-allowed opacity-65'
+                          }`}
+                        >
+                          {unlocked ? (
+                            isSelected ? (
+                              <Check className="w-3 h-3 shrink-0 text-[#185ABD]" />
+                            ) : (
+                              <CheckCircle2 className="w-3 h-3 shrink-0 text-emerald-500" />
+                            )
+                          ) : (
+                            <Lock className="w-3 h-3 shrink-0 text-amber-500" />
+                          )}
+                          <span className="truncate text-[11px] font-medium">{lang.name}</span>
+                        </button>
+
+                        {dl ? (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] text-[#185ABD]">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            {Math.round(dl.progress)}%
+                          </span>
+                        ) : !downloaded ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void installPlugin(lang.pluginId);
+                            }}
+                            className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[#185ABD]/30 text-[#185ABD] hover:bg-[#185ABD] hover:text-white text-[10px] font-medium cursor-pointer transition"
+                          >
+                            <Download className="w-2.5 h-2.5" />
+                            <span>{lang.builtIn ? 'Upgrade' : 'Get'}</span>
+                          </button>
+                        ) : (
+                          <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-medium px-1">
+                            Ready
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Bangla Typing Mode Toggle Pill (when bangla-typing plugin is enabled) */}
+        {isBanglaPluginActive && (
+          <button
+            type="button"
+            data-testid="statusbar-bangla-toggle"
+            onClick={() => useBanglaTypingStore.getState().toggleTypingActive()}
+            className={`flex items-center gap-1 px-2 py-0.5 rounded transition cursor-pointer select-none font-medium ${
+              isBanglaTypingActive
+                ? 'bg-emerald-500/85 text-white shadow-2xs'
+                : 'text-white/90 hover:bg-white/15 bg-white/10'
+            }`}
+            title="Toggle Bangla Typing (Ctrl+M)"
+          >
+            <span className="font-bold">অ</span>
+            <span>
+              {isBanglaTypingActive
+                ? banglaLayout === 'avro'
+                  ? 'Avro'
+                  : banglaLayout === 'probhat'
+                  ? 'Probhat'
+                  : banglaLayout === 'national'
+                  ? 'Jatiya'
+                  : 'Bijoy'
+                : 'EN'}
+            </span>
+          </button>
+        )}
+
+        {/* Focus & Typewriter Mode Toggle Pill (when focus-typewriter plugin is enabled) */}
+        <FocusModeStatusWidget />
+
+        {/* Dictionary Status Indicator */}
+        {isItemVisible('hunspellStatus') && (
+          <div
+            data-status-bar-item="hunspellStatus"
+            className="hidden md:flex items-center gap-1.5 text-white/90 hover:bg-white/15 px-2 py-0.5 rounded cursor-default select-none bg-white/10"
+            title={
+              hunspellReady
+                ? `Offline ${activeLangDef.name} spellcheck dictionary ready (${activeLangDef.sourceName}).`
+                : `Loading ${activeLangDef.name} spellcheck dictionary...`
+            }
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${hunspellReady ? "bg-cyan-300" : "bg-amber-300 animate-pulse"}`} />
+            <span>{hunspellReady ? `${activeLangDef.shortCode} Dict: Ready` : `${activeLangDef.shortCode} Dict: Loading...`}</span>
+          </div>
+        )}
+
+        {/* Background Sync Indicator */}
+        {isItemVisible('workersStatus') && (
+          <div
+            data-status-bar-item="workersStatus"
+            className="hidden xl:flex items-center gap-1.5 text-white/90 hover:bg-white/15 px-2 py-0.5 rounded cursor-pointer transition select-none bg-white/10"
+            title="Background spellcheck and indexing active."
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            <span>Background: Ready</span>
+          </div>
+        )}
       </div>
 
       {/* Right: Layout modes & Zoom controls */}
       <div className="flex items-center gap-2">
         {/* View Mode icons with Read, Print, and Webview Toggle */}
-        <div className="flex items-center gap-1 border-r border-white/20 pr-2 mr-1">
-          {/* Read Mode Toggle */}
-          <button
-            onClick={() => setViewMode(viewMode === 'read' ? 'print' : 'read')}
-            className={`p-1 rounded transition cursor-pointer flex items-center gap-1 ${
-              viewMode === 'read'
-                ? 'bg-surface-primary text-brand-primary font-semibold shadow-xs'
-                : 'text-white/80 hover:bg-white/15 hover:text-white'
-            }`}
-            title={
-              viewMode === 'read'
-                ? 'Exit Read Mode (Esc)'
-                : 'Read Mode (Hides ribbon and rulers, maximizes reading space, and disables editing)'
-            }
+        {isItemVisible('viewModes') && (
+          <div
+            data-status-bar-item="viewModes"
+            className={`flex items-center gap-1 ${isItemVisible('zoomSlider') ? 'border-r border-white/20 pr-2 mr-1' : ''}`}
           >
-            <BookOpen className="w-3 h-3" />
-            <span className="text-[10px] hidden sm:inline">{viewMode === 'read' ? 'Exit Read' : 'Read'}</span>
-          </button>
+            {/* Read Mode Toggle */}
+            <button
+              onClick={() => setViewMode(viewMode === 'read' ? 'print' : 'read')}
+              className={`p-1 rounded transition cursor-pointer flex items-center gap-1 ${
+                viewMode === 'read'
+                  ? 'bg-surface-primary text-brand-primary font-semibold shadow-xs'
+                  : 'text-white/80 hover:bg-white/15 hover:text-white'
+              }`}
+              title={
+                viewMode === 'read'
+                  ? 'Exit Read Mode (Esc)'
+                  : 'Read Mode (Hides ribbon and rulers, maximizes reading space, and disables editing)'
+              }
+            >
+              <BookOpen className="w-3 h-3" />
+              <span className="text-[10px] hidden sm:inline">{viewMode === 'read' ? 'Exit Read' : 'Read'}</span>
+            </button>
 
-          {/* Print Layout (Standard Multi-Page Editing Mode) */}
-          <button
-            onClick={() => setViewMode('print')}
-            className={`p-1 rounded transition cursor-pointer flex items-center gap-1 ${
-              viewMode === 'print'
-                ? 'bg-surface-primary text-brand-primary font-semibold shadow-xs'
-                : 'text-white/70 hover:bg-white/15 hover:text-white'
-            }`}
-            title="Print Layout (Standard Multi-Page Document View)"
-          >
-            <FileText className="w-3 h-3" />
-            <span className="text-[10px] hidden sm:inline">{viewMode === 'print' ? 'Print' : ''}</span>
-          </button>
+            {/* Print Layout (Standard Multi-Page Editing Mode) */}
+            <button
+              onClick={() => setViewMode('print')}
+              className={`p-1 rounded transition cursor-pointer flex items-center gap-1 ${
+                viewMode === 'print'
+                  ? 'bg-surface-primary text-brand-primary font-semibold shadow-xs'
+                  : 'text-white/70 hover:bg-white/15 hover:text-white'
+              }`}
+              title="Print Layout (Standard Multi-Page Document View)"
+            >
+              <FileText className="w-3 h-3" />
+              <span className="text-[10px] hidden sm:inline">{viewMode === 'print' ? 'Print' : ''}</span>
+            </button>
 
-          {/* Web Layout / Webview (Seamless Continuous Responsive View) */}
-          <button
-            onClick={() => setViewMode(viewMode === 'web' ? 'print' : 'web')}
-            className={`p-1 rounded transition cursor-pointer flex items-center gap-1 ${
-              viewMode === 'web'
-                ? 'bg-surface-primary text-brand-primary font-semibold shadow-xs'
-                : 'text-white/70 hover:bg-white/15 hover:text-white'
-            }`}
-            title={
-              viewMode === 'web'
-                ? 'Web Layout Active (Click to switch back to Print Layout)'
-                : 'Web Layout (Seamless continuous webpage view without artificial page breaks)'
-            }
-          >
-            <Layout className="w-3 h-3" />
-            <span className="text-[10px] hidden sm:inline">{viewMode === 'web' ? 'Webview' : ''}</span>
-          </button>
-        </div>
+            {/* Web Layout / Webview (Seamless Continuous Responsive View) */}
+            <button
+              onClick={() => setViewMode(viewMode === 'web' ? 'print' : 'web')}
+              className={`p-1 rounded transition cursor-pointer flex items-center gap-1 ${
+                viewMode === 'web'
+                  ? 'bg-surface-primary text-brand-primary font-semibold shadow-xs'
+                  : 'text-white/70 hover:bg-white/15 hover:text-white'
+              }`}
+              title={
+                viewMode === 'web'
+                  ? 'Web Layout Active (Click to switch back to Print Layout)'
+                  : 'Web Layout (Seamless continuous webpage view without artificial page breaks)'
+              }
+            >
+              <Layout className="w-3 h-3" />
+              <span className="text-[10px] hidden sm:inline">{viewMode === 'web' ? 'Webview' : ''}</span>
+            </button>
+          </div>
+        )}
 
         {/* Zoom Controls with Scale Transform Slider & Presets Popover */}
-        <div className="flex items-center gap-1.5 relative">
+        {isItemVisible('zoomSlider') && (
+          <div data-status-bar-item="zoomSlider" className="flex items-center gap-1.5 relative">
           <button
             onClick={handleZoomMinus}
             className="p-1 hover:bg-white/20 rounded transition text-white/90 hover:text-white"
@@ -531,7 +845,8 @@ export const StatusBar: React.FC = React.memo(() => {
               </div>
             )}
           </div>
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

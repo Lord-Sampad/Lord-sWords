@@ -24,8 +24,8 @@ export const NativeDesktopModal: React.FC = () => {
           <div className="flex items-center gap-2.5">
             <FileCode2 className="w-5 h-5 text-brand-primary" />
             <div>
-              <h3 className="font-semibold text-xs tracking-wide text-dialog-header-text">Native Windows .exe App Architecture</h3>
-              <p className="text-[10px] text-dialog-text-muted">Rust Tauri v2 Desktop Packaging & Execution</p>
+              <h3 className="font-semibold text-xs tracking-wide text-dialog-header-text">Signet Word Desktop App</h3>
+              <p className="text-[10px] text-dialog-text-muted">Desktop Packaging & Local Execution</p>
             </div>
           </div>
           <button
@@ -40,21 +40,21 @@ export const NativeDesktopModal: React.FC = () => {
         {/* Modal Body */}
         <div className="p-6 space-y-4 text-xs">
           <p className="text-dialog-text leading-relaxed">
-            Signet Word is fully architected as a native Windows desktop application with <strong>Rust Tauri v2</strong>.
-            The complete source configuration is ready in <code className="bg-dialog-panel-bg border border-dialog-panel-border text-brand-primary font-mono px-1 py-0.5 rounded">src-tauri/</code>.
+            Signet Word runs as a native Windows desktop application built with <strong>Tauri</strong>.
+            The desktop build configuration is located in <code className="bg-dialog-panel-bg border border-dialog-panel-border text-brand-primary font-mono px-1 py-0.5 rounded">src-tauri/</code>.
           </p>
 
           {/* Key Advantages */}
           <div className="grid grid-cols-3 gap-3">
             <div className="bg-dialog-panel-bg border border-dialog-panel-border rounded-lg p-3">
               <Cpu className="w-4 h-4 text-brand-primary mb-1.5" />
-              <h4 className="font-semibold text-dialog-text text-[11px] mb-0.5">Native Rust Core</h4>
-              <p className="text-[10px] text-dialog-text-muted">Low RAM usage (~40MB) using Windows native WebView2 runtime.</p>
+              <h4 className="font-semibold text-dialog-text text-[11px] mb-0.5">Lightweight Native Shell</h4>
+              <p className="text-[10px] text-dialog-text-muted">Runs natively on Windows via WebView2.</p>
             </div>
             <div className="bg-dialog-panel-bg border border-dialog-panel-border rounded-lg p-3">
               <HardDrive className="w-4 h-4 text-emerald-500 mb-1.5" />
-              <h4 className="font-semibold text-dialog-text text-[11px] mb-0.5">100% Offline</h4>
-              <p className="text-[10px] text-dialog-text-muted">Full word processing, formatting, and export without cloud lock-in.</p>
+              <h4 className="font-semibold text-dialog-text text-[11px] mb-0.5">Works Offline</h4>
+              <p className="text-[10px] text-dialog-text-muted">Edit, format, and export documents directly on your device.</p>
             </div>
             <div className="bg-dialog-panel-bg border border-dialog-panel-border rounded-lg p-3">
               <ShieldCheck className="w-4 h-4 text-indigo-500 mb-1.5" />

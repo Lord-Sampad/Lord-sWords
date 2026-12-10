@@ -1,0 +1,77 @@
+{
+  "id": "bangla-typing",
+  "name": "Bangla Studio & Typing",
+  "version": "1.0.0",
+  "author": "Signet Word",
+  "description": "Complete Bangla (বাংলা) typography and typing suite: Avro Phonetic, Probhat, National (Jatiya), and Bijoy Unicode layouts, interactive keyboard keycaps dialog, conjunct builder, Bijoy-Unicode converter, and offline OpenType Bangla fonts calibrated for Canvas, Print, PDF, and DOCX.",
+  "category": "Language & Typography",
+  "entry": "plugin.js",
+  "ribbonTab": {
+    "id": "plugin_bangla_typing",
+    "label": "Bangla"
+  },
+  "defaultSettings": {
+    "typingEnabledByDefault": false,
+    "defaultLayout": "avro",
+    "defaultFont": "Noto Sans Bengali",
+    "autoApplyBanglaFont": true,
+    "useBanglaNumerals": true,
+    "showLivePhoneticPreview": true,
+    "banglaLineSpacing": "1.35"
+  },
+  "settingsSchema": [
+    {
+      "key": "defaultLayout",
+      "label": "Default Keyboard Layout",
+      "type": "select",
+      "options": [
+        { "value": "avro", "label": "Avro Phonetic (অভ্র ফোনেটিক)" },
+        { "value": "probhat", "label": "Probhat (প্রভাত)" },
+        { "value": "national", "label": "National / Jatiya (জাতীয়)" },
+        { "value": "bijoy_unicode", "label": "Bijoy / Unijoy (বিজয় ইউনিকোড)" }
+      ],
+      "description": "Input layout activated when Bangla Typing (Ctrl+M) is turned on."
+    },
+    {
+      "key": "defaultFont",
+      "label": "Default Bangla Font",
+      "type": "select",
+      "options": [
+        { "value": "Noto Sans Bengali", "label": "Noto Sans Bengali (Modern Sans)" },
+        { "value": "Noto Serif Bengali", "label": "Noto Serif Bengali (Editorial Serif)" },
+        { "value": "Hind Siliguri", "label": "Hind Siliguri (Crisp UI Sans)" },
+        { "value": "Tiro Bangla", "label": "Tiro Bangla (Literary Book)" },
+        { "value": "Anek Bangla", "label": "Anek Bangla (Contemporary)" },
+        { "value": "Baloo Da 2", "label": "Baloo Da 2 (Rounded Display)" },
+        { "value": "Galada", "label": "Galada (Brush Calligraphic)" },
+        { "value": "Mina", "label": "Mina (Geometric Display)" },
+        { "value": "Kalpurush", "label": "Kalpurush (Classic System)" }
+      ],
+      "description": "Preferred OpenType Unicode Bangla typeface applied when auto-switching fonts."
+    },
+    {
+      "key": "autoApplyBanglaFont",
+      "label": "Auto-Apply Bangla Font While Typing",
+      "type": "boolean",
+      "description": "Automatically switch default Latin fonts (Calibri/Aptos) to your chosen Bangla font when typing Bangla."
+    },
+    {
+      "key": "useBanglaNumerals",
+      "label": "Use Bangla Numerals (০-৯)",
+      "type": "boolean",
+      "description": "Convert 0-9 keystrokes into Bangla digits ০-৯ while Bangla Typing is active."
+    },
+    {
+      "key": "showLivePhoneticPreview",
+      "label": "Show Live Phonetic Candidate Bar",
+      "type": "boolean",
+      "description": "Display live Avro phonetic conversion candidates right beside the document caret."
+    },
+    {
+      "key": "typingEnabledByDefault",
+      "label": "Enable Bangla Typing on Startup",
+      "type": "boolean",
+      "description": "Start new Signet Word sessions with Bangla keyboard input active."
+    }
+  ]
+}

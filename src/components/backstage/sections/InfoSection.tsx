@@ -95,7 +95,7 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
               <User className="w-4 h-4 text-surface-text-muted" />
               <div>
                 <span className="text-surface-text-muted block">Author</span>
-                <span className="font-medium text-surface-text">{metadata.author || 'Executive User'}</span>
+                <span className="font-medium text-surface-text">{metadata.author || 'Author'}</span>
               </div>
             </div>
             <div className="flex items-center gap-3 pt-2 border-t border-surface-border">

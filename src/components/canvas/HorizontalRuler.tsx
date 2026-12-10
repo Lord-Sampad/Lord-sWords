@@ -11,6 +11,10 @@ import {
 import { useDocumentStore } from '../../store/documentStore';
 import { TauriDocxService } from '../../services/tauriDocxService';
 import { TabStopItem } from '../../types/document';
+import {
+  DesktopContextMenu,
+  useDesktopContextMenu,
+} from '../shared/DesktopContextMenu';
 
 export const HorizontalRuler: React.FC = () => {
   const {
@@ -66,6 +70,8 @@ export const HorizontalRuler: React.FC = () => {
 
   // Live dragging guideline X position (in client px)
   const [guidelineClientX, setGuidelineClientX] = useState<number | null>(null);
+  const { menuState: rulerMenu, openMenu: openRulerMenu, closeMenu: closeRulerMenu } =
+    useDesktopContextMenu();
 
   // Refs for drag tracking
   const rulerTrackRef = useRef<HTMLDivElement>(null);
@@ -464,7 +470,10 @@ export const HorizontalRuler: React.FC = () => {
   }
 
   return (
-    <div className="w-full bg-ruler-bg border-b border-ruler-border select-none h-[26px] flex items-center relative overflow-visible shrink-0 z-20 shadow-2xs no-print">
+    <div
+      onContextMenu={(e) => openRulerMenu(e)}
+      className="w-full bg-ruler-bg border-b border-ruler-border select-none h-[26px] flex items-center relative overflow-visible shrink-0 z-20 shadow-2xs no-print"
+    >
       {/* ========================================================= */}
       {/* 1. LEFT OVERLAY: BEAUTIFIED TAB STOP SELECTOR BUTTON      */}
       {/* ========================================================= */}
@@ -952,6 +961,87 @@ export const HorizontalRuler: React.FC = () => {
           }}
         />
       )}
+      <DesktopContextMenu
+        isOpen={rulerMenu.isOpen}
+        x={rulerMenu.x}
+        y={rulerMenu.y}
+        onClose={closeRulerMenu}
+        testId="ruler-context-menu"
+        ariaLabel="Ruler Context Menu"
+        items={[
+          { type: 'header', label: 'Horizontal Ruler' },
+          {
+            type: 'item',
+            id: 'ruler-unit-in',
+            label: 'Inches (in)',
+            checked: unit === 'in',
+            onSelect: () => setUnit('in'),
+          },
+          {
+            type: 'item',
+            id: 'ruler-unit-cm',
+            label: 'Centimeters (cm)',
+            checked: unit === 'cm',
+            onSelect: () => setUnit('cm'),
+          },
+          { type: 'divider' },
+          {
+            type: 'item',
+            id: 'ruler-margins-normal',
+            label: 'Normal Margins (1.0")',
+            checked: isPresetActive(1, 1, 1, 1),
+            onSelect: () => applyMarginPreset('normal'),
+          },
+          {
+            type: 'item',
+            id: 'ruler-margins-narrow',
+            label: 'Narrow Margins (0.5")',
+            checked: isPresetActive(0.5, 0.5, 0.5, 0.5),
+            onSelect: () => applyMarginPreset('narrow'),
+          },
+          {
+            type: 'item',
+            id: 'ruler-margins-wide',
+            label: 'Wide Margins (1.0" / 2.0")',
+            checked: isPresetActive(1, 1, 2, 2),
+            onSelect: () => applyMarginPreset('wide'),
+          },
+          ...(tabStops.length > 0
+            ? [
+                { type: 'divider' as const },
+                {
+                  type: 'item' as const,
+                  id: 'ruler-clear-tabs',
+                  label: `Clear All Tab Stops (${tabStops.length})`,
+                  onSelect: () => setTabStops([]),
+                },
+              ]
+            : []),
+          { type: 'divider' },
+          {
+            type: 'item',
+            id: 'ruler-reset',
+            label: 'Reset Margins & Indents',
+            icon: <RotateCcw className="w-3.5 h-3.5" />,
+            onSelect: () => handleResetIndents(),
+          },
+          {
+            type: 'item',
+            id: 'ruler-page-setup',
+            label: 'Page Setup...',
+            icon: <Sliders className="w-3.5 h-3.5" />,
+            onSelect: () => setPageSetupDialogOpen(true, 'margins'),
+          },
+          {
+            type: 'item',
+            id: 'ruler-hide',
+            label: 'Hide Ruler',
+            shortcut: 'Ctrl+Shift+R',
+            icon: <Ruler className="w-3.5 h-3.5" />,
+            onSelect: () => toggleRuler(),
+          },
+        ]}
+      />
     </div>
   );
 };

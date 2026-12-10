@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { usePluginStore } from '../../store/pluginStore';
 import { ChevronDown, Check, Strikethrough, AlignLeft, AlignCenter, AlignRight, TableCellsMerge, Pin, SlidersHorizontal, RotateCcw } from 'lucide-react';
 import {
   DEFAULT_MINI_TOOLBAR_GROUPS,
@@ -247,6 +248,12 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
     }
   }, [isVisible]);
 
+  const banglaRuntime = usePluginStore((s) => s.getBanglaRuntime());
+  const allFontFamilies = React.useMemo(() => {
+    const banglaFonts = banglaRuntime?.BANGLA_FONTS?.map((f) => f.name) || [];
+    return banglaFonts.length > 0 ? [...FONT_FAMILIES, ...banglaFonts] : FONT_FAMILIES;
+  }, [banglaRuntime]);
+
   if (!isVisible || !position) return null;
 
   const toggleMenu = (menu: 'fontFamily' | 'fontSize' | 'highlight' | 'fontColor' | 'bullets' | 'numbering' | 'styles' | 'customize') => {
@@ -290,6 +297,8 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
   return (
     <div
       ref={toolbarRef}
+      data-testid="mini-format-toolbar"
+      data-menu-open={activeMenu !== 'none' ? 'true' : 'false'}
       className="fixed z-50 select-none bg-white/95 dark:bg-[#252526]/95 backdrop-blur-md border border-[#C8C8C8] dark:border-slate-700 rounded shadow-[0_4px_18px_rgba(0,0,0,0.18)] dark:shadow-[0_4px_18px_rgba(0,0,0,0.6)] p-1 flex items-center gap-1 opacity-95 hover:opacity-100 transition-opacity duration-150 animate-in fade-in zoom-in-95 font-sans no-print"
       style={{
         left: `${position.x}px`,
@@ -441,7 +450,7 @@ export const MiniFormatToolbar: React.FC<MiniFormatToolbarProps> = React.memo(({
                 <div className="px-2 py-0.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
                   All Fonts
                 </div>
-                {FONT_FAMILIES.map((font) => {
+                {allFontFamilies.map((font) => {
                   const active = isFontActive(font);
                   const pinned = isFontPinned(font);
                   return (

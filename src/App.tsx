@@ -11,14 +11,26 @@ import { DocumentCanvas, DocumentCanvasHandle } from './components/canvas/Docume
 import { SecondarySplitPane } from './components/canvas/SecondarySplitPane';
 import { DocumentTabsSidebar } from './components/tabs/DocumentTabsSidebar';
 import { StatusBar } from './components/statusbar/StatusBar';
-import { BookOpen, Lock } from 'lucide-react';
-import { useDocumentStore } from './store/documentStore';
+import { BookOpen, Lock, UploadCloud, FileText, Image as ImageIcon } from 'lucide-react';
+import {
+  classifyDroppedFile,
+  isExternalFileDrag,
+  readImageFileWithFittedSize,
+} from './lib/dropMediaUtils';
+import { useDocumentStore, withDocumentImportLoading } from './store/documentStore';
+import { usePluginStore } from './store/pluginStore';
+import { findCommandForKeyEvent } from './lib/keyboardShortcuts';
+import { executeWorkspaceShortcutCommand } from './lib/shortcutDispatcher';
 import { useAutoSave } from './hooks/useAutoSave';
 import { useDocxOpener } from './hooks/useDocxOpener';
 import { TauriDocxService } from './services/tauriDocxService';
 import { AiGeneratingPopup } from './components/canvas/AiGeneratingPopup';
 import { initUniversalNumberScrubber } from './utils/numberScrubber';
 import { CustomColorEditorModal } from './components/shared/CustomColorEditorModal';
+import { DocumentImportLoadingOverlay } from './components/shared/DocumentImportLoadingOverlay';
+import { PluginDownloadToast } from './components/shared/PluginDownloadToast';
+import { PluginManagerDialog } from './components/dialogs/PluginManagerDialog';
+import { GlobalDesktopContextMenu } from './components/shared/DesktopContextMenu';
 
 import { BackstageView } from './components/backstage/BackstageView';
 
@@ -35,11 +47,30 @@ const TranslatorPane = React.lazy(() =>
 const ReviewingPane = React.lazy(() =>
   import('./components/review/ReviewingPane').then((m) => ({ default: m.ReviewingPane }))
 );
+const CommentsPanel = React.lazy(() =>
+  import('./components/review/CommentsPanel').then((m) => ({ default: m.CommentsPanel }))
+);
 const AppDialogContainer = React.lazy(() =>
   import('./components/dialogs/AppDialogContainer').then((m) => ({ default: m.AppDialogContainer }))
 );
 const NavigationPane = React.lazy(() =>
   import('./components/navigation/NavigationPane').then((m) => ({ default: m.NavigationPane }))
+);
+const CurlyTaskPane = React.lazy(() =>
+  import('./plugins/curly-templates/CurlyTaskPane').then((m) => ({ default: m.CurlyTaskPane }))
+);
+const MermaidSidePane = React.lazy(() =>
+  import('./plugins/mermaid-diagrams/MermaidSidePane').then((m) => ({ default: m.MermaidSidePane }))
+);
+const CurlyTemplatesHost = React.lazy(() =>
+  import('./plugins/curly-templates/CurlyTemplatesHost').then((m) => ({
+    default: m.CurlyTemplatesHost,
+  }))
+);
+const BanglaTypingHost = React.lazy(() =>
+  import('./plugins/bangla-typing/BanglaTypingHost').then((m) => ({
+    default: m.BanglaTypingHost,
+  }))
 );
 
 export default function App() {
@@ -84,6 +115,7 @@ export default function App() {
     // Hard fallback timeout (7s) in case of any stalled native file I/O
     const maxTimer = setTimeout(() => {
       isOpeningStartupFileRef.current = false;
+      useDocumentStore.setState({ isOpeningStartupFile: false });
       dismissSplash();
     }, 7000);
 
@@ -150,12 +182,28 @@ export default function App() {
   const isTranslatorPaneOpen = useDocumentStore((state) => state.isTranslatorPaneOpen);
   const isNavigationPaneVisible = useDocumentStore((state) => state.isNavigationPaneVisible);
   const isReviewingPaneOpen = useDocumentStore((state) => state.isReviewingPaneOpen);
+  const isCommentsPanelOpen = useDocumentStore((state) => state.isCommentsPanelOpen);
   const isDocumentProtected = useDocumentStore((state) => state.isDocumentProtected);
   const isDocumentEncrypted = useDocumentStore((state) => state.isDocumentEncrypted);
   const setRestrictEditingDialogOpen = useDocumentStore((state) => state.setRestrictEditingDialogOpen);
+  const isCurlyTemplatesActive = usePluginStore((s) =>
+    Boolean(s.installedPlugins['curly-templates']?.enabled && s.loadedRuntimes['curly-templates'])
+  );
+  const isBanglaTypingActive = usePluginStore((s) =>
+    Boolean(s.installedPlugins['bangla-typing']?.enabled && s.loadedRuntimes['bangla-typing'])
+  );
+  const isMermaidDiagramsActive = usePluginStore((s) =>
+    Boolean(s.installedPlugins['mermaid-diagrams']?.enabled && s.loadedRuntimes['mermaid-diagrams'])
+  );
+
+  useEffect(() => {
+    void usePluginStore.getState().hydrateInstalledPlugins();
+  }, []);
 
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const [isDraggingSplitter, setIsDraggingSplitter] = useState(false);
+  const [dragOverlayKind, setDragOverlayKind] = useState<'image' | 'file' | null>(null);
+  const dragDepthRef = useRef(0);
 
   const handleStartDrag = (e: React.MouseEvent, orientation: 'vertical' | 'horizontal') => {
     e.preventDefault();
@@ -197,80 +245,103 @@ export default function App() {
     return initUniversalNumberScrubber();
   }, []);
 
-  // Listen for Tab shortcuts (Ctrl+T, Ctrl+W, Ctrl+Tab), Ctrl+K (Link Dialog), Ctrl+S (Save DOCX), and Ctrl+P (Print Backstage)
+  // Workspace-wide customizable keyboard shortcuts driven by documentStore.keyBindings
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 't') {
-        e.preventDefault();
-        useDocumentStore.getState().openNewDocumentTab();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'w') {
-        e.preventDefault();
-        const state = useDocumentStore.getState();
-        state.closeDocumentTab(state.activeTabId);
-      } else if ((e.ctrlKey || e.metaKey) && e.key === 'Tab') {
-        e.preventDefault();
-        const state = useDocumentStore.getState();
-        const tabs = state.documentTabs || [];
-        if (tabs.length > 1) {
-          const currentIndex = tabs.findIndex((t) => t.id === state.activeTabId);
-          const nextIndex = e.shiftKey
-            ? (currentIndex - 1 + tabs.length) % tabs.length
-            : (currentIndex + 1) % tabs.length;
-          state.switchDocumentTab(tabs[nextIndex].id);
-        }
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setLinkModalOpen(true);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        useDocumentStore.getState().saveDocument();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        if (e.defaultPrevented) return;
-        const target = e.target as HTMLElement | null;
-        const isExternalInput =
-          target &&
-          (target.tagName === 'INPUT' ||
-            (target.tagName === 'TEXTAREA' && !target.classList.contains('native-docx-caret-input')));
-        if (!isExternalInput) {
+      if (e.defaultPrevented) return;
+      const store = useDocumentStore.getState();
+      if (store.isBackstageOpen) return;
+
+      const target = e.target as HTMLElement | null;
+      const isExternalInput =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'SELECT' ||
+          (target.tagName === 'TEXTAREA' && !target.classList.contains('native-docx-caret-input')) ||
+          target.isContentEditable);
+      if (isExternalInput) return;
+
+      const commandId = findCommandForKeyEvent(store.keyBindings, e);
+      if (commandId) {
+        const selectedText = canvasRef.current?.getSelectedText?.() || '';
+        if (executeWorkspaceShortcutCommand(commandId, { selectedText })) {
           e.preventDefault();
-          if (e.shiftKey) {
-            useDocumentStore.getState().redo();
-          } else {
-            useDocumentStore.getState().undo();
-          }
+          return;
         }
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-        if (e.defaultPrevented) return;
-        const target = e.target as HTMLElement | null;
-        const isExternalInput =
-          target &&
-          (target.tagName === 'INPUT' ||
-            (target.tagName === 'TEXTAREA' && !target.classList.contains('native-docx-caret-input')));
-        if (!isExternalInput) {
+        if (canvasRef.current?.executeShortcutCommand) {
           e.preventDefault();
-          useDocumentStore.getState().redo();
+          void canvasRef.current.executeShortcutCommand(commandId);
+          return;
         }
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+        if (commandId === 'undo') {
+          e.preventDefault();
+          void store.undo();
+          return;
+        }
+        if (commandId === 'redo') {
+          e.preventDefault();
+          void store.redo();
+          return;
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyZ') {
         e.preventDefault();
-        useDocumentStore.getState().setBackstageOpen(true, 'print');
+        if (canvasRef.current?.executeShortcutCommand) {
+          void canvasRef.current.executeShortcutCommand('redo');
+        } else {
+          void store.redo();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [setLinkModalOpen]);
+  }, []);
 
-  // Global drag-and-drop file opening support with missing/empty file error dialog
+  // Global drag-and-drop file & media opening/insertion support
   useEffect(() => {
-    const handleDragOver = (e: DragEvent) => {
+    const handleDragEnter = (e: DragEvent) => {
+      if (!isExternalFileDrag(e.dataTransfer)) return;
       e.preventDefault();
-      e.stopPropagation();
+      dragDepthRef.current += 1;
+      const fileItems = Array.from(e.dataTransfer?.items || []).filter((it) => it.kind === 'file');
+      const allImages =
+        fileItems.length > 0 &&
+        fileItems.every((it) => it.type && it.type.toLowerCase().startsWith('image/'));
+      setDragOverlayKind(allImages ? 'image' : 'file');
+    };
+
+    const handleDragOver = (e: DragEvent) => {
+      if (!isExternalFileDrag(e.dataTransfer)) return;
+      e.preventDefault();
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    };
+
+    const handleDragLeave = (e: DragEvent) => {
+      if (!isExternalFileDrag(e.dataTransfer)) return;
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) {
+        setDragOverlayKind(null);
+      }
+    };
+
+    const handleDropHandled = () => {
+      dragDepthRef.current = 0;
+      setDragOverlayKind(null);
     };
 
     const handleDrop = async (e: DragEvent) => {
+      dragDepthRef.current = 0;
+      setDragOverlayKind(null);
+
+      if (e.dataTransfer?.types?.includes('application/x-signet-curly-tag')) {
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
-      const file = e.dataTransfer?.files?.[0];
-      if (!file) {
+
+      const files = Array.from(e.dataTransfer?.files || []);
+      if (files.length === 0) {
         useDocumentStore.getState().showMessageBox({
           title: 'Cannot Open File',
           message: 'The dropped file is not present or could not be accessed.',
@@ -279,44 +350,84 @@ export default function App() {
         return;
       }
 
-      try {
-        if (file.size === 0) {
-          throw new Error('The dropped file is empty (0 bytes) or not present.');
+      const imageFiles = files.filter((f) => classifyDroppedFile(f) === 'image');
+      const docFiles = files.filter((f) => classifyDroppedFile(f) === 'document');
+      const unsupportedFiles = files.filter((f) => classifyDroppedFile(f) === 'unsupported');
+
+      if (imageFiles.length > 0 && docFiles.length === 0) {
+        if (useDocumentStore.getState().isBackstageOpen) {
+          useDocumentStore.getState().setBackstageOpen(false);
         }
-        const { importDocumentFile } = await import('./lib/importEngine');
-        const result = await importDocumentFile(file);
-        if (!result || !result.htmlContent || !result.htmlContent.trim()) {
-          throw new Error('The document content could not be read or is not present.');
+        for (const imgFile of imageFiles) {
+          try {
+            if (imgFile.size === 0) {
+              throw new Error(`"${imgFile.name}" is empty (0 bytes).`);
+            }
+            const { src, width, height } = await readImageFileWithFittedSize(imgFile);
+            await canvasRef.current?.insertImage(src, width, height);
+          } catch (err: any) {
+            useDocumentStore.getState().showMessageBox({
+              title: 'Cannot Insert Image',
+              message: `Could not insert "${imgFile.name}": ${err?.message || 'Invalid image data'}`,
+              type: 'error',
+            });
+          }
         }
-        useDocumentStore.getState().loadDocument(result.title, result.htmlContent, {
-          ...(result.metadata?.margins ? { margins: result.metadata.margins } : {}),
-          ...(result.metadata?.orientation ? { orientation: result.metadata.orientation } : {}),
-          ...(result.metadata?.pageSize ? { pageSize: result.metadata.pageSize as any } : {}),
-          ...(result.metadata?.columns ? { columns: result.metadata.columns } : {}),
-          ...(result.metadata?.columnLineBetween !== undefined ? { columnLineBetween: result.metadata.columnLineBetween } : {}),
-          ...(result.metadata?.headerText !== undefined ? { headerText: result.metadata.headerText, showHeader: true } : {}),
-          ...(result.metadata?.footerText !== undefined ? { footerText: result.metadata.footerText, showFooter: true } : {}),
-          ...(result.metadata?.pageNumberFormat ? { pageNumberFormat: result.metadata.pageNumberFormat } : {}),
-          ...(result.metadata?.pageNumberPosition ? { pageNumberPosition: result.metadata.pageNumberPosition } : {}),
-          ...(result.metadata?.pageBorder ? { pageBorder: result.metadata.pageBorder } : {}),
-        });
-        if (result.metadata?.isProtected) {
-          useDocumentStore.getState().setDocumentProtected(true);
+        return;
+      }
+
+      if (docFiles.length > 0) {
+        for (const file of docFiles) {
+          try {
+            if (file.size === 0) {
+              throw new Error('The dropped file is empty (0 bytes) or not present.');
+            }
+            await withDocumentImportLoading(file.name, async () => {
+              const { importDocumentFile, buildDocumentMetadataFromImport } = await import('./lib/importEngine');
+              const result = await importDocumentFile(file);
+              if (!result || !result.htmlContent || !result.htmlContent.trim()) {
+                throw new Error('The document content could not be read or is not present.');
+              }
+              useDocumentStore.getState().loadDocument(
+                result.title,
+                result.htmlContent,
+                buildDocumentMetadataFromImport(result.metadata)
+              );
+              if (result.metadata?.isProtected) {
+                useDocumentStore.getState().setDocumentProtected(true);
+              }
+            });
+          } catch (err: any) {
+            useDocumentStore.getState().showMessageBox({
+              title: 'Cannot Open File',
+              message: `The file "${file.name}" is not present, cannot be found, or could not be opened: ${err?.message || 'Unsupported format'}`,
+              type: 'error',
+            });
+          }
         }
-      } catch (err: any) {
+        return;
+      }
+
+      if (unsupportedFiles.length > 0) {
         useDocumentStore.getState().showMessageBox({
-          title: 'Cannot Open File',
-          message: `The file "${file.name}" is not present, cannot be found, or could not be opened: ${err?.message || 'Unsupported format'}`,
-          type: 'error',
+          title: 'Unsupported Dropped File',
+          message: `"${unsupportedFiles[0].name}" is not a supported format. Drop .docx, .md, .txt, .html documents or images (.png, .jpg, .gif, .webp, .svg).`,
+          type: 'warning',
         });
       }
     };
 
+    window.addEventListener('dragenter', handleDragEnter);
     window.addEventListener('dragover', handleDragOver);
+    window.addEventListener('dragleave', handleDragLeave);
     window.addEventListener('drop', handleDrop);
+    window.addEventListener('signet:file-drop-handled', handleDropHandled);
     return () => {
+      window.removeEventListener('dragenter', handleDragEnter);
       window.removeEventListener('dragover', handleDragOver);
+      window.removeEventListener('dragleave', handleDragLeave);
       window.removeEventListener('drop', handleDrop);
+      window.removeEventListener('signet:file-drop-handled', handleDropHandled);
     };
   }, []);
 
@@ -401,7 +512,7 @@ export default function App() {
 
   // Ribbon Command Handlers
   const handleExecuteCommand = (command: string, value?: string) => {
-    canvasRef.current?.executeCommand(command, value);
+    return canvasRef.current?.executeCommand(command, value);
   };
 
   const handleInsertMergeField = (fieldName: string) => {
@@ -1128,17 +1239,91 @@ export default function App() {
             />
           )}
           {isReviewingPaneOpen && <ReviewingPane />}
+          {isCommentsPanelOpen && <CommentsPanel />}
         </Suspense>
 
         {/* Right Collapsible Documents & Outline Sidebar (hidden when Copilot is open) */}
         {!isReadMode && !isCopilotOpen && <DocumentTabsSidebar />}
+
+        {/* Optional Curly Templates Task Pane (when plugin downloaded & enabled) */}
+        {isCurlyTemplatesActive && !isReadMode && (
+          <Suspense fallback={null}>
+            <CurlyTaskPane
+              onShowToast={(msg) =>
+                useDocumentStore.getState().showMessageBox({
+                  title: 'Curly Templates',
+                  message: msg,
+                  type: 'info',
+                })
+              }
+            />
+          </Suspense>
+        )}
+
+        {/* Optional Mermaid Diagrams Side Pane (when plugin downloaded & enabled) */}
+        {isMermaidDiagramsActive && !isReadMode && (
+          <Suspense fallback={null}>
+            <MermaidSidePane
+              onShowToast={(msg) =>
+                useDocumentStore.getState().showMessageBox({
+                  title: 'Mermaid Diagrams',
+                  message: msg,
+                  type: 'info',
+                })
+              }
+            />
+          </Suspense>
+        )}
       </div>
 
       {/* 5. Office 365 Status Bar */}
       <StatusBar />
 
+      {/* Optional Curly Templates Floating Palette & Modals (when plugin downloaded & enabled) */}
+      {isCurlyTemplatesActive && (
+        <Suspense fallback={null}>
+          <CurlyTemplatesHost
+            selectedText={selectedText}
+            onInsertText={(txt) => handleExecuteCommand('insertText', txt)}
+            onReplaceDocumentHtml={(html) => {
+              const title = useDocumentStore.getState().metadata.title || 'Document';
+              TauriDocxService.loadHtml(html, title);
+              useDocumentStore.getState().setContent(html);
+              window.dispatchEvent(new CustomEvent('native-docx-undo-redo'));
+            }}
+          />
+        </Suspense>
+      )}
+
+      {isBanglaTypingActive && (
+        <Suspense fallback={null}>
+          <BanglaTypingHost
+            selectedText={selectedText}
+            onInsertText={async (txt, applyFont) => {
+              if (applyFont) {
+                await handleExecuteCommand('fontName', applyFont);
+              }
+              await handleExecuteCommand('insertText', txt);
+            }}
+            onReplaceSelectionText={async (txt, applyFont) => {
+              if (applyFont) {
+                await handleExecuteCommand('fontName', applyFont);
+              }
+              if (canvasRef.current?.replaceSelection) {
+                canvasRef.current.replaceSelection(txt);
+              } else {
+                await handleExecuteCommand('insertText', txt);
+              }
+            }}
+          />
+        </Suspense>
+      )}
+
       {/* Full-screen Backstage View (synchronously mounted from frame 1 so canvas never flashes before File page) */}
       {isBackstageOpen && <BackstageView />}
+
+      {/* Warm-start / in-app document import loading state */}
+      <DocumentImportLoadingOverlay />
 
       {/* Dialog Modals */}
       <Suspense fallback={null}>
@@ -1223,6 +1408,31 @@ export default function App() {
         />
       </Suspense>
       <CustomColorEditorModal />
+      <PluginManagerDialog />
+      <PluginDownloadToast />
+      <GlobalDesktopContextMenu />
+
+      {dragOverlayKind && (
+        <div
+          data-testid="global-drop-overlay"
+          className="fixed inset-0 z-[120] pointer-events-none border-4 border-dashed border-brand-primary bg-brand-primary/8 backdrop-blur-[1px] flex items-start justify-center pt-16 animate-in fade-in duration-100"
+        >
+          <div className="px-4 py-2.5 rounded-xl bg-surface-primary/95 border border-brand-primary/40 shadow-xl flex items-center gap-2.5 text-xs font-medium text-surface-text">
+            {dragOverlayKind === 'image' ? (
+              <>
+                <ImageIcon className="w-4 h-4 text-brand-primary" />
+                <span>Drop image onto page to insert at drop position</span>
+              </>
+            ) : (
+              <>
+                <UploadCloud className="w-4 h-4 text-brand-primary" />
+                <span>Drop .docx, .md, or .txt to open — or drop images to insert</span>
+                <FileText className="w-3.5 h-3.5 text-surface-text-muted" />
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

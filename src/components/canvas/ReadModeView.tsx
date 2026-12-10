@@ -251,7 +251,7 @@ export const ReadModeView: React.FC<ReadModeViewProps> = ({
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2 font-semibold text-titlebar-text">
             <BookOpen className="w-4 h-4 text-brand-primary" />
-            <span className="tracking-wide">Wordcraft Read Mode</span>
+            <span className="tracking-wide">Read Mode</span>
           </div>
 
           <div className="h-4 w-[1px] bg-titlebar-border" />

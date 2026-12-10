@@ -21,6 +21,7 @@ import { SmartArtOverlay } from './overlays/SmartArtOverlay';
 import { SpellingPopover } from './SpellingPopover';
 import { useSpellCheck } from '../../hooks/useSpellCheck';
 import { evaluateMergeText } from '../../lib/mailMergeEngine';
+import { tokenizeWordsForLanguage } from '../../lib/proofingDictionaries';
 
 interface WordBoundingBox {
   word: string;
@@ -38,6 +39,7 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     setCurrentPage,
     setTotalPages,
     isSpellCheckEnabled,
+    proofingLanguage,
     setSpellErrorCount,
     replaceDocumentWord,
     content,
@@ -322,13 +324,13 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
 
           // Real-time Spellcheck Analysis & Wavy Squiggle Rendering
           if (isSpellCheckEnabled && checkWord && renderedText && !renderedText.includes('«')) {
-            const wordRegex = /\b([a-zA-Z]{2,})\b/g;
-            let match: RegExpExecArray | null;
+            const tokens = tokenizeWordsForLanguage(renderedText, proofingLanguage);
 
-            while ((match = wordRegex.exec(renderedText)) !== null) {
-              const matchedWord = match[1];
+            for (let tIdx = 0; tIdx < tokens.length; tIdx++) {
+              const token = tokens[tIdx];
+              const matchedWord = token.word;
               if (!checkWord(matchedWord)) {
-                const prefix = renderedText.substring(0, match.index);
+                const prefix = renderedText.substring(0, token.index);
                 const prefixWidth = ctx.measureText(prefix).width;
                 const wordWidth = ctx.measureText(matchedWord).width;
                 const wordX = item.x + prefixWidth;
@@ -375,6 +377,7 @@ export const NativeDocxCanvas = forwardRef<DocumentCanvasHandle>((_, ref) => {
     [
       checkWord,
       isSpellCheckEnabled,
+      proofingLanguage,
       isPreviewResultsActive,
       isMergeFieldHighlighted,
       recipients,

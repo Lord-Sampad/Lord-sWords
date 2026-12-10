@@ -4,12 +4,12 @@ import {
   FolderOpen,
   Copy,
   X,
-  FileText,
   ChevronDown,
   Check,
   Columns2,
 } from 'lucide-react';
-import { DocumentTab, useDocumentStore } from '../../store/documentStore';
+import { DocxFileIcon } from '../icons/DocxFileIcon';
+import { DocumentTab, useDocumentStore, withDocumentImportLoading } from '../../store/documentStore';
 import { DocumentCanvas } from './DocumentCanvas';
 
 export interface SecondarySplitPaneProps {
@@ -85,17 +85,19 @@ export const SecondarySplitPane: React.FC<SecondarySplitPaneProps> = ({ onSelect
       if (file.size === 0) {
         throw new Error('The selected file is empty (0 bytes).');
       }
-      const { importDocumentFile } = await import('../../lib/importEngine');
-      const result = await importDocumentFile(file);
-      if (!result || !result.htmlContent || !result.htmlContent.trim()) {
-        throw new Error('The document content could not be read or is empty.');
-      }
-      const newId = openNewDocumentTab({
-        title: result.title,
-        content: result.htmlContent,
-        selectAsSecondary: true,
+      await withDocumentImportLoading(file.name, async () => {
+        const { importDocumentFile } = await import('../../lib/importEngine');
+        const result = await importDocumentFile(file);
+        if (!result || !result.htmlContent || !result.htmlContent.trim()) {
+          throw new Error('The document content could not be read or is empty.');
+        }
+        const newId = openNewDocumentTab({
+          title: result.title,
+          content: result.htmlContent,
+          selectAsSecondary: true,
+        });
+        setSecondaryTabId(newId);
       });
-      setSecondaryTabId(newId);
     } catch (err: any) {
       console.error('Failed to open document file into secondary pane:', err);
       useDocumentStore.getState().showMessageBox({
@@ -188,7 +190,7 @@ export const SecondarySplitPane: React.FC<SecondarySplitPaneProps> = ({ onSelect
           <div className="h-9 px-2 bg-surface-secondary border-b border-surface-border flex items-center justify-between text-xs select-none shrink-0 gap-2">
             {/* Left: Tab Title / Choice Selector */}
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
-              <FileText className="w-3.5 h-3.5 text-brand-primary shrink-0" />
+              <DocxFileIcon className="w-3.5 h-3.5 shrink-0" active />
 
               {/* If only 1 other tab is present: show title with badge */}
               {otherTabs.length === 1 ? (

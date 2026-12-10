@@ -5,6 +5,10 @@ description = "Signet Word - Microsoft Word 365 Native Desktop Suite"
 authors = ["Signet Word Architect"]
 edition = "2021"
 
+[lib]
+name = "signet_word_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2.0.0", features = [] }
 

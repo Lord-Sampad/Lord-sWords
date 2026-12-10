@@ -23,6 +23,7 @@ export interface OpenXmlImportResult {
     orientation?: 'portrait' | 'landscape';
     pageSize?: string;
     columns?: number;
+    columnGap?: string;
     columnLineBetween?: boolean;
     headerText?: string;
     showHeader?: boolean;
@@ -30,6 +31,16 @@ export interface OpenXmlImportResult {
     showFooter?: boolean;
     pageNumberFormat?: 'none' | 'number_only' | 'page_x' | 'page_x_of_y' | 'dashes' | 'roman';
     pageNumberPosition?: 'left' | 'center' | 'right';
+    pageColor?: string;
+    watermark?: {
+      enabled: boolean;
+      text: string;
+      font: string;
+      fontSize: number;
+      color: string;
+      layout: 'diagonal' | 'horizontal';
+      opacity: number;
+    };
     isProtected?: boolean;
     pageBorder?: {
       enabled: boolean;
@@ -40,6 +51,7 @@ export interface OpenXmlImportResult {
       edges: { top: boolean; bottom: boolean; left: boolean; right: boolean };
       artStyle: string;
       distancePt: number;
+      measureFrom?: 'page' | 'text';
       applyTo: 'all_pages' | 'first_page' | 'except_first';
     };
   };
@@ -50,12 +62,17 @@ interface CommentMeta {
   author: string;
   date: string;
   text: string;
+  paraId?: string;
+  resolved?: boolean;
+  isReply?: boolean;
+  replies?: { id: string; author: string; text: string; timestamp: string }[];
 }
 
 interface Relationship {
   id: string;
   type: string;
   target: string;
+  external?: boolean;
 }
 
 interface ChartDataModel {
@@ -73,74 +90,819 @@ interface SmartArtDataModel {
   items: { id: string; text: string; level: number }[];
 }
 
+export interface TabStopSpec {
+  posTwips: number;
+  align: 'left' | 'center' | 'right' | 'decimal' | 'bar';
+  leader?: 'none' | 'dot' | 'hyphen' | 'underscore';
+}
+
+interface NumberingFormatResult {
+  prefix: string;
+  isBullet: boolean;
+  listStyle: 'bullet' | 'circle' | 'square' | 'dash' | 'arrow' | 'decimal' | 'lower-alpha' | 'upper-alpha' | 'lower-roman' | 'upper-roman';
+  start: number;
+  indentLeftTwips?: number;
+  firstLineTwips?: number;
+  numId: string;
+}
+
 interface NumberingDefs {
-  formatFor: (numId: string, ilvl: number) => { prefix: string; isBullet: boolean };
+  formatFor: (numId: string, ilvl: number, pPrInd?: { left?: number; first?: number }) => NumberingFormatResult;
+}
+
+interface ThemeData {
+  major: string;
+  minor: string;
+  majorEa?: string;
+  minorEa?: string;
+  majorCs?: string;
+  minorCs?: string;
+  colors: Record<string, string>;
+}
+
+interface ResolvedParaProps {
+  alignment?: 'left' | 'center' | 'right' | 'justify';
+  beforeTwips?: number;
+  afterTwips?: number;
+  lineTwips?: number;
+  lineRule?: 'auto' | 'exact' | 'atLeast';
+  indentLeftTwips?: number;
+  indentRightTwips?: number;
+  firstLineTwips?: number;
+  tabStopsTwips?: number[];
+  tabStops?: TabStopSpec[];
+  clearedTabPositions?: number[];
+  contextualSpacing?: boolean;
+  pageBreakBefore?: boolean;
+  keepNext?: boolean;
+  keepLines?: boolean;
+  numId?: string;
+  ilvl?: number;
+}
+
+interface ResolvedRunProps {
+  fontFamily?: string;
+  fontSizePt?: number;
+  color?: string;
+  backgroundColor?: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  rStyle?: string;
+}
+
+interface TableBorderDef {
+  style: string;
+  sizePt: number;
+  color: string;
+}
+
+interface ResolvedTableStyle {
+  tblBorders?: {
+    top?: TableBorderDef | 'none';
+    bottom?: TableBorderDef | 'none';
+    left?: TableBorderDef | 'none';
+    right?: TableBorderDef | 'none';
+    insideH?: TableBorderDef | 'none';
+    insideV?: TableBorderDef | 'none';
+  };
+  tblCellMar?: { top?: number; bottom?: number; left?: number; right?: number };
+  firstRowShading?: string;
+  firstRowRPr?: ResolvedRunProps;
+  band1HorzShading?: string;
+}
+
+interface StyleEntry {
+  styleId: string;
+  type: string;
+  basedOn?: string;
+  isDefault?: boolean;
+  pPr: ResolvedParaProps;
+  rPr: ResolvedRunProps;
+  tableStyle?: ResolvedTableStyle;
+}
+
+interface StyleRegistry {
+  themeFonts: ThemeData;
+  docDefaultsPPr: ResolvedParaProps;
+  docDefaultsRPr: ResolvedRunProps;
+  styles: Map<string, StyleEntry>;
+  defaultParagraphStyleId: string;
+  resolveParagraph: (styleId?: string) => { pPr: ResolvedParaProps; rPr: ResolvedRunProps };
+  resolveRun: (rStyleId?: string) => ResolvedRunProps;
+  resolveTable: (tblStyleId?: string) => ResolvedTableStyle;
+}
+
+function applyTintShade(hex: string, tintStr?: string | null, shadeStr?: string | null): string {
+  const clean = hex.replace(/^#/, '');
+  if (clean.length !== 6) return `#${clean}`;
+  let r = parseInt(clean.slice(0, 2), 16);
+  let g = parseInt(clean.slice(2, 4), 16);
+  let b = parseInt(clean.slice(4, 6), 16);
+  if (tintStr) {
+    const t = parseInt(tintStr, 16) / 255;
+    if (!isNaN(t) && t > 0 && t < 1) {
+      r = Math.round(r + (255 - r) * (1 - t));
+      g = Math.round(g + (255 - g) * (1 - t));
+      b = Math.round(b + (255 - b) * (1 - t));
+    }
+  }
+  if (shadeStr) {
+    const s = parseInt(shadeStr, 16) / 255;
+    if (!isNaN(s) && s > 0 && s < 1) {
+      r = Math.round(r * s);
+      g = Math.round(g * s);
+      b = Math.round(b * s);
+    }
+  }
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`.toUpperCase();
+}
+
+function resolveWordColorEl(el: Element | null, theme: ThemeData, attrName = 'val'): string | undefined {
+  if (!el) return undefined;
+  const val = getAttr(el, attrName);
+  const themeKey = getAttr(el, 'themeColor');
+  const tint = getAttr(el, 'themeTint');
+  const shade = getAttr(el, 'themeShade');
+  if (themeKey) {
+    const mapped = theme.colors[themeKey] || theme.colors[themeKey.toLowerCase()];
+    if (mapped) return applyTintShade(mapped, tint, shade);
+  }
+  if (val && val !== 'auto' && val !== 'none') {
+    const hex = val.replace(/^#/, '');
+    if (/^[0-9a-fA-F]{6}$/.test(hex)) return `#${hex.toUpperCase()}`;
+  }
+  return undefined;
+}
+
+function resolveFontFromRFonts(
+  rFonts: Element | null,
+  themeFonts: ThemeData,
+  preferComplexScript: boolean = false
+): string {
+  if (!rFonts) return '';
+  const hint = getAttr(rFonts, 'hint');
+  const csFont = getAttr(rFonts, 'cs');
+  if ((preferComplexScript || hint === 'cs') && csFont) {
+    return csFont;
+  }
+  const direct = getAttr(rFonts, 'ascii') || getAttr(rFonts, 'hAnsi') || getAttr(rFonts, 'eastAsia') || csFont;
+  if (direct) return direct;
+  const themeAttr = getAttr(rFonts, 'asciiTheme') || getAttr(rFonts, 'hAnsiTheme') || getAttr(rFonts, 'eastAsiaTheme') || getAttr(rFonts, 'cstheme') || '';
+  if (/major/i.test(themeAttr)) {
+    if (/eastAsia/i.test(themeAttr) && themeFonts.majorEa) return themeFonts.majorEa;
+    if (/bidi/i.test(themeAttr) && themeFonts.majorCs) return themeFonts.majorCs;
+    return themeFonts.major;
+  }
+  if (/minor/i.test(themeAttr)) {
+    if (/eastAsia/i.test(themeAttr) && themeFonts.minorEa) return themeFonts.minorEa;
+    if (/bidi/i.test(themeAttr) && themeFonts.minorCs) return themeFonts.minorCs;
+    return themeFonts.minor;
+  }
+  return '';
+}
+
+function extractRPrFromEl(rPrEl: Element | null, themeFonts: ThemeData): ResolvedRunProps {
+  const out: ResolvedRunProps = {};
+  if (!rPrEl) return out;
+  const rStyleEl = findChild(rPrEl, 'rStyle');
+  const rStyle = getAttr(rStyleEl, 'val');
+  if (rStyle) out.rStyle = rStyle;
+
+  const langEl = findChild(rPrEl, 'lang');
+  const bidiLang = getAttr(langEl, 'bidi') || '';
+  const preferCs = /^bn/i.test(bidiLang);
+
+  const rFonts = findChild(rPrEl, 'rFonts');
+  const font = resolveFontFromRFonts(rFonts, themeFonts, preferCs);
+  if (font) out.fontFamily = font;
+
+  const sz = findChild(rPrEl, 'sz');
+  const szCs = !sz ? findChild(rPrEl, 'szCs') : null;
+  const szEl = sz || szCs;
+  if (szEl) {
+    const val = parseInt(getAttr(szEl, 'val') || '', 10);
+    if (!isNaN(val) && val > 0) out.fontSizePt = val / 2;
+  }
+
+  const col = resolveWordColorEl(findChild(rPrEl, 'color'), themeFonts, 'val');
+  if (col) out.color = col;
+
+  const shdEl = findChild(rPrEl, 'shd');
+  if (shdEl) {
+    const fill = resolveWordColorEl(shdEl, themeFonts, 'fill');
+    if (fill && fill !== '#FFFFFF') out.backgroundColor = fill;
+  }
+
+  const b = findChild(rPrEl, 'b') || (preferCs ? findChild(rPrEl, 'bCs') : null);
+  if (b) out.bold = getAttr(b, 'val') !== '0' && getAttr(b, 'val') !== 'false';
+
+  const i = findChild(rPrEl, 'i') || (preferCs ? findChild(rPrEl, 'iCs') : null);
+  if (i) out.italic = getAttr(i, 'val') !== '0' && getAttr(i, 'val') !== 'false';
+
+  const u = findChild(rPrEl, 'u');
+  if (u) {
+    const uVal = getAttr(u, 'val');
+    out.underline = uVal !== 'none';
+  }
+
+  const strike = findChild(rPrEl, 'strike') || findChild(rPrEl, 'dstrike');
+  if (strike) out.strike = getAttr(strike, 'val') !== '0' && getAttr(strike, 'val') !== 'false';
+
+  return out;
+}
+
+function extractPPrFromEl(pPrEl: Element | null): ResolvedParaProps {
+  const out: ResolvedParaProps = {};
+  if (!pPrEl) return out;
+
+  const jc = getAttr(findChild(pPrEl, 'jc'), 'val');
+  if (jc === 'center') out.alignment = 'center';
+  else if (jc === 'right' || jc === 'end') out.alignment = 'right';
+  else if (jc === 'both' || jc === 'distribute') out.alignment = 'justify';
+  else if (jc === 'left' || jc === 'start') out.alignment = 'left';
+
+  const spacing = findChild(pPrEl, 'spacing');
+  if (spacing) {
+    const beforeAttr = getAttr(spacing, 'before');
+    if (beforeAttr !== null) {
+      const b = parseInt(beforeAttr, 10);
+      if (!isNaN(b)) out.beforeTwips = b;
+    } else if (getAttr(spacing, 'beforeAutospacing') === '1' || getAttr(spacing, 'beforeAutospacing') === 'true') {
+      out.beforeTwips = 240;
+    }
+
+    const afterAttr = getAttr(spacing, 'after');
+    if (afterAttr !== null) {
+      const a = parseInt(afterAttr, 10);
+      if (!isNaN(a)) out.afterTwips = a;
+    } else if (getAttr(spacing, 'afterAutospacing') === '1' || getAttr(spacing, 'afterAutospacing') === 'true') {
+      out.afterTwips = 240;
+    }
+
+    const lineAttr = getAttr(spacing, 'line');
+    if (lineAttr !== null) {
+      const l = parseInt(lineAttr, 10);
+      if (!isNaN(l) && l > 0) out.lineTwips = l;
+    }
+    const lineRuleAttr = getAttr(spacing, 'lineRule');
+    if (lineRuleAttr === 'exact' || lineRuleAttr === 'atLeast' || lineRuleAttr === 'auto') {
+      out.lineRule = lineRuleAttr;
+    }
+  }
+
+  const contextualEl = findChild(pPrEl, 'contextualSpacing');
+  if (contextualEl) {
+    const cv = getAttr(contextualEl, 'val');
+    out.contextualSpacing = cv !== '0' && cv !== 'false';
+  }
+  const pbBefore = findChild(pPrEl, 'pageBreakBefore');
+  if (pbBefore) {
+    const pv = getAttr(pbBefore, 'val');
+    if (pv !== '0' && pv !== 'false') out.pageBreakBefore = true;
+  }
+  const keepNext = findChild(pPrEl, 'keepNext');
+  if (keepNext) {
+    const kv = getAttr(keepNext, 'val');
+    if (kv !== '0' && kv !== 'false') out.keepNext = true;
+  }
+  const keepLines = findChild(pPrEl, 'keepLines');
+  if (keepLines) {
+    const klv = getAttr(keepLines, 'val');
+    if (klv !== '0' && klv !== 'false') out.keepLines = true;
+  }
+
+  const numPr = findChild(pPrEl, 'numPr');
+  if (numPr) {
+    const nId = getAttr(findChild(numPr, 'numId'), 'val');
+    const lvl = getAttr(findChild(numPr, 'ilvl'), 'val');
+    if (nId) out.numId = nId;
+    if (lvl !== null) {
+      const parsedLvl = parseInt(lvl, 10);
+      if (!isNaN(parsedLvl)) out.ilvl = parsedLvl;
+    }
+  }
+
+  const ind = findChild(pPrEl, 'ind');
+  if (ind) {
+    const leftAttr = getAttr(ind, 'left') || getAttr(ind, 'start');
+    if (leftAttr !== null) {
+      const l = parseInt(leftAttr, 10);
+      if (!isNaN(l)) out.indentLeftTwips = l;
+    }
+    const rightAttr = getAttr(ind, 'right') || getAttr(ind, 'end');
+    if (rightAttr !== null) {
+      const r = parseInt(rightAttr, 10);
+      if (!isNaN(r)) out.indentRightTwips = r;
+    }
+    const firstAttr = getAttr(ind, 'firstLine');
+    const hangingAttr = getAttr(ind, 'hanging');
+    if (firstAttr !== null) {
+      const f = parseInt(firstAttr, 10);
+      if (!isNaN(f)) out.firstLineTwips = f;
+    } else if (hangingAttr !== null) {
+      const h = parseInt(hangingAttr, 10);
+      if (!isNaN(h)) out.firstLineTwips = -h;
+    }
+  }
+
+  const tabsEl = findChild(pPrEl, 'tabs');
+  if (tabsEl) {
+    const tabStops: TabStopSpec[] = [];
+    const cleared: number[] = [];
+    for (const tabEl of findChildren(tabsEl, 'tab')) {
+      const val = (getAttr(tabEl, 'val') || 'left').toLowerCase();
+      const pos = parseInt(getAttr(tabEl, 'pos') || '', 10);
+      if (isNaN(pos) || pos <= 0) continue;
+      if (val === 'clear') {
+        cleared.push(pos);
+        continue;
+      }
+      const leaderRaw = (getAttr(tabEl, 'leader') || 'none').toLowerCase();
+      const align: TabStopSpec['align'] =
+        val === 'center' || val === 'right' || val === 'decimal' || val === 'bar' ? val : 'left';
+      const leader: TabStopSpec['leader'] =
+        leaderRaw === 'dot' || leaderRaw === 'hyphen' || leaderRaw === 'underscore' ? leaderRaw : 'none';
+      tabStops.push({ posTwips: pos, align, leader });
+    }
+    if (cleared.length > 0) out.clearedTabPositions = cleared;
+    if (tabStops.length > 0) {
+      tabStops.sort((a, b) => a.posTwips - b.posTwips);
+      out.tabStops = tabStops;
+      out.tabStopsTwips = tabStops.map((t) => t.posTwips);
+    }
+  }
+
+  return out;
+}
+
+const DEFAULT_THEME_COLORS: Record<string, string> = {
+  dk1: '#000000',
+  lt1: '#FFFFFF',
+  dk2: '#44546A',
+  lt2: '#E7E6E6',
+  accent1: '#4472C4',
+  accent2: '#ED7D31',
+  accent3: '#A5A5A5',
+  accent4: '#FFC000',
+  accent5: '#5B9BD5',
+  accent6: '#70AD47',
+  hlink: '#0563C1',
+  folHlink: '#954F72',
+  text1: '#000000',
+  background1: '#FFFFFF',
+  text2: '#44546A',
+  background2: '#E7E6E6',
+};
+
+const defaultThemeData: ThemeData = {
+  major: 'Calibri Light',
+  minor: 'Calibri',
+  colors: { ...DEFAULT_THEME_COLORS },
+};
+
+const defaultStyleRegistry: StyleRegistry = {
+  themeFonts: defaultThemeData,
+  docDefaultsPPr: { afterTwips: 160, lineTwips: 259, lineRule: 'auto' },
+  docDefaultsRPr: { fontFamily: 'Calibri', fontSizePt: 11 },
+  styles: new Map(),
+  defaultParagraphStyleId: 'Normal',
+  resolveParagraph: () => ({
+    pPr: { afterTwips: 160, lineTwips: 259, lineRule: 'auto' },
+    rPr: { fontFamily: 'Calibri', fontSizePt: 11 },
+  }),
+  resolveRun: () => ({}),
+  resolveTable: () => ({}),
+};
+
+function parseThemeXml(doc: Document): ThemeData {
+  const colors: Record<string, string> = { ...DEFAULT_THEME_COLORS };
+  const clrScheme = findDescendant(doc, 'clrScheme');
+  if (clrScheme) {
+    for (const child of Array.from(clrScheme.childNodes || [])) {
+      if (child.nodeType !== 1) continue;
+      const el = child as Element;
+      const name = (el.localName || el.nodeName).toLowerCase().replace(/^a:/, '');
+      const srgb = findDescendant(el, 'srgbClr');
+      const sys = findDescendant(el, 'sysClr');
+      const val = getAttr(srgb, 'val') || getAttr(sys, 'lastClr');
+      if (val && /^[0-9a-fA-F]{6}$/.test(val)) {
+        colors[name] = `#${val.toUpperCase()}`;
+      }
+    }
+    if (colors.dk1) colors.text1 = colors.dk1;
+    if (colors.lt1) colors.background1 = colors.lt1;
+    if (colors.dk2) colors.text2 = colors.dk2;
+    if (colors.lt2) colors.background2 = colors.lt2;
+  }
+  const majorEl = findDescendant(doc, 'majorFont');
+  const minorEl = findDescendant(doc, 'minorFont');
+  const majorLatin = majorEl ? findChild(majorEl, 'latin') : null;
+  const minorLatin = minorEl ? findChild(minorEl, 'latin') : null;
+  const majorEa = majorEl ? findChild(majorEl, 'ea') : null;
+  const minorEa = minorEl ? findChild(minorEl, 'ea') : null;
+  const majorCs = majorEl ? findChild(majorEl, 'cs') : null;
+  const minorCs = minorEl ? findChild(minorEl, 'cs') : null;
+  return {
+    major: getAttr(majorLatin, 'typeface') || 'Calibri Light',
+    minor: getAttr(minorLatin, 'typeface') || 'Calibri',
+    majorEa: getAttr(majorEa, 'typeface') || undefined,
+    minorEa: getAttr(minorEa, 'typeface') || undefined,
+    majorCs: getAttr(majorCs, 'typeface') || undefined,
+    minorCs: getAttr(minorCs, 'typeface') || undefined,
+    colors,
+  };
+}
+
+function parseTableBorderSideEl(sideEl: Element | null, theme: ThemeData): TableBorderDef | 'none' | undefined {
+  if (!sideEl) return undefined;
+  const val = (getAttr(sideEl, 'val') || 'single').toLowerCase();
+  if (val === 'none' || val === 'nil') return 'none';
+  const szEighths = parseInt(getAttr(sideEl, 'sz') || '4', 10);
+  const col = resolveWordColorEl(sideEl, theme, 'color') || '#000000';
+  const cssStyle =
+    val === 'dotted' ? 'dotted' :
+    val === 'dashed' || val === 'dashsmallgap' || val === 'dotdash' ? 'dashed' :
+    val === 'double' ? 'double' : 'solid';
+  return {
+    style: cssStyle,
+    sizePt: Math.max(0.5, Math.round((szEighths / 8) * 10) / 10),
+    color: col,
+  };
+}
+
+function extractTableBordersFromEl(bordersEl: Element | null, theme: ThemeData) {
+  if (!bordersEl) return undefined;
+  const out: NonNullable<ResolvedTableStyle['tblBorders']> = {};
+  const t = parseTableBorderSideEl(findChild(bordersEl, 'top'), theme);
+  const b = parseTableBorderSideEl(findChild(bordersEl, 'bottom'), theme);
+  const l = parseTableBorderSideEl(findChild(bordersEl, 'left') || findChild(bordersEl, 'start'), theme);
+  const r = parseTableBorderSideEl(findChild(bordersEl, 'right') || findChild(bordersEl, 'end'), theme);
+  const ih = parseTableBorderSideEl(findChild(bordersEl, 'insideH'), theme);
+  const iv = parseTableBorderSideEl(findChild(bordersEl, 'insideV'), theme);
+  if (t) out.top = t;
+  if (b) out.bottom = b;
+  if (l) out.left = l;
+  if (r) out.right = r;
+  if (ih) out.insideH = ih;
+  if (iv) out.insideV = iv;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function extractCellMarginsFromEl(marEl: Element | null) {
+  if (!marEl) return undefined;
+  const out: { top?: number; bottom?: number; left?: number; right?: number } = {};
+  const getSide = (name: string) => {
+    const el = findChild(marEl, name);
+    if (!el) return undefined;
+    const w = parseInt(getAttr(el, 'w') || '', 10);
+    return !isNaN(w) ? w : undefined;
+  };
+  const top = getSide('top');
+  const bottom = getSide('bottom');
+  const left = getSide('left') ?? getSide('start');
+  const right = getSide('right') ?? getSide('end');
+  if (top !== undefined) out.top = top;
+  if (bottom !== undefined) out.bottom = bottom;
+  if (left !== undefined) out.left = left;
+  if (right !== undefined) out.right = right;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function mergeTabStops(
+  base: TabStopSpec[] | undefined,
+  incoming: TabStopSpec[] | undefined,
+  cleared: number[] | undefined
+): TabStopSpec[] | undefined {
+  let list = base ? [...base] : [];
+  if (cleared && cleared.length > 0) {
+    list = list.filter((t) => !cleared.some((c) => Math.abs(c - t.posTwips) < 20));
+  }
+  if (incoming && incoming.length > 0) {
+    for (const item of incoming) {
+      const idx = list.findIndex((t) => Math.abs(t.posTwips - item.posTwips) < 20);
+      if (idx >= 0) list[idx] = item;
+      else list.push(item);
+    }
+    list.sort((a, b) => a.posTwips - b.posTwips);
+  }
+  return list.length > 0 ? list : undefined;
+}
+
+function parseStylesXml(doc: Document, themeFonts: ThemeData): StyleRegistry {
+  const docDefaultsEl = findDescendant(doc, 'docDefaults');
+  const pPrDefContainer = docDefaultsEl ? findChild(docDefaultsEl, 'pPrDefault') : null;
+  const rPrDefContainer = docDefaultsEl ? findChild(docDefaultsEl, 'rPrDefault') : null;
+  const docDefaultsPPr = extractPPrFromEl(pPrDefContainer ? findChild(pPrDefContainer, 'pPr') : null);
+  const docDefaultsRPr = extractRPrFromEl(rPrDefContainer ? findChild(rPrDefContainer, 'rPr') : null, themeFonts);
+
+  const styles = new Map<string, StyleEntry>();
+  let defaultParagraphStyleId = 'Normal';
+
+  for (const sEl of findDescendants(doc, 'style')) {
+    const styleId = getAttr(sEl, 'styleId') || '';
+    const type = getAttr(sEl, 'type') || 'paragraph';
+    if (!styleId) continue;
+    const isDefault = getAttr(sEl, 'default') === '1' || getAttr(sEl, 'default') === 'true';
+    if (type === 'paragraph' && isDefault) {
+      defaultParagraphStyleId = styleId;
+    }
+    const basedOnEl = findChild(sEl, 'basedOn');
+    const basedOn = getAttr(basedOnEl, 'val') || undefined;
+    const pPr = extractPPrFromEl(findChild(sEl, 'pPr'));
+    const rPr = extractRPrFromEl(findChild(sEl, 'rPr'), themeFonts);
+
+    let tableStyle: ResolvedTableStyle | undefined;
+    if (type === 'table') {
+      tableStyle = {};
+      const tblPrEl = findChild(sEl, 'tblPr');
+      if (tblPrEl) {
+        tableStyle.tblBorders = extractTableBordersFromEl(findChild(tblPrEl, 'tblBorders'), themeFonts);
+        tableStyle.tblCellMar = extractCellMarginsFromEl(findChild(tblPrEl, 'tblCellMar'));
+      }
+      const tcPrEl = findChild(sEl, 'tcPr');
+      if (tcPrEl && !tableStyle.tblCellMar) {
+        tableStyle.tblCellMar = extractCellMarginsFromEl(findChild(tcPrEl, 'tcMar'));
+      }
+      for (const tblStylePr of findChildren(sEl, 'tblStylePr')) {
+        const condType = getAttr(tblStylePr, 'type');
+        const condTcPr = findChild(tblStylePr, 'tcPr');
+        const condShd = condTcPr ? resolveWordColorEl(findChild(condTcPr, 'shd'), themeFonts, 'fill') : undefined;
+        const condRPr = extractRPrFromEl(findChild(tblStylePr, 'rPr'), themeFonts);
+        if (condType === 'firstRow') {
+          if (condShd) tableStyle.firstRowShading = condShd;
+          if (Object.keys(condRPr).length > 0) tableStyle.firstRowRPr = condRPr;
+        } else if (condType === 'band1Horz' && condShd) {
+          tableStyle.band1HorzShading = condShd;
+        }
+      }
+    }
+
+    styles.set(styleId, { styleId, type, basedOn, isDefault, pPr, rPr, tableStyle });
+  }
+
+  const resolveChain = (targetId: string): StyleEntry[] => {
+    const chain: StyleEntry[] = [];
+    const visited = new Set<string>();
+    let curId: string | undefined = targetId;
+    while (curId && !visited.has(curId)) {
+      visited.add(curId);
+      const entry = styles.get(curId);
+      if (!entry) break;
+      chain.unshift(entry);
+      curId = entry.basedOn;
+    }
+    return chain;
+  };
+
+  const resolveParagraph = (styleId?: string): { pPr: ResolvedParaProps; rPr: ResolvedRunProps } => {
+    const targetId = styleId || defaultParagraphStyleId;
+    const chain = resolveChain(targetId);
+    if (chain.length === 0 && styles.has(defaultParagraphStyleId)) {
+      chain.push(styles.get(defaultParagraphStyleId)!);
+    }
+
+    const pPr: ResolvedParaProps = { ...docDefaultsPPr };
+    const rPr: ResolvedRunProps = { ...docDefaultsRPr };
+    for (const entry of chain) {
+      const mergedTabs = mergeTabStops(pPr.tabStops, entry.pPr.tabStops, entry.pPr.clearedTabPositions);
+      Object.assign(pPr, entry.pPr);
+      pPr.tabStops = mergedTabs;
+      pPr.tabStopsTwips = mergedTabs ? mergedTabs.map((t) => t.posTwips) : undefined;
+      Object.assign(rPr, entry.rPr);
+    }
+    if (!rPr.fontFamily) rPr.fontFamily = themeFonts.minor;
+    if (!rPr.fontSizePt) rPr.fontSizePt = 11;
+    if (pPr.beforeTwips === undefined) pPr.beforeTwips = 0;
+    if (pPr.afterTwips === undefined) pPr.afterTwips = 0;
+    if (pPr.lineTwips === undefined) pPr.lineTwips = 240;
+    if (!pPr.lineRule) pPr.lineRule = 'auto';
+    return { pPr, rPr };
+  };
+
+  const resolveRun = (rStyleId?: string): ResolvedRunProps => {
+    if (!rStyleId) return {};
+    const chain = resolveChain(rStyleId);
+    const out: ResolvedRunProps = {};
+    for (const entry of chain) {
+      Object.assign(out, entry.rPr);
+    }
+    return out;
+  };
+
+  const resolveTable = (tblStyleId?: string): ResolvedTableStyle => {
+    if (!tblStyleId) return {};
+    const chain = resolveChain(tblStyleId);
+    const out: ResolvedTableStyle = {};
+    for (const entry of chain) {
+      if (!entry.tableStyle) continue;
+      if (entry.tableStyle.tblBorders) {
+        out.tblBorders = { ...(out.tblBorders || {}), ...entry.tableStyle.tblBorders };
+      }
+      if (entry.tableStyle.tblCellMar) {
+        out.tblCellMar = { ...(out.tblCellMar || {}), ...entry.tableStyle.tblCellMar };
+      }
+      if (entry.tableStyle.firstRowShading) out.firstRowShading = entry.tableStyle.firstRowShading;
+      if (entry.tableStyle.firstRowRPr) out.firstRowRPr = { ...(out.firstRowRPr || {}), ...entry.tableStyle.firstRowRPr };
+      if (entry.tableStyle.band1HorzShading) out.band1HorzShading = entry.tableStyle.band1HorzShading;
+    }
+    return out;
+  };
+
+  return {
+    themeFonts,
+    docDefaultsPPr,
+    docDefaultsRPr,
+    styles,
+    defaultParagraphStyleId,
+    resolveParagraph,
+    resolveRun,
+    resolveTable,
+  };
+}
+
+const PUA_BULLET_MAP: Record<string, { char: string; style: NumberingFormatResult['listStyle'] }> = {
+  '\uF0B7': { char: '•', style: 'bullet' },
+  '\uF09F': { char: '•', style: 'bullet' },
+  '\uF06C': { char: '•', style: 'bullet' },
+  '\uF0A7': { char: '▪', style: 'square' },
+  '\uF0FE': { char: '▪', style: 'square' },
+  '\uF06E': { char: '▪', style: 'square' },
+  '\uF06F': { char: '◦', style: 'circle' },
+  '\uF0A8': { char: '◦', style: 'circle' },
+  '\uF0D8': { char: '➢', style: 'arrow' },
+  '\uF0E8': { char: '➢', style: 'arrow' },
+  '\uF0FC': { char: '✓', style: 'bullet' },
+  '\uF02D': { char: '–', style: 'dash' },
+};
+
+function toRoman(num: number, upper: boolean): string {
+  const vals = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1];
+  const syms = ['m', 'cm', 'd', 'cd', 'c', 'xc', 'l', 'xl', 'x', 'ix', 'v', 'iv', 'i'];
+  let n = Math.max(1, num);
+  let res = '';
+  for (let i = 0; i < vals.length; i++) {
+    while (n >= vals[i]) {
+      res += syms[i];
+      n -= vals[i];
+    }
+  }
+  return upper ? res.toUpperCase() : res;
+}
+
+function toAlpha(num: number, upper: boolean): string {
+  const n = Math.max(1, num);
+  const code = (upper ? 65 : 97) + ((n - 1) % 26);
+  const rep = Math.floor((n - 1) / 26) + 1;
+  return String.fromCharCode(code).repeat(rep);
+}
+
+function formatNumberToken(val: number, numFmt: string): string {
+  switch (numFmt.toLowerCase()) {
+    case 'lowerletter':
+      return toAlpha(val, false);
+    case 'upperletter':
+      return toAlpha(val, true);
+    case 'lowerroman':
+      return toRoman(val, false);
+    case 'upperroman':
+      return toRoman(val, true);
+    case 'decimalzero':
+      return val < 10 ? `0${val}` : String(val);
+    default:
+      return String(val);
+  }
+}
+
+interface ParsedLvlDef {
+  numFmt: string;
+  lvlText: string;
+  start: number;
+  lvlRestart?: number;
+  indentLeftTwips?: number;
+  firstLineTwips?: number;
 }
 
 function parseNumberingXml(doc: Document): NumberingDefs {
-  const abstractMap = new Map<string, Map<number, { numFmt: string; lvlText: string }>>();
-  const abstractNums = findDescendants(doc, 'abstractNum');
-  for (const an of abstractNums) {
+  const abstractMap = new Map<string, Map<number, ParsedLvlDef>>();
+  for (const an of findDescendants(doc, 'abstractNum')) {
     const aId = getAttr(an, 'abstractNumId') || '';
-    const lvlMap = new Map<number, { numFmt: string; lvlText: string }>();
-    const lvls = findDescendants(an, 'lvl');
-    for (const lvl of lvls) {
+    const lvlMap = new Map<number, ParsedLvlDef>();
+    for (const lvl of findDescendants(an, 'lvl')) {
       const ilvl = parseInt(getAttr(lvl, 'ilvl') || '0', 10);
       const numFmt = getAttr(findChild(lvl, 'numFmt'), 'val') || 'bullet';
       const lvlText = getAttr(findChild(lvl, 'lvlText'), 'val') || '•';
-      lvlMap.set(ilvl, { numFmt, lvlText });
+      const startVal = parseInt(getAttr(findChild(lvl, 'start'), 'val') || '1', 10);
+      const restartAttr = getAttr(findChild(lvl, 'lvlRestart'), 'val');
+      const lvlRestart = restartAttr !== null ? parseInt(restartAttr, 10) : undefined;
+      const lvlPPr = findChild(lvl, 'pPr');
+      const lvlInd = lvlPPr ? extractPPrFromEl(lvlPPr) : {};
+      lvlMap.set(ilvl, {
+        numFmt,
+        lvlText,
+        start: isNaN(startVal) ? 1 : startVal,
+        lvlRestart: lvlRestart !== undefined && !isNaN(lvlRestart) ? lvlRestart : undefined,
+        indentLeftTwips: lvlInd.indentLeftTwips,
+        firstLineTwips: lvlInd.firstLineTwips,
+      });
     }
     abstractMap.set(aId, lvlMap);
   }
 
   const numToAbstract = new Map<string, string>();
-  const nums = findDescendants(doc, 'num');
-  for (const n of nums) {
+  const startOverrides = new Map<string, number>();
+  for (const n of findDescendants(doc, 'num')) {
     const numId = getAttr(n, 'numId') || '';
     const aId = getAttr(findChild(n, 'abstractNumId'), 'val') || '';
-    if (numId && aId) {
-      numToAbstract.set(numId, aId);
+    if (numId && aId) numToAbstract.set(numId, aId);
+    for (const ov of findChildren(n, 'lvlOverride')) {
+      const ilvl = parseInt(getAttr(ov, 'ilvl') || '0', 10);
+      const so = parseInt(getAttr(findChild(ov, 'startOverride'), 'val') || '', 10);
+      if (!isNaN(so)) startOverrides.set(`${numId}_${ilvl}`, so);
     }
   }
 
   const counters = new Map<string, number>();
 
   return {
-    formatFor: (numId: string, ilvl: number) => {
+    formatFor: (numId: string, ilvl: number, _pPrInd?: { left?: number; first?: number }): NumberingFormatResult => {
       const aId = numToAbstract.get(numId) || numId;
       const lvlMap = abstractMap.get(aId);
       const fmt = lvlMap?.get(ilvl);
       const numFmt = (fmt?.numFmt || 'bullet').toLowerCase();
+      const startNum = startOverrides.get(`${numId}_${ilvl}`) ?? fmt?.start ?? 1;
 
       if (numFmt === 'bullet') {
-        const bulletChar = fmt?.lvlText && fmt.lvlText.length === 1 ? fmt.lvlText : '•';
-        return { prefix: `${bulletChar} `, isBullet: true };
+        const rawChar = fmt?.lvlText || '•';
+        const pua = PUA_BULLET_MAP[rawChar];
+        let bulletChar = pua?.char || (rawChar.length === 1 ? rawChar : '•');
+        let listStyle: NumberingFormatResult['listStyle'] = pua?.style || 'bullet';
+        if (!pua) {
+          if (bulletChar === '◦' || bulletChar === 'o') listStyle = 'circle';
+          else if (bulletChar === '▪' || bulletChar === '■') listStyle = 'square';
+          else if (bulletChar === '–' || bulletChar === '-') listStyle = 'dash';
+          else if (bulletChar === '➢' || bulletChar === '→') listStyle = 'arrow';
+        }
+        return {
+          prefix: `${bulletChar} `,
+          isBullet: true,
+          listStyle,
+          start: startNum,
+          indentLeftTwips: fmt?.indentLeftTwips,
+          firstLineTwips: fmt?.firstLineTwips,
+          numId,
+        };
       }
 
+      // Reset deeper sublevels when incrementing this level
+      for (let sub = ilvl + 1; sub <= 8; sub++) {
+        counters.delete(`${numId}_${sub}`);
+      }
       const key = `${numId}_${ilvl}`;
-      const current = (counters.get(key) || 0) + 1;
+      const prev = counters.get(key);
+      const current = prev === undefined ? startNum : prev + 1;
       counters.set(key, current);
 
-      if (numFmt === 'lowerletter') {
-        const letter = String.fromCharCode(96 + ((current - 1) % 26) + 1);
-        return { prefix: `${letter}. `, isBullet: false };
-      }
-      if (numFmt === 'upperletter') {
-        const letter = String.fromCharCode(64 + ((current - 1) % 26) + 1);
-        return { prefix: `${letter}. `, isBullet: false };
-      }
-      if (numFmt === 'lowerroman') {
-        const romans = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
-        return { prefix: `${romans[current - 1] || current}. `, isBullet: false };
+      let prefix = `${formatNumberToken(current, numFmt)}. `;
+      if (fmt?.lvlText && fmt.lvlText.includes('%')) {
+        const rendered = fmt.lvlText.replace(/%([1-9])/g, (_m, idxStr) => {
+          const lvlIdx = parseInt(idxStr, 10) - 1;
+          const lvlDef = lvlMap?.get(lvlIdx);
+          const lvlFmt = lvlDef?.numFmt || 'decimal';
+          const lvlVal = counters.get(`${numId}_${lvlIdx}`) ?? (startOverrides.get(`${numId}_${lvlIdx}`) ?? lvlDef?.start ?? 1);
+          return formatNumberToken(lvlVal, lvlFmt);
+        });
+        prefix = rendered.endsWith(' ') ? rendered : `${rendered} `;
       }
 
-      return { prefix: `${current}. `, isBullet: false };
+      const listStyle: NumberingFormatResult['listStyle'] =
+        numFmt === 'lowerletter' ? 'lower-alpha' :
+        numFmt === 'upperletter' ? 'upper-alpha' :
+        numFmt === 'lowerroman' ? 'lower-roman' :
+        numFmt === 'upperroman' ? 'upper-roman' : 'decimal';
+
+      return {
+        prefix,
+        isBullet: false,
+        listStyle,
+        start: startNum,
+        indentLeftTwips: fmt?.indentLeftTwips,
+        firstLineTwips: fmt?.firstLineTwips,
+        numId,
+      };
     },
   };
 }
 
 const defaultNumberingDefs: NumberingDefs = {
-  formatFor: (_numId: string, _ilvl: number) => ({ prefix: '• ', isBullet: true }),
+  formatFor: (numId: string, _ilvl: number) => ({
+    prefix: '• ',
+    isBullet: true,
+    listStyle: 'bullet',
+    start: 1,
+    numId,
+  }),
 };
 
 const DEFAULT_CHART_COLORS = ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47', '#264478', '#9E480E'];
@@ -236,6 +998,184 @@ function getAttr(el: Element | null, attrName: string): string | null {
   return null;
 }
 
+function unwrapStructuralElements(container: Element): Element[] {
+  const out: Element[] = [];
+  for (const child of Array.from(container.childNodes || [])) {
+    if (child.nodeType !== 1) continue;
+    const el = child as Element;
+    const local = (el.localName || el.nodeName).toLowerCase().replace(/^[a-z]+:/, '');
+    if (local === 'sdt') {
+      const sdtContent = findChild(el, 'sdtContent');
+      if (sdtContent) out.push(...unwrapStructuralElements(sdtContent));
+      continue;
+    }
+    if (local === 'alternatecontent') {
+      const choice = findChild(el, 'Choice') || findChild(el, 'choice');
+      const fallback = findChild(el, 'Fallback') || findChild(el, 'fallback');
+      const picked = choice || fallback;
+      if (picked) out.push(...unwrapStructuralElements(picked));
+      continue;
+    }
+    if (local === 'smarttag' || local === 'customxml') {
+      out.push(...unwrapStructuralElements(el));
+      continue;
+    }
+    out.push(el);
+  }
+  return out;
+}
+
+function parseSectionMarginsAndSize(sectPr: Element) {
+  let margins = { top: 1, right: 1, bottom: 1, left: 1 };
+  let orientation: 'portrait' | 'landscape' = 'portrait';
+  let pageSize = 'letter';
+
+  const pgMar = findDescendant(sectPr, 'pgMar');
+  if (pgMar) {
+    const topTwips = parseInt(getAttr(pgMar, 'top') || '1440', 10);
+    const rightTwips = parseInt(getAttr(pgMar, 'right') || '1440', 10);
+    const bottomTwips = parseInt(getAttr(pgMar, 'bottom') || '1440', 10);
+    const leftTwips = parseInt(getAttr(pgMar, 'left') || '1440', 10);
+    margins = {
+      top: Math.round((topTwips / 1440) * 100) / 100,
+      right: Math.round((rightTwips / 1440) * 100) / 100,
+      bottom: Math.round((bottomTwips / 1440) * 100) / 100,
+      left: Math.round((leftTwips / 1440) * 100) / 100,
+    };
+  }
+  const pgSz = findDescendant(sectPr, 'pgSz');
+  if (pgSz) {
+    const orient = getAttr(pgSz, 'orient') || 'portrait';
+    orientation = orient === 'landscape' ? 'landscape' : 'portrait';
+    const rawW = parseInt(getAttr(pgSz, 'w') || '12240', 10);
+    const rawH = parseInt(getAttr(pgSz, 'h') || '15840', 10);
+    if (rawW > rawH && orient !== 'portrait') orientation = 'landscape';
+    const minDim = Math.min(rawW, rawH);
+    const maxDim = Math.max(rawW, rawH);
+    if (Math.abs(minDim - 11906) < 120 && Math.abs(maxDim - 16838) < 120) pageSize = 'a4';
+    else if (Math.abs(minDim - 12240) < 120 && Math.abs(maxDim - 20160) < 120) pageSize = 'legal';
+    else if (Math.abs(minDim - 10440) < 120) pageSize = 'executive';
+    else if (Math.abs(minDim - 8390) < 120) pageSize = 'a5';
+    else if (Math.abs(minDim - 16838) < 120) pageSize = 'a3';
+    else if (Math.abs(minDim - 10006) < 120) pageSize = 'b5';
+    else pageSize = 'letter';
+  }
+  return { margins, orientation, pageSize };
+}
+
+function extractHeaderFooterInfo(doc: Document): {
+  text: string;
+  align: 'left' | 'center' | 'right';
+  pageNumberFormat?: 'none' | 'number_only' | 'page_x' | 'page_x_of_y' | 'dashes' | 'roman';
+  watermark?: NonNullable<OpenXmlImportResult['metadata']>['watermark'];
+} {
+  let watermark: NonNullable<OpenXmlImportResult['metadata']>['watermark'] | undefined;
+  const shapes = findDescendants(doc, 'shape');
+  for (const shape of shapes) {
+    const idAttr = getAttr(shape, 'id') || '';
+    const textpath = findDescendant(shape, 'textpath');
+    if (textpath || /PowerPlusWaterMark/i.test(idAttr)) {
+      const wmText = getAttr(textpath, 'string') || '';
+      if (wmText.trim()) {
+        const styleAttr = getAttr(shape, 'style') || '';
+        const rotMatch = styleAttr.match(/rotation\s*:\s*(-?\d+)/i);
+        const rotDeg = rotMatch ? Math.abs(parseInt(rotMatch[1], 10)) : 315;
+        const fillCol = getAttr(shape, 'fillcolor') || '#C0C0C0';
+        const fillEl = findDescendant(shape, 'fill');
+        const opStr = getAttr(fillEl, 'opacity');
+        let opacity = 0.28;
+        if (opStr) {
+          const parsedOp = parseFloat(opStr);
+          if (!isNaN(parsedOp)) opacity = opStr.includes('%') ? parsedOp / 100 : parsedOp > 1 ? parsedOp / 65536 : parsedOp;
+        }
+        const fontStyle = getAttr(textpath, 'style') || '';
+        const ffMatch = fontStyle.match(/font-family\s*:\s*"?([^";]+)"?/i);
+        const fsMatch = fontStyle.match(/font-size\s*:\s*(\d+)/i);
+        watermark = {
+          enabled: true,
+          text: wmText,
+          font: ffMatch ? ffMatch[1].trim() : 'Calibri',
+          fontSize: fsMatch ? parseInt(fsMatch[1], 10) : 54,
+          color: fillCol.startsWith('#') ? fillCol : `#${fillCol.replace(/^#/, '')}`,
+          layout: rotDeg === 0 || rotDeg === 180 ? 'horizontal' : 'diagonal',
+          opacity: Math.max(0.05, Math.min(1, opacity)),
+        };
+        break;
+      }
+    }
+  }
+
+  let hasPageField = false;
+  let hasNumPagesField = false;
+  const staticParts: string[] = [];
+  let align: 'left' | 'center' | 'right' = 'right';
+
+  const jcEl = findDescendant(doc, 'jc');
+  const jcVal = getAttr(jcEl, 'val');
+  if (jcVal === 'center') align = 'center';
+  else if (jcVal === 'left' || jcVal === 'start') align = 'left';
+
+  for (const p of findDescendants(doc, 'p')) {
+    if (findDescendant(p, 'textpath')) continue;
+    let inFld = false;
+    let inRes = false;
+    let fldInstr = '';
+    const pText: string[] = [];
+    for (const child of unwrapStructuralElements(p)) {
+      const local = (child.localName || child.nodeName).toLowerCase().replace(/^[a-z]+:/, '');
+      if (local === 'fldsimple') {
+        const instr = (getAttr(child, 'instr') || '').toUpperCase();
+        if (instr.includes('NUMPAGES')) hasNumPagesField = true;
+        else if (instr.includes('PAGE')) hasPageField = true;
+        else pText.push(findDescendants(child, 't').map((t) => t.textContent || '').join(''));
+      } else if (local === 'r') {
+        const fc = findChild(child, 'fldChar');
+        if (fc) {
+          const ft = getAttr(fc, 'fldCharType');
+          if (ft === 'begin') { inFld = true; inRes = false; fldInstr = ''; continue; }
+          if (ft === 'separate') { inRes = true; continue; }
+          if (ft === 'end') {
+            const up = fldInstr.toUpperCase();
+            if (up.includes('NUMPAGES')) hasNumPagesField = true;
+            else if (up.includes('PAGE')) hasPageField = true;
+            inFld = false; inRes = false; fldInstr = '';
+            continue;
+          }
+        }
+        if (inFld && !inRes) {
+          const instrEl = findChild(child, 'instrText');
+          if (instrEl?.textContent) fldInstr += instrEl.textContent;
+          continue;
+        }
+        if (inFld && inRes && (fldInstr.toUpperCase().includes('PAGE') || fldInstr.toUpperCase().includes('NUMPAGES'))) {
+          continue;
+        }
+        for (const t of findDescendants(child, 't')) {
+          if (t.textContent) pText.push(t.textContent);
+        }
+      }
+    }
+    const line = pText.join('').trim();
+    if (line && !/^page\s*(of)?$/i.test(line)) {
+      staticParts.push(line);
+    }
+  }
+
+  let pageNumberFormat: 'none' | 'number_only' | 'page_x' | 'page_x_of_y' | 'dashes' | 'roman' = 'none';
+  if (hasPageField && hasNumPagesField) pageNumberFormat = 'page_x_of_y';
+  else if (hasPageField) {
+    const rawAll = findDescendants(doc, 't').map((t) => t.textContent || '').join('');
+    pageNumberFormat = /\bPage\b/i.test(rawAll) ? 'page_x' : /-\s*\d*\s*-/.test(rawAll) ? 'dashes' : 'number_only';
+  }
+
+  return {
+    text: staticParts.join(' | ').trim(),
+    align,
+    pageNumberFormat,
+    watermark,
+  };
+}
+
 /**
  * Parses a .docx File or ArrayBuffer using native OpenXML techniques.
  */
@@ -253,13 +1193,20 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
     for (const rel of relElements) {
       const id = getAttr(rel, 'Id') || '';
       const type = getAttr(rel, 'Type') || '';
+      const targetMode = (getAttr(rel, 'TargetMode') || '').toLowerCase();
       let target = getAttr(rel, 'Target') || '';
-      if (!target.startsWith('/') && !target.startsWith('word/')) {
-        target = `word/${target}`;
-      } else if (target.startsWith('/')) {
-        target = target.substring(1);
+      const isExternal = targetMode === 'external' || /^(https?:|mailto:|tel:|ftp:|#)/i.test(target);
+      if (!isExternal) {
+        if (target.startsWith('../')) {
+          target = target.replace(/^(\.\.\/)+/, '');
+        }
+        if (!target.startsWith('/') && !target.startsWith('word/')) {
+          target = `word/${target}`;
+        } else if (target.startsWith('/')) {
+          target = target.substring(1);
+        }
       }
-      relsMap.set(id, { id, type, target });
+      relsMap.set(id, { id, type, target, external: isExternal });
     }
   }
 
@@ -273,7 +1220,8 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
         const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' :
                      ext === 'svg' ? 'image/svg+xml' :
                      ext === 'gif' ? 'image/gif' :
-                     ext === 'webp' ? 'image/webp' : 'image/png';
+                     ext === 'webp' ? 'image/webp' :
+                     ext === 'bmp' ? 'image/bmp' : 'image/png';
         const base64 = await file.async('base64');
         const dataUrl = `data:${mime};base64,${base64}`;
         mediaMap.set(path, dataUrl);
@@ -338,22 +1286,85 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
       })
   );
 
-  // 4a. Parse Comments (word/comments.xml)
+  // 4a. Parse Comments (word/comments.xml & word/commentsExtended.xml) & Footnotes/Endnotes
   const commentsMap = new Map<string, CommentMeta>();
+  const paraIdToCommentId = new Map<string, string>();
   const commentsFile = zip.file('word/comments.xml');
   if (commentsFile) {
     try {
       const cXmlText = await commentsFile.async('text');
       const cDoc = parseXmlDocument(cXmlText);
-      const commentEls = findDescendants(cDoc, 'comment');
-      for (const cEl of commentEls) {
+      for (const cEl of findDescendants(cDoc, 'comment')) {
         const cid = getAttr(cEl, 'id');
         if (cid !== null) {
           const author = getAttr(cEl, 'author') || 'Reviewer';
           const date = getAttr(cEl, 'date') || '';
-          const tNodes = findDescendants(cEl, 't');
-          const text = tNodes.map((t) => t.textContent || '').join(' ').trim();
-          commentsMap.set(cid, { id: cid, author, date, text });
+          const cpList = findDescendants(cEl, 'p');
+          const lastCp = cpList.length > 0 ? cpList[cpList.length - 1] : null;
+          const paraId = lastCp ? getAttr(lastCp, 'paraId') || undefined : undefined;
+          const pTexts = cpList
+            .map((cp) => findDescendants(cp, 't').map((t) => t.textContent || '').join(''))
+            .filter(Boolean);
+          const text = (pTexts.length > 0
+            ? pTexts.join('\n')
+            : findDescendants(cEl, 't').map((t) => t.textContent || '').join('')
+          ).trim();
+          commentsMap.set(cid, {
+            id: cid,
+            author,
+            date,
+            text,
+            paraId,
+            resolved: false,
+            replies: [],
+          });
+          if (paraId) {
+            paraIdToCommentId.set(paraId, cid);
+          }
+        }
+      }
+
+      const commentsExtFile = zip.file('word/commentsExtended.xml');
+      if (commentsExtFile) {
+        const extDoc = parseXmlDocument(await commentsExtFile.async('text'));
+        const parentParaByChildPara = new Map<string, string>();
+        for (const exEl of findDescendants(extDoc, 'commentEx')) {
+          const paraId = getAttr(exEl, 'paraId');
+          if (!paraId) continue;
+          const doneAttr = getAttr(exEl, 'done');
+          const parentPara = getAttr(exEl, 'paraIdParent');
+          const cid = paraIdToCommentId.get(paraId);
+          if (cid && (doneAttr === '1' || doneAttr === 'true')) {
+            const cMeta = commentsMap.get(cid);
+            if (cMeta) cMeta.resolved = true;
+          }
+          if (parentPara) {
+            parentParaByChildPara.set(paraId, parentPara);
+          }
+        }
+        // Attach threaded reply comments onto their root comment
+        for (const [childPara, directParentPara] of parentParaByChildPara.entries()) {
+          const childCid = paraIdToCommentId.get(childPara);
+          const childMeta = childCid ? commentsMap.get(childCid) : undefined;
+          if (!childMeta) continue;
+          let rootPara = directParentPara;
+          const visited = new Set<string>([childPara]);
+          while (parentParaByChildPara.has(rootPara) && !visited.has(rootPara)) {
+            visited.add(rootPara);
+            rootPara = parentParaByChildPara.get(rootPara)!;
+          }
+          const rootCid = paraIdToCommentId.get(rootPara);
+          const rootMeta = rootCid ? commentsMap.get(rootCid) : undefined;
+          if (rootMeta && rootCid !== childCid) {
+            childMeta.isReply = true;
+            if (!rootMeta.replies) rootMeta.replies = [];
+            rootMeta.replies.push({
+              id: `reply-${childMeta.id}`,
+              author: childMeta.author,
+              text: childMeta.text,
+              timestamp: childMeta.date || new Date().toISOString(),
+            });
+          }
         }
       }
     } catch (err) {
@@ -361,12 +1372,35 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
     }
   }
 
-  // 4b. Parse numbering definitions (word/numbering.xml) and protection settings (word/settings.xml)
+  const footnotesMap = new Map<string, string>();
+  const endnotesMap = new Map<string, string>();
+  const loadNotesMap = async (fileNameZip: string, tagName: string, targetMap: Map<string, string>) => {
+    const f = zip.file(fileNameZip);
+    if (!f) return;
+    try {
+      const nDoc = parseXmlDocument(await f.async('text'));
+      for (const noteEl of findDescendants(nDoc, tagName)) {
+        const nid = getAttr(noteEl, 'id');
+        const nType = getAttr(noteEl, 'type');
+        if (!nid || nType === 'separator' || nType === 'continuationSeparator') continue;
+        const txt = findDescendants(noteEl, 't').map((t) => t.textContent || '').join('').trim();
+        if (txt) targetMap.set(nid, txt);
+      }
+    } catch {}
+  };
+
+  // 4b. Parse numbering definitions, theme, styles, notes, and protection settings
   let numberingDefs: NumberingDefs = defaultNumberingDefs;
+  let styleRegistry: StyleRegistry = defaultStyleRegistry;
+  let themeFonts: ThemeData = defaultThemeData;
   let isProtected = false;
   const numFile = zip.file('word/numbering.xml');
   const settingsFile = zip.file('word/settings.xml');
+  const themeFile = zip.file('word/theme/theme1.xml');
+  const stylesFile = zip.file('word/styles.xml');
   await Promise.all([
+    loadNotesMap('word/footnotes.xml', 'footnote', footnotesMap),
+    loadNotesMap('word/endnotes.xml', 'endnote', endnotesMap),
     numFile
       ? numFile.async('text').then((numXmlText) => {
           try {
@@ -374,6 +1408,13 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
           } catch (err) {
             console.warn('Failed to parse numbering XML in docx:', err);
           }
+        })
+      : Promise.resolve(),
+    themeFile
+      ? themeFile.async('text').then((themeXmlText) => {
+          try {
+            themeFonts = parseThemeXml(parseXmlDocument(themeXmlText));
+          } catch {}
         })
       : Promise.resolve(),
     settingsFile
@@ -393,6 +1434,25 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
       : Promise.resolve(),
   ]);
 
+  if (stylesFile) {
+    try {
+      const stylesXmlText = await stylesFile.async('text');
+      styleRegistry = parseStylesXml(parseXmlDocument(stylesXmlText), themeFonts);
+    } catch (err) {
+      console.warn('Failed to parse styles XML in docx:', err);
+    }
+  } else {
+    styleRegistry = {
+      ...defaultStyleRegistry,
+      themeFonts,
+      docDefaultsRPr: { fontFamily: themeFonts.minor, fontSizePt: 11 },
+      resolveParagraph: () => ({
+        pPr: { afterTwips: 160, lineTwips: 259, lineRule: 'auto' },
+        rPr: { fontFamily: themeFonts.minor, fontSizePt: 11 },
+      }),
+    };
+  }
+
   // 5. Parse word/document.xml
   const docFile = zip.file('word/document.xml');
   if (!docFile) {
@@ -402,11 +1462,25 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
   const docXmlText = await docFile.async('text');
   const docXml = parseXmlDocument(docXmlText);
 
-  // Extract Section Properties (margins, orientation, page sizes, columns, page borders, headers/footers)
+  const body = findDescendant(docXml, 'body');
+  if (!body) {
+    throw new Error('Invalid DOCX: missing w:body');
+  }
+
+  // Extract Page Background (<w:background>)
+  let pageColor: string | undefined;
+  const bgEl = findChild(docXml.documentElement, 'background') || findDescendant(docXml, 'background');
+  if (bgEl) {
+    const resolvedBg = resolveWordColorEl(bgEl, themeFonts, 'color');
+    if (resolvedBg && resolvedBg !== '#FFFFFF') pageColor = resolvedBg;
+  }
+
+  // Extract Primary Document Section Properties (<w:body>/<w:sectPr>)
   let margins = { top: 1, right: 1, bottom: 1, left: 1 };
   let orientation: 'portrait' | 'landscape' = 'portrait';
   let pageSize = 'letter';
   let columns = 1;
+  let columnGap: string | undefined;
   let columnLineBetween = false;
   let headerText = '';
   let showHeader = false;
@@ -414,45 +1488,25 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
   let showFooter = false;
   let pageNumberFormat: 'none' | 'number_only' | 'page_x' | 'page_x_of_y' | 'dashes' | 'roman' = 'none';
   let pageNumberPosition: 'left' | 'center' | 'right' = 'right';
-  let pageBorder: OpenXmlImportResult['metadata'] extends { pageBorder?: infer PB } ? PB : any = undefined;
+  let watermark: NonNullable<OpenXmlImportResult['metadata']>['watermark'] | undefined;
+  let pageBorder: NonNullable<OpenXmlImportResult['metadata']>['pageBorder'] | undefined;
 
-  const sectPr = findDescendant(docXml, 'sectPr');
+  const sectPr = findChild(body, 'sectPr') || findDescendant(docXml, 'sectPr');
   if (sectPr) {
-    const pgMar = findDescendant(sectPr, 'pgMar');
-    if (pgMar) {
-      const topTwips = parseInt(getAttr(pgMar, 'top') || '1440', 10);
-      const rightTwips = parseInt(getAttr(pgMar, 'right') || '1440', 10);
-      const bottomTwips = parseInt(getAttr(pgMar, 'bottom') || '1440', 10);
-      const leftTwips = parseInt(getAttr(pgMar, 'left') || '1440', 10);
-      margins = {
-        top: Math.round((topTwips / 1440) * 100) / 100,
-        right: Math.round((rightTwips / 1440) * 100) / 100,
-        bottom: Math.round((bottomTwips / 1440) * 100) / 100,
-        left: Math.round((leftTwips / 1440) * 100) / 100,
-      };
-    }
-    const pgSz = findDescendant(sectPr, 'pgSz');
-    if (pgSz) {
-      const orient = getAttr(pgSz, 'orient') || 'portrait';
-      orientation = orient === 'landscape' ? 'landscape' : 'portrait';
-      const rawW = parseInt(getAttr(pgSz, 'w') || '12240', 10);
-      const rawH = parseInt(getAttr(pgSz, 'h') || '15840', 10);
-      const minDim = Math.min(rawW, rawH);
-      const maxDim = Math.max(rawW, rawH);
-      if (Math.abs(minDim - 11906) < 120 && Math.abs(maxDim - 16838) < 120) pageSize = 'a4';
-      else if (Math.abs(minDim - 12240) < 120 && Math.abs(maxDim - 20160) < 120) pageSize = 'legal';
-      else if (Math.abs(minDim - 10440) < 120) pageSize = 'executive';
-      else if (Math.abs(minDim - 8390) < 120) pageSize = 'a5';
-      else if (Math.abs(minDim - 16838) < 120) pageSize = 'a3';
-      else if (Math.abs(minDim - 10006) < 120) pageSize = 'b5';
-      else pageSize = 'letter';
-    }
+    const parsedSec = parseSectionMarginsAndSize(sectPr);
+    margins = parsedSec.margins;
+    orientation = parsedSec.orientation;
+    pageSize = parsedSec.pageSize;
 
     const colsEl = findDescendant(sectPr, 'cols');
     if (colsEl) {
       const numCols = parseInt(getAttr(colsEl, 'num') || '1', 10);
       if (numCols > 1) {
         columns = Math.min(4, numCols);
+        const spaceTwips = parseInt(getAttr(colsEl, 'space') || '720', 10);
+        if (!isNaN(spaceTwips) && spaceTwips > 0) {
+          columnGap = `${Math.round((spaceTwips / 1440) * 100) / 100}in`;
+        }
         const sep = getAttr(colsEl, 'sep');
         columnLineBetween = sep === '1' || sep === 'true';
       }
@@ -467,97 +1521,88 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
       const sample = topB || btmB || lftB || rgtB;
       if (sample && getAttr(sample, 'val') !== 'none' && getAttr(sample, 'val') !== 'nil') {
         const val = getAttr(sample, 'val') || 'single';
-        const colorHex = getAttr(sample, 'color') || '000000';
+        const borderCol = resolveWordColorEl(sample, themeFonts, 'color') || '#000000';
         const szEighths = parseInt(getAttr(sample, 'sz') || '12', 10);
         const spacePt = parseInt(getAttr(sample, 'space') || '18', 10);
         const display = getAttr(pgBorders, 'display');
+        const offsetFrom = getAttr(pgBorders, 'offsetFrom');
         pageBorder = {
           enabled: true,
           style: 'box',
           lineStyle: val === 'dotted' ? 'dotted' : val === 'dashed' ? 'dashed' : val === 'double' ? 'double' : 'solid',
-          color: colorHex === 'auto' ? '#000000' : `#${colorHex.replace(/^#/, '')}`,
+          color: borderCol,
           widthPt: Math.max(0.5, Math.round((szEighths / 8) * 10) / 10),
           edges: {
-            top: Boolean(topB && getAttr(topB, 'val') !== 'none'),
-            bottom: Boolean(btmB && getAttr(btmB, 'val') !== 'none'),
-            left: Boolean(lftB && getAttr(lftB, 'val') !== 'none'),
-            right: Boolean(rgtB && getAttr(rgtB, 'val') !== 'none'),
+            top: Boolean(topB && getAttr(topB, 'val') !== 'none' && getAttr(topB, 'val') !== 'nil'),
+            bottom: Boolean(btmB && getAttr(btmB, 'val') !== 'none' && getAttr(btmB, 'val') !== 'nil'),
+            left: Boolean(lftB && getAttr(lftB, 'val') !== 'none' && getAttr(lftB, 'val') !== 'nil'),
+            right: Boolean(rgtB && getAttr(rgtB, 'val') !== 'none' && getAttr(rgtB, 'val') !== 'nil'),
           },
           artStyle: 'none',
           distancePt: spacePt,
+          measureFrom: offsetFrom === 'text' ? 'text' : 'page',
           applyTo: display === 'firstPage' ? 'first_page' : display === 'notFirstPage' ? 'except_first' : 'all_pages',
         };
       }
     }
 
-    // Parse Header / Footer XML references
-    const headerRef = findChild(sectPr, 'headerReference');
-    if (headerRef) {
-      const rId = getAttr(headerRef, 'id');
+    // Parse Header / Footer XML references (prefer type="default")
+    const headerRefs = findChildren(sectPr, 'headerReference');
+    const orderedHeaderRefs = [
+      ...headerRefs.filter((r) => (getAttr(r, 'type') || 'default') === 'default'),
+      ...headerRefs.filter((r) => (getAttr(r, 'type') || 'default') !== 'default'),
+    ];
+    for (const hRef of orderedHeaderRefs) {
+      const rId = getAttr(hRef, 'id');
       const rel = rId ? relsMap.get(rId) : null;
       const hFile = rel ? zip.file(rel.target) || zip.file(`word/${rel.target.replace(/^word\//, '')}`) : null;
-      if (hFile) {
-        try {
-          const hDoc = parseXmlDocument(await hFile.async('text'));
-          const txt = findDescendants(hDoc, 't').map((t) => t.textContent || '').join(' ').trim();
-          if (txt) {
-            headerText = txt;
-            showHeader = true;
-          }
-        } catch {}
-      }
+      if (!hFile) continue;
+      try {
+        const hInfo = extractHeaderFooterInfo(parseXmlDocument(await hFile.async('text')));
+        if (hInfo.watermark && !watermark) watermark = hInfo.watermark;
+        if (hInfo.text && !headerText) {
+          headerText = hInfo.text;
+          showHeader = true;
+        }
+      } catch {}
     }
 
-    const footerRef = findChild(sectPr, 'footerReference');
-    if (footerRef) {
-      const rId = getAttr(footerRef, 'id');
+    const footerRefs = findChildren(sectPr, 'footerReference');
+    const orderedFooterRefs = [
+      ...footerRefs.filter((r) => (getAttr(r, 'type') || 'default') === 'default'),
+      ...footerRefs.filter((r) => (getAttr(r, 'type') || 'default') !== 'default'),
+    ];
+    for (const fRef of orderedFooterRefs) {
+      const rId = getAttr(fRef, 'id');
       const rel = rId ? relsMap.get(rId) : null;
       const fFile = rel ? zip.file(rel.target) || zip.file(`word/${rel.target.replace(/^word\//, '')}`) : null;
-      if (fFile) {
-        try {
-          const fXmlText = await fFile.async('text');
-          const fDoc = parseXmlDocument(fXmlText);
-          const hasPage = /\bPAGE\b/i.test(fXmlText);
-          const hasNumPages = /\bNUMPAGES\b/i.test(fXmlText);
-          if (hasPage && hasNumPages) pageNumberFormat = 'page_x_of_y';
-          else if (hasPage) pageNumberFormat = /\bPage\b/i.test(fXmlText) ? 'page_x' : 'number_only';
-          const jcEl = findDescendant(fDoc, 'jc');
-          const jcVal = getAttr(jcEl, 'val');
-          if (jcVal === 'center') pageNumberPosition = 'center';
-          else if (jcVal === 'left' || jcVal === 'start') pageNumberPosition = 'left';
-          else pageNumberPosition = 'right';
-
-          const rawFText = findDescendants(fDoc, 't')
-            .map((t) => t.textContent || '')
-            .join('')
-            .replace(/Page\s*\d*\s*(of\s*\d*)?/gi, '')
-            .trim();
-          if (rawFText) {
-            footerText = rawFText;
-            showFooter = true;
-          }
-        } catch {}
-      }
+      if (!fFile) continue;
+      try {
+        const fInfo = extractHeaderFooterInfo(parseXmlDocument(await fFile.async('text')));
+        if (fInfo.watermark && !watermark) watermark = fInfo.watermark;
+        if (fInfo.pageNumberFormat && fInfo.pageNumberFormat !== 'none' && pageNumberFormat === 'none') {
+          pageNumberFormat = fInfo.pageNumberFormat;
+          pageNumberPosition = fInfo.align;
+        }
+        if (fInfo.text && !footerText) {
+          footerText = fInfo.text;
+          showFooter = true;
+        }
+      } catch {}
     }
   }
 
-  // Process Document Body Elements
-  const body = findDescendant(docXml, 'body');
-  if (!body) {
-    throw new Error('Invalid DOCX: missing w:body');
-  }
-
+  // Process Document Body Elements (unwrapping <w:sdt> & <mc:AlternateContent>)
   const htmlParts: string[] = [];
   const textRunsAccum: string[] = [];
+  const activeComments = new Set<string>();
+  const fieldState: CrossParagraphFieldState = { depth: 0, inResult: false, instr: '', resultHtml: [] };
+  const usedNotes: { type: 'footnote' | 'endnote'; num: number; text: string }[] = [];
   let pendingDropCap: { mode: 'drop' | 'margin'; lines: number; distancePt: number; font: string; char: string } | null = null;
 
-  const children = Array.from(body.childNodes);
-  for (const node of children) {
-    if (node.nodeType !== 1) continue;
-    const el = node as Element;
+  for (const el of unwrapStructuralElements(body)) {
     const tagName = (el.localName || el.nodeName).toLowerCase().replace(/^w:/, '');
 
-    // A. Paragraphs
     if (tagName === 'p') {
       const pPrEl = findChild(el, 'pPr');
       const framePrEl = pPrEl ? findChild(pPrEl, 'framePr') : null;
@@ -565,8 +1610,7 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
       if (dropCapAttr === 'drop' || dropCapAttr === 'margin') {
         const lines = Math.max(2, Math.min(10, parseInt(getAttr(framePrEl, 'lines') || '3', 10) || 3));
         const hSpaceTwips = parseInt(getAttr(framePrEl, 'hSpace') || '0', 10) || 0;
-        const tEls = findDescendants(el, 't');
-        const dcText = tEls.map((t) => t.textContent || '').join('');
+        const dcText = findDescendants(el, 't').map((t) => t.textContent || '').join('');
         const rFontsEl = findDescendant(el, 'rFonts');
         const dcFont = (rFontsEl ? getAttr(rFontsEl, 'ascii') || getAttr(rFontsEl, 'hAnsi') : '') || '';
         if (dcText) {
@@ -581,7 +1625,11 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
         }
       }
 
-      let pHtml = processParagraphElement(el, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum, numberingDefs, commentsMap);
+      let pHtml = processParagraphElement(
+        el, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum,
+        numberingDefs, commentsMap, styleRegistry, activeComments, fieldState,
+        footnotesMap, endnotesMap, usedNotes
+      );
       if (pendingDropCap && pHtml) {
         const dc = pendingDropCap;
         pendingDropCap = null;
@@ -593,19 +1641,40 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
         }
       }
       if (pHtml) htmlParts.push(pHtml);
-    }
-    // B. Tables
-    else if (tagName === 'tbl') {
+
+      // Handle intermediate section breaks (<w:pPr>/<w:sectPr type="nextPage|oddPage|evenPage">)
+      const pSectPr = pPrEl ? findChild(pPrEl, 'sectPr') : null;
+      if (pSectPr) {
+        const secType = (getAttr(findChild(pSectPr, 'type'), 'val') || 'nextPage').toLowerCase();
+        if (secType !== 'continuous') {
+          htmlParts.push('<div class="page-break" data-break-page="true" style="page-break-before: always;"></div>');
+        }
+      }
+    } else if (tagName === 'tbl') {
       if (pendingDropCap) {
         htmlParts.push(`<p>${escapeHtml(pendingDropCap.char)}</p>`);
         pendingDropCap = null;
       }
-      const tblHtml = processTableElement(el, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum, numberingDefs, commentsMap);
+      const tblHtml = processTableElement(
+        el, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum,
+        numberingDefs, commentsMap, styleRegistry, activeComments, fieldState,
+        footnotesMap, endnotesMap, usedNotes
+      );
       if (tblHtml) htmlParts.push(tblHtml);
     }
   }
   if (pendingDropCap) {
     htmlParts.push(`<p>${escapeHtml(pendingDropCap.char)}</p>`);
+  }
+
+  if (usedNotes.length > 0) {
+    htmlParts.push('<hr/>');
+    for (const note of usedNotes) {
+      const label = note.type === 'footnote' ? `[Footnote ${note.num}]` : `[Endnote ${note.num}]`;
+      htmlParts.push(
+        `<p data-spacing-before-twips="40" data-spacing-after-twips="40" style="font-size: 9.5pt; color: #475569;"><sup>${note.num}</sup> ${escapeHtml(label)} ${escapeHtml(note.text)}</p>`
+      );
+    }
   }
 
   const htmlContent = htmlParts.join('');
@@ -619,10 +1688,12 @@ export async function parseOpenXmlDocx(input: File | ArrayBuffer, fileName = 'Do
       margins,
       orientation,
       pageSize,
-      ...(columns > 1 ? { columns, columnLineBetween } : {}),
+      ...(columns > 1 ? { columns, ...(columnGap ? { columnGap } : {}), columnLineBetween } : {}),
       ...(showHeader ? { headerText, showHeader } : {}),
       ...(showFooter ? { footerText, showFooter } : {}),
       ...(pageNumberFormat !== 'none' ? { pageNumberFormat, pageNumberPosition } : {}),
+      ...(pageColor ? { pageColor } : {}),
+      ...(watermark ? { watermark } : {}),
       ...(isProtected ? { isProtected } : {}),
       ...(pageBorder ? { pageBorder } : {}),
     },
@@ -755,6 +1826,52 @@ function parseDiagramXml(doc: Document): SmartArtDataModel {
   };
 }
 
+interface CrossParagraphFieldState {
+  depth: number;
+  inResult: boolean;
+  instr: string;
+  resultHtml: string[];
+}
+
+function extractMathTextFromEl(mathEl: Element): string {
+  const parts: string[] = [];
+  const walkMath = (el: Element) => {
+    const local = (el.localName || el.nodeName).toLowerCase().replace(/^[a-z]+:/, '');
+    if (local === 't') {
+      if (el.textContent) parts.push(el.textContent);
+      return;
+    }
+    if (local === 'f') {
+      const num = findChild(el, 'num');
+      const den = findChild(el, 'den');
+      parts.push(`(${num ? extractMathTextFromEl(num) : ''})/(${den ? extractMathTextFromEl(den) : ''})`);
+      return;
+    }
+    if (local === 'ssup') {
+      const e = findChild(el, 'e');
+      const sup = findChild(el, 'sup');
+      parts.push(`${e ? extractMathTextFromEl(e) : ''}^${sup ? extractMathTextFromEl(sup) : ''}`);
+      return;
+    }
+    if (local === 'ssub') {
+      const e = findChild(el, 'e');
+      const sub = findChild(el, 'sub');
+      parts.push(`${e ? extractMathTextFromEl(e) : ''}_${sub ? extractMathTextFromEl(sub) : ''}`);
+      return;
+    }
+    if (local === 'rad') {
+      const e = findChild(el, 'e');
+      parts.push(`√(${e ? extractMathTextFromEl(e) : ''})`);
+      return;
+    }
+    for (const c of Array.from(el.childNodes || [])) {
+      if (c.nodeType === 1) walkMath(c as Element);
+    }
+  };
+  walkMath(mathEl);
+  return parts.join('');
+}
+
 /**
  * Processes a `<w:p>` paragraph element into HTML with inline Word styles.
  */
@@ -766,45 +1883,105 @@ function processParagraphElement(
   diagramModels: Map<string, SmartArtDataModel>,
   textRunsAccum: string[],
   numberingDefs: NumberingDefs = defaultNumberingDefs,
-  commentsMap: Map<string, CommentMeta> = new Map()
+  commentsMap: Map<string, CommentMeta> = new Map(),
+  styleRegistry: StyleRegistry = defaultStyleRegistry,
+  activeComments: Set<string> = new Set<string>(),
+  fieldState: CrossParagraphFieldState = { depth: 0, inResult: false, instr: '', resultHtml: [] },
+  footnotesMap: Map<string, string> = new Map(),
+  endnotesMap: Map<string, string> = new Map(),
+  usedNotes: { type: 'footnote' | 'endnote'; num: number; text: string }[] = []
 ): string {
-  // Check if paragraph contains text runs
   const allT = findDescendants(pEl, 't');
-  const hasTextContent = allT.some((t) => Boolean(t.textContent && t.textContent.trim().length > 0));
+  const hasTab = findDescendants(pEl, 'tab').length > 0 || findDescendants(pEl, 'ptab').length > 0;
+  const unwrappedChildren = unwrapStructuralElements(pEl);
+  const directMediaEls = unwrappedChildren.flatMap((c) => {
+    const local = (c.localName || c.nodeName).toLowerCase().replace(/^[a-z]+:/, '');
+    if (local === 'r') return unwrapStructuralElements(c);
+    return [c];
+  });
+  const hasDirectDrawingOrPict = directMediaEls.some((el) => {
+    const local = (el.localName || el.nodeName).toLowerCase().replace(/^[a-z]+:/, '');
+    return local === 'drawing' || local === 'pict';
+  });
 
-  // Check if paragraph is solely a page break
+  // Check if paragraph is solely a page break (no text and no drawings)
   const pageBrs = findDescendants(pEl, 'br').filter((b) => getAttr(b, 'type') === 'page');
-  if (pageBrs.length > 0 && !hasTextContent) {
+  if (
+    pageBrs.length > 0 &&
+    !hasDirectDrawingOrPict &&
+    !allT.some((t) => Boolean(t.textContent && t.textContent.trim().length > 0))
+  ) {
     return '<div class="page-break" data-break-page="true" style="page-break-before: always;"></div>';
   }
 
-  // If paragraph ONLY contains a drawing or pict without text, return block illustration
-  if (!hasTextContent) {
-    const drawings = findDescendants(pEl, 'drawing');
-    if (drawings.length > 0) {
-      for (const drawing of drawings) {
-        const illHtml = processDrawingElement(drawing, relsMap, mediaMap, chartModels, diagramModels);
-        if (illHtml) return illHtml;
+  const pPr = findChild(pEl, 'pPr');
+  const pStyle = pPr ? (getAttr(findChild(pPr, 'pStyle'), 'val') || '') : '';
+  const resolvedStyle = styleRegistry.resolveParagraph(pStyle || undefined);
+  const directPPr = extractPPrFromEl(pPr);
+  const directParaRPr = extractRPrFromEl(pPr ? findChild(pPr, 'rPr') : null, styleRegistry.themeFonts);
+
+  const mergedTabStops = mergeTabStops(resolvedStyle.pPr.tabStops, directPPr.tabStops, directPPr.clearedTabPositions);
+  const mergedPPr: ResolvedParaProps = {
+    ...resolvedStyle.pPr,
+    ...directPPr,
+    tabStops: mergedTabStops,
+    tabStopsTwips: mergedTabStops ? mergedTabStops.map((t) => t.posTwips) : undefined,
+  };
+  const mergedParaRPr: ResolvedRunProps = {
+    ...resolvedStyle.rPr,
+    ...directParaRPr,
+  };
+
+  let alignment: 'left' | 'center' | 'right' | 'justify' = mergedPPr.alignment || 'left';
+  let headingLevel = 0;
+  if (/heading\s*1/i.test(pStyle) || pStyle === 'Heading1' || /^title$/i.test(pStyle)) headingLevel = 1;
+  else if (/heading\s*2/i.test(pStyle) || pStyle === 'Heading2' || /^subtitle$/i.test(pStyle)) headingLevel = 2;
+  else if (/heading\s*3/i.test(pStyle) || pStyle === 'Heading3') headingLevel = 3;
+  else if (/heading\s*4/i.test(pStyle) || pStyle === 'Heading4') headingLevel = 4;
+  else if (/heading\s*5/i.test(pStyle) || pStyle === 'Heading5') headingLevel = 5;
+  else if (/heading\s*6/i.test(pStyle) || pStyle === 'Heading6') headingLevel = 6;
+
+  const beforeTwips = mergedPPr.beforeTwips ?? 0;
+  const afterTwips = mergedPPr.afterTwips ?? 0;
+  const lineTwips = mergedPPr.lineTwips ?? 240;
+  const lineRule: 'auto' | 'exact' | 'atLeast' = mergedPPr.lineRule || 'auto';
+  const spaceBeforePx = Math.round(beforeTwips / 15);
+  const spaceAfterPx = Math.round(afterTwips / 15);
+  const lineSpacing =
+    lineRule === 'exact' || lineRule === 'atLeast'
+      ? `${Math.round((lineTwips / 15) * 10) / 10}px`
+      : (lineTwips / 240).toFixed(3).replace(/\.?0+$/, '');
+
+  let indentLeftTwips = mergedPPr.indentLeftTwips ?? 0;
+  const indentRightTwips = mergedPPr.indentRightTwips ?? 0;
+  let firstLineTwips = mergedPPr.firstLineTwips ?? 0;
+  const tabStopsTwips = mergedPPr.tabStopsTwips;
+  const tabStops = mergedPPr.tabStops;
+
+  // If paragraph ONLY contains drawing(s) or pict(s) without text/tabs, preserve pPr alignment & spacing
+  const hasVisibleText = allT.some((t) => Boolean(t.textContent && t.textContent.trim().length > 0));
+  if (!hasVisibleText && !hasTab && hasDirectDrawingOrPict) {
+    const mediaHtmlParts: string[] = [];
+    const ctxOpts = {
+      defaultAlign: alignment !== 'left' ? alignment : undefined,
+      spacingBeforeTwips: beforeTwips,
+      spacingAfterTwips: afterTwips,
+    };
+    for (const mEl of directMediaEls) {
+      const mLocal = (mEl.localName || mEl.nodeName).toLowerCase().replace(/^[a-z]+:/, '');
+      if (mLocal === 'drawing') {
+        const illHtml = processDrawingElement(mEl, relsMap, mediaMap, chartModels, diagramModels, ctxOpts);
+        if (illHtml) mediaHtmlParts.push(illHtml);
+      } else if (mLocal === 'pict') {
+        const pictHtml = processPictElement(mEl, relsMap, mediaMap, ctxOpts);
+        if (pictHtml) mediaHtmlParts.push(pictHtml);
       }
     }
-
-    const picts = findDescendants(pEl, 'pict');
-    if (picts.length > 0) {
-      for (const pict of picts) {
-        const pictHtml = processPictElement(pict, relsMap, mediaMap);
-        if (pictHtml) return pictHtml;
-      }
+    if (mediaHtmlParts.length > 0) {
+      return mediaHtmlParts.join('');
     }
   }
 
-  const pPr = findChild(pEl, 'pPr');
-  let alignment = 'left';
-  let headingLevel = 0;
-  let lineSpacing = '1.25';
-  let spaceBeforePx = 0;
-  let spaceAfterPx = 0;
-  let indentLeftPx = 0;
-  let textIndentPx = 0;
   let bgColor = '';
   let borderTop = '';
   let borderBottom = '';
@@ -812,68 +1989,47 @@ function processParagraphElement(
   let borderRight = '';
 
   let listPrefix = '';
-  let listIndentPx = 0;
   let isListItem = false;
   let listLevel = 0;
   let listType: 'bullet' | 'number' = 'bullet';
-  let pStyle = '';
+  let listStyle: NumberingFormatResult['listStyle'] = 'bullet';
+  let listNumId = '';
+  let listStart = 1;
+
+  // Resolve list numbering from direct pPr/numPr OR inherited style numPr
+  const directNumPr = pPr ? findChild(pPr, 'numPr') : null;
+  const resolvedNumId = directNumPr ? getAttr(findChild(directNumPr, 'numId'), 'val') : mergedPPr.numId;
+  const resolvedIlvlAttr = directNumPr ? getAttr(findChild(directNumPr, 'ilvl'), 'val') : undefined;
+  const resolvedIlvl = resolvedIlvlAttr !== undefined && resolvedIlvlAttr !== null
+    ? parseInt(resolvedIlvlAttr, 10)
+    : (mergedPPr.ilvl ?? 0);
+
+  if (resolvedNumId && resolvedNumId !== '0') {
+    const info = numberingDefs.formatFor(resolvedNumId, isNaN(resolvedIlvl) ? 0 : resolvedIlvl);
+    listPrefix = info.prefix;
+    listLevel = isNaN(resolvedIlvl) ? 0 : resolvedIlvl;
+    listType = info.isBullet ? 'bullet' : 'number';
+    listStyle = info.listStyle;
+    listNumId = info.numId;
+    listStart = info.start;
+    isListItem = true;
+    if (mergedPPr.indentLeftTwips === undefined) {
+      indentLeftTwips = info.indentLeftTwips ?? ((listLevel + 1) * 720);
+    }
+    if (mergedPPr.firstLineTwips === undefined) {
+      firstLineTwips = info.firstLineTwips ?? -360;
+    }
+  }
+
+  const indentLeftPx = Math.round(indentLeftTwips / 15);
+  const textIndentPx = Math.round(firstLineTwips / 15);
 
   if (pPr) {
-    // Numbering / List checking
-    const numPr = findChild(pPr, 'numPr');
-    if (numPr) {
-      const ilvl = parseInt(getAttr(findChild(numPr, 'ilvl'), 'val') || '0', 10);
-      const numId = getAttr(findChild(numPr, 'numId'), 'val') || '1';
-      const info = numberingDefs.formatFor(numId, ilvl);
-      listPrefix = info.prefix;
-      listIndentPx = (ilvl + 1) * 24;
-      listLevel = ilvl;
-      listType = info.isBullet ? 'bullet' : 'number';
-      isListItem = true;
-    }
-
-    const jc = getAttr(findChild(pPr, 'jc'), 'val');
-    if (jc === 'center') alignment = 'center';
-    else if (jc === 'right') alignment = 'right';
-    else if (jc === 'both' || jc === 'distribute') alignment = 'justify';
-
-    pStyle = getAttr(findChild(pPr, 'pStyle'), 'val') || '';
-    if (/heading\s*1/i.test(pStyle) || pStyle === 'Heading1') headingLevel = 1;
-    else if (/heading\s*2/i.test(pStyle) || pStyle === 'Heading2') headingLevel = 2;
-    else if (/heading\s*3/i.test(pStyle) || pStyle === 'Heading3') headingLevel = 3;
-    else if (/title/i.test(pStyle)) headingLevel = 1;
-
-    const spacing = findChild(pPr, 'spacing');
-    if (spacing) {
-      const beforeTwips = parseInt(getAttr(spacing, 'before') || '0', 10);
-      const afterTwips = parseInt(getAttr(spacing, 'after') || '0', 10);
-      spaceBeforePx = Math.round(beforeTwips / 15);
-      spaceAfterPx = Math.round(afterTwips / 15);
-
-      const lineTwips = parseInt(getAttr(spacing, 'line') || '240', 10);
-      const lineRule = getAttr(spacing, 'lineRule');
-      if (lineRule === 'exact') {
-        lineSpacing = `${Math.round(lineTwips / 15)}px`;
-      } else {
-        lineSpacing = (lineTwips / 240).toFixed(2);
-      }
-    }
-
-    const ind = findChild(pPr, 'ind');
-    if (ind) {
-      const leftTwips = parseInt(getAttr(ind, 'left') || '0', 10);
-      indentLeftPx = Math.round(leftTwips / 15);
-      const firstLineTwips = parseInt(getAttr(ind, 'firstLine') || '0', 10);
-      const hangingTwips = parseInt(getAttr(ind, 'hanging') || '0', 10);
-      if (firstLineTwips > 0) textIndentPx = Math.round(firstLineTwips / 15);
-      else if (hangingTwips > 0) textIndentPx = -Math.round(hangingTwips / 15);
-    }
-
     const shd = findChild(pPr, 'shd');
     if (shd) {
-      const fill = getAttr(shd, 'fill');
-      if (fill && fill !== 'auto' && fill !== 'none' && fill !== 'FFFFFF') {
-        bgColor = fill.startsWith('#') ? fill : `#${fill}`;
+      const fill = resolveWordColorEl(shd, styleRegistry.themeFonts, 'fill');
+      if (fill && fill !== '#FFFFFF') {
+        bgColor = fill;
       }
     }
 
@@ -882,11 +2038,12 @@ function processParagraphElement(
       const parseBdrSide = (side: string) => {
         const sideEl = findChild(pBdr, side);
         if (!sideEl) return '';
-        const bColor = getAttr(sideEl, 'color') || '185ABD';
+        const val = getAttr(sideEl, 'val') || 'single';
+        if (val === 'none' || val === 'nil') return '';
+        const bCol = resolveWordColorEl(sideEl, styleRegistry.themeFonts, 'color') || '#185ABD';
         const bSz = parseInt(getAttr(sideEl, 'sz') || '8', 10);
-        const style = getAttr(sideEl, 'val') || 'single';
-        const borderStyle = style === 'dashed' ? 'dashed' : style === 'dotted' ? 'dotted' : 'solid';
-        return `${Math.max(1, Math.round(bSz / 8))}px ${borderStyle} #${bColor}`;
+        const borderStyle = val === 'dashed' ? 'dashed' : val === 'dotted' ? 'dotted' : 'solid';
+        return `${Math.max(1, Math.round(bSz / 8))}px ${borderStyle} ${bCol}`;
       };
       borderTop = parseBdrSide('top');
       borderBottom = parseBdrSide('bottom');
@@ -895,158 +2052,36 @@ function processParagraphElement(
     }
   }
 
-  const spanParts: string[] = [];
+  const outputChunks: { kind: 'inline' | 'block'; html: string }[] = [];
+  let spanParts: string[] = [];
 
-  const processRun = (rEl: Element): string => {
-    const drawing = findChild(rEl, 'drawing');
-    if (drawing) {
-      const ill = processDrawingElement(drawing, relsMap, mediaMap, chartModels, diagramModels);
-      return ill || '';
+  const flushInlineChunk = () => {
+    if (spanParts.length > 0) {
+      outputChunks.push({ kind: 'inline', html: spanParts.join('') });
+      spanParts = [];
     }
-
-    const pict = findChild(rEl, 'pict');
-    if (pict) {
-      const pictHtml = processPictElement(pict, relsMap, mediaMap);
-      if (pictHtml) return pictHtml;
-    }
-
-    const br = findChild(rEl, 'br');
-    if (br) {
-      const brType = getAttr(br, 'type');
-      if (brType === 'page') {
-        return '<div class="page-break" style="break-after: page; height: 1px;"></div>';
-      }
-      if (brType === 'column') {
-        return '<div class="column-break" style="break-after: column; -webkit-column-break-after: always; height: 1px;"></div>';
-      }
-      return '<br/>';
-    }
-
-    const instrTextEl = findChild(rEl, 'instrText');
-    if (instrTextEl) {
-      const instr = instrTextEl.textContent || '';
-      const upper = instr.toUpperCase();
-      if (upper.includes('MERGEFIELD')) {
-        const m = instr.match(/MERGEFIELD\s+"?([^"\s\\*]+)"?/i);
-        const fieldName = m ? m[1] : 'Field';
-        return `<span class="docx-merge-field" data-merge-field="${fieldName}" style="background-color: rgba(199, 224, 244, 0.75); color: #1e3a8a; padding: 1px 4px; border-radius: 2px;">«${fieldName}»</span>`;
-      }
-      if (upper.includes('NEXT')) {
-        return `<span class="docx-merge-field docx-rule-next" data-merge-rule="NextRecord" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«NextRecord»</span>`;
-      }
-      if (upper.includes('MERGEREC')) {
-        return `<span class="docx-merge-field" data-merge-field="MergeRecordNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeRecordNumber»</span>`;
-      }
-      if (upper.includes('MERGESEQ')) {
-        return `<span class="docx-merge-field" data-merge-field="MergeSequenceNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeSequenceNumber»</span>`;
-      }
-      if (upper.startsWith('IF ')) {
-        const ruleStr = instr.replace(/^IF\s+/i, '').trim();
-        return `<span class="docx-merge-field docx-rule-if" data-merge-rule="IF" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«IF:${ruleStr}»</span>`;
-      }
-    }
-
-    const tElements = [...findChildren(rEl, 't'), ...findChildren(rEl, 'delText')];
-    let text = tElements.map((t) => t.textContent || '').join('');
-    if (findChild(rEl, 'tab')) {
-      text = '    ' + text;
-    }
-    if (!text && !findChild(rEl, 'br')) return '';
-
-    if (text) textRunsAccum.push(text);
-
-    const rPr = findChild(rEl, 'rPr');
-    let fontFamily = '';
-    let fontSizePt = 0;
-    let color = '';
-    let isBold = false;
-    let isItalic = false;
-    let isUnderline = false;
-    let isStrike = false;
-    let isSub = false;
-    let isSup = false;
-    let highlight = '';
-
-    if (rPr) {
-      const rFonts = findChild(rPr, 'rFonts');
-      if (rFonts) {
-        fontFamily = getAttr(rFonts, 'ascii') || getAttr(rFonts, 'hAnsi') || '';
-      }
-
-      const sz = findChild(rPr, 'sz');
-      if (sz) {
-        fontSizePt = parseInt(getAttr(sz, 'val') || '22', 10) / 2;
-      }
-
-      const col = getAttr(findChild(rPr, 'color'), 'val');
-      if (col && col !== 'auto') {
-        color = col.startsWith('#') ? col : `#${col}`;
-      }
-
-      const b = findChild(rPr, 'b');
-      isBold = Boolean(b) && getAttr(b, 'val') !== '0';
-
-      const i = findChild(rPr, 'i');
-      isItalic = Boolean(i) && getAttr(i, 'val') !== '0';
-
-      const u = getAttr(findChild(rPr, 'u'), 'val');
-      isUnderline = Boolean(u && u !== 'none');
-
-      isStrike = Boolean(findChild(rPr, 'strike') || findChild(rPr, 'dstrike'));
-
-      const vertAlign = getAttr(findChild(rPr, 'vertAlign'), 'val');
-      if (vertAlign === 'subscript') isSub = true;
-      if (vertAlign === 'superscript') isSup = true;
-
-      const hl = getAttr(findChild(rPr, 'highlight'), 'val');
-      if (hl && hl !== 'none') {
-        const hlColorMap: Record<string, string> = {
-          yellow: '#FFFF00',
-          green: '#00FF00',
-          cyan: '#00FFFF',
-          magenta: '#FF00FF',
-          blue: '#0000FF',
-          red: '#FF0000',
-        };
-        highlight = hlColorMap[hl] || hl;
-      }
-    }
-
-    const spanStyles: string[] = [];
-    if (fontFamily) spanStyles.push(`font-family: '${fontFamily}', sans-serif;`);
-    if (fontSizePt > 0) spanStyles.push(`font-size: ${fontSizePt}pt;`);
-    if (color) spanStyles.push(`color: ${color};`);
-    if (isBold) spanStyles.push('font-weight: bold;');
-    if (isItalic) spanStyles.push('font-style: italic;');
-    if (isUnderline) spanStyles.push('text-decoration: underline;');
-    if (isStrike) spanStyles.push('text-decoration: line-through;');
-    if (highlight) spanStyles.push(`background-color: ${highlight};`);
-
-    let content = escapeHtml(text);
-    if (isSub) content = `<sub>${content}</sub>`;
-    if (isSup) content = `<sup>${content}</sup>`;
-
-    if (spanStyles.length > 0) {
-      return `<span style="${spanStyles.join(' ')}">${content}</span>`;
-    }
-    return content;
   };
-
-  let activeCommentId: string | null = null;
-  let inComplexField = false;
-  let inFieldResult = false;
-  let fieldInstr = '';
-  let fieldResultHtml: string[] = [];
 
   const pushSpanPiece = (htmlPiece: string) => {
     if (!htmlPiece) return;
-    if (activeCommentId) {
-      const cMeta = commentsMap.get(activeCommentId);
+    const latestCommentId =
+      activeComments.size > 0
+        ? Array.from(activeComments)
+            .reverse()
+            .find((cid) => !commentsMap.get(cid)?.isReply) || null
+        : null;
+    if (latestCommentId) {
+      const cMeta = commentsMap.get(latestCommentId);
       const cText = escapeHtml(cMeta?.text || 'Comment');
       const cAuthor = escapeHtml(cMeta?.author || 'Reviewer');
       const cDate = escapeHtml(cMeta?.date || '');
+      const cResolved = cMeta?.resolved ? 'true' : 'false';
+      const cRepliesAttr =
+        cMeta?.replies && cMeta.replies.length > 0
+          ? ` data-replies="${escapeHtml(JSON.stringify(cMeta.replies))}"`
+          : '';
       spanParts.push(
-        `<span class="doc-comment-highlight" data-comment-id="comment-${escapeHtml(activeCommentId)}" data-comment="${cText}" data-author="${cAuthor}" data-date="${cDate}" style="background-color: #FEF08A; border-bottom: 2px solid #EAB308;">${htmlPiece}</span>`
+        `<span class="doc-comment-highlight" data-comment-id="comment-${escapeHtml(latestCommentId)}" data-comment="${cText}" data-author="${cAuthor}" data-date="${cDate}" data-timestamp="${cDate}" data-resolved="${cResolved}"${cRepliesAttr} style="background-color: #FEF08A; border-bottom: 2px solid #EAB308;">${htmlPiece}</span>`
       );
     } else {
       spanParts.push(htmlPiece);
@@ -1080,176 +2115,332 @@ function processParagraphElement(
       return `<span class="doc-date-field" data-date-format="${escapeHtml(fmt)}" data-auto-update="true">${escapeHtml(plain)}</span>`;
     }
     if (upper.startsWith('HYPERLINK')) {
+      const bmMatch = instr.match(/HYPERLINK\s+\\l\s+"([^"]+)"/i);
       const urlMatch = instr.match(/HYPERLINK\s+"([^"]+)"/i);
-      const href = urlMatch ? urlMatch[1] : '#';
+      const href = bmMatch ? `#bookmark-${bmMatch[1]}` : (urlMatch ? urlMatch[1] : '#');
       return `<a href="${escapeHtml(href)}" class="doc-link" style="color: #185ABD; text-decoration: underline;">${fallbackHtml || escapeHtml(href)}</a>`;
     }
     return fallbackHtml;
   };
 
-  const pChildren = Array.from(pEl.childNodes || []);
-  pChildren.forEach((childNode) => {
-    if (childNode.nodeType !== 1) return;
-    const cEl = childNode as Element;
-    const nodeName = (cEl.localName || cEl.nodeName).toLowerCase();
+  const processRun = (rEl: Element): string => {
+    const rPr = findChild(rEl, 'rPr');
+    const directRunProps = extractRPrFromEl(rPr, styleRegistry.themeFonts);
+    const charStyleProps = directRunProps.rStyle ? styleRegistry.resolveRun(directRunProps.rStyle) : {};
+    const fontFamily = directRunProps.fontFamily || charStyleProps.fontFamily || mergedParaRPr.fontFamily || '';
+    const fontSizePt = directRunProps.fontSizePt || charStyleProps.fontSizePt || mergedParaRPr.fontSizePt || 0;
+    const color = directRunProps.color || charStyleProps.color || mergedParaRPr.color || '';
+    const isBold = directRunProps.bold !== undefined ? directRunProps.bold : (charStyleProps.bold !== undefined ? charStyleProps.bold : Boolean(mergedParaRPr.bold));
+    const isItalic = directRunProps.italic !== undefined ? directRunProps.italic : (charStyleProps.italic !== undefined ? charStyleProps.italic : Boolean(mergedParaRPr.italic));
+    const isUnderline = directRunProps.underline !== undefined ? directRunProps.underline : (charStyleProps.underline !== undefined ? charStyleProps.underline : Boolean(mergedParaRPr.underline));
+    const isStrike = directRunProps.strike !== undefined ? directRunProps.strike : (charStyleProps.strike !== undefined ? charStyleProps.strike : Boolean(mergedParaRPr.strike));
+    let isSub = false;
+    let isSup = false;
+    let highlight = directRunProps.backgroundColor || charStyleProps.backgroundColor || '';
 
-    // Comment range tracking (<w:commentRangeStart> / <w:commentRangeEnd>)
-    if (nodeName === 'commentrangestart' || nodeName.endsWith(':commentrangestart')) {
-      activeCommentId = getAttr(cEl, 'id');
-      return;
-    }
-    if (nodeName === 'commentrangeend' || nodeName.endsWith(':commentrangeend')) {
-      activeCommentId = null;
-      return;
+    if (rPr) {
+      const vertAlign = getAttr(findChild(rPr, 'vertAlign'), 'val');
+      if (vertAlign === 'subscript') isSub = true;
+      if (vertAlign === 'superscript') isSup = true;
+
+      const hl = getAttr(findChild(rPr, 'highlight'), 'val');
+      if (hl && hl !== 'none') {
+        const hlColorMap: Record<string, string> = {
+          yellow: '#FFFF00',
+          green: '#00FF00',
+          cyan: '#00FFFF',
+          magenta: '#FF00FF',
+          blue: '#0000FF',
+          red: '#FF0000',
+          darkBlue: '#000080',
+          darkCyan: '#008080',
+          darkGreen: '#008000',
+          darkMagenta: '#800080',
+          darkRed: '#800000',
+          darkYellow: '#808000',
+          darkGray: '#808080',
+          lightGray: '#C0C0C0',
+          black: '#000000',
+        };
+        highlight = hlColorMap[hl] || hl;
+      }
     }
 
-    // Tracked Insertion (<w:ins>)
-    if (nodeName === 'ins' || nodeName.endsWith(':ins')) {
+    const spanStyles: string[] = [];
+    if (fontFamily) spanStyles.push(`font-family: '${fontFamily.replace(/["']/g, '')}';`);
+    if (fontSizePt > 0) spanStyles.push(`font-size: ${fontSizePt}pt;`);
+    if (color) spanStyles.push(`color: ${color};`);
+    if (isBold) spanStyles.push('font-weight: bold;');
+    if (isItalic) spanStyles.push('font-style: italic;');
+    if (isUnderline) spanStyles.push('text-decoration: underline;');
+    if (isStrike) spanStyles.push('text-decoration: line-through;');
+    if (highlight) spanStyles.push(`background-color: ${highlight};`);
+
+    const wrapStyledText = (rawText: string, preserveWs = false): string => {
+      if (!rawText) return '';
+      if (rawText !== '\t') textRunsAccum.push(rawText);
+      let piece = escapeHtml(rawText);
+      if (isSub) piece = `<sub>${piece}</sub>`;
+      if (isSup) piece = `<sup>${piece}</sup>`;
+      const extraCss = preserveWs ? ' white-space: pre-wrap;' : '';
+      if (spanStyles.length > 0 || extraCss) {
+        return `<span style="${spanStyles.join(' ')}${extraCss}">${piece}</span>`;
+      }
+      return piece;
+    };
+
+    const runParts: string[] = [];
+    for (const rc of unwrapStructuralElements(rEl)) {
+      const rcName = (rc.localName || rc.nodeName).toLowerCase().replace(/^[a-z]+:/, '');
+
+      if (rcName === 'drawing') {
+        const ill = processDrawingElement(rc, relsMap, mediaMap, chartModels, diagramModels, {
+          defaultAlign: alignment !== 'left' ? alignment : undefined,
+        });
+        if (ill) {
+          // If inside mixed text+drawing paragraph, emit inline <img> or split block cleanly
+          if (ill.startsWith('<div class="doc-illustration')) {
+            if (runParts.length > 0) {
+              spanParts.push(runParts.join(''));
+              runParts.length = 0;
+            }
+            flushInlineChunk();
+            outputChunks.push({ kind: 'block', html: ill });
+          } else {
+            const innerImg = ill.replace(/^<div[^>]*>/, '').replace(/<\/div>$/, '');
+            runParts.push(innerImg);
+          }
+        }
+      } else if (rcName === 'pict') {
+        const pictHtml = processPictElement(rc, relsMap, mediaMap, {
+          defaultAlign: alignment !== 'left' ? alignment : undefined,
+        });
+        if (pictHtml) {
+          if (pictHtml.startsWith('<div class="doc-illustration')) {
+            if (runParts.length > 0) {
+              spanParts.push(runParts.join(''));
+              runParts.length = 0;
+            }
+            flushInlineChunk();
+            outputChunks.push({ kind: 'block', html: pictHtml });
+          } else {
+            const innerImg = pictHtml.replace(/^<div[^>]*>/, '').replace(/<\/div>$/, '');
+            runParts.push(innerImg);
+          }
+        }
+      } else if (rcName === 'br' || rcName === 'cr') {
+        const brType = rcName === 'br' ? getAttr(rc, 'type') : null;
+        if (brType === 'page') {
+          if (runParts.length > 0) {
+            spanParts.push(runParts.join(''));
+            runParts.length = 0;
+          }
+          flushInlineChunk();
+          outputChunks.push({ kind: 'block', html: '<div class="page-break" data-break-page="true" style="page-break-before: always;"></div>' });
+        } else if (brType === 'column') {
+          if (runParts.length > 0) {
+            spanParts.push(runParts.join(''));
+            runParts.length = 0;
+          }
+          flushInlineChunk();
+          outputChunks.push({ kind: 'block', html: '<div class="column-break" style="break-after: column; -webkit-column-break-after: always; height: 1px;"></div>' });
+        } else {
+          runParts.push('<br/>');
+        }
+      } else if (rcName === 'tab' || rcName === 'ptab') {
+        runParts.push(wrapStyledText('\t', true));
+      } else if (rcName === 't') {
+        const txt = rc.textContent || '';
+        if (txt) runParts.push(wrapStyledText(txt, /^\s|\s$| {2,}/.test(txt)));
+      } else if (rcName === 'nobreakhyphen') {
+        runParts.push(wrapStyledText('-'));
+      } else if (rcName === 'footnotereference' || rcName === 'endnotereference') {
+        const nid = getAttr(rc, 'id');
+        if (nid) {
+          const isEnd = rcName === 'endnotereference';
+          const nText = isEnd ? endnotesMap.get(nid) : footnotesMap.get(nid);
+          const num = usedNotes.length + 1;
+          if (nText) {
+            usedNotes.push({ type: isEnd ? 'endnote' : 'footnote', num, text: nText });
+          }
+          runParts.push(`<sup>${nText ? num : nid}</sup>`);
+        }
+      } else if (rcName === 'instrtext') {
+        const instr = rc.textContent || '';
+        const upper = instr.toUpperCase();
+        if (upper.includes('MERGEFIELD')) {
+          const m = instr.match(/MERGEFIELD\s+"?([^"\s\\*]+)"?/i);
+          const fieldName = m ? m[1] : 'Field';
+          runParts.push(`<span class="docx-merge-field" data-merge-field="${escapeHtml(fieldName)}" style="background-color: rgba(199, 224, 244, 0.75); color: #1e3a8a; padding: 1px 4px; border-radius: 2px;">«${escapeHtml(fieldName)}»</span>`);
+        } else if (upper.includes('NEXT')) {
+          runParts.push(`<span class="docx-merge-field docx-rule-next" data-merge-rule="NextRecord" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«NextRecord»</span>`);
+        } else if (upper.includes('MERGEREC')) {
+          runParts.push(`<span class="docx-merge-field" data-merge-field="MergeRecordNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeRecordNumber»</span>`);
+        } else if (upper.includes('MERGESEQ')) {
+          runParts.push(`<span class="docx-merge-field" data-merge-field="MergeSequenceNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeSequenceNumber»</span>`);
+        } else if (upper.startsWith('IF ')) {
+          const ruleStr = instr.replace(/^IF\s+/i, '').trim();
+          runParts.push(`<span class="docx-merge-field docx-rule-if" data-merge-rule="IF" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«IF:${escapeHtml(ruleStr)}»</span>`);
+        }
+      }
+    }
+
+    return runParts.join('');
+  };
+
+  for (const cEl of unwrappedChildren) {
+    const nodeName = (cEl.localName || cEl.nodeName).toLowerCase().replace(/^[a-z]+:/, '');
+
+    if (nodeName === 'commentrangestart') {
+      const cid = getAttr(cEl, 'id');
+      if (cid) activeComments.add(cid);
+      continue;
+    }
+    if (nodeName === 'commentrangeend') {
+      const cid = getAttr(cEl, 'id');
+      if (cid) activeComments.delete(cid);
+      continue;
+    }
+
+    if (nodeName === 'ins') {
       const revId = getAttr(cEl, 'id') || `rev-${Date.now()}`;
       const author = escapeHtml(getAttr(cEl, 'author') || 'Author');
       const date = escapeHtml(getAttr(cEl, 'date') || '');
-      const inner = findChildren(cEl, 'r').map(processRun).join('');
+      const inner = findDescendants(cEl, 'r').map(processRun).join('');
       if (inner) {
         pushSpanPiece(
           `<ins class="doc-tracked-insert" data-revision-id="ins-${escapeHtml(revId)}" data-author="${author}" data-date="${date}" style="color: #059669; text-decoration: underline;">${inner}</ins>`
         );
       }
-      return;
+      continue;
     }
 
-    // Tracked Deletion (<w:del>)
-    if (nodeName === 'del' || nodeName.endsWith(':del')) {
+    if (nodeName === 'del') {
       const revId = getAttr(cEl, 'id') || `rev-${Date.now()}`;
       const author = escapeHtml(getAttr(cEl, 'author') || 'Author');
       const date = escapeHtml(getAttr(cEl, 'date') || '');
-      const inner = findChildren(cEl, 'r').map(processRun).join('');
+      const delTexts = findDescendants(cEl, 'delText').map((d) => escapeHtml(d.textContent || '')).join('');
+      const inner = delTexts || findDescendants(cEl, 'r').map(processRun).join('');
       if (inner) {
         pushSpanPiece(
           `<del class="doc-tracked-delete" data-revision-id="del-${escapeHtml(revId)}" data-author="${author}" data-date="${date}" style="color: #E11D48; text-decoration: line-through;">${inner}</del>`
         );
       }
-      return;
+      continue;
     }
 
-    // 1. Regular Run: <w:r> (including Word multi-run complex fields <w:fldChar>)
-    if (nodeName === 'r' || nodeName.endsWith(':r')) {
+    if (nodeName === 'omath' || nodeName === 'omathpara') {
+      const mathStr = extractMathTextFromEl(cEl).trim();
+      if (mathStr) {
+        textRunsAccum.push(mathStr);
+        pushSpanPiece(`<span style="font-family: 'Cambria Math', 'Times New Roman', serif; font-style: italic;">${escapeHtml(mathStr)}</span>`);
+      }
+      continue;
+    }
+
+    if (nodeName === 'r') {
       const fldChar = findChild(cEl, 'fldChar');
       if (fldChar) {
         const fldType = getAttr(fldChar, 'fldCharType');
         if (fldType === 'begin') {
-          inComplexField = true;
-          inFieldResult = false;
-          fieldInstr = '';
-          fieldResultHtml = [];
-          return;
+          fieldState.depth += 1;
+          if (fieldState.depth === 1) {
+            fieldState.inResult = false;
+            fieldState.instr = '';
+            fieldState.resultHtml = [];
+          }
+          continue;
         }
-        if (fldType === 'separate' && inComplexField) {
-          inFieldResult = true;
-          return;
+        if (fldType === 'separate' && fieldState.depth === 1) {
+          fieldState.inResult = true;
+          continue;
         }
-        if (fldType === 'end' && inComplexField) {
-          const rendered = renderFieldInstr(fieldInstr, fieldResultHtml.join(''));
-          inComplexField = false;
-          inFieldResult = false;
-          fieldInstr = '';
-          fieldResultHtml = [];
-          pushSpanPiece(rendered);
-          return;
+        if (fldType === 'end' && fieldState.depth > 0) {
+          if (fieldState.depth === 1) {
+            const rendered = renderFieldInstr(fieldState.instr, fieldState.resultHtml.join(''));
+            fieldState.depth = 0;
+            fieldState.inResult = false;
+            fieldState.instr = '';
+            fieldState.resultHtml = [];
+            pushSpanPiece(rendered);
+          } else {
+            fieldState.depth -= 1;
+          }
+          continue;
         }
       }
 
-      if (inComplexField) {
-        if (!inFieldResult) {
+      if (fieldState.depth > 0) {
+        if (!fieldState.inResult) {
           const instrEl = findChild(cEl, 'instrText');
-          if (instrEl && instrEl.textContent) {
-            fieldInstr += instrEl.textContent;
-          }
-          return;
+          if (instrEl?.textContent) fieldState.instr += instrEl.textContent;
+          continue;
         } else {
           const res = processRun(cEl);
-          if (res) fieldResultHtml.push(res);
-          return;
+          if (res) fieldState.resultHtml.push(res);
+          continue;
         }
       }
 
       const res = processRun(cEl);
       if (res) pushSpanPiece(res);
-      return;
+      continue;
     }
 
-    // 2. Hyperlink: <w:hyperlink r:id="...">
-    if (nodeName === 'hyperlink' || nodeName.endsWith(':hyperlink')) {
+    if (nodeName === 'hyperlink') {
       const rId = getAttr(cEl, 'id');
       const anchor = getAttr(cEl, 'anchor');
       const rel = rId ? relsMap.get(rId) : null;
       const targetUrl = rel?.target || (anchor ? `#bookmark-${anchor}` : '#');
-      const innerRuns = findChildren(cEl, 'r');
+      const innerRuns = unwrapStructuralElements(cEl).filter(
+        (x) => (x.localName || x.nodeName).toLowerCase().replace(/^[a-z]+:/, '') === 'r'
+      );
       const linkContent = innerRuns.map(processRun).join('');
-      pushSpanPiece(`<a href="${targetUrl}" class="doc-link" style="color: #185ABD; text-decoration: underline;">${linkContent || targetUrl}</a>`);
-      return;
+      pushSpanPiece(
+        `<a href="${escapeHtml(targetUrl)}" class="doc-link" style="color: #185ABD; text-decoration: underline;">${linkContent || escapeHtml(targetUrl)}</a>`
+      );
+      continue;
     }
 
-    // 3. Bookmark: <w:bookmarkStart w:name="...">
-    if (nodeName === 'bookmarkstart' || nodeName.endsWith(':bookmarkstart')) {
+    if (nodeName === 'bookmarkstart') {
       const bmName = getAttr(cEl, 'name');
       if (bmName && !bmName.startsWith('_')) {
-        pushSpanPiece(`<span id="bookmark-${bmName}" data-bookmark-name="${bmName}" class="doc-bookmark" style="background: #EFF6FF; color: #185ABD; border: 1px solid #BFDBFE; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-family: monospace; display: inline-flex; align-items: center; gap: 2px;">🔖 ${bmName}</span>`);
+        pushSpanPiece(`<span id="bookmark-${escapeHtml(bmName)}" data-bookmark-name="${escapeHtml(bmName)}" class="doc-bookmark"></span>`);
       }
-      return;
+      continue;
     }
 
-    // 4. Simple Field: <w:fldSimple w:instr="...">
-    if (nodeName === 'fldsimple' || nodeName.endsWith(':fldsimple')) {
+    if (nodeName === 'fldsimple') {
       const instr = getAttr(cEl, 'instr') || '';
       const upperInstr = instr.toUpperCase().trim();
-      if (upperInstr.includes('MERGEFIELD')) {
-        const m = instr.match(/MERGEFIELD\s+"?([^"\s\\*]+)"?/i);
-        const fieldName = m ? m[1] : 'Field';
-        pushSpanPiece(`<span class="docx-merge-field" data-merge-field="${fieldName}" style="background-color: rgba(199, 224, 244, 0.75); color: #1e3a8a; padding: 1px 4px; border-radius: 2px;">«${fieldName}»</span>`);
-        return;
-      }
-      if (upperInstr.startsWith('NEXT')) {
-        pushSpanPiece(`<span class="docx-merge-field docx-rule-next" data-merge-rule="NextRecord" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«NextRecord»</span>`);
-        return;
-      }
-      if (upperInstr.includes('MERGEREC')) {
-        pushSpanPiece(`<span class="docx-merge-field" data-merge-field="MergeRecordNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeRecordNumber»</span>`);
-        return;
-      }
-      if (upperInstr.includes('MERGESEQ')) {
-        pushSpanPiece(`<span class="docx-merge-field" data-merge-field="MergeSequenceNumber" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«MergeSequenceNumber»</span>`);
-        return;
-      }
-      if (upperInstr.startsWith('IF ')) {
-        const ruleStr = instr.replace(/^IF\s+/i, '').trim();
-        pushSpanPiece(`<span class="docx-merge-field docx-rule-if" data-merge-rule="IF" style="background-color: rgba(220, 230, 242, 0.75); color: #3b82f6; padding: 1px 4px; border-radius: 2px;">«IF:${ruleStr}»</span>`);
-        return;
-      }
-      if (upperInstr.startsWith('DATE') || upperInstr.startsWith('TIME')) {
-        const fmtMatch = instr.match(/\\@\s*"([^"]+)"/i);
-        const fmt = fmtMatch ? fmtMatch[1] : 'M/d/yyyy';
-        const innerRuns = findChildren(cEl, 'r');
-        const innerText = innerRuns.map((r) => findDescendants(r, 't').map((t) => t.textContent || '').join('')).join('') || new Date().toLocaleDateString();
-        textRunsAccum.push(innerText);
-        pushSpanPiece(`<span class="doc-date-field" data-date-format="${escapeHtml(fmt)}" data-auto-update="true">${escapeHtml(innerText)}</span>`);
-        return;
-      }
       const innerRuns = findChildren(cEl, 'r');
       const innerContent = innerRuns.map(processRun).join('');
-      if (innerContent) {
-        pushSpanPiece(innerContent);
+      pushSpanPiece(renderFieldInstr(instr, innerContent));
+      if (upperInstr.startsWith('DATE') || upperInstr.startsWith('TIME')) {
+        // already handled via renderFieldInstr
       }
-      return;
+      continue;
     }
-  });
+  }
+
+  flushInlineChunk();
 
   const pStyles: string[] = [];
   if (alignment !== 'left') pStyles.push(`text-align: ${alignment};`);
   if (spaceBeforePx > 0) pStyles.push(`margin-top: ${spaceBeforePx}px;`);
   pStyles.push(`margin-bottom: ${spaceAfterPx}px;`);
-  if (lineSpacing !== '1.25') pStyles.push(`line-height: ${lineSpacing};`);
+  pStyles.push(`line-height: ${lineSpacing};`);
   if (indentLeftPx > 0) pStyles.push(`padding-left: ${indentLeftPx}px;`);
+  if (indentRightTwips > 0) pStyles.push(`padding-right: ${Math.round(indentRightTwips / 15)}px;`);
   if (textIndentPx !== 0) pStyles.push(`text-indent: ${textIndentPx}px;`);
+  if (mergedParaRPr.fontFamily) pStyles.push(`font-family: '${mergedParaRPr.fontFamily.replace(/["']/g, '')}', sans-serif;`);
+  if (mergedParaRPr.fontSizePt) pStyles.push(`font-size: ${mergedParaRPr.fontSizePt}pt;`);
+  if (mergedParaRPr.color) pStyles.push(`color: ${mergedParaRPr.color};`);
+  if (headingLevel > 0) {
+    pStyles.push(`font-weight: ${mergedParaRPr.bold ? 'bold' : 'normal'};`);
+    pStyles.push(`font-style: ${mergedParaRPr.italic ? 'italic' : 'normal'};`);
+    if (!mergedParaRPr.color) pStyles.push('color: #000000;');
+  }
   if (bgColor) pStyles.push(`background-color: ${bgColor}; padding: 4px 8px; border-radius: 2px;`);
   if (borderLeft && borderTop && borderRight && borderBottom) {
     pStyles.push(`border: ${borderTop}; padding: 8px 12px; border-radius: 4px;`);
@@ -1260,26 +2451,58 @@ function processParagraphElement(
     if (borderRight) pStyles.push(`border-right: ${borderRight}; padding-right: 10px;`);
   }
 
-  // Prepend list numbering / bullet marker if list item
-  let innerHtml = spanParts.join('');
-  if (isListItem && listPrefix) {
-    pStyles.push(`padding-left: ${listIndentPx}px; text-indent: -20px;`);
-    innerHtml = `<span class="doc-list-marker" style="display: inline-block; min-width: 20px; font-weight: 500; user-select: none;">${listPrefix}</span>${innerHtml}`;
-  }
-
   const isCode = pStyle === 'Code' || pStyle === 'HTMLPreformatted' || /code|preformat|monospace/i.test(pStyle);
-  const listAttrs = isListItem ? ` data-list-type="${listType}" data-list-level="${listLevel}"` : '';
+  const tabSpecAttr =
+    tabStops && tabStops.length > 0
+      ? `data-tab-specs="${tabStops.map((t) => `${t.posTwips}:${t.align}:${t.leader || 'none'}`).join(',')}"`
+      : '';
+  const listAttrs = isListItem
+    ? ` data-list-type="${listType}" data-list-level="${listLevel}" data-list-style="${listStyle}" data-list-id="${escapeHtml(listNumId)}" data-list-start="${listStart}" data-list-prefix="${escapeHtml(listPrefix)}"`
+    : '';
+  const docxMetricAttrs = [
+    `data-spacing-before-twips="${beforeTwips}"`,
+    `data-spacing-after-twips="${afterTwips}"`,
+    `data-line-twips="${lineTwips}"`,
+    `data-line-rule="${lineRule}"`,
+    indentLeftTwips ? `data-indent-left-twips="${indentLeftTwips}"` : '',
+    indentRightTwips ? `data-indent-right-twips="${indentRightTwips}"` : '',
+    firstLineTwips ? `data-first-line-twips="${firstLineTwips}"` : '',
+    tabStopsTwips && tabStopsTwips.length > 0 ? `data-tab-stops="${tabStopsTwips.join(',')}"` : '',
+    tabSpecAttr,
+    mergedPPr.contextualSpacing ? `data-contextual-spacing="true"` : '',
+    mergedPPr.pageBreakBefore ? `data-page-break-before="true"` : '',
+    mergedPPr.keepNext ? `data-keep-next="true"` : '',
+    mergedPPr.keepLines ? `data-keep-lines="true"` : '',
+  ].filter(Boolean).join(' ');
+  const metricAttrStr = docxMetricAttrs ? ` ${docxMetricAttrs}` : '';
   const styleAttr = pStyles.length > 0 ? ` style="${pStyles.join(' ')}"` : '';
 
-  if (isCode) {
-    return `<pre class="doc-code-block" data-code-block="true"${styleAttr}><code>${innerHtml}</code></pre>`;
+  const tag =
+    headingLevel >= 1 && headingLevel <= 6 ? `h${headingLevel}` : 'p';
+
+  if (outputChunks.length === 0) {
+    const emptyBody = isListItem && listPrefix
+      ? `<span class="doc-list-marker" style="display: inline-block; min-width: 20px; font-weight: 500; user-select: none;">${escapeHtml(listPrefix)}</span>`
+      : '';
+    if (isCode) return `<pre class="doc-code-block" data-code-block="true"${metricAttrStr}${styleAttr}><code>${emptyBody}</code></pre>`;
+    return `<${tag}${listAttrs}${metricAttrStr}${styleAttr}>${emptyBody}</${tag}>`;
   }
 
-  if (headingLevel === 1) return `<h1${listAttrs}${styleAttr}>${innerHtml}</h1>`;
-  if (headingLevel === 2) return `<h2${listAttrs}${styleAttr}>${innerHtml}</h2>`;
-  if (headingLevel === 3) return `<h3${listAttrs}${styleAttr}>${innerHtml}</h3>`;
+  let usedListPrefix = false;
+  const renderedParts = outputChunks.map((chunk) => {
+    if (chunk.kind === 'block') return chunk.html;
+    let bodyHtml = chunk.html;
+    if (!usedListPrefix && isListItem && listPrefix) {
+      usedListPrefix = true;
+      bodyHtml = `<span class="doc-list-marker" style="display: inline-block; min-width: 20px; font-weight: 500; user-select: none;">${escapeHtml(listPrefix)}</span>${bodyHtml}`;
+    }
+    if (isCode) {
+      return `<pre class="doc-code-block" data-code-block="true"${metricAttrStr}${styleAttr}><code>${bodyHtml}</code></pre>`;
+    }
+    return `<${tag}${listAttrs}${metricAttrStr}${styleAttr}>${bodyHtml}</${tag}>`;
+  });
 
-  return `<p${listAttrs}${styleAttr}>${innerHtml}</p>`;
+  return renderedParts.join('');
 }
 
 /**
@@ -1290,27 +2513,33 @@ function processDrawingElement(
   relsMap: Map<string, Relationship>,
   mediaMap: Map<string, string>,
   chartModels: Map<string, ChartDataModel>,
-  diagramModels: Map<string, SmartArtDataModel>
+  diagramModels: Map<string, SmartArtDataModel>,
+  ctxOpts?: { defaultAlign?: string; spacingBeforeTwips?: number; spacingAfterTwips?: number }
 ): string | null {
   const extent = findDescendant(drawing, 'extent');
   const cx = parseInt(getAttr(extent, 'cx') || '4572000', 10);
   const cy = parseInt(getAttr(extent, 'cy') || '2286000', 10);
-  const widthPx = Math.min(650, Math.max(120, Math.round(cx / 9525)));
-  const heightPx = Math.min(500, Math.max(60, Math.round(cy / 9525)));
+  const widthPx = Math.max(8, Math.round(cx / 9525));
+  const heightPx = Math.max(8, Math.round(cy / 9525));
 
   const docPr = findDescendant(drawing, 'docPr');
   const descr = getAttr(docPr, 'descr') || '';
   const title = getAttr(docPr, 'title') || getAttr(docPr, 'name') || '';
 
-  // 1. Extract DrawingML / WordCraft Text Wrapping & Offsets (<wp:anchor>)
+  // 1. Extract DrawingML Text Wrapping & Offsets (<wp:anchor>)
   const anchor = findDescendant(drawing, 'anchor');
   let wrapMode = 'inline';
   let posX: number | null = null;
   let posY: number | null = null;
   let alignH: string | null = null;
   let alignV: string | null = null;
+  let relativeH: string | null = null;
+  let relativeV: string | null = null;
+  let zIndex: number | null = null;
 
   if (anchor) {
+    const relHAttr = parseInt(getAttr(anchor, 'relativeHeight') || '', 10);
+    if (!isNaN(relHAttr) && relHAttr > 0) zIndex = relHAttr;
     const behindDoc = getAttr(anchor, 'behindDoc') === '1' || getAttr(anchor, 'behindDoc') === 'true';
     if (findDescendant(anchor, 'wrapSquare')) {
       wrapMode = 'square';
@@ -1326,6 +2555,7 @@ function processDrawingElement(
 
     const posH = findDescendant(anchor, 'positionH');
     if (posH) {
+      relativeH = getAttr(posH, 'relativeFrom') || 'column';
       const posOffset = findDescendant(posH, 'posOffset');
       if (posOffset && posOffset.textContent) {
         posX = Math.round(parseInt(posOffset.textContent, 10) / 9525);
@@ -1338,6 +2568,7 @@ function processDrawingElement(
 
     const posV = findDescendant(anchor, 'positionV');
     if (posV) {
+      relativeV = getAttr(posV, 'relativeFrom') || 'paragraph';
       const posOffset = findDescendant(posV, 'posOffset');
       if (posOffset && posOffset.textContent) {
         posY = Math.round(parseInt(posOffset.textContent, 10) / 9525);
@@ -1347,6 +2578,8 @@ function processDrawingElement(
         alignV = align.textContent.toLowerCase();
       }
     }
+  } else if (ctxOpts?.defaultAlign) {
+    alignH = ctxOpts.defaultAlign;
   }
 
   // 2. Extract Rotation & Flips (<a:xfrm>)
@@ -1357,14 +2590,30 @@ function processDrawingElement(
   if (xfrm) {
     const rotAttr = getAttr(xfrm, 'rot');
     if (rotAttr) {
-      // OpenXML rotation is in 60,000ths of a degree (e.g. 5,400,000 = 90 deg)
       rotation = Math.round(parseInt(rotAttr, 10) / 60000);
     }
     flipH = getAttr(xfrm, 'flipH') === '1' || getAttr(xfrm, 'flipH') === 'true';
     flipV = getAttr(xfrm, 'flipV') === '1' || getAttr(xfrm, 'flipV') === 'true';
   }
 
-  // 3. Extract Vector SVG (<asvg:svgBlip>) matching WordCraft / Word 365 OpenXML
+  // 2b. Extract Picture border (<pic:spPr>/<a:ln>) & Crop (<a:srcRect>)
+  const picSpPr = findDescendant(drawing, 'spPr');
+  let borderColorAttr = '';
+  let borderWidthAttr = '';
+  if (picSpPr) {
+    const ln = findChild(picSpPr, 'ln');
+    if (ln && !findChild(ln, 'noFill')) {
+      const lnW = parseInt(getAttr(ln, 'w') || '12700', 10);
+      const srgb = findDescendant(ln, 'srgbClr');
+      const val = getAttr(srgb, 'val');
+      if (val) {
+        borderColorAttr = `data-border-color="#${val}"`;
+        borderWidthAttr = `data-border-width="${Math.max(1, Math.round(lnW / 12700))}"`;
+      }
+    }
+  }
+
+  // 3. Extract Vector SVG (<asvg:svgBlip>)
   let vectorSvg: string | null = null;
   const svgBlip = findDescendant(drawing, 'svgBlip');
   if (svgBlip) {
@@ -1387,10 +2636,17 @@ function processDrawingElement(
     posY !== null ? `data-pos-y="${posY}"` : '',
     alignH ? `data-align-h="${alignH}"` : '',
     alignV ? `data-align-v="${alignV}"` : '',
+    relativeH ? `data-relative-h="${relativeH}"` : '',
+    relativeV ? `data-relative-v="${relativeV}"` : '',
+    zIndex !== null ? `data-z-index="${zIndex}"` : '',
+    borderColorAttr,
+    borderWidthAttr,
+    ctxOpts?.spacingBeforeTwips !== undefined ? `data-spacing-before-twips="${ctxOpts.spacingBeforeTwips}"` : '',
+    ctxOpts?.spacingAfterTwips !== undefined ? `data-spacing-after-twips="${ctxOpts.spacingAfterTwips}"` : '',
     vectorSvg ? `data-vector-svg="${encodeURIComponent(vectorSvg)}"` : '',
   ].filter(Boolean).join(' ');
 
-  // Case A: Contains our explicit __ILLUSTRATION__: metadata payload
+  // Case A: Explicit __ILLUSTRATION__ payload
   if (descr.startsWith('__ILLUSTRATION__:')) {
     try {
       const metaStr = decodeURIComponent(descr.slice('__ILLUSTRATION__:'.length));
@@ -1460,35 +2716,48 @@ function processDrawingElement(
     }
   }
 
-  // Case D: DrawingML Shape / WordprocessingShape (<wps:wsp> or <a:sp>) or WordprocessingCanvas (<wpc:wpc>)
+  // Case D: DrawingML Shape / Textbox (<wps:wsp> or <a:sp>) or Canvas (<wpc:wpc>)
   const shapeEl = findDescendant(drawing, 'wsp') || findDescendant(drawing, 'sp') || findDescendant(drawing, 'wpc');
   if (shapeEl) {
-    const prstGeom = findDescendant(drawing, 'prstGeom');
-    const prst = prstGeom ? getAttr(prstGeom, 'prst') : null;
+    const txbxContent = findDescendant(shapeEl, 'txbxContent');
+    const shapePs = txbxContent ? findChildren(txbxContent, 'p') : [];
+    const shapeText = shapePs.length > 0
+      ? shapePs.map((sp) => findDescendants(sp, 't').map((t) => t.textContent || '').join('')).join('\n').trim()
+      : findDescendants(shapeEl, 't').map((t) => t.textContent || '').join('').trim();
+
+    const spPr = findChild(shapeEl, 'spPr') || findDescendant(shapeEl, 'spPr');
+    const prstGeom = spPr ? findChild(spPr, 'prstGeom') : findDescendant(drawing, 'prstGeom');
+    const prst = prstGeom ? getAttr(prstGeom, 'prst') : (txbxContent ? 'rect' : null);
+
     if (prst) {
-      const shapeDef = findShapeDefinition(prst);
+      const shapeDef = findShapeDefinition(prst) || findShapeDefinition('rect');
       if (shapeDef) {
-        let fill = '#4472C4';
+        let fill = txbxContent ? '#FFFFFF' : '#4472C4';
         let stroke = '#2F5597';
         let strokeWidth = 1.5;
-        const solidFill = findDescendant(drawing, 'solidFill');
-        const srgbClr = solidFill ? findDescendant(solidFill, 'srgbClr') : null;
-        if (srgbClr) {
-          const val = getAttr(srgbClr, 'val');
-          if (val) fill = `#${val}`;
-        }
-        const ln = findDescendant(drawing, 'ln');
-        if (ln) {
-          const lnW = getAttr(ln, 'w');
-          if (lnW) strokeWidth = Math.max(1, Math.round(parseInt(lnW, 10) / 12700));
-          const lnFill = findDescendant(ln, 'srgbClr');
-          if (lnFill) {
-            const val = getAttr(lnFill, 'val');
-            if (val) stroke = `#${val}`;
+        if (spPr) {
+          if (findChild(spPr, 'noFill')) {
+            fill = 'transparent';
+          } else {
+            const solidFill = findChild(spPr, 'solidFill');
+            const srgbClr = solidFill ? findDescendant(solidFill, 'srgbClr') : null;
+            const val = getAttr(srgbClr, 'val');
+            if (val) fill = `#${val}`;
+          }
+          const ln = findChild(spPr, 'ln');
+          if (ln) {
+            if (findChild(ln, 'noFill')) {
+              stroke = 'transparent';
+              strokeWidth = 0;
+            } else {
+              const lnW = getAttr(ln, 'w');
+              if (lnW) strokeWidth = Math.max(1, Math.round(parseInt(lnW, 10) / 12700));
+              const lnFill = findDescendant(ln, 'srgbClr');
+              const val = getAttr(lnFill, 'val');
+              if (val) stroke = `#${val}`;
+            }
           }
         }
-        const tEl = findDescendant(drawing, 't');
-        const shapeText = tEl ? tEl.textContent || '' : '';
 
         const svg = renderShapeSvg(shapeDef, {
           width: widthPx,
@@ -1542,7 +2811,10 @@ function processDrawingElement(
         }
 
         const imgAttrs = commonDataAttrs ? ` ${commonDataAttrs}` : '';
-        return `<div style="text-align: center; margin: 12px auto;"><img src="${dataUrl}" alt="${escapeHtml(title)}"${imgAttrs} width="${widthPx}" height="${heightPx}" style="max-width: 100%; height: auto; border-radius: 2px;" /></div>`;
+        const divAlign = alignH || 'left';
+        const mTop = ctxOpts?.spacingBeforeTwips ? `${Math.round(ctxOpts.spacingBeforeTwips / 15)}px` : '0px';
+        const mBottom = ctxOpts?.spacingAfterTwips !== undefined ? `${Math.round(ctxOpts.spacingAfterTwips / 15)}px` : '8px';
+        return `<div style="text-align: ${divAlign}; margin-top: ${mTop}; margin-bottom: ${mBottom};"><img src="${dataUrl}" alt="${escapeHtml(title)}"${imgAttrs} width="${widthPx}" height="${heightPx}" style="max-width: 100%; height: auto; border-radius: 2px;" /></div>`;
       }
     }
   }
@@ -1551,12 +2823,13 @@ function processDrawingElement(
 }
 
 /**
- * Processes `<w:pict>` legacy VML shapes.
+ * Processes `<w:pict>` legacy VML shapes and textboxes.
  */
 function processPictElement(
   pict: Element,
   relsMap: Map<string, Relationship>,
-  mediaMap: Map<string, string>
+  mediaMap: Map<string, string>,
+  ctxOpts?: { defaultAlign?: string; spacingBeforeTwips?: number; spacingAfterTwips?: number }
 ): string | null {
   const sigLine = findDescendant(pict, 'signatureline');
   if (sigLine) {
@@ -1606,15 +2879,49 @@ function processPictElement(
     if (rel) {
       const dataUrl = mediaMap.get(rel.target);
       if (dataUrl) {
-        return `<div style="text-align: center; margin: 12px auto;"><img src="${dataUrl}" alt="Picture" style="max-width: 100%; height: auto;" /></div>`;
+        const divAlign = ctxOpts?.defaultAlign || 'left';
+        const alignAttr = ctxOpts?.defaultAlign ? ` data-align-h="${ctxOpts.defaultAlign}"` : '';
+        const beforeAttr = ctxOpts?.spacingBeforeTwips !== undefined ? ` data-spacing-before-twips="${ctxOpts.spacingBeforeTwips}"` : '';
+        const afterAttr = ctxOpts?.spacingAfterTwips !== undefined ? ` data-spacing-after-twips="${ctxOpts.spacingAfterTwips}"` : '';
+        return `<div style="text-align: ${divAlign}; margin: 4px auto;"><img src="${dataUrl}" alt="Picture"${alignAttr}${beforeAttr}${afterAttr} style="max-width: 100%; height: auto;" /></div>`;
       }
+    }
+  }
+
+  // VML Shapes (<v:rect>, <v:roundrect>, <v:oval>, <v:shape>) and <v:textbox>
+  const vShape = findDescendant(pict, 'rect') || findDescendant(pict, 'roundrect') || findDescendant(pict, 'oval') || findDescendant(pict, 'shape');
+  if (vShape) {
+    const vTag = (vShape.localName || vShape.nodeName).toLowerCase();
+    const prst = vTag.includes('oval') ? 'ellipse' : vTag.includes('roundrect') ? 'roundRect' : 'rect';
+    const shapeDef = findShapeDefinition(prst) || findShapeDefinition('rect');
+    const styleStr = getAttr(vShape, 'style') || '';
+    const wMatch = styleStr.match(/width\s*:\s*([\d.]+)(pt|px|in)/i);
+    const hMatch = styleStr.match(/height\s*:\s*([\d.]+)(pt|px|in)/i);
+    const toPx = (m: RegExpMatchArray | null, defPx: number) => {
+      if (!m) return defPx;
+      const n = parseFloat(m[1]);
+      if (isNaN(n)) return defPx;
+      const unit = m[2].toLowerCase();
+      return Math.round(unit === 'in' ? n * 96 : unit === 'pt' ? (n * 4) / 3 : n);
+    };
+    const wPx = Math.max(40, toPx(wMatch, 220));
+    const hPx = Math.max(28, toPx(hMatch, 90));
+    const fill = getAttr(vShape, 'fillcolor') || '#FFFFFF';
+    const stroke = getAttr(vShape, 'strokecolor') || '#2F5597';
+    const textbox = findDescendant(vShape, 'textbox');
+    const vText = textbox ? findDescendants(textbox, 't').map((t) => t.textContent || '').join(' ').trim() : '';
+    if (shapeDef) {
+      const svg = renderShapeSvg(shapeDef, { width: wPx, height: hPx, fill, stroke, strokeWidth: 1.5, text: vText });
+      const illId = `vml-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const dataStr = encodeURIComponent(JSON.stringify({ shapeId: shapeDef.id, prst: shapeDef.prst, fill, stroke, strokeWidth: 1.5, text: vText }));
+      return `<div class="doc-illustration doc-shape-wrapper" data-illustration-type="shape" data-illustration-id="${illId}" data-illustration-data="${dataStr}" style="width: ${wPx}px; height: ${hPx}px; margin: 12px auto;">${svg}</div>`;
     }
   }
   return null;
 }
 
 /**
- * Processes a `<w:tbl>` table element with borders, column widths, and cell background shading.
+ * Processes a `<w:tbl>` table element with tblStyle, borders, margins, widths, and cell background shading.
  */
 function processTableElement(
   tblEl: Element,
@@ -1624,26 +2931,60 @@ function processTableElement(
   diagramModels: Map<string, SmartArtDataModel>,
   textRunsAccum: string[],
   numberingDefs: NumberingDefs = defaultNumberingDefs,
-  commentsMap: Map<string, CommentMeta> = new Map()
+  commentsMap: Map<string, CommentMeta> = new Map(),
+  styleRegistry: StyleRegistry = defaultStyleRegistry,
+  activeComments: Set<string> = new Set<string>(),
+  fieldState: CrossParagraphFieldState = { depth: 0, inResult: false, instr: '', resultHtml: [] },
+  footnotesMap: Map<string, string> = new Map(),
+  endnotesMap: Map<string, string> = new Map(),
+  usedNotes: { type: 'footnote' | 'endnote'; num: number; text: string }[] = []
 ): string {
   const tblPr = findChild(tblEl, 'tblPr');
-  let tblAlignment = 'center';
+  let tblAlignment = 'left';
+  let tblWidthCss = 'width: 100%;';
+  const tblStyleId = tblPr ? (getAttr(findChild(tblPr, 'tblStyle'), 'val') || '') : '';
+  const resolvedTblStyle = styleRegistry.resolveTable(tblStyleId || undefined);
+  const tblBorders = tblPr ? extractTableBordersFromEl(findChild(tblPr, 'tblBorders'), styleRegistry.themeFonts) : undefined;
+  const effectiveTblBorders = { ...(resolvedTblStyle.tblBorders || {}), ...(tblBorders || {}) };
+  const tblCellMar = (tblPr ? extractCellMarginsFromEl(findChild(tblPr, 'tblCellMar')) : undefined) || resolvedTblStyle.tblCellMar;
+  const tblLookEl = tblPr ? findChild(tblPr, 'tblLook') : null;
+  const firstRowEnabled = tblLookEl ? getAttr(tblLookEl, 'firstRow') !== '0' : Boolean(resolvedTblStyle.firstRowShading);
+
   if (tblPr) {
     const jc = getAttr(findChild(tblPr, 'jc'), 'val');
-    if (jc === 'left') tblAlignment = 'left';
-    else if (jc === 'right') tblAlignment = 'right';
+    if (jc === 'center') tblAlignment = 'center';
+    else if (jc === 'right' || jc === 'end') tblAlignment = 'right';
+    else if (jc === 'left' || jc === 'start') tblAlignment = 'left';
+
+    const tblW = findChild(tblPr, 'tblW');
+    if (tblW) {
+      const wVal = parseInt(getAttr(tblW, 'w') || '', 10);
+      const wType = (getAttr(tblW, 'type') || 'dxa').toLowerCase();
+      if (!isNaN(wVal) && wVal > 0) {
+        if (wType === 'pct') tblWidthCss = `width: ${Math.min(100, Math.round(wVal / 50))}%;`;
+        else if (wType === 'dxa') tblWidthCss = `width: ${Math.round(wVal / 15)}px;`;
+      }
+    }
   }
 
   // Extract table grid column widths
   const tblGrid = findChild(tblEl, 'tblGrid');
   const gridColWidths: number[] = [];
   if (tblGrid) {
-    const gridCols = findChildren(tblGrid, 'gridCol');
-    gridCols.forEach((col) => {
+    for (const col of findChildren(tblGrid, 'gridCol')) {
       const wTwips = parseInt(getAttr(col, 'w') || '1800', 10);
-      gridColWidths.push(Math.max(40, Math.round(wTwips / 15)));
-    });
+      gridColWidths.push(Math.max(24, Math.round(wTwips / 15)));
+    }
   }
+
+  const formatBorderCss = (b?: TableBorderDef | 'none') => {
+    if (!b || b === 'none') return 'none';
+    const px = Math.max(1, Math.round((b.sizePt * 4) / 3));
+    return `${px}px ${b.style} ${b.color}`;
+  };
+
+  const hasAnyTableBorder =
+    Object.values(effectiveTblBorders).some((b) => b && b !== 'none');
 
   const trElements = findChildren(tblEl, 'tr');
   interface ParsedCell {
@@ -1651,6 +2992,7 @@ function processTableElement(
     colSpan: number;
     rowSpan: number;
     style: string;
+    extraAttrs: string;
     innerHtml: string;
     gridCol: number;
     vMerge: 'restart' | 'continue' | null;
@@ -1660,38 +3002,74 @@ function processTableElement(
   const activeVMergeOwner = new Map<number, ParsedCell>();
 
   trElements.forEach((tr, rIdx) => {
-    const isHeader = Boolean(findChild(tr, 'tblHeader')) || rIdx === 0;
+    const trPr = findChild(tr, 'trPr');
+    const explicitTblHeader = Boolean(trPr ? findChild(trPr, 'tblHeader') : findChild(tr, 'tblHeader'));
+    const isHeaderRow = explicitTblHeader || (rIdx === 0 && firstRowEnabled && Boolean(resolvedTblStyle.firstRowShading));
+    const trHeightEl = trPr ? findChild(trPr, 'trHeight') : null;
+    const trHeightTwips = trHeightEl ? parseInt(getAttr(trHeightEl, 'val') || '', 10) : NaN;
+    const rowHeightAttr = !isNaN(trHeightTwips) && trHeightTwips > 0 ? ` data-row-height-px="${Math.round(trHeightTwips / 15)}"` : '';
+
     const rowCells: ParsedCell[] = [];
     const tcElements = findChildren(tr, 'tc');
     let gridCol = 0;
 
-    tcElements.forEach((tc) => {
+    tcElements.forEach((tc, cIdx) => {
       const tcPr = findChild(tc, 'tcPr');
+      const colSpan = Math.max(1, parseInt(getAttr(tcPr ? findChild(tcPr, 'gridSpan') : null, 'val') || '1', 10));
       let bgColor = '';
-      let cellWidthPx = gridColWidths[gridCol] || 120;
-      let colSpan = 1;
+      if (isHeaderRow && resolvedTblStyle.firstRowShading) bgColor = resolvedTblStyle.firstRowShading;
+      else if (rIdx % 2 === 1 && resolvedTblStyle.band1HorzShading) bgColor = resolvedTblStyle.band1HorzShading;
+
+      // Default width from sum of spanned gridColWidths
+      let cellWidthPx = gridColWidths.length > 0
+        ? gridColWidths.slice(gridCol, gridCol + colSpan).reduce((acc, w) => acc + w, 0) || 120
+        : 120;
+      let cellWidthCss = `width: ${cellWidthPx}px;`;
       let vMergeState: 'restart' | 'continue' | null = null;
       let vAlignCss = 'vertical-align: top;';
-      let borderCss = 'border: 1px solid #CBD5E1;';
+      let vAlignAttr = 'top';
+
+      // Default borders from table-level borders / tblStyle (fallback to borderless if explicitly none, or light grid if unspecified & no tblStyle)
+      const isFirstRow = rIdx === 0;
+      const isLastRow = rIdx === trElements.length - 1;
+      const isFirstCol = cIdx === 0;
+      const isLastCol = cIdx === tcElements.length - 1;
+
+      const defaultTop = isFirstRow ? effectiveTblBorders.top : (effectiveTblBorders.insideH || effectiveTblBorders.top);
+      const defaultBottom = isLastRow ? effectiveTblBorders.bottom : (effectiveTblBorders.insideH || effectiveTblBorders.bottom);
+      const defaultLeft = isFirstCol ? effectiveTblBorders.left : (effectiveTblBorders.insideV || effectiveTblBorders.left);
+      const defaultRight = isLastCol ? effectiveTblBorders.right : (effectiveTblBorders.insideV || effectiveTblBorders.right);
+
+      let topB = hasAnyTableBorder ? formatBorderCss(defaultTop) : 'none';
+      let btmB = hasAnyTableBorder ? formatBorderCss(defaultBottom) : 'none';
+      let lftB = hasAnyTableBorder ? formatBorderCss(defaultLeft) : 'none';
+      let rgtB = hasAnyTableBorder ? formatBorderCss(defaultRight) : 'none';
+
+      let tcMar = tblCellMar;
 
       if (tcPr) {
         const shd = findChild(tcPr, 'shd');
         if (shd) {
-          const fill = getAttr(shd, 'fill');
-          if (fill && fill !== 'auto' && fill !== 'none' && fill !== 'FFFFFF') {
-            bgColor = fill.startsWith('#') ? fill : `#${fill}`;
+          const fill = resolveWordColorEl(shd, styleRegistry.themeFonts, 'fill');
+          if (fill && fill !== '#FFFFFF') {
+            bgColor = fill;
+          } else if (getAttr(shd, 'fill') === 'FFFFFF') {
+            bgColor = '#FFFFFF';
           }
         }
         const tcW = findChild(tcPr, 'tcW');
         if (tcW) {
-          const wTwips = parseInt(getAttr(tcW, 'w') || '', 10);
-          if (!isNaN(wTwips) && wTwips > 0) {
-            cellWidthPx = Math.max(40, Math.round(wTwips / 15));
+          const wVal = parseInt(getAttr(tcW, 'w') || '', 10);
+          const wType = (getAttr(tcW, 'type') || 'dxa').toLowerCase();
+          if (!isNaN(wVal) && wVal > 0) {
+            if (wType === 'pct') {
+              const pct = Math.max(2, Math.round(wVal / 50));
+              cellWidthCss = `width: ${pct}%;`;
+            } else if (wType === 'dxa') {
+              cellWidthPx = Math.max(24, Math.round(wVal / 15));
+              cellWidthCss = `width: ${cellWidthPx}px;`;
+            }
           }
-        }
-        const gridSpan = parseInt(getAttr(findChild(tcPr, 'gridSpan'), 'val') || '1', 10);
-        if (gridSpan > 1) {
-          colSpan = gridSpan;
         }
         const vMergeEl = findChild(tcPr, 'vMerge');
         if (vMergeEl) {
@@ -1700,54 +3078,57 @@ function processTableElement(
         }
 
         const vAlign = getAttr(findChild(tcPr, 'vAlign'), 'val');
-        if (vAlign === 'center') vAlignCss = 'vertical-align: middle;';
-        else if (vAlign === 'bottom') vAlignCss = 'vertical-align: bottom;';
+        if (vAlign === 'center') {
+          vAlignCss = 'vertical-align: middle;';
+          vAlignAttr = 'center';
+        } else if (vAlign === 'bottom') {
+          vAlignCss = 'vertical-align: bottom;';
+          vAlignAttr = 'bottom';
+        }
+
+        const localMar = extractCellMarginsFromEl(findChild(tcPr, 'tcMar'));
+        if (localMar) tcMar = { ...(tcMar || {}), ...localMar };
 
         const tcBorders = findChild(tcPr, 'tcBorders');
         if (tcBorders) {
-          const parseSide = (side: string) => {
-            const sideEl = findChild(tcBorders, side);
-            if (!sideEl) return null;
-            const val = getAttr(sideEl, 'val');
-            if (val === 'none' || val === 'nil') return 'none';
-            const col = getAttr(sideEl, 'color') || 'CBD5E1';
-            const sz = parseInt(getAttr(sideEl, 'sz') || '4', 10);
-            return `${Math.max(1, Math.round(sz / 8))}px solid #${col}`;
-          };
-          const topB = parseSide('top');
-          const btmB = parseSide('bottom');
-          const lftB = parseSide('left');
-          const rgtB = parseSide('right');
-          const bdrParts: string[] = [];
-          if (topB) bdrParts.push(`border-top: ${topB};`);
-          if (btmB) bdrParts.push(`border-bottom: ${btmB};`);
-          if (lftB) bdrParts.push(`border-left: ${lftB};`);
-          if (rgtB) bdrParts.push(`border-right: ${rgtB};`);
-          if (bdrParts.length > 0) borderCss = bdrParts.join(' ');
+          const parsedTc = extractTableBordersFromEl(tcBorders, styleRegistry.themeFonts);
+          if (parsedTc?.top) topB = formatBorderCss(parsedTc.top);
+          if (parsedTc?.bottom) btmB = formatBorderCss(parsedTc.bottom);
+          if (parsedTc?.left) lftB = formatBorderCss(parsedTc.left);
+          if (parsedTc?.right) rgtB = formatBorderCss(parsedTc.right);
         }
       }
 
-      if (isHeader && !bgColor) {
-        bgColor = '#F3F2F1';
-      }
+      const padTopTwips = tcMar?.top ?? 60;
+      const padBtmTwips = tcMar?.bottom ?? 60;
+      const padLftTwips = tcMar?.left ?? 108;
+      const padRgtTwips = tcMar?.right ?? 108;
+      const padCss = `padding: ${Math.round(padTopTwips / 15)}px ${Math.round(padRgtTwips / 15)}px ${Math.round(padBtmTwips / 15)}px ${Math.round(padLftTwips / 15)}px;`;
 
+      const borderCss = `border-top: ${topB}; border-bottom: ${btmB}; border-left: ${lftB}; border-right: ${rgtB};`;
       const cellStyles: string[] = [
         borderCss,
-        'padding: 8px 12px;',
-        `min-width: ${cellWidthPx}px;`,
+        padCss,
+        cellWidthCss,
         vAlignCss,
       ];
       if (bgColor) cellStyles.push(`background-color: ${bgColor};`);
+      const extraAttrs = [
+        `data-cell-valign="${vAlignAttr}"`,
+        `data-pad-twips="${padTopTwips},${padRgtTwips},${padBtmTwips},${padLftTwips}"`,
+        rowHeightAttr.trim(),
+      ].filter(Boolean).join(' ');
 
       if (vMergeState === 'continue') {
         const owner = activeVMergeOwner.get(gridCol);
         if (owner) {
           owner.rowSpan += 1;
           rowCells.push({
-            cellTag: isHeader ? 'th' : 'td',
+            cellTag: isHeaderRow ? 'th' : 'td',
             colSpan,
             rowSpan: 1,
             style: cellStyles.join(' '),
+            extraAttrs,
             innerHtml: '',
             gridCol,
             vMerge: 'continue',
@@ -1758,17 +3139,36 @@ function processTableElement(
         }
       }
 
-      const pElements = findChildren(tc, 'p');
-      const cellParagraphs = pElements.map((p) =>
-        processParagraphElement(p, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum, numberingDefs, commentsMap)
-      );
+      const tcChildren = unwrapStructuralElements(tc);
+      const cellInnerParts: string[] = [];
+      for (const tcChild of tcChildren) {
+        const tcTag = (tcChild.localName || tcChild.nodeName).toLowerCase().replace(/^[a-z]+:/, '');
+        if (tcTag === 'p') {
+          cellInnerParts.push(
+            processParagraphElement(
+              tcChild, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum,
+              numberingDefs, commentsMap, styleRegistry, activeComments, fieldState,
+              footnotesMap, endnotesMap, usedNotes
+            )
+          );
+        } else if (tcTag === 'tbl') {
+          cellInnerParts.push(
+            processTableElement(
+              tcChild, relsMap, mediaMap, chartModels, diagramModels, textRunsAccum,
+              numberingDefs, commentsMap, styleRegistry, activeComments, fieldState,
+              footnotesMap, endnotesMap, usedNotes
+            )
+          );
+        }
+      }
 
       const cellObj: ParsedCell = {
-        cellTag: isHeader ? 'th' : 'td',
+        cellTag: isHeaderRow ? 'th' : 'td',
         colSpan,
         rowSpan: 1,
         style: cellStyles.join(' '),
-        innerHtml: cellParagraphs.join('') || '&nbsp;',
+        extraAttrs,
+        innerHtml: cellInnerParts.join('') || '<p></p>',
         gridCol,
         vMerge: vMergeState,
       };
@@ -1786,26 +3186,35 @@ function processTableElement(
     }
   });
 
-  const rows = parsedRows.map((rowCells) => {
+  const rows = parsedRows.map((rowCells, rIdx) => {
+    const trPr = findChild(trElements[rIdx], 'trPr');
+    const isHdr = Boolean(trPr ? findChild(trPr, 'tblHeader') : findChild(trElements[rIdx], 'tblHeader'));
     const cellsHtml = rowCells
       .filter((c) => !c.skip)
       .map((c) => {
         const colSpanAttr = c.colSpan > 1 ? ` colspan="${c.colSpan}"` : '';
         const rowSpanAttr = c.rowSpan > 1 ? ` rowspan="${c.rowSpan}"` : '';
-        return `<${c.cellTag}${colSpanAttr}${rowSpanAttr} style="${c.style}">${c.innerHtml}</${c.cellTag}>`;
+        return `<${c.cellTag}${colSpanAttr}${rowSpanAttr}${c.extraAttrs ? ` ${c.extraAttrs}` : ''} style="${c.style}">${c.innerHtml}</${c.cellTag}>`;
       })
       .join('');
-    return `<tr>${cellsHtml}</tr>`;
+    return `<tr${isHdr ? ' data-header-row="true"' : ''}>${cellsHtml}</tr>`;
   });
 
+  const tblMargin =
+    tblAlignment === 'center'
+      ? 'margin: 8px auto;'
+      : tblAlignment === 'right'
+      ? 'margin: 8px 0 8px auto;'
+      : 'margin: 8px 0;';
   const tblStyles = [
     'border-collapse: collapse;',
-    'width: 100%;',
-    'margin: 16px auto;',
-    `margin-${tblAlignment === 'center' ? 'left: auto; margin-right: auto' : tblAlignment}: 0;`,
-  ];
+    'table-layout: fixed;',
+    tblWidthCss,
+    tblMargin,
+    !hasAnyTableBorder ? 'border: none;' : '',
+  ].filter(Boolean);
 
-  return `<table style="${tblStyles.join(' ')}">\n${rows.join('\n')}\n</table>`;
+  return `<table ${!hasAnyTableBorder ? 'border="0" ' : ''}data-tbl-align="${tblAlignment}"${firstRowEnabled && resolvedTblStyle.firstRowShading ? ' data-header-row="true"' : ''} style="${tblStyles.join(' ')}">\n${rows.join('\n')}\n</table>`;
 }
 
 function escapeHtml(text: string): string {

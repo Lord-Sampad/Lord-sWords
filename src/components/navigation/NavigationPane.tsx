@@ -2,6 +2,10 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { X, Search, FileText, List, Layers, ChevronRight, ChevronDown, Hash } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 import { TauriDocxService } from '../../services/tauriDocxService';
+import {
+  DesktopContextMenu,
+  useDesktopContextMenu,
+} from '../shared/DesktopContextMenu';
 
 interface HeadingItem {
   id: string;
@@ -27,6 +31,10 @@ export const NavigationPane: React.FC = () => {
   const [navSearchQuery, setNavSearchQuery] = useState('');
   const [collapsedHeadings, setCollapsedHeadings] = useState<Record<string, boolean>>({});
   const [refreshTick, setRefreshTick] = useState(0);
+  const { menuState: navMenu, openMenu: openNavMenu, closeMenu: closeNavMenu } =
+    useDesktopContextMenu<
+      { kind: 'heading'; heading: HeadingItem } | { kind: 'page'; pageIdx: number }
+    >();
 
   // Re-sync headings when canvas changes or document is updated
   useEffect(() => {
@@ -329,6 +337,7 @@ export const NavigationPane: React.FC = () => {
                   <button
                     key={h.id}
                     onClick={() => handleJumpToHeading(h)}
+                    onContextMenu={(e) => openNavMenu(e, { kind: 'heading', heading: h })}
                     style={{ paddingLeft: `${Math.max(8, (h.level - 1) * 14 + 8)}px` }}
                     className="w-full text-left py-1.5 pr-2 rounded-md hover:bg-surface-secondary text-slate-700 dark:text-slate-300 hover:text-brand-primary flex items-center gap-2 transition group cursor-pointer"
                   >
@@ -364,6 +373,7 @@ export const NavigationPane: React.FC = () => {
                 <div
                   key={pIdx}
                   onClick={() => handleJumpToPage(pIdx)}
+                  onContextMenu={(e) => openNavMenu(e, { kind: 'page', pageIdx: pIdx })}
                   className={`border rounded p-2 flex flex-col items-center justify-between cursor-pointer transition shadow-2xs aspect-[3/4] ${
                     isCurrent
                       ? 'border-brand-primary bg-surface-active ring-1 ring-brand-primary'
@@ -416,6 +426,57 @@ export const NavigationPane: React.FC = () => {
           </div>
         )}
       </div>
+      <DesktopContextMenu
+        isOpen={navMenu.isOpen}
+        x={navMenu.x}
+        y={navMenu.y}
+        onClose={closeNavMenu}
+        testId="navigation-context-menu"
+        ariaLabel="Navigation Pane Context Menu"
+        items={(() => {
+          const payload = navMenu.payload;
+          if (!payload) return [];
+          if (payload.kind === 'heading') {
+            return [
+              { type: 'header', label: payload.heading.text },
+              {
+                type: 'item',
+                id: 'nav-jump-heading',
+                label: 'Go to Heading',
+                onSelect: () => handleJumpToHeading(payload.heading),
+              },
+              {
+                type: 'item',
+                id: 'nav-copy-heading',
+                label: 'Copy Heading Text',
+                onSelect: () => navigator.clipboard?.writeText(payload.heading.text).catch(() => {}),
+              },
+              { type: 'divider' },
+              {
+                type: 'item',
+                id: 'nav-view-pages',
+                label: 'Switch to Pages View',
+                onSelect: () => setActiveTab('pages'),
+              },
+            ];
+          }
+          return [
+            { type: 'header', label: `Page ${payload.pageIdx + 1}` },
+            {
+              type: 'item',
+              id: 'nav-go-page',
+              label: `Go to Page ${payload.pageIdx + 1}`,
+              onSelect: () => handleJumpToPage(payload.pageIdx),
+            },
+            {
+              type: 'item',
+              id: 'nav-page-setup',
+              label: 'Page Setup...',
+              onSelect: () => useDocumentStore.getState().setPageSetupDialogOpen(true),
+            },
+          ];
+        })()}
+      />
     </aside>
   );
 };

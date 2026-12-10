@@ -19,9 +19,17 @@ import {
   Table,
   TableRow,
   TableCell,
+  TableLayoutType,
+  VerticalAlignTable,
+  HeightRule,
   WidthType,
   BorderStyle,
   ImageRun,
+  Tab,
+  TabStopType,
+  LeaderType,
+  LineRuleType,
+  ImportedXmlComponent,
   PageBreak,
   ColumnBreak,
   Bookmark,
@@ -56,6 +64,7 @@ import {
 } from 'docx';
 import { useDocumentStore } from '../store/documentStore';
 import saveAs from 'file-saver';
+import JSZip from 'jszip';
 import { promptSaveFileDialog } from '../services/fileDialogService';
 import { rasterizeIllustration } from './illustrationRasterizer';
 import { printDocument } from '../services/printService';
@@ -150,7 +159,23 @@ function cssColorToHex(colorStr: string): string | undefined {
 }
 
 /**
- * Normalizes CSS font size to OpenXML half-points (e.g. 12pt -> 24).
+ * Parses CSS lengths (px, pt, in, cm, mm, em) into OpenXML twips (1pt = 20 twips, 1px = 15 twips).
+ */
+function parseCssToTwips(val?: string): number | undefined {
+  if (!val) return undefined;
+  const clean = val.trim().toLowerCase();
+  const num = parseFloat(clean);
+  if (isNaN(num)) return undefined;
+  if (clean.endsWith('pt')) return Math.round(num * 20);
+  if (clean.endsWith('in')) return Math.round(num * 1440);
+  if (clean.endsWith('cm')) return Math.round(num * 566.93);
+  if (clean.endsWith('mm')) return Math.round(num * 56.693);
+  if (clean.endsWith('em') || clean.endsWith('rem')) return Math.round(num * 220);
+  return Math.round(num * 15);
+}
+
+/**
+ * Normalizes CSS font size to OpenXML half-points (e.g. 12pt -> 24, 10.5pt -> 21).
  */
 function cssFontSizeToHalfPoints(sizeStr: string): number | undefined {
   if (!sizeStr) return undefined;
@@ -170,6 +195,268 @@ function cssFontSizeToHalfPoints(sizeStr: string): number | undefined {
   }
   const num = parseFloat(clean);
   return !isNaN(num) ? Math.round(num * 2) : undefined;
+}
+
+/**
+ * Splits run text into OpenXML TextRun children handling real `<w:tab/>` and `<w:br/>`.
+ */
+function createWordTextRuns(
+  rawText: string,
+  runProps: {
+    font?: string;
+    size?: number;
+    color?: string;
+    bold?: boolean;
+    italics?: boolean;
+    underline?: boolean;
+    strike?: boolean;
+    subScript?: boolean;
+    superScript?: boolean;
+    highlightHex?: string;
+  }
+): TextRun[] {
+  const hasComplexScript = /[\u0980-\u09FF\u0964\u0965]/.test(rawText);
+  const resolvedFont = runProps.font || (hasComplexScript ? 'Noto Sans Bengali' : 'Calibri');
+  const normalizedText = hasComplexScript ? rawText.normalize('NFC') : rawText;
+  const lines = normalizedText.split('\n');
+  return lines.map((line, lineIdx) => {
+    const baseOpts: any = {
+      font: hasComplexScript
+        ? {
+            name: resolvedFont,
+            ascii: resolvedFont,
+            hAnsi: resolvedFont,
+            cs: resolvedFont,
+            hint: 'cs',
+          }
+        : resolvedFont,
+      size: runProps.size || 22,
+      ...(hasComplexScript ? { sizeComplexScript: runProps.size || 22 } : {}),
+      color: runProps.color || undefined,
+      bold: runProps.bold,
+      ...(hasComplexScript && runProps.bold ? { boldComplexScript: true } : {}),
+      italics: runProps.italics,
+      ...(hasComplexScript && runProps.italics ? { italicsComplexScript: true } : {}),
+      underline: runProps.underline ? { type: UnderlineType.SINGLE } : undefined,
+      strike: runProps.strike,
+      subScript: runProps.subScript,
+      superScript: runProps.superScript,
+      shading: runProps.highlightHex ? { fill: runProps.highlightHex } : undefined,
+      ...(hasComplexScript ? { language: { value: 'en-US', bidirectional: 'bn-BD' } } : {}),
+      ...(lineIdx > 0 ? { break: 1 } : {}),
+    };
+    if (line.includes('\t')) {
+      const parts = line.split('\t');
+      const children: (string | Tab)[] = [];
+      parts.forEach((part, idx) => {
+        if (idx > 0) children.push(new Tab());
+        if (part.length > 0) children.push(part);
+      });
+      return new TextRun({ ...baseOpts, children });
+    }
+    return new TextRun({ ...baseOpts, text: line });
+  });
+}
+
+function parseDataUrlImage(src: string): { type: 'png' | 'jpg' | 'gif' | 'bmp'; bytes: Uint8Array } | null {
+  if (!src || !src.startsWith('data:image')) return null;
+  const commaIdx = src.indexOf(',');
+  if (commaIdx === -1) return null;
+  const header = src.slice(0, commaIdx).toLowerCase();
+  let imgType: 'png' | 'jpg' | 'gif' | 'bmp' = 'png';
+  if (header.includes('jpeg') || header.includes('jpg')) imgType = 'jpg';
+  else if (header.includes('gif')) imgType = 'gif';
+  else if (header.includes('bmp')) imgType = 'bmp';
+  try {
+    const bin = atob(src.slice(commaIdx + 1));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return { type: imgType, bytes };
+  } catch {
+    return null;
+  }
+}
+
+function buildFloatingFromAttrs(
+  primaryEl: Element,
+  secondaryEl?: Element | null
+): any | undefined {
+  const getAttr = (name: string) =>
+    primaryEl.getAttribute(name) || secondaryEl?.getAttribute(name) || null;
+  const wrapMode = getAttr('data-wrap');
+  if (!wrapMode || wrapMode === 'inline') return undefined;
+
+  const posX = parseFloat(getAttr('data-pos-x') || '');
+  const posY = parseFloat(getAttr('data-pos-y') || '');
+  const alignH = getAttr('data-align-h');
+  const alignV = getAttr('data-align-v');
+  const relH = (getAttr('data-relative-h') || 'column').toLowerCase();
+  const relV = (getAttr('data-relative-v') || 'paragraph').toLowerCase();
+  const zIndex = parseInt(getAttr('data-z-index') || '', 10) || undefined;
+
+  const mapRelH = (r: string) => {
+    if (r === 'page') return HorizontalPositionRelativeFrom.PAGE;
+    if (r === 'margin') return HorizontalPositionRelativeFrom.MARGIN;
+    if (r === 'character') return HorizontalPositionRelativeFrom.CHARACTER;
+    return HorizontalPositionRelativeFrom.COLUMN;
+  };
+  const mapRelV = (r: string) => {
+    if (r === 'page') return VerticalPositionRelativeFrom.PAGE;
+    if (r === 'margin') return VerticalPositionRelativeFrom.MARGIN;
+    if (r === 'line') return VerticalPositionRelativeFrom.LINE;
+    return VerticalPositionRelativeFrom.PARAGRAPH;
+  };
+  const mapAlignH = (a: string | null) => {
+    if (a === 'center') return HorizontalPositionAlign.CENTER;
+    if (a === 'right') return HorizontalPositionAlign.RIGHT;
+    if (a === 'left') return HorizontalPositionAlign.LEFT;
+    return undefined;
+  };
+  const mapAlignV = (a: string | null) => {
+    if (a === 'middle' || a === 'center') return VerticalPositionAlign.CENTER;
+    if (a === 'bottom') return VerticalPositionAlign.BOTTOM;
+    if (a === 'top') return VerticalPositionAlign.TOP;
+    return undefined;
+  };
+
+  const hAlignEnum = mapAlignH(alignH);
+  const vAlignEnum = mapAlignV(alignV);
+
+  return {
+    horizontalPosition: {
+      relative: mapRelH(relH),
+      ...(hAlignEnum ? { align: hAlignEnum } : { offset: Math.round((!isNaN(posX) ? posX : 72) * 9525) }),
+    },
+    verticalPosition: {
+      relative: mapRelV(relV),
+      ...(vAlignEnum ? { align: vAlignEnum } : { offset: Math.round((!isNaN(posY) ? posY : 0) * 9525) }),
+    },
+    wrap: {
+      type: getWrappingType(wrapMode),
+    },
+    behindDocument: wrapMode === 'behind',
+    ...(zIndex ? { zIndex } : {}),
+  };
+}
+
+function extractParagraphOptionsFromEl(
+  el: Element,
+  styles: Record<string, string>
+) {
+  let alignment: (typeof AlignmentType)[keyof typeof AlignmentType] = AlignmentType.LEFT;
+  if (styles.textAlign === 'center') alignment = AlignmentType.CENTER;
+  else if (styles.textAlign === 'right') alignment = AlignmentType.RIGHT;
+  else if (styles.textAlign === 'justify') alignment = AlignmentType.JUSTIFIED;
+
+  const beforeAttr = el.getAttribute('data-spacing-before-twips');
+  const afterAttr = el.getAttribute('data-spacing-after-twips');
+  const lineAttr = el.getAttribute('data-line-twips');
+  const lineRuleAttr = el.getAttribute('data-line-rule');
+
+  const before =
+    beforeAttr !== null && !isNaN(parseInt(beforeAttr, 10))
+      ? parseInt(beforeAttr, 10)
+      : (parseCssToTwips(styles.marginTop) ?? 0);
+  const after =
+    afterAttr !== null && !isNaN(parseInt(afterAttr, 10))
+      ? parseInt(afterAttr, 10)
+      : (parseCssToTwips(styles.marginBottom) ?? 0);
+
+  let line: number | undefined;
+  let lineRule: (typeof LineRuleType)[keyof typeof LineRuleType] | undefined;
+  if (lineRuleAttr === 'exact') lineRule = LineRuleType.EXACT;
+  else if (lineRuleAttr === 'atLeast') lineRule = LineRuleType.AT_LEAST;
+  else if (lineRuleAttr === 'auto') lineRule = LineRuleType.AUTO;
+
+  if (lineAttr !== null && !isNaN(parseInt(lineAttr, 10))) {
+    line = parseInt(lineAttr, 10);
+  } else if (styles.lineHeight) {
+    const lh = parseFloat(styles.lineHeight);
+    if (!isNaN(lh) && lh > 0) {
+      if (styles.lineHeight.includes('px') || styles.lineHeight.includes('pt')) {
+        line = parseCssToTwips(styles.lineHeight);
+        if (!lineRule) lineRule = LineRuleType.EXACT;
+      } else {
+        line = Math.round((lh > 3 ? lh / 16 : lh) * 240);
+        if (!lineRule) lineRule = LineRuleType.AUTO;
+      }
+    }
+  }
+
+  const indLAttr = el.getAttribute('data-indent-left-twips');
+  const indRAttr = el.getAttribute('data-indent-right-twips');
+  const firstAttr = el.getAttribute('data-first-line-twips');
+
+  const leftInd =
+    indLAttr !== null && !isNaN(parseInt(indLAttr, 10))
+      ? parseInt(indLAttr, 10)
+      : parseCssToTwips(styles.paddingLeft || styles.marginLeft);
+  const rightInd =
+    indRAttr !== null && !isNaN(parseInt(indRAttr, 10))
+      ? parseInt(indRAttr, 10)
+      : parseCssToTwips(styles.paddingRight || styles.marginRight);
+  const rawFirst =
+    firstAttr !== null && !isNaN(parseInt(firstAttr, 10))
+      ? parseInt(firstAttr, 10)
+      : parseCssToTwips(styles.textIndent);
+
+  const indent =
+    leftInd || rightInd || rawFirst
+      ? {
+          ...(leftInd ? { left: leftInd } : {}),
+          ...(rightInd ? { right: rightInd } : {}),
+          ...(rawFirst && rawFirst > 0 ? { firstLine: rawFirst } : {}),
+          ...(rawFirst && rawFirst < 0 ? { hanging: Math.abs(rawFirst) } : {}),
+        }
+      : undefined;
+
+  const tabSpecsAttr = el.getAttribute('data-tab-specs');
+  const tabStopsAttr = el.getAttribute('data-tab-stops');
+  let tabStops: { type: (typeof TabStopType)[keyof typeof TabStopType]; position: number; leader?: (typeof LeaderType)[keyof typeof LeaderType] }[] | undefined;
+  if (tabSpecsAttr) {
+    tabStops = tabSpecsAttr
+      .split(',')
+      .map((s) => {
+        const [posStr, alignRaw, leaderRaw] = s.trim().split(':');
+        const position = parseInt(posStr, 10);
+        if (isNaN(position) || position <= 0) return null;
+        const type =
+          alignRaw === 'center' ? TabStopType.CENTER :
+          alignRaw === 'right' ? TabStopType.RIGHT :
+          alignRaw === 'decimal' ? TabStopType.DECIMAL :
+          alignRaw === 'bar' ? TabStopType.BAR : TabStopType.LEFT;
+        const leader =
+          leaderRaw === 'dot' ? LeaderType.DOT :
+          leaderRaw === 'hyphen' ? LeaderType.HYPHEN :
+          leaderRaw === 'underscore' ? LeaderType.UNDERSCORE : undefined;
+        return { type, position, ...(leader ? { leader } : {}) };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+  } else if (tabStopsAttr) {
+    tabStops = tabStopsAttr
+      .split(',')
+      .map((s) => {
+        const position = parseInt(s.trim(), 10);
+        return !isNaN(position) && position > 0 ? { type: TabStopType.LEFT, position } : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+  }
+
+  return {
+    alignment,
+    spacing: {
+      before,
+      after,
+      ...(line ? { line } : {}),
+      ...(lineRule ? { lineRule } : {}),
+    },
+    indent,
+    ...(tabStops && tabStops.length > 0 ? { tabStops } : {}),
+    ...(el.getAttribute('data-contextual-spacing') === 'true' ? { contextualSpacing: true } : {}),
+    ...(el.getAttribute('data-page-break-before') === 'true' ? { pageBreakBefore: true } : {}),
+    ...(el.getAttribute('data-keep-next') === 'true' ? { keepNext: true } : {}),
+    ...(el.getAttribute('data-keep-lines') === 'true' ? { keepLines: true } : {}),
+  };
 }
 
 /**
@@ -279,7 +566,7 @@ function getWrappingType(wrapMode?: string) {
 
 function flattenBlockElements(nodes: Element[]): Element[] {
   const result: Element[] = [];
-  const blockTags = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'ul', 'ol', 'blockquote', 'hr']);
+  const blockTags = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'ul', 'ol', 'blockquote', 'hr', 'pre']);
 
   for (const node of nodes) {
     const tag = node.tagName.toLowerCase();
@@ -305,6 +592,13 @@ function flattenBlockElements(nodes: Element[]): Element[] {
   return result;
 }
 
+interface CommentExtendedMeta {
+  id: number;
+  paraId: string;
+  parentParaId?: string;
+  done: boolean;
+}
+
 /**
  * Parses HTML DOM into standard OpenXML docx Paragraph and Table elements.
  */
@@ -313,15 +607,21 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
   charts: ChartInjection[];
   smartArts: SmartArtInjection[];
   comments: ICommentOptions[];
+  commentExtended: CommentExtendedMeta[];
 }> {
   const doc = parseHtmlDocument(html);
   const elements: (Paragraph | Table)[] = [];
   const charts: ChartInjection[] = [];
   const smartArts: SmartArtInjection[] = [];
   const comments: ICommentOptions[] = [];
+  const commentExtended: CommentExtendedMeta[] = [];
   const commentIdMap = new Map<string, number>();
+  const commentRepliesEmitted = new Set<string>();
   let nextCommentId = 0;
   let nextRevisionId = 1;
+
+  const toHexParaId = (numId: number) =>
+    (0x10000001 + numId).toString(16).toUpperCase().padStart(8, '0');
 
   const body = getBodyElement(doc);
   const bodyChildren = flattenBlockElements(getChildElements(body));
@@ -332,7 +632,7 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
         children: [new TextRun(body.textContent || '')],
       })
     );
-    return { elements, charts, smartArts, comments };
+    return { elements, charts, smartArts, comments, commentExtended };
   }
 
   interface InlineFormattingContext {
@@ -350,6 +650,7 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
 
   type RunChild =
     | TextRun
+    | ImageRun
     | ExternalHyperlink
     | Bookmark
     | ColumnBreak
@@ -368,7 +669,6 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
       if (node.nodeType === 3) {
         const text = node.textContent || '';
         if (text) {
-          // Check if text contains merge fields like «FirstName» or «NextRecord»
           if (text.includes('«') && text.includes('»')) {
             const parts = text.split(/(«[^»]+»)/g);
             for (const part of parts) {
@@ -391,39 +691,11 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
                   textRuns.push(new SimpleMailMergeField(fieldName));
                 }
               } else {
-                textRuns.push(
-                  new TextRun({
-                    text: part,
-                    font: inherited.font || 'Aptos',
-                    size: inherited.size || 22,
-                    color: inherited.color || undefined,
-                    bold: inherited.bold,
-                    italics: inherited.italics,
-                    underline: inherited.underline ? { type: UnderlineType.SINGLE } : undefined,
-                    strike: inherited.strike,
-                    subScript: inherited.subScript,
-                    superScript: inherited.superScript,
-                    shading: inherited.highlightHex ? { fill: inherited.highlightHex } : undefined,
-                  })
-                );
+                textRuns.push(...createWordTextRuns(part, inherited));
               }
             }
           } else {
-            textRuns.push(
-              new TextRun({
-                text,
-                font: inherited.font || 'Aptos',
-                size: inherited.size || 22,
-                color: inherited.color || undefined,
-                bold: inherited.bold,
-                italics: inherited.italics,
-                underline: inherited.underline ? { type: UnderlineType.SINGLE } : undefined,
-                strike: inherited.strike,
-                subScript: inherited.subScript,
-                superScript: inherited.superScript,
-                shading: inherited.highlightHex ? { fill: inherited.highlightHex } : undefined,
-              })
-            );
+            textRuns.push(...createWordTextRuns(text, inherited));
           }
         }
         return;
@@ -433,7 +705,7 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
         const el = node as Element;
         const tag = el.tagName.toLowerCase();
 
-        // Check for Merge Field span: <span class="docx-merge-field" data-merge-field="...">
+        // Check for Merge Field span
         if (hasCls(el, 'docx-merge-field') || el.hasAttribute('data-merge-field')) {
           const rule = el.getAttribute('data-merge-rule');
           const fieldName = el.getAttribute('data-merge-field') || el.textContent?.replace(/[«»]/g, '').trim() || 'Field';
@@ -451,6 +723,38 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
             textRuns.push(new SimpleField(`FILLIN ${fieldName.slice(7)}`, `«${fieldName}»`));
           } else {
             textRuns.push(new SimpleMailMergeField(fieldName));
+          }
+          return;
+        }
+
+        // Check for inline Image inside paragraph
+        if (tag === 'img') {
+          const imgParsed = parseDataUrlImage(el.getAttribute('src') || '');
+          if (imgParsed) {
+            const w = Math.max(8, Math.round(parseFloat(el.getAttribute('width') || '') || 320));
+            const h = Math.max(8, Math.round(parseFloat(el.getAttribute('height') || '') || 200));
+            const rotationDeg = parseFloat(el.getAttribute('data-rotation') || '') || 0;
+            const flipH = el.getAttribute('data-flip-h') === 'true';
+            const flipV = el.getAttribute('data-flip-v') === 'true';
+            const floatingConfig = buildFloatingFromAttrs(el, null);
+            textRuns.push(
+              new ImageRun({
+                type: imgParsed.type,
+                data: imgParsed.bytes,
+                transformation: {
+                  width: Math.min(680, w),
+                  height: Math.min(820, h),
+                  ...(rotationDeg ? { rotation: rotationDeg } : {}),
+                  ...(flipH || flipV ? { flip: { horizontal: flipH, vertical: flipV } } : {}),
+                },
+                ...(floatingConfig ? { floating: floatingConfig } : {}),
+                altText: {
+                  name: 'Picture',
+                  title: el.getAttribute('alt') || 'Picture',
+                  description: el.getAttribute('alt') || 'Picture',
+                },
+              })
+            );
           }
           return;
         }
@@ -481,7 +785,6 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
           return;
         }
 
-        // Check for Column Break span/div
         if (hasCls(el, 'column-break')) {
           textRuns.push(new ColumnBreak());
           return;
@@ -493,13 +796,9 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
           textRuns.push(
             new Bookmark({
               id: bmName,
-              children: [
-                new TextRun({
-                  text: el.textContent || '',
-                  font: inherited.font || 'Aptos',
-                  size: inherited.size || 22,
-                }),
-              ],
+              children: el.textContent
+                ? createWordTextRuns(el.textContent, inherited)
+                : [],
             })
           );
           return;
@@ -508,17 +807,18 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
         // Check for Hyperlink
         if (tag === 'a' || hasCls(el, 'doc-link')) {
           const href = el.getAttribute('href') || '#';
+          const innerLinkRuns = extractTextRuns(el, {
+            ...inherited,
+            color: inherited.color || '185ABD',
+            underline: true,
+          });
+          const textOnlyChildren = innerLinkRuns.filter((r): r is TextRun => r instanceof TextRun);
           textRuns.push(
             new ExternalHyperlink({
-              children: [
-                new TextRun({
-                  text: el.textContent || href,
-                  font: inherited.font || 'Aptos',
-                  size: inherited.size || 22,
-                  color: '185ABD',
-                  underline: { type: UnderlineType.SINGLE },
-                }),
-              ],
+              children:
+                textOnlyChildren.length > 0
+                  ? textOnlyChildren
+                  : createWordTextRuns(el.textContent || href, { ...inherited, color: '185ABD', underline: true }),
               link: href,
             })
           );
@@ -538,7 +838,7 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
                 author,
                 date: parsedDate,
                 text: revText,
-                font: inherited.font || 'Aptos',
+                font: inherited.font || 'Calibri',
                 size: inherited.size || 22,
                 color: inherited.color || undefined,
                 bold: inherited.bold,
@@ -562,7 +862,7 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
                 author,
                 date: parsedDate,
                 text: revText,
-                font: inherited.font || 'Aptos',
+                font: inherited.font || 'Calibri',
                 size: inherited.size || 22,
                 color: inherited.color || undefined,
                 bold: inherited.bold,
@@ -573,16 +873,28 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
           return;
         }
 
-        // Check for Document Comment Highlight (<span class="doc-comment-highlight">)
+        // Check for Document Comment Highlight
         if (hasCls(el, 'doc-comment-highlight') || el.hasAttribute('data-comment-id') || el.hasAttribute('data-comment')) {
           const rawCommentId = el.getAttribute('data-comment-id') || `c-${nextCommentId}`;
           const commentText = el.getAttribute('data-comment') || '';
           const author = el.getAttribute('data-author') || 'Reviewer';
-          const dateStr = el.getAttribute('data-date') || '';
+          const dateStr = el.getAttribute('data-timestamp') || el.getAttribute('data-date') || '';
+          const resolved = el.getAttribute('data-resolved') === 'true';
+          let replies: { id?: string; author?: string; text?: string; timestamp?: string }[] = [];
+          try {
+            const rawReplies = el.getAttribute('data-replies');
+            if (rawReplies) {
+              const parsed = JSON.parse(rawReplies);
+              if (Array.isArray(parsed)) replies = parsed;
+            }
+          } catch {}
+
           let numId = commentIdMap.get(rawCommentId);
+          const replyIdsToAttach: number[] = [];
           if (numId === undefined) {
             numId = nextCommentId++;
             commentIdMap.set(rawCommentId, numId);
+            const rootParaId = toHexParaId(numId);
             const parsedDate = dateStr && !isNaN(Date.parse(dateStr)) ? new Date(dateStr) : new Date();
             comments.push({
               id: numId,
@@ -590,28 +902,55 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
               date: parsedDate,
               children: [new Paragraph(commentText || 'Comment')],
             });
+            commentExtended.push({
+              id: numId,
+              paraId: rootParaId,
+              done: resolved,
+            });
+            if (!commentRepliesEmitted.has(rawCommentId) && replies.length > 0) {
+              commentRepliesEmitted.add(rawCommentId);
+              for (const rep of replies) {
+                if (!rep?.text) continue;
+                const replyNumId = nextCommentId++;
+                const repDate =
+                  rep.timestamp && !isNaN(Date.parse(rep.timestamp))
+                    ? new Date(rep.timestamp)
+                    : new Date();
+                comments.push({
+                  id: replyNumId,
+                  author: rep.author || 'Reviewer',
+                  date: repDate,
+                  children: [new Paragraph(rep.text)],
+                });
+                commentExtended.push({
+                  id: replyNumId,
+                  paraId: toHexParaId(replyNumId),
+                  parentParaId: rootParaId,
+                  done: resolved,
+                });
+                replyIdsToAttach.push(replyNumId);
+              }
+            }
           }
           textRuns.push(new CommentRangeStart(numId));
+          for (const rid of replyIdsToAttach) {
+            textRuns.push(new CommentRangeStart(rid));
+          }
           const innerRuns = extractTextRuns(el, {
             ...inherited,
-            highlightHex: undefined, // keep comment shading native instead of permanent yellow highlight if possible
+            highlightHex: undefined,
           });
           if (innerRuns.length > 0) {
             textRuns.push(...innerRuns);
           } else if (el.textContent) {
-            textRuns.push(
-              new TextRun({
-                text: el.textContent,
-                font: inherited.font || 'Aptos',
-                size: inherited.size || 22,
-                color: inherited.color || undefined,
-                bold: inherited.bold,
-                italics: inherited.italics,
-              })
-            );
+            textRuns.push(...createWordTextRuns(el.textContent, inherited));
           }
           textRuns.push(new CommentRangeEnd(numId));
           textRuns.push(new CommentReference(numId));
+          for (const rid of replyIdsToAttach) {
+            textRuns.push(new CommentRangeEnd(rid));
+            textRuns.push(new CommentReference(rid));
+          }
           return;
         }
 
@@ -620,8 +959,18 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
         const font = isMono ? 'Consolas' : (cleanFontFamily(elStyles.fontFamily) || inherited.font);
         const size = cssFontSizeToHalfPoints(elStyles.fontSize) || inherited.size;
         const color = cssColorToHex(elStyles.color) || inherited.color;
-        const bold = inherited.bold || tag === 'strong' || tag === 'b' || elStyles.fontWeight === 'bold' || parseInt(elStyles.fontWeight || '400', 10) >= 600;
-        const italics = inherited.italics || tag === 'em' || tag === 'i' || elStyles.fontStyle === 'italic';
+        const bold =
+          tag === 'strong' || tag === 'b' || elStyles.fontWeight === 'bold' || parseInt(elStyles.fontWeight || '0', 10) >= 600
+            ? true
+            : elStyles.fontWeight === 'normal'
+            ? false
+            : inherited.bold;
+        const italics =
+          tag === 'em' || tag === 'i' || elStyles.fontStyle === 'italic'
+            ? true
+            : elStyles.fontStyle === 'normal'
+            ? false
+            : inherited.italics;
         const underline = inherited.underline || tag === 'u' || Boolean(elStyles.textDecoration && elStyles.textDecoration.includes('underline'));
         const strike = inherited.strike || tag === 'del' || tag === 's' || tag === 'strike' || Boolean(elStyles.textDecoration && elStyles.textDecoration.includes('line-through'));
         const subScript = tag === 'sub' || inherited.subScript;
@@ -647,21 +996,7 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
             walk(cNode, currentFmt);
           }
         } else if (el.textContent) {
-          textRuns.push(
-            new TextRun({
-              text: el.textContent,
-              font: font || 'Aptos',
-              size: size || 22,
-              color: color || undefined,
-              bold,
-              italics,
-              underline: underline ? { type: UnderlineType.SINGLE } : undefined,
-              strike,
-              subScript,
-              superScript,
-              shading: highlightHex ? { fill: highlightHex } : undefined,
-            })
-          );
+          textRuns.push(...createWordTextRuns(el.textContent, currentFmt));
         }
       }
     };
@@ -734,42 +1069,36 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
       continue;
     }
 
-    // 2. Headings (h1, h2, h3, h4)
-    if (tagName === 'h1' || tagName === 'h2' || tagName === 'h3' || tagName === 'h4') {
+    // 2. Headings (h1..h6) preserving explicit Word style or falling back gracefully
+    if (tagName === 'h1' || tagName === 'h2' || tagName === 'h3' || tagName === 'h4' || tagName === 'h5' || tagName === 'h6') {
       const headingLevel =
         tagName === 'h1' ? HeadingLevel.HEADING_1 :
         tagName === 'h2' ? HeadingLevel.HEADING_2 :
-        tagName === 'h3' ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_4;
+        tagName === 'h3' ? HeadingLevel.HEADING_3 :
+        tagName === 'h4' ? HeadingLevel.HEADING_4 :
+        tagName === 'h5' ? HeadingLevel.HEADING_5 : HeadingLevel.HEADING_6;
 
-      const font = cleanFontFamily(childStyles.fontFamily) || 'Aptos';
-      const size = cssFontSizeToHalfPoints(childStyles.fontSize) || (tagName === 'h1' ? 48 : tagName === 'h2' ? 36 : 28);
-      const color = cssColorToHex(childStyles.color) || (tagName === 'h1' ? '185ABD' : tagName === 'h2' ? '2E75B5' : '1F4E79');
+      const font = cleanFontFamily(childStyles.fontFamily) || 'Calibri';
+      const defaultPt = tagName === 'h1' ? 48 : tagName === 'h2' ? 36 : tagName === 'h3' ? 28 : 24;
+      const size = cssFontSizeToHalfPoints(childStyles.fontSize) || defaultPt;
+      const color = cssColorToHex(childStyles.color) || (tagName === 'h2' ? '2E75B5' : '1F4E79');
+      const hBold = childStyles.fontWeight === 'normal' ? false : true;
+      const hItalics = childStyles.fontStyle === 'italic' ? true : childStyles.fontStyle === 'normal' ? false : undefined;
 
-      let alignment: (typeof AlignmentType)[keyof typeof AlignmentType] = AlignmentType.LEFT;
-      if (childStyles.textAlign === 'center') alignment = AlignmentType.CENTER;
-      else if (childStyles.textAlign === 'right') alignment = AlignmentType.RIGHT;
-
-      const headingRuns = extractTextRuns(child, { font, size, color, bold: true });
+      const pOpts = extractParagraphOptionsFromEl(child, childStyles);
+      const headingRuns = extractTextRuns(child, { font, size, color, bold: hBold, italics: hItalics });
       elements.push(
         new Paragraph({
-          children:
-            headingRuns.length > 0
-              ? headingRuns
-              : [
-                  new TextRun({
-                    text: child.textContent || '',
-                    font,
-                    size,
-                    color,
-                    bold: true,
-                  }),
-                ],
+          children: headingRuns.length > 0 ? headingRuns : createWordTextRuns(child.textContent || '', { font, size, color, bold: hBold, italics: hItalics }),
           heading: headingLevel,
-          alignment,
-          spacing: {
-            before: tagName === 'h1' ? 240 : 180,
-            after: tagName === 'h1' ? 120 : 80,
-          },
+          alignment: pOpts.alignment,
+          indent: pOpts.indent,
+          tabStops: pOpts.tabStops,
+          contextualSpacing: pOpts.contextualSpacing,
+          pageBreakBefore: pOpts.pageBreakBefore,
+          keepNext: pOpts.keepNext,
+          keepLines: pOpts.keepLines,
+          spacing: pOpts.spacing,
         })
       );
       continue;
@@ -782,15 +1111,23 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
         const items = getChildElements(listEl);
         items.forEach((item) => {
           if (item.tagName.toLowerCase() === 'li') {
-            const liRuns = extractTextRuns(item);
+            const liStyles = parseInlineStyle(item);
+            const liOpts = extractParagraphOptionsFromEl(item, liStyles);
+            const liFmt: InlineFormattingContext = {
+              font: cleanFontFamily(liStyles.fontFamily),
+              size: cssFontSizeToHalfPoints(liStyles.fontSize),
+              color: cssColorToHex(liStyles.color),
+            };
+            const liRuns = extractTextRuns(item, liFmt);
             elements.push(
               new Paragraph({
-                children: liRuns.length > 0 ? liRuns : [new TextRun(item.textContent || '')],
+                children: liRuns.length > 0 ? liRuns : createWordTextRuns(item.textContent || '', liFmt),
                 numbering: {
                   reference: isOrdered ? 'default-numbered-list' : 'default-bullet-list',
                   level: Math.min(4, currentLevel),
                 },
-                spacing: { before: 40, after: 40 },
+                alignment: liOpts.alignment,
+                spacing: liOpts.spacing,
               })
             );
             const nested = getChildElements(item).filter((c) => c.tagName.toLowerCase() === 'ul' || c.tagName.toLowerCase() === 'ol');
@@ -809,7 +1146,7 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
       const codeRuns = extractTextRuns(child, { font: 'Consolas', size: 20 });
       elements.push(
         new Paragraph({
-          children: codeRuns.length > 0 ? codeRuns : [new TextRun({ text: child.textContent || '', font: 'Consolas', size: 20 })],
+          children: codeRuns.length > 0 ? codeRuns : createWordTextRuns(child.textContent || '', { font: 'Consolas', size: 20 }),
           shading: { fill: 'F8FAFC' },
           border: {
             top: { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' },
@@ -826,17 +1163,10 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
 
     // 4. Blockquote
     if (tagName === 'blockquote') {
+      const bqRuns = extractTextRuns(child, { font: 'Calibri', size: 22, italics: true, color: '475569' });
       elements.push(
         new Paragraph({
-          children: [
-            new TextRun({
-              text: child.textContent || '',
-              font: 'Aptos',
-              size: 22,
-              italics: true,
-              color: '475569',
-            }),
-          ],
+          children: bqRuns.length > 0 ? bqRuns : createWordTextRuns(child.textContent || '', { font: 'Calibri', size: 22, italics: true, color: '475569' }),
           indent: { left: 720, right: 720 },
           border: {
             left: {
@@ -854,53 +1184,101 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
     // 5. Tables
     if (tagName === 'table') {
       const rows: TableRow[] = [];
-      const trElements = findElements(child, 'tr');
+      const trElements = getChildElements(child).flatMap((c) => {
+        const ct = c.tagName.toLowerCase();
+        if (ct === 'tr') return [c];
+        if (ct === 'tbody' || ct === 'thead' || ct === 'tfoot') {
+          return getChildElements(c).filter((sc) => sc.tagName.toLowerCase() === 'tr');
+        }
+        return [];
+      });
+      const effectiveTrs = trElements.length > 0 ? trElements : findElements(child, 'tr');
       const tblStyles = parseInlineStyle(child);
       const isBorderless =
         tblStyles.border === 'none' ||
         tblStyles.borderStyle === 'none' ||
         child.getAttribute('border') === '0';
+      const tblMarkedHeader = child.getAttribute('data-header-row') === 'true';
 
-      trElements.forEach((tr, rIdx) => {
-        const isHeaderRow = rIdx === 0 || findElements(tr, 'th').length > 0;
+      const parseBorderSpec = (raw?: string) => {
+        if (!raw) return undefined;
+        if (raw === 'none' || raw.includes('none')) return { style: BorderStyle.NONE, size: 0, color: 'auto' };
+        const style =
+          raw.includes('dotted') ? BorderStyle.DOTTED :
+          raw.includes('dashed') ? BorderStyle.DASHED :
+          raw.includes('double') ? BorderStyle.DOUBLE : BorderStyle.SINGLE;
+        const color = cssColorToHex(raw.replace(/[\d.]+px|solid|dotted|dashed|double/gi, '').trim()) || 'CBD5E1';
+        const pxMatch = raw.match(/([\d.]+)px/i);
+        const sizeEighths = pxMatch ? Math.max(4, Math.round(parseFloat(pxMatch[1]) * 6)) : 6;
+        return { style, size: sizeEighths, color };
+      };
+
+      const colWidthsTwips: number[] = [];
+
+      effectiveTrs.forEach((tr, rIdx) => {
+        const isExplicitHeaderRow = tr.getAttribute('data-header-row') === 'true' || (tblMarkedHeader && rIdx === 0);
         const cells: TableCell[] = [];
         const cellNodes = getChildElements(tr).filter((c) => {
           const t = c.tagName.toLowerCase();
           return t === 'th' || t === 'td';
         });
 
+        let rowHeightPx: number | undefined;
+        let colIdxCursor = 0;
+
         cellNodes.forEach((cellNode) => {
           const cellStyles = parseInlineStyle(cellNode);
-          const isHeader = isHeaderRow || cellNode.tagName.toLowerCase() === 'th';
-          const cellBg = cssColorToHex(cellStyles.backgroundColor) || (isHeader ? 'F1F5F9' : undefined);
+          const isTh = cellNode.tagName.toLowerCase() === 'th';
+          const isHeader = isExplicitHeaderRow || (isTh && tblMarkedHeader);
+          const cellBg = cssColorToHex(cellStyles.backgroundColor);
+
+          const rhAttr = cellNode.getAttribute('data-row-height-px');
+          if (rhAttr && !rowHeightPx) {
+            const rh = parseInt(rhAttr, 10);
+            if (!isNaN(rh) && rh > 0) rowHeightPx = rh;
+          }
 
           let cellAlign: (typeof AlignmentType)[keyof typeof AlignmentType] = AlignmentType.LEFT;
           if (cellStyles.textAlign === 'center') cellAlign = AlignmentType.CENTER;
           else if (cellStyles.textAlign === 'right') cellAlign = AlignmentType.RIGHT;
 
-          const cellFont = cleanFontFamily(cellStyles.fontFamily) || 'Aptos';
-          const cellSize = cssFontSizeToHalfPoints(cellStyles.fontSize) || 20;
+          const cellFont = cleanFontFamily(cellStyles.fontFamily) || 'Calibri';
+          const cellSize = cssFontSizeToHalfPoints(cellStyles.fontSize) || 22;
           const cellColor = cssColorToHex(cellStyles.color);
+          const colSpanAttr = parseInt(cellNode.getAttribute('colspan') || '1', 10) || 1;
+          const rowSpanAttr = parseInt(cellNode.getAttribute('rowspan') || '1', 10) || 1;
 
           let cellWidthConfig: any = undefined;
-          if (cellStyles.width) {
-            if (cellStyles.width.includes('%')) {
-              const pct = parseFloat(cellStyles.width);
+          const wVal = cellStyles.width || cellNode.getAttribute('width') || '';
+          if (wVal) {
+            if (wVal.includes('%')) {
+              const pct = parseFloat(wVal);
               if (!isNaN(pct)) cellWidthConfig = { size: pct, type: WidthType.PERCENTAGE };
             } else {
-              const px = parseFloat(cellStyles.width);
-              if (!isNaN(px)) cellWidthConfig = { size: Math.round(px * 15), type: WidthType.DXA };
+              const px = parseFloat(wVal);
+              if (!isNaN(px) && px > 0) {
+                const tw = Math.round(px * 15);
+                cellWidthConfig = { size: tw, type: WidthType.DXA };
+                if (colSpanAttr === 1 && !colWidthsTwips[colIdxCursor]) {
+                  colWidthsTwips[colIdxCursor] = tw;
+                }
+              }
             }
           }
+          colIdxCursor += colSpanAttr;
+
+          const topB = parseBorderSpec(cellStyles.borderTop || cellStyles.border);
+          const btmB = parseBorderSpec(cellStyles.borderBottom || cellStyles.border);
+          const lftB = parseBorderSpec(cellStyles.borderLeft || cellStyles.border);
+          const rgtB = parseBorderSpec(cellStyles.borderRight || cellStyles.border);
 
           let cellBordersConfig: any = undefined;
-          if (cellStyles.borderLeft && cellStyles.borderLeft !== 'none') {
-            const lColor = cssColorToHex(cellStyles.borderLeft) || '185ABD';
+          if (topB || btmB || lftB || rgtB) {
             cellBordersConfig = {
-              left: { style: BorderStyle.SINGLE, size: 24, color: lColor },
-              top: { style: BorderStyle.NONE, size: 0, color: 'auto' },
-              right: { style: BorderStyle.NONE, size: 0, color: 'auto' },
-              bottom: { style: BorderStyle.NONE, size: 0, color: 'auto' },
+              ...(topB ? { top: topB } : {}),
+              ...(btmB ? { bottom: btmB } : {}),
+              ...(lftB ? { left: lftB } : {}),
+              ...(rgtB ? { right: rgtB } : {}),
             };
           } else if (isBorderless) {
             cellBordersConfig = {
@@ -911,18 +1289,24 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
             };
           }
 
-          // Check if cellNode has block children (paragraphs, headings)
+          const vAlignAttr = cellNode.getAttribute('data-cell-valign') || cellStyles.verticalAlign;
+          const verticalAlign =
+            vAlignAttr === 'middle' || vAlignAttr === 'center' ? VerticalAlignTable.CENTER :
+            vAlignAttr === 'bottom' ? VerticalAlignTable.BOTTOM : VerticalAlignTable.TOP;
+
+          const padAttr = cellNode.getAttribute('data-pad-twips');
+          let cellMargins = { top: 60, bottom: 60, left: 108, right: 108 };
+          if (padAttr) {
+            const pNums = padAttr.split(',').map((n) => parseInt(n.trim(), 10));
+            if (pNums.length === 4 && pNums.every((n) => !isNaN(n))) {
+              cellMargins = { top: pNums[0], right: pNums[1], bottom: pNums[2], left: pNums[3] };
+            }
+          }
+
           const cellBlockChildren = getChildElements(cellNode).filter((c) => {
             const t = c.tagName.toLowerCase();
             return (
-              t === 'p' ||
-              t === 'h1' ||
-              t === 'h2' ||
-              t === 'h3' ||
-              t === 'h4' ||
-              t === 'ul' ||
-              t === 'ol' ||
-              t === 'blockquote'
+              t === 'p' || t === 'h1' || t === 'h2' || t === 'h3' || t === 'h4' || t === 'h5' || t === 'h6' || t === 'ul' || t === 'ol' || t === 'blockquote'
             );
           });
 
@@ -931,17 +1315,14 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
             for (const bChild of cellBlockChildren) {
               const bTag = bChild.tagName.toLowerCase();
               const bStyles = parseInlineStyle(bChild);
+              const bOpts = extractParagraphOptionsFromEl(bChild, bStyles);
               const bFont = cleanFontFamily(bStyles.fontFamily) || cellFont;
               const bSize =
                 cssFontSizeToHalfPoints(bStyles.fontSize) ||
                 (bTag === 'h1' ? 48 : bTag === 'h2' ? 36 : bTag === 'h3' ? 28 : cellSize);
               const bColor = cssColorToHex(bStyles.color) || cellColor;
-              const bBold = isHeader || bStyles.fontWeight === 'bold' || bTag.startsWith('h');
+              const bBold = bStyles.fontWeight === 'normal' ? false : (isHeader || bStyles.fontWeight === 'bold' || bTag.startsWith('h'));
               const bItalic = bStyles.fontStyle === 'italic' || bTag === 'blockquote';
-
-              let bAlign = cellAlign;
-              if (bStyles.textAlign === 'center') bAlign = AlignmentType.CENTER;
-              else if (bStyles.textAlign === 'right') bAlign = AlignmentType.RIGHT;
 
               const cellRuns = extractTextRuns(bChild, {
                 font: bFont,
@@ -956,18 +1337,11 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
                   children:
                     cellRuns.length > 0
                       ? cellRuns
-                      : [
-                          new TextRun({
-                            text: bChild.textContent?.trim() || '',
-                            font: bFont,
-                            size: bSize,
-                            color: bColor,
-                            bold: bBold,
-                            italics: bItalic,
-                          }),
-                        ],
-                  alignment: bAlign,
-                  spacing: { before: 60, after: 60 },
+                      : createWordTextRuns(bChild.textContent || '', { font: bFont, size: bSize, color: bColor, bold: bBold || undefined, italics: bItalic || undefined }),
+                  alignment: bStyles.textAlign ? bOpts.alignment : cellAlign,
+                  indent: bOpts.indent,
+                  tabStops: bOpts.tabStops,
+                  spacing: bOpts.spacing,
                 })
               );
             }
@@ -983,30 +1357,21 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
                 children:
                   cellRuns.length > 0
                     ? cellRuns
-                    : [
-                        new TextRun({
-                          text: cellNode.textContent?.trim() || '',
-                          font: cellFont,
-                          size: cellSize,
-                          color: cellColor,
-                          bold: isHeader || cellStyles.fontWeight === 'bold',
-                        }),
-                      ],
+                    : createWordTextRuns(cellNode.textContent || '', { font: cellFont, size: cellSize, color: cellColor, bold: isHeader || cellStyles.fontWeight === 'bold' || undefined }),
                 alignment: cellAlign,
+                spacing: { before: 0, after: 0 },
               })
             );
           }
-
-          const colSpanAttr = parseInt(cellNode.getAttribute('colspan') || '1', 10) || 1;
-          const rowSpanAttr = parseInt(cellNode.getAttribute('rowspan') || '1', 10) || 1;
 
           cells.push(
             new TableCell({
               children: cellParagraphs,
               width: cellWidthConfig,
               borders: cellBordersConfig,
+              verticalAlign,
               shading: cellBg ? { fill: cellBg } : undefined,
-              margins: { top: 120, bottom: 120, left: 160, right: 160 },
+              margins: cellMargins,
               ...(colSpanAttr > 1 ? { columnSpan: colSpanAttr } : {}),
               ...(rowSpanAttr > 1 ? { rowSpan: rowSpanAttr } : {}),
             })
@@ -1017,7 +1382,8 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
           rows.push(
             new TableRow({
               children: cells,
-              tableHeader: isHeaderRow,
+              tableHeader: isExplicitHeaderRow,
+              ...(rowHeightPx ? { height: { value: Math.round(rowHeightPx * 15), rule: HeightRule.ATLEAST } } : {}),
             })
           );
         }
@@ -1042,9 +1408,16 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
               insideVertical: { style: BorderStyle.SINGLE, size: 4, color: 'E2E8F0' },
             };
 
+        const tblAlignAttr = child.getAttribute('data-tbl-align') || tblStyles.textAlign || child.getAttribute('align');
+        const tblAlignment =
+          tblAlignAttr === 'center' ? AlignmentType.CENTER :
+          tblAlignAttr === 'right' ? AlignmentType.RIGHT : AlignmentType.LEFT;
+
         elements.push(
           new Table({
             rows,
+            alignment: tblAlignment,
+            ...(colWidthsTwips.length > 0 ? { columnWidths: colWidthsTwips, layout: TableLayoutType.FIXED } : {}),
             width: { size: 100, type: WidthType.PERCENTAGE },
             borders: tableBorders,
           })
@@ -1091,7 +1464,6 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
       const w = parseFloat(childStyles.width) || (illType === 'chart' ? 560 : illType === 'equation' ? 520 : 520);
       const h = parseFloat(childStyles.height) || (illType === 'chart' ? 280 : illType === 'equation' ? 76 : 240);
 
-      // Collect for OpenXML parts injection
       if (illType === 'chart') {
         const cData = illData?.chartData || (illData?.categories ? { categories: illData.categories, series: illData.series } : undefined);
         charts.push({
@@ -1122,7 +1494,6 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
       const descr = '__ILLUSTRATION__:' + encodeURIComponent(JSON.stringify(metaPayload));
 
       try {
-        // High-DPI rasterization into genuine PNG bytes
         const rasterResult = await rasterizeIllustration({
           type: illType,
           id: illId,
@@ -1132,36 +1503,22 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
           data: illData,
         });
 
-        const wrapMode = child.getAttribute('data-wrap') || undefined;
         const rotationDeg = parseFloat(child.getAttribute('data-rotation') || '') || 0;
         const flipH = child.getAttribute('data-flip-h') === 'true';
         const flipV = child.getAttribute('data-flip-v') === 'true';
-        const posX = parseFloat(child.getAttribute('data-pos-x') || '');
-        const posY = parseFloat(child.getAttribute('data-pos-y') || '');
-        const zIndex = parseInt(child.getAttribute('data-z-index') || '', 10) || undefined;
-
-        const floatingConfig = wrapMode && wrapMode !== 'inline' ? {
-          horizontalPosition: {
-            relative: HorizontalPositionRelativeFrom.PAGE,
-            offset: Math.round((!isNaN(posX) ? posX : 72) * 9525),
-          },
-          verticalPosition: {
-            relative: VerticalPositionRelativeFrom.PAGE,
-            offset: Math.round((!isNaN(posY) ? posY : 72) * 9525),
-          },
-          wrap: {
-            type: getWrappingType(wrapMode),
-          },
-          behindDocument: wrapMode === 'behind',
-          zIndex,
-        } : undefined;
+        const floatingConfig = buildFloatingFromAttrs(child, null);
 
         const transformationConfig = {
-          width: Math.min(540, Math.round(w * 0.75)),
-          height: Math.min(420, Math.round(h * 0.75)),
+          width: Math.min(680, Math.round(w)),
+          height: Math.min(820, Math.round(h)),
           ...(rotationDeg ? { rotation: rotationDeg } : {}),
           ...(flipH || flipV ? { flip: { horizontal: flipH, vertical: flipV } } : {}),
         };
+
+        const alignHAttr = child.getAttribute('data-align-h') || childStyles.textAlign;
+        const pAlign =
+          alignHAttr === 'left' ? AlignmentType.LEFT :
+          alignHAttr === 'right' ? AlignmentType.RIGHT : AlignmentType.CENTER;
 
         elements.push(
           new Paragraph({
@@ -1178,7 +1535,7 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
                 },
               }),
             ],
-            alignment: floatingConfig ? undefined : AlignmentType.CENTER,
+            alignment: floatingConfig ? undefined : pAlign,
             spacing: floatingConfig ? undefined : { before: 140, after: 140 },
           })
         );
@@ -1188,72 +1545,59 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
       }
     }
 
-    // 7. Regular Images (img)
+    // 7. Standalone Regular Images (img or wrapper with only img)
     const imgChild = tagName === 'img' ? child : findElements(child, 'img')[0] || null;
     if (imgChild && (tagName === 'img' || !child.textContent?.trim())) {
-      const src = imgChild.getAttribute('src') || '';
-      const w = parseFloat(imgChild.getAttribute('width') || '') || 400;
-      const h = parseFloat(imgChild.getAttribute('height') || '') || 250;
+      const parsedImg = parseDataUrlImage(imgChild.getAttribute('src') || '');
+      const imgInlineStyles = parseInlineStyle(imgChild);
+      const w = parseFloat(imgChild.getAttribute('width') || imgInlineStyles.width || '') || 320;
+      const h = parseFloat(imgChild.getAttribute('height') || imgInlineStyles.height || '') || 200;
 
-      if (src && src.startsWith('data:image')) {
-        try {
-          const parts = src.split(',');
-          const bin = atob(parts[1]);
-          const bytes = new Uint8Array(bin.length);
-          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      if (parsedImg) {
+        const rotationDeg = parseFloat(imgChild.getAttribute('data-rotation') || child.getAttribute('data-rotation') || '') || 0;
+        const flipH = imgChild.getAttribute('data-flip-h') === 'true' || child.getAttribute('data-flip-h') === 'true';
+        const flipV = imgChild.getAttribute('data-flip-v') === 'true' || child.getAttribute('data-flip-v') === 'true';
+        const floatingConfig = buildFloatingFromAttrs(imgChild, child);
 
-          const wrapMode = imgChild.getAttribute('data-wrap') || child.getAttribute('data-wrap') || undefined;
-          const rotationDeg = parseFloat(imgChild.getAttribute('data-rotation') || child.getAttribute('data-rotation') || '') || 0;
-          const flipH = imgChild.getAttribute('data-flip-h') === 'true' || child.getAttribute('data-flip-h') === 'true';
-          const flipV = imgChild.getAttribute('data-flip-v') === 'true' || child.getAttribute('data-flip-v') === 'true';
-          const posX = parseFloat(imgChild.getAttribute('data-pos-x') || child.getAttribute('data-pos-x') || '');
-          const posY = parseFloat(imgChild.getAttribute('data-pos-y') || child.getAttribute('data-pos-y') || '');
-          const zIndex = parseInt(imgChild.getAttribute('data-z-index') || child.getAttribute('data-z-index') || '', 10) || undefined;
+        const transformationConfig = {
+          width: Math.min(680, Math.round(w)),
+          height: Math.min(820, Math.round(h)),
+          ...(rotationDeg ? { rotation: rotationDeg } : {}),
+          ...(flipH || flipV ? { flip: { horizontal: flipH, vertical: flipV } } : {}),
+        };
 
-          const floatingConfig = wrapMode && wrapMode !== 'inline' ? {
-            horizontalPosition: {
-              relative: HorizontalPositionRelativeFrom.PAGE,
-              offset: Math.round((!isNaN(posX) ? posX : 72) * 9525),
-            },
-            verticalPosition: {
-              relative: VerticalPositionRelativeFrom.PAGE,
-              offset: Math.round((!isNaN(posY) ? posY : 72) * 9525),
-            },
-            wrap: {
-              type: getWrappingType(wrapMode),
-            },
-            behindDocument: wrapMode === 'behind',
-            zIndex,
-          } : undefined;
+        const alignHAttr = imgChild.getAttribute('data-align-h') || child.getAttribute('data-align-h') || childStyles.textAlign || 'left';
+        const imgParaAlign =
+          alignHAttr === 'center' ? AlignmentType.CENTER :
+          alignHAttr === 'right' ? AlignmentType.RIGHT : AlignmentType.LEFT;
 
-          const transformationConfig = {
-            width: Math.min(540, Math.round(w * 0.75)),
-            height: Math.min(400, Math.round(h * 0.75)),
-            ...(rotationDeg ? { rotation: rotationDeg } : {}),
-            ...(flipH || flipV ? { flip: { horizontal: flipH, vertical: flipV } } : {}),
-          };
+        const beforeTwAttr = imgChild.getAttribute('data-spacing-before-twips') || child.getAttribute('data-spacing-before-twips');
+        const afterTwAttr = imgChild.getAttribute('data-spacing-after-twips') || child.getAttribute('data-spacing-after-twips');
+        const imgSpacing = {
+          before: beforeTwAttr !== null && !isNaN(parseInt(beforeTwAttr, 10)) ? parseInt(beforeTwAttr, 10) : 0,
+          after: afterTwAttr !== null && !isNaN(parseInt(afterTwAttr, 10)) ? parseInt(afterTwAttr, 10) : 120,
+        };
 
-          elements.push(
-            new Paragraph({
-              children: [
-                new ImageRun({
-                  type: 'png',
-                  data: bytes,
-                  transformation: transformationConfig,
-                  ...(floatingConfig ? { floating: floatingConfig } : {}),
-                  altText: {
-                    name: 'Picture',
-                    title: imgChild.getAttribute('alt') || 'Picture',
-                    description: imgChild.getAttribute('alt') || 'Picture',
-                  },
-                }),
-              ],
-              alignment: floatingConfig ? undefined : AlignmentType.CENTER,
-              spacing: floatingConfig ? undefined : { before: 100, after: 100 },
-            })
-          );
-          continue;
-        } catch {}
+        elements.push(
+          new Paragraph({
+            children: [
+              new ImageRun({
+                type: parsedImg.type,
+                data: parsedImg.bytes,
+                transformation: transformationConfig,
+                ...(floatingConfig ? { floating: floatingConfig } : {}),
+                altText: {
+                  name: 'Picture',
+                  title: imgChild.getAttribute('alt') || 'Picture',
+                  description: imgChild.getAttribute('alt') || 'Picture',
+                },
+              }),
+            ],
+            alignment: floatingConfig ? undefined : imgParaAlign,
+            spacing: floatingConfig ? undefined : imgSpacing,
+          })
+        );
+        continue;
       }
     }
 
@@ -1318,7 +1662,7 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
             children: [
               new TextRun({
                 text: extractedChar,
-                font: charFont || 'Aptos',
+                font: charFont || 'Calibri',
                 size: Math.round(bodySizeHalfPt * dropLines),
                 color: charColorHex,
               }),
@@ -1329,19 +1673,17 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
       }
     }
 
-    const textRuns = extractTextRuns(bodyNodeForRuns);
-
-    // Paragraph properties
-    let alignment: (typeof AlignmentType)[keyof typeof AlignmentType] = AlignmentType.LEFT;
-    if (childStyles.textAlign === 'center') alignment = AlignmentType.CENTER;
-    else if (childStyles.textAlign === 'right') alignment = AlignmentType.RIGHT;
-    else if (childStyles.textAlign === 'justify') alignment = AlignmentType.JUSTIFIED;
-
+    const pParaFmt: InlineFormattingContext = {
+      font: cleanFontFamily(childStyles.fontFamily),
+      size: cssFontSizeToHalfPoints(childStyles.fontSize),
+      color: cssColorToHex(childStyles.color),
+      bold: childStyles.fontWeight === 'bold' || parseInt(childStyles.fontWeight || '0', 10) >= 600 ? true : undefined,
+      italics: childStyles.fontStyle === 'italic' ? true : undefined,
+    };
+    const textRuns = extractTextRuns(bodyNodeForRuns, pParaFmt);
+    const pOpts = extractParagraphOptionsFromEl(child, childStyles);
     const pBg = cssColorToHex(childStyles.backgroundColor);
-    const pIndentLeft = childStyles.paddingLeft ? Math.round(parseFloat(childStyles.paddingLeft) * 15) : undefined;
-    const pFirstLine = childStyles.textIndent ? Math.round(parseFloat(childStyles.textIndent) * 15) : undefined;
 
-    // Check borders for text boxes and callout containers
     let pBorders: any = undefined;
     if (
       childStyles.border ||
@@ -1353,7 +1695,7 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
     ) {
       const parseSide = (val?: string) => {
         if (!val || val === 'none') return undefined;
-        const col = cssColorToHex(val) || '94A3B8';
+        const col = cssColorToHex(val.replace(/[\d.]+px|solid|dotted|dashed|double/gi, '').trim()) || '94A3B8';
         return { style: BorderStyle.SINGLE, size: 12, color: col };
       };
       const topB = parseSide(childStyles.borderTop || childStyles.border);
@@ -1370,24 +1712,6 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
       }
     }
 
-    let pBefore = 0;
-    if (childStyles.marginTop) {
-      const mt = parseFloat(childStyles.marginTop);
-      if (!isNaN(mt)) pBefore = Math.round(mt * 15);
-    }
-    let pAfter = 0;
-    if (childStyles.marginBottom) {
-      const mb = parseFloat(childStyles.marginBottom);
-      if (!isNaN(mb)) pAfter = Math.round(mb * 15);
-    }
-    let pLine = 276;
-    if (childStyles.lineHeight) {
-      const lh = parseFloat(childStyles.lineHeight);
-      if (!isNaN(lh)) {
-        pLine = lh > 3 ? Math.round(lh * 15) : Math.round(lh * 240);
-      }
-    }
-
     const listTypeAttr = child.getAttribute('data-list-type');
     const listLvlAttr = parseInt(child.getAttribute('data-list-level') || '0', 10);
     const numberingConfig = listTypeAttr
@@ -1399,25 +1723,23 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
 
     elements.push(
       new Paragraph({
-        children: textRuns.length > 0 ? textRuns : [new TextRun(child.textContent || '')],
-        alignment,
+        children: textRuns.length > 0 ? textRuns : createWordTextRuns(child.textContent || '', pParaFmt),
+        alignment: pOpts.alignment,
         numbering: numberingConfig,
-        indent: numberingConfig ? undefined : {
-          left: pIndentLeft,
-          firstLine: pFirstLine,
-        },
+        indent: numberingConfig ? undefined : pOpts.indent,
+        tabStops: pOpts.tabStops,
+        contextualSpacing: pOpts.contextualSpacing,
+        pageBreakBefore: pOpts.pageBreakBefore,
+        keepNext: pOpts.keepNext,
+        keepLines: pOpts.keepLines,
         border: pBorders,
         shading: pBg ? { fill: pBg } : undefined,
-        spacing: {
-          before: pBefore,
-          after: pAfter,
-          line: pLine,
-        },
+        spacing: pOpts.spacing,
       })
     );
   }
 
-  return { elements, charts, smartArts, comments };
+  return { elements, charts, smartArts, comments, commentExtended };
 }
 
 function getPageSizeTwips(pageSize?: string): { width: number; height: number } {
@@ -1453,7 +1775,7 @@ export async function generateDocxPackage(
     orientation?: 'portrait' | 'landscape';
   }
 ): Promise<Blob> {
-  const { elements, comments } = await convertHtmlToDocxElements(htmlContent);
+  const { elements, comments, commentExtended } = await convertHtmlToDocxElements(htmlContent);
 
   const storeState = useDocumentStore.getState();
   const meta = storeState.metadata;
@@ -1480,18 +1802,31 @@ export async function generateDocxPackage(
   const gapInches = parseFloat(String(meta.columnGap || '0.5').replace(/[^0-9.]/g, '')) || 0.5;
   const colGapTwips = Math.round(gapInches * 1440);
 
-  // Build OpenXML Headers & Footers
-  const defaultHeader =
-    meta.showHeader && meta.headerText?.trim()
-      ? new Header({
-          children: [
-            new Paragraph({
-              children: [new TextRun({ text: meta.headerText, font: 'Aptos', size: 18, color: '64748B' })],
-              alignment: AlignmentType.RIGHT,
-            }),
-          ],
-        })
-      : undefined;
+  // Build OpenXML Headers (including VML Watermark if enabled) & Footers
+  const headerChildren: Paragraph[] = [];
+  if (meta.watermark?.enabled && meta.watermark.text?.trim()) {
+    const wm = meta.watermark;
+    const wmColor = `#${cssColorToHex(wm.color || '#C0C0C0') || 'C0C0C0'}`;
+    const wmOpacityPct = `${Math.round(Math.max(0.05, Math.min(1, wm.opacity ?? 0.28)) * 100)}%`;
+    const wmRot = wm.layout === 'horizontal' ? '0' : '315';
+    const wmFont = (wm.font || 'Calibri').replace(/["<>&]/g, '');
+    const wmSize = wm.fontSize || 54;
+    const wmText = (wm.text || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    try {
+      const wmRunXml = `<w:r><w:pict><v:shape id="PowerPlusWaterMarkObject1" o:spid="_x0000_s2049" type="#_x0000_t136" style="position:absolute;margin-left:0;margin-top:0;width:468pt;height:117pt;rotation:${wmRot};z-index:-251658240;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:center;mso-position-vertical-relative:margin" o:allowincell="f" fillcolor="${wmColor}" stroked="f"><v:fill opacity="${wmOpacityPct}"/><v:textpath style="font-family:&quot;${wmFont}&quot;;font-size:${wmSize}pt" string="${wmText}"/></v:shape></w:pict></w:r>`;
+      const wmComp = ImportedXmlComponent.fromXmlString(wmRunXml);
+      headerChildren.push(new Paragraph({ children: [wmComp as any] }));
+    } catch {}
+  }
+  if (meta.showHeader && meta.headerText?.trim()) {
+    headerChildren.push(
+      new Paragraph({
+        children: [new TextRun({ text: meta.headerText, font: 'Calibri', size: 18, color: '64748B' })],
+        alignment: AlignmentType.RIGHT,
+      })
+    );
+  }
+  const defaultHeader = headerChildren.length > 0 ? new Header({ children: headerChildren }) : undefined;
 
   const hasFooterText = Boolean(meta.showFooter && meta.footerText?.trim());
   const hasPageNumbers = Boolean(meta.pageNumberFormat && meta.pageNumberFormat !== 'none');
@@ -1499,29 +1834,29 @@ export async function generateDocxPackage(
   if (hasFooterText || hasPageNumbers) {
     const footerChildren: any[] = [];
     if (hasFooterText) {
-      footerChildren.push(new TextRun({ text: meta.footerText + (hasPageNumbers ? '    ' : ''), font: 'Aptos', size: 18, color: '64748B' }));
+      footerChildren.push(new TextRun({ text: meta.footerText + (hasPageNumbers ? '    ' : ''), font: 'Calibri', size: 18, color: '64748B' }));
     }
     if (hasPageNumbers) {
       if (meta.pageNumberFormat === 'page_x_of_y') {
         footerChildren.push(
-          new TextRun({ text: 'Page ', font: 'Aptos', size: 18, color: '64748B' }),
-          new TextRun({ children: [PageNumber.CURRENT], font: 'Aptos', size: 18, color: '64748B' }),
-          new TextRun({ text: ' of ', font: 'Aptos', size: 18, color: '64748B' }),
-          new TextRun({ children: [PageNumber.TOTAL_PAGES], font: 'Aptos', size: 18, color: '64748B' })
+          new TextRun({ text: 'Page ', font: 'Calibri', size: 18, color: '64748B' }),
+          new TextRun({ children: [PageNumber.CURRENT], font: 'Calibri', size: 18, color: '64748B' }),
+          new TextRun({ text: ' of ', font: 'Calibri', size: 18, color: '64748B' }),
+          new TextRun({ children: [PageNumber.TOTAL_PAGES], font: 'Calibri', size: 18, color: '64748B' })
         );
       } else if (meta.pageNumberFormat === 'page_x') {
         footerChildren.push(
-          new TextRun({ text: 'Page ', font: 'Aptos', size: 18, color: '64748B' }),
-          new TextRun({ children: [PageNumber.CURRENT], font: 'Aptos', size: 18, color: '64748B' })
+          new TextRun({ text: 'Page ', font: 'Calibri', size: 18, color: '64748B' }),
+          new TextRun({ children: [PageNumber.CURRENT], font: 'Calibri', size: 18, color: '64748B' })
         );
       } else if (meta.pageNumberFormat === 'dashes') {
         footerChildren.push(
-          new TextRun({ text: '- ', font: 'Aptos', size: 18, color: '64748B' }),
-          new TextRun({ children: [PageNumber.CURRENT], font: 'Aptos', size: 18, color: '64748B' }),
-          new TextRun({ text: ' -', font: 'Aptos', size: 18, color: '64748B' })
+          new TextRun({ text: '- ', font: 'Calibri', size: 18, color: '64748B' }),
+          new TextRun({ children: [PageNumber.CURRENT], font: 'Calibri', size: 18, color: '64748B' }),
+          new TextRun({ text: ' -', font: 'Calibri', size: 18, color: '64748B' })
         );
       } else {
-        footerChildren.push(new TextRun({ children: [PageNumber.CURRENT], font: 'Aptos', size: 18, color: '64748B' }));
+        footerChildren.push(new TextRun({ children: [PageNumber.CURRENT], font: 'Calibri', size: 18, color: '64748B' }));
       }
     }
     const footerAlign =
@@ -1676,12 +2011,12 @@ export async function generateDocxPackage(
       default: {
         document: {
           run: {
-            font: 'Aptos',
+            font: 'Calibri',
             size: 22,
-            color: '1A1A1A',
+            color: '000000',
           },
           paragraph: {
-            spacing: { line: 276, before: 0, after: 120 },
+            spacing: { line: 240, before: 0, after: 0 },
           },
         },
       },
@@ -1721,7 +2056,77 @@ export async function generateDocxPackage(
     ],
   });
 
-  return await Packer.toBlob(doc);
+  const rawBlob = await Packer.toBlob(doc);
+  if (!commentExtended.some((c) => c.done || c.parentParaId)) {
+    return rawBlob;
+  }
+
+  // Inject WordprocessingML commentsExtended.xml & w14:paraId for threaded replies and resolved status
+  try {
+    const zip = await JSZip.loadAsync(rawBlob);
+    const commentsFile = zip.file('word/comments.xml');
+    if (commentsFile) {
+      let cXml = await commentsFile.async('text');
+      if (!cXml.includes('xmlns:w14=')) {
+        cXml = cXml.replace(
+          '<w:comments',
+          '<w:comments xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"'
+        );
+      }
+      for (const metaItem of commentExtended) {
+        const re = new RegExp(
+          `(<w:comment\\b[^>]*\\bw:id="${metaItem.id}"[^>]*>[\\s\\S]*?<w:p\\b)([^>]*>)`,
+          'i'
+        );
+        cXml = cXml.replace(re, `$1 w14:paraId="${metaItem.paraId}"$2`);
+      }
+      zip.file('word/comments.xml', cXml);
+
+      const exRows = commentExtended
+        .map(
+          (m) =>
+            `  <w15:commentEx w15:paraId="${m.paraId}"${
+              m.parentParaId ? ` w15:paraIdParent="${m.parentParaId}"` : ''
+            } w15:done="${m.done ? '1' : '0'}"/>`
+        )
+        .join('\n');
+      const commentsExXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w15:commentsEx xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="w15">\n${exRows}\n</w15:commentsEx>`;
+      zip.file('word/commentsExtended.xml', commentsExXml);
+
+      const ctFile = zip.file('[Content_Types].xml');
+      if (ctFile) {
+        let ctXml = await ctFile.async('text');
+        if (!ctXml.includes('/word/commentsExtended.xml')) {
+          ctXml = ctXml.replace(
+            '</Types>',
+            '  <Override PartName="/word/commentsExtended.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/>\n</Types>'
+          );
+          zip.file('[Content_Types].xml', ctXml);
+        }
+      }
+
+      const relsFile = zip.file('word/_rels/document.xml.rels');
+      if (relsFile) {
+        let relsXml = await relsFile.async('text');
+        if (!relsXml.includes('commentsExtended.xml')) {
+          const rIds = Array.from(relsXml.matchAll(/Id="rId(\d+)"/g)).map((m) => Number(m[1]));
+          const nextRId = (rIds.length > 0 ? Math.max(...rIds) : 10) + 1;
+          relsXml = relsXml.replace(
+            '</Relationships>',
+            `  <Relationship Id="rId${nextRId}" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/>\n</Relationships>`
+          );
+          zip.file('word/_rels/document.xml.rels', relsXml);
+        }
+      }
+      return await zip.generateAsync({
+        type: 'blob',
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      });
+    }
+  } catch (err) {
+    console.warn('Failed to attach commentsExtended.xml on export:', err);
+  }
+  return rawBlob;
 }
 
 /**

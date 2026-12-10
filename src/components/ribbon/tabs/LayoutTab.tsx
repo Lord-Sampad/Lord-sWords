@@ -29,6 +29,7 @@ import {
   LayoutSendBackwardRibbonIcon,
   LayoutAlignRibbonIcon,
 } from '../../icons';
+import { MinimalistThemeIcon } from '../../icons/MinimalistThemeIcon';
 
 const RibbonDropdownChevron: React.FC = () => (
   <svg width="7" height="4" viewBox="0 0 7 4" fill="none" className="shrink-0 text-slate-500 dark:text-slate-400">
@@ -306,7 +307,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                       }`}
                       title="Adjust Page Margins"
                     >
-                      <MarginsRibbonIcon />
+                      <MinimalistThemeIcon iconId="layout_margins" fallback={<MarginsRibbonIcon />} />
                       <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
                         <span>Margins</span>
                         <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
@@ -450,7 +451,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                       }`}
                       title="Switch Page Orientation"
                     >
-                      <OrientationRibbonIcon />
+                      <MinimalistThemeIcon iconId="layout_orientation" fallback={<OrientationRibbonIcon />} />
                       <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
                         <span>Orientation</span>
                         <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
@@ -510,7 +511,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                       }`}
                       title="Choose Paper Size"
                     >
-                      <SizeRibbonIcon />
+                      <MinimalistThemeIcon iconId="layout_size" fallback={<SizeRibbonIcon />} />
                       <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
                         <span>Size</span>
                         <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
@@ -577,7 +578,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                       }`}
                       title="Split Document into Columns"
                     >
-                      <ColumnsRibbonIcon />
+                      <MinimalistThemeIcon iconId="layout_columns" fallback={<ColumnsRibbonIcon />} />
                       <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
                         <span>Columns</span>
                         <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
@@ -682,7 +683,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                       }`}
                       title="Insert Page and Section Breaks"
                     >
-                      <BreaksRibbonIcon />
+                      <MinimalistThemeIcon iconId="layout_breaks" fallback={<BreaksRibbonIcon />} />
                       <span className="text-[10.5px] leading-tight text-center mt-0.5 font-sans flex items-center justify-center gap-0.5 group-hover:text-[#185ABD]">
                         <span>Breaks</span>
                         <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
@@ -752,7 +753,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                     {/* Left Indent Row */}
                     <div className="flex items-center gap-1.5 text-xs">
                       <div className="w-4 h-4 flex items-center justify-center">
-                        <IndentLeftIcon />
+                        <MinimalistThemeIcon iconId="layout_indent_left" fallback={<IndentLeftIcon />} />
                       </div>
                       <span className="text-[11px] text-slate-600 dark:text-slate-300 w-9">Left:</span>
                       <ParagraphInputBox
@@ -774,7 +775,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                     {/* Right Indent Row */}
                     <div className="flex items-center gap-1.5 text-xs">
                       <div className="w-4 h-4 flex items-center justify-center">
-                        <IndentRightIcon />
+                        <MinimalistThemeIcon iconId="layout_indent_right" fallback={<IndentRightIcon />} />
                       </div>
                       <span className="text-[11px] text-slate-600 dark:text-slate-300 w-9">Right:</span>
                       <ParagraphInputBox
@@ -801,7 +802,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                     {/* Before Spacing Row */}
                     <div className="flex items-center gap-1.5 text-xs">
                       <div className="w-4 h-4 flex items-center justify-center">
-                        <SpacingBeforeIcon />
+                        <MinimalistThemeIcon iconId="layout_spacing_before" fallback={<SpacingBeforeIcon />} />
                       </div>
                       <span className="text-[11px] text-slate-600 dark:text-slate-300 w-11">Before:</span>
                       <ParagraphInputBox
@@ -823,7 +824,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                     {/* After Spacing Row */}
                     <div className="flex items-center gap-1.5 text-xs">
                       <div className="w-4 h-4 flex items-center justify-center">
-                        <SpacingAfterIcon />
+                        <MinimalistThemeIcon iconId="layout_spacing_after" fallback={<SpacingAfterIcon />} />
                       </div>
                       <span className="text-[11px] text-slate-600 dark:text-slate-300 w-11">After:</span>
                       <ParagraphInputBox
@@ -873,7 +874,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                       title="Wrap Text around Objects"
                     >
                       <div className="h-[26px] flex items-center justify-center shrink-0 mb-1">
-                        <LayoutWrappingRibbonIcon />
+                        <MinimalistThemeIcon iconId="layout_wrap_text" fallback={<LayoutWrappingRibbonIcon />} />
                       </div>
                       <div className="flex flex-col items-center justify-center leading-none text-slate-600 dark:text-slate-300 group-hover:text-[#185ABD]">
                         <span className="text-[11px] font-sans">Wrapping</span>
@@ -991,7 +992,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                       title="Bring Object Forward"
                     >
                       <div className="h-[26px] flex items-center justify-center shrink-0 mb-1">
-                        <LayoutBringForwardRibbonIcon />
+                        <MinimalistThemeIcon iconId="layout_bring_forward" fallback={<LayoutBringForwardRibbonIcon />} />
                       </div>
                       <div className="flex flex-col items-center justify-center leading-none text-slate-600 dark:text-slate-300 group-hover:text-[#185ABD]">
                         <span className="text-[11px] font-sans">Bring</span>
@@ -1042,7 +1043,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                       title="Send Object Backward"
                     >
                       <div className="h-[26px] flex items-center justify-center shrink-0 mb-1">
-                        <LayoutSendBackwardRibbonIcon />
+                        <MinimalistThemeIcon iconId="layout_send_backward" fallback={<LayoutSendBackwardRibbonIcon />} />
                       </div>
                       <div className="flex flex-col items-center justify-center leading-none text-slate-600 dark:text-slate-300 group-hover:text-[#185ABD]">
                         <span className="text-[11px] font-sans">Send</span>
@@ -1093,7 +1094,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                       title="Align Objects"
                     >
                       <div className="h-[26px] flex items-center justify-center shrink-0 mb-1">
-                        <LayoutAlignRibbonIcon />
+                        <MinimalistThemeIcon iconId="layout_align" fallback={<LayoutAlignRibbonIcon />} />
                       </div>
                       <div className="flex flex-col items-center justify-center leading-none text-slate-600 dark:text-slate-300 group-hover:text-[#185ABD]">
                         <span className="text-[11px] font-sans">Align</span>
@@ -1200,7 +1201,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                         }`}
                         title="Group Objects"
                       >
-                        <GroupRibbonIcon />
+                        <MinimalistThemeIcon iconId="layout_group" fallback={<GroupRibbonIcon />} />
                         <span>Group</span>
                         <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
                       </button>
@@ -1244,7 +1245,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                         }`}
                         title="Rotate or Flip Selected Element"
                       >
-                        <RotateRibbonIcon />
+                        <MinimalistThemeIcon iconId="layout_rotate" fallback={<RotateRibbonIcon />} />
                         <span>Rotate</span>
                         <ChevronDown className="w-2.5 h-2.5 text-slate-500" />
                       </button>
@@ -1317,7 +1318,7 @@ export const LayoutTab: React.FC<LayoutTabProps> = React.memo(({
                     }`}
                     title="Toggle Selection Pane"
                   >
-                    <SelectionPaneRibbonIcon />
+                    <MinimalistThemeIcon iconId="layout_selection_pane" fallback={<SelectionPaneRibbonIcon />} />
                     <span className="text-[10px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
                       Selection<br />Pane
                     </span>

@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
-import { useDocumentStore } from '../store/documentStore';
-import { importDocumentFile } from '../lib/importEngine';
+import { useDocumentStore, withDocumentImportLoading } from '../store/documentStore';
+import { importDocumentFile, buildDocumentMetadataFromImport } from '../lib/importEngine';
 
 /**
  * Hook to handle Windows file association and "Open with..." file loading
@@ -56,70 +56,66 @@ export function useDocxOpener() {
 
       isOpeningRef.current = true;
       const store = useDocumentStore.getState();
+      const cleanName = trimmedPath.replace(/\\/g, '/').split('/').pop() || 'Document.docx';
 
       try {
-        // 1. Read binary content from native disk via Rust command
-        const rawBytes = await invoke<number[] | Uint8Array>('read_file_bytes', {
-          path: trimmedPath,
+        await withDocumentImportLoading(cleanName, async () => {
+          // 1. Read binary content from native disk via Rust command
+          const rawBytes = await invoke<number[] | Uint8Array>('read_file_bytes', {
+            path: trimmedPath,
+          });
+
+          const uint8 = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
+
+          if (uint8.length === 0) {
+            throw new Error('The selected file is empty (0 bytes).');
+          }
+
+          // 2. Extract clean file name and MIME type
+          const lowerName = cleanName.toLowerCase();
+
+          let mimeType = 'application/octet-stream';
+          if (lowerName.endsWith('.docx')) {
+            mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+          } else if (lowerName.endsWith('.odt')) {
+            mimeType = 'application/vnd.oasis.opendocument.text';
+          } else if (lowerName.endsWith('.txt')) {
+            mimeType = 'text/plain';
+          } else if (lowerName.endsWith('.html') || lowerName.endsWith('.htm')) {
+            mimeType = 'text/html';
+          }
+
+          const file = new File([uint8.buffer as ArrayBuffer], cleanName, { type: mimeType });
+
+          // 3. Parse via high-fidelity OpenXML parser / universal import engine
+          const result = await importDocumentFile(file);
+
+          if (!result || !result.htmlContent || !result.htmlContent.trim()) {
+            throw new Error('Could not parse document content or file is empty.');
+          }
+
+          if (isCancelled) return;
+
+          const latestStore = useDocumentStore.getState();
+
+          // 4. Dismiss Backstage view if open so the document is immediately visible
+          if (latestStore.isBackstageOpen) {
+            latestStore.setBackstageOpen(false);
+          }
+
+          // 5. Load document into store (smart tab reuse: replaces untouched blank doc or opens in a new tab)
+          latestStore.loadDocument(
+            result.title,
+            result.htmlContent,
+            buildDocumentMetadataFromImport(result.metadata, trimmedPath)
+          );
+          if (result.metadata?.isProtected) {
+            latestStore.setDocumentProtected(true);
+          }
         });
-
-        const uint8 = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
-
-        if (uint8.length === 0) {
-          throw new Error('The selected file is empty (0 bytes).');
-        }
-
-        // 2. Extract clean file name
-        const cleanName = trimmedPath.replace(/\\/g, '/').split('/').pop() || 'Document.docx';
-        const lowerName = cleanName.toLowerCase();
-
-        let mimeType = 'application/octet-stream';
-        if (lowerName.endsWith('.docx')) {
-          mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-        } else if (lowerName.endsWith('.odt')) {
-          mimeType = 'application/vnd.oasis.opendocument.text';
-        } else if (lowerName.endsWith('.txt')) {
-          mimeType = 'text/plain';
-        } else if (lowerName.endsWith('.html') || lowerName.endsWith('.htm')) {
-          mimeType = 'text/html';
-        }
-
-        const file = new File([uint8.buffer as ArrayBuffer], cleanName, { type: mimeType });
-
-        // 3. Parse via high-fidelity OpenXML parser / universal import engine
-        const result = await importDocumentFile(file);
-
-        if (!result || !result.htmlContent || !result.htmlContent.trim()) {
-          throw new Error('Could not parse document content or file is empty.');
-        }
-
-        if (isCancelled) return;
-
-        // 4. Dismiss Backstage view if open so the document is immediately visible
-        if (store.isBackstageOpen) {
-          store.setBackstageOpen(false);
-        }
-
-        // 5. Load document into store (smart tab reuse: replaces untouched blank doc or opens in a new tab)
-        store.loadDocument(result.title, result.htmlContent, {
-          ...(result.metadata?.margins ? { margins: result.metadata.margins } : {}),
-          ...(result.metadata?.orientation ? { orientation: result.metadata.orientation } : {}),
-          ...(result.metadata?.pageSize ? { pageSize: result.metadata.pageSize as any } : {}),
-          ...(result.metadata?.columns ? { columns: result.metadata.columns } : {}),
-          ...(result.metadata?.columnLineBetween !== undefined ? { columnLineBetween: result.metadata.columnLineBetween } : {}),
-          ...(result.metadata?.headerText !== undefined ? { headerText: result.metadata.headerText, showHeader: true } : {}),
-          ...(result.metadata?.footerText !== undefined ? { footerText: result.metadata.footerText, showFooter: true } : {}),
-          ...(result.metadata?.pageNumberFormat ? { pageNumberFormat: result.metadata.pageNumberFormat } : {}),
-          ...(result.metadata?.pageNumberPosition ? { pageNumberPosition: result.metadata.pageNumberPosition } : {}),
-          ...(result.metadata?.pageBorder ? { pageBorder: result.metadata.pageBorder } : {}),
-          filePath: trimmedPath,
-        });
-        if (result.metadata?.isProtected) {
-          store.setDocumentProtected(true);
-        }
       } catch (err: any) {
         console.error('Failed to open document file:', err);
-        const fileName = trimmedPath.replace(/\\/g, '/').split('/').pop() || trimmedPath;
+        const fileName = cleanName || trimmedPath;
         store.showMessageBox({
           title: 'Cannot Open File',
           message: `Could not open "${fileName}". The file may be corrupt, inaccessible, or in an unsupported format: ${

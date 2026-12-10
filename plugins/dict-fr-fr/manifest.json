@@ -1,0 +1,13 @@
+{
+  "id": "dict-fr-fr",
+  "name": "French (France) Dictionary",
+  "version": "1.0.0",
+  "author": "wooorm / Dicollecte",
+  "description": "Open-source Dicollecte Hunspell dictionary for French (France / Français).",
+  "category": "Proofing & Dictionaries",
+  "entry": "plugin.js",
+  "defaultSettings": {
+    "languageCode": "fr-FR"
+  },
+  "settingsSchema": []
+}

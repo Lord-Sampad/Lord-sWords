@@ -12,8 +12,10 @@ import {
   X,
   User,
   Sliders,
+  Puzzle,
 } from 'lucide-react';
 import { BackstageSection } from '../../types/document';
+import { useHoverTooltip } from '../shared/SidebarTooltip';
 
 interface BackstageSidebarProps {
   activeSection: BackstageSection;
@@ -30,29 +32,35 @@ export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
   onImmediateSave,
   onCloseDocument,
 }) => {
+  const { getTooltipProps, renderTooltip } = useHoverTooltip();
+
   const navItems: {
     id: BackstageSection;
     label: string;
+    tooltip: string;
+    shortcut?: string;
     icon: React.ReactNode;
     isActionOnly?: boolean;
   }[] = [
-    { id: 'home', label: 'Home', icon: <Home className="w-4 h-4 text-sky-300" /> },
-    { id: 'new', label: 'New', icon: <FilePlus className="w-4 h-4 text-emerald-300" /> },
-    { id: 'open', label: 'Open', icon: <FolderOpen className="w-4 h-4 text-amber-300" /> },
-    { id: 'info', label: 'Info', icon: <Info className="w-4 h-4 text-cyan-300" /> },
-    { id: 'save', label: 'Save', icon: <Save className="w-4 h-4 text-blue-200" />, isActionOnly: true },
-    { id: 'save_as', label: 'Save As', icon: <Download className="w-4 h-4 text-indigo-300" /> },
-    { id: 'print', label: 'Print', icon: <Printer className="w-4 h-4 text-teal-300" /> },
-    { id: 'share', label: 'Share', icon: <Share2 className="w-4 h-4 text-pink-300" /> },
+    { id: 'home', label: 'Home', tooltip: 'Recent & pinned documents', icon: <Home className="w-4 h-4 text-sky-300" /> },
+    { id: 'new', label: 'New', tooltip: 'Create a new document from template', icon: <FilePlus className="w-4 h-4 text-emerald-300" /> },
+    { id: 'open', label: 'Open', tooltip: 'Browse and open existing documents', shortcut: 'Ctrl+O', icon: <FolderOpen className="w-4 h-4 text-amber-300" /> },
+    { id: 'info', label: 'Info', tooltip: 'Document properties, stats & protection', icon: <Info className="w-4 h-4 text-cyan-300" /> },
+    { id: 'save', label: 'Save', tooltip: 'Save current document', shortcut: 'Ctrl+S', icon: <Save className="w-4 h-4 text-blue-200" />, isActionOnly: true },
+    { id: 'save_as', label: 'Save As', tooltip: 'Export or save a copy of this document', icon: <Download className="w-4 h-4 text-indigo-300" /> },
+    { id: 'print', label: 'Print', tooltip: 'Print preview & page settings', shortcut: 'Ctrl+P', icon: <Printer className="w-4 h-4 text-teal-300" /> },
+    { id: 'share', label: 'Share', tooltip: 'Share & distribute document', icon: <Share2 className="w-4 h-4 text-pink-300" /> },
   ];
 
   const bottomNavItems: {
     id: BackstageSection;
     label: string;
+    tooltip: string;
     icon: React.ReactNode;
   }[] = [
-    { id: 'account', label: 'Account', icon: <User className="w-4 h-4 text-amber-300" /> },
-    { id: 'options', label: 'Options', icon: <Sliders className="w-4 h-4 text-cyan-300" /> },
+    { id: 'plugins', label: 'Plugins', tooltip: 'Browse, install & update plugins', icon: <Puzzle className="w-4 h-4 text-violet-300" /> },
+    { id: 'account', label: 'Account', tooltip: 'User profile & theme account details', icon: <User className="w-4 h-4 text-amber-300" /> },
+    { id: 'options', label: 'Options', tooltip: 'Signet Word settings & preferences', icon: <Sliders className="w-4 h-4 text-cyan-300" /> },
   ];
 
   return (
@@ -63,7 +71,7 @@ export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
           <button
             onClick={onClose}
             className="w-10 h-10 rounded-full border border-white/80 hover:border-white hover:bg-white/15 flex items-center justify-center text-white transition shadow-sm cursor-pointer"
-            title="Return to document (Esc)"
+            {...getTooltipProps('Return to document', { placement: 'right', shortcut: 'Esc' })}
           >
             <ArrowLeft className="w-5 h-5 stroke-[2.5]" />
           </button>
@@ -88,6 +96,7 @@ export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
                     ? 'bg-backstage-sidebar-active text-white font-medium shadow-2xs'
                     : 'text-white/90 hover:bg-backstage-sidebar-hover hover:text-white'
                 }`}
+                {...getTooltipProps(item.tooltip, { placement: 'right', shortcut: item.shortcut })}
               >
                 <span className="shrink-0">{item.icon}</span>
                 <span>{item.label}</span>
@@ -103,7 +112,7 @@ export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
         <button
           onClick={onCloseDocument}
           className="w-full text-left px-3 py-2 rounded-md text-[13px] tracking-wide transition flex items-center gap-3 cursor-pointer text-white/90 hover:bg-rose-500/20 hover:text-white mb-1"
-          title="Close document"
+          {...getTooltipProps('Close document', { placement: 'right' })}
         >
           <span className="shrink-0"><X className="w-4 h-4 text-rose-300" /></span>
           <span>Close</span>
@@ -128,6 +137,7 @@ export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
                     ? 'bg-backstage-sidebar-active text-white font-medium rounded-md'
                     : 'text-white/90 hover:bg-backstage-sidebar-hover hover:text-white rounded-md'
                 }`}
+                {...getTooltipProps(item.tooltip, { placement: 'right' })}
               >
                 <span className="shrink-0">{item.icon}</span>
                 <span>{item.label}</span>
@@ -141,6 +151,7 @@ export const BackstageSidebar: React.FC<BackstageSidebarProps> = ({
           <span>Signet Word</span>
         </div>
       </div>
+      {renderTooltip()}
     </div>
   );
 };

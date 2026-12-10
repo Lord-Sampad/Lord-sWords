@@ -72,12 +72,13 @@ export function uint8ArrayToPngDataUrl(bytes: Uint8Array): string {
 }
 
 /**
- * Rasterizes an SVG string to PNG bytes at 2x DPI using HTML5 Canvas.
+ * Rasterizes an SVG string to PNG bytes at configurable DPI scale (default 2x) using HTML5 Canvas.
  */
 export async function rasterizeSvgToPng(
   svgString: string,
   widthPx: number,
-  heightPx: number
+  heightPx: number,
+  scale: number = 2
 ): Promise<{ bytes: Uint8Array; dataUrl: string }> {
   // Ensure SVG has proper attributes and namespaces
   let cleanSvg = svgString.trim();
@@ -100,10 +101,10 @@ export async function rasterizeSvgToPng(
 
       img.onload = () => {
         try {
-          const scale = 2; // 2x Retina scale for ultra-crisp output in Word
+          const safeScale = Math.max(1, Math.min(4, Number(scale) || 2)); // 2x-4x high-DPI scale for crisp output in Word
           const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(widthPx * scale));
-          canvas.height = Math.max(1, Math.round(heightPx * scale));
+          canvas.width = Math.max(1, Math.round(widthPx * safeScale));
+          canvas.height = Math.max(1, Math.round(heightPx * safeScale));
           const ctx = canvas.getContext('2d');
 
           if (ctx) {
@@ -189,8 +190,15 @@ export async function rasterizeIllustration(
   const w = Math.max(100, Math.round(ill.width || 540));
   const h = Math.max(60, Math.round(ill.height || 240));
 
-  // 1. Drawing: Signature Line vector SVG or Freehand Canvas dataUrl
+  // 1. Drawing: Mermaid Diagram SVG, Signature Line vector SVG, or Freehand Canvas dataUrl
   if (ill.type === 'drawing') {
+    if (ill.data?.kind === 'mermaid') {
+      const rawSvg = ill.data?.svg || ill.html?.match(/<svg[\s\S]*?<\/svg>/i)?.[0] || '';
+      if (rawSvg) {
+        const dpiScale = Number(ill.data?.scale) || 3;
+        return await rasterizeSvgToPng(rawSvg, w, h, dpiScale);
+      }
+    }
     if (ill.data?.kind === 'signature_line') {
       const svg = renderSignatureLineSvg(ill.data, w, h);
       return await rasterizeSvgToPng(svg, w, h);

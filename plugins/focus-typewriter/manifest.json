@@ -1,0 +1,47 @@
+{
+  "id": "focus-typewriter",
+  "name": "Focus & Typewriter Mode",
+  "version": "1.0.0",
+  "author": "Signet Word",
+  "description": "Dims surrounding paragraphs, keeps your active typing line vertically centered like a typewriter, and tracks a live session word-count goal.",
+  "category": "Writing & Productivity",
+  "entry": "plugin.js",
+  "defaultSettings": {
+    "dimOpacity": "0.26",
+    "typewriterCentering": true,
+    "defaultWordGoal": "500",
+    "autoEnableOnActivate": true
+  },
+  "settingsSchema": [
+    {
+      "key": "dimOpacity",
+      "label": "Surrounding Paragraph Dimming",
+      "type": "select",
+      "options": [
+        { "value": "0.18", "label": "Deep Focus (18% opacity)" },
+        { "value": "0.26", "label": "Balanced Focus (26% opacity)" },
+        { "value": "0.38", "label": "Soft Dim (38% opacity)" },
+        { "value": "0.50", "label": "Light Contrast (50% opacity)" }
+      ],
+      "description": "Opacity applied to surrounding paragraphs while the active paragraph stays at full contrast."
+    },
+    {
+      "key": "typewriterCentering",
+      "label": "Keep Active Line Vertically Centered",
+      "type": "boolean",
+      "description": "Automatically scroll the page so your active caret line stays centered vertically as you write."
+    },
+    {
+      "key": "defaultWordGoal",
+      "label": "Default Session Word Goal",
+      "type": "text",
+      "description": "Target word count added during a writing session (default: 500)."
+    },
+    {
+      "key": "autoEnableOnActivate",
+      "label": "Enter Focus Mode Automatically on Activation",
+      "type": "boolean",
+      "description": "Turn on paragraph dimming, typewriter centering, and word-goal tracking right when the plugin is enabled."
+    }
+  ]
+}

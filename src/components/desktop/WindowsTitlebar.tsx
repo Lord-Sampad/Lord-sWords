@@ -50,6 +50,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useDocumentStore, formatAutoSaveInterval } from '../../store/documentStore';
 import { useShallow } from 'zustand/react/shallow';
 import { TauriDocxService } from '../../services/tauriDocxService';
+import {
+  DesktopContextMenu,
+  DesktopContextMenuItem,
+  useDesktopContextMenu,
+} from '../shared/DesktopContextMenu';
 
 export const WindowsTitlebar: React.FC = () => {
   const {
@@ -173,6 +178,8 @@ export const WindowsTitlebar: React.FC = () => {
   const [titleInput, setTitleInput] = useState(metadata.title);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [isMaximized, setIsMaximized] = useState(false);
+  const { menuState: titlebarMenu, openMenu: openTitlebarMenu, closeMenu: closeTitlebarMenu } =
+    useDesktopContextMenu();
 
   // Undo / Redo dropdown history popover states
   const [isUndoMenuOpen, setIsUndoMenuOpen] = useState(false);
@@ -311,7 +318,7 @@ export const WindowsTitlebar: React.FC = () => {
     },
     {
       id: 'options',
-      title: 'Word Options & Settings',
+      title: 'Signet Word Options',
       description: 'Configure editor preferences and defaults',
       category: 'File' as const,
       keywords: ['options', 'settings', 'preferences', 'config'],
@@ -930,7 +937,12 @@ export const WindowsTitlebar: React.FC = () => {
     <div
       data-tauri-drag-region
       onDoubleClick={handleToggleMaximize}
-      className="h-8 bg-titlebar-bg text-titlebar-text flex items-center justify-between select-none text-xs border-b border-titlebar-border shrink-0 no-print cursor-default pl-1.5 pr-0 relative z-40 overflow-visible"
+      onContextMenu={(e) => {
+        const t = e.target as HTMLElement | null;
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+        openTitlebarMenu(e);
+      }}
+      className="signet-titlebar h-8 bg-titlebar-bg text-titlebar-text flex items-center justify-between select-none text-xs border-b border-titlebar-border shrink-0 no-print cursor-default pl-1.5 pr-0 relative z-40 overflow-visible"
     >
       {/* Left: Brand Icon, Quick Access Toolbar, and Document Title */}
       <div className="flex items-center gap-1.5 overflow-visible" data-tauri-drag-region>
@@ -1267,7 +1279,7 @@ export const WindowsTitlebar: React.FC = () => {
             }}
             onFocus={() => setIsSearchOpen(true)}
             onKeyDown={handleKeyDownInSearch}
-            placeholder="Search tools, commands, or press Alt+Q..."
+            placeholder="Search commands... (Alt+Q)"
             className={`w-full bg-transparent outline-none text-[11px] font-normal truncate ${
               isSearchOpen ? 'text-slate-800 placeholder:text-slate-400' : 'text-white placeholder:text-white/70'
             }`}
@@ -1440,6 +1452,80 @@ export const WindowsTitlebar: React.FC = () => {
           </button>
         </div>
       </div>
+      <DesktopContextMenu
+        isOpen={titlebarMenu.isOpen}
+        x={titlebarMenu.x}
+        y={titlebarMenu.y}
+        onClose={closeTitlebarMenu}
+        testId="titlebar-context-menu"
+        ariaLabel="Titlebar Context Menu"
+        items={[
+          { type: 'header', label: metadata.title || 'Signet Word' },
+          {
+            type: 'item',
+            id: 'tb-rename',
+            label: 'Rename Document',
+            icon: <Type className="w-3.5 h-3.5" />,
+            onSelect: () => setIsEditingTitle(true),
+          },
+          {
+            type: 'item',
+            id: 'tb-save',
+            label: 'Save Document',
+            shortcut: 'Ctrl+S',
+            icon: <Save className="w-3.5 h-3.5" />,
+            onSelect: () => saveDocumentLocally(),
+          },
+          {
+            type: 'item',
+            id: 'tb-undo',
+            label: 'Undo',
+            shortcut: 'Ctrl+Z',
+            disabled: !canUndo,
+            icon: <Undo2 className="w-3.5 h-3.5" />,
+            onSelect: () => undo(),
+          },
+          {
+            type: 'item',
+            id: 'tb-redo',
+            label: 'Redo',
+            shortcut: 'Ctrl+Y',
+            disabled: !canRedo,
+            icon: <Redo2 className="w-3.5 h-3.5" />,
+            onSelect: () => redo(),
+          },
+          { type: 'divider' },
+          {
+            type: 'item',
+            id: 'tb-dark-canvas',
+            label: 'Dark Canvas Page',
+            checked: useDocumentStore.getState().isDarkCanvas,
+            onSelect: () => toggleDarkCanvas(),
+          },
+          {
+            type: 'item',
+            id: 'tb-ruler',
+            label: 'Show Ruler',
+            checked: useDocumentStore.getState().isRulerVisible,
+            onSelect: () => toggleRuler(),
+          },
+          { type: 'divider' },
+          {
+            type: 'item',
+            id: 'tb-customize-ribbon',
+            label: 'Customize Ribbon...',
+            icon: <Sliders className="w-3.5 h-3.5" />,
+            onSelect: () => openOptionsToTab('ribbon'),
+          },
+          {
+            type: 'item',
+            id: 'tb-maximize',
+            label: isMaximized ? 'Restore Window' : 'Maximize Window',
+            icon: <Maximize2 className="w-3.5 h-3.5" />,
+            onSelect: () => handleToggleMaximize(),
+          },
+        ]}
+      />
     </div>
   );
 };

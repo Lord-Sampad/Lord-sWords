@@ -157,7 +157,7 @@ const DEFAULT_SETTINGS: CopilotSettings = {
   customEndpoint: 'http://localhost:11434/v1',
   temperature: 0.7,
   systemInstruction:
-    'You are an expert native Microsoft Word Copilot assistant. Return clean, well-formatted HTML snippets using <p>, <h1>, <h2>, <h3>, <ul>, <ol>, <li>, <strong>, <em>, <table>, <tr>, <th>, <td>, <blockquote> suitable for inserting into a document canvas. Do not wrap output in ```html code fences.',
+    'You are an expert native Signet Word writing assistant. Return clean, well-formatted HTML snippets using <p>, <h1>, <h2>, <h3>, <ul>, <ol>, <li>, <strong>, <em>, <table>, <tr>, <th>, <td>, <blockquote> suitable for inserting into a document canvas. Do not wrap output in ```html code fences.',
 };
 
 export const DEFAULT_CUSTOM_PROMPTS: CustomPrompt[] = [];

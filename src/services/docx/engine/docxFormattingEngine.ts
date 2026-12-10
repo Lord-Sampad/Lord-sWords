@@ -8,6 +8,7 @@ import { ptToPx } from '../docxUnits';
 import { createDefaultRun } from '../docxFactory';
 import { WORDART_CONFIGS } from '../../../components/canvas/canvasUtils';
 import { DocxEditingEngine } from './docxEditingEngine';
+import { usePluginStore } from '../../../store/pluginStore';
 
 export class DocxFormattingEngine extends DocxEditingEngine {
   public applyStyleToParagraph(p: Paragraph, styleName: string): void {
@@ -352,8 +353,15 @@ export class DocxFormattingEngine extends DocxEditingEngine {
       const isStartBlock = bIdx === start.block_idx;
       const isEndBlock = bIdx === end.block_idx;
 
-      const rStart = isStartBlock ? start.run_idx : 0;
-      const rEnd = isEndBlock ? end.run_idx : p.runs.length - 1;
+      const snappedStart = isStartBlock
+        ? this.snapOffsetForCurlyTags(p.runs, start.run_idx, start.char_offset, 'start')
+        : { runIdx: 0, charOffset: 0 };
+      const snappedEnd = isEndBlock
+        ? this.snapOffsetForCurlyTags(p.runs, end.run_idx, end.char_offset, 'end')
+        : { runIdx: p.runs.length - 1, charOffset: (p.runs[p.runs.length - 1]?.text || '').length };
+
+      const rStart = snappedStart.runIdx;
+      const rEnd = snappedEnd.runIdx;
 
       const newRuns: Run[] = [];
 
@@ -365,11 +373,11 @@ export class DocxFormattingEngine extends DocxEditingEngine {
           continue;
         }
 
-        const isRunStart = isStartBlock && rIdx === start.run_idx;
-        const isRunEnd = isEndBlock && rIdx === end.run_idx;
+        const isRunStart = isStartBlock && rIdx === snappedStart.runIdx;
+        const isRunEnd = isEndBlock && rIdx === snappedEnd.runIdx;
 
-        const charFrom = isRunStart ? start.char_offset : 0;
-        const charTo = isRunEnd ? end.char_offset : run.text.length;
+        const charFrom = isRunStart ? snappedStart.charOffset : 0;
+        const charTo = isRunEnd ? snappedEnd.charOffset : run.text.length;
 
         if (charFrom <= 0 && charTo >= run.text.length) {
           applyToRun(run);
@@ -414,6 +422,121 @@ export class DocxFormattingEngine extends DocxEditingEngine {
       this.selection = { start: newStartPos, end: newEndPos };
       this.caret = { ...newEndPos };
     }
+  }
+
+  private snapOffsetForCurlyTags(
+    runs: Run[],
+    runIdx: number,
+    charOffset: number,
+    edge: 'start' | 'end'
+  ): { runIdx: number; charOffset: number } {
+    if (!usePluginStore.getState().isPluginActive('curly-templates') || runs.length === 0) {
+      return { runIdx, charOffset };
+    }
+    const safeRun = Math.max(0, Math.min(runIdx, runs.length - 1));
+    const safeChar = Math.max(0, Math.min(charOffset, (runs[safeRun]?.text || '').length));
+    let globalPos = 0;
+    for (let i = 0; i < safeRun; i++) {
+      globalPos += (runs[i].text || '').length;
+    }
+    globalPos += safeChar;
+
+    const fullText = runs.map((r) => r.text || '').join('');
+    const tagRe = /\{\{[a-zA-Z_][a-zA-Z0-9_.-]*\}\}/g;
+    let m: RegExpExecArray | null;
+    while ((m = tagRe.exec(fullText)) !== null) {
+      const mStart = m.index;
+      const mEnd = mStart + m[0].length;
+      if (mStart < globalPos && globalPos < mEnd) {
+        const targetGlobal = edge === 'start' ? mStart : mEnd;
+        let acc = 0;
+        for (let i = 0; i < runs.length; i++) {
+          const len = (runs[i].text || '').length;
+          if (targetGlobal <= acc + len || i === runs.length - 1) {
+            return { runIdx: i, charOffset: Math.max(0, Math.min(len, targetGlobal - acc)) };
+          }
+          acc += len;
+        }
+      }
+    }
+    return { runIdx: safeRun, charOffset: safeChar };
+  }
+
+  private tryFormatCurlyTagAtCaret(p: Paragraph, applyToRun: (r: Run) => void): boolean {
+    if (!usePluginStore.getState().isPluginActive('curly-templates') || !p.runs.length) {
+      return false;
+    }
+    const safeRunIdx = Math.max(0, Math.min(this.caret.run_idx, p.runs.length - 1));
+    const safeOffset = Math.max(0, Math.min(this.caret.char_offset, (p.runs[safeRunIdx]?.text || '').length));
+    let globalCaret = 0;
+    for (let i = 0; i < safeRunIdx; i++) {
+      globalCaret += (p.runs[i].text || '').length;
+    }
+    globalCaret += safeOffset;
+    if (globalCaret === 0) return false;
+
+    const fullText = p.runs.map((r) => r.text || '').join('');
+    const tagRe = /\{\{[a-zA-Z_][a-zA-Z0-9_.-]*\}\}/g;
+    let m: RegExpExecArray | null;
+    let tagStart = -1;
+    let tagEnd = -1;
+    while ((m = tagRe.exec(fullText)) !== null) {
+      const mStart = m.index;
+      const mEnd = mStart + m[0].length;
+      if (mStart < globalCaret && globalCaret <= mEnd) {
+        tagStart = mStart;
+        tagEnd = mEnd;
+        break;
+      }
+    }
+    if (tagStart < 0 || tagEnd <= tagStart) return false;
+
+    const rebuilt: Run[] = [];
+    let tagRunTemplate: Run | null = null;
+    let pos = 0;
+    let tagInserted = false;
+    let tagRunNewIdx = 0;
+
+    for (let i = 0; i < p.runs.length; i++) {
+      const r = p.runs[i];
+      const txt = r.text || '';
+      const rStart = pos;
+      const rEnd = pos + txt.length;
+      pos = rEnd;
+
+      if (rEnd <= tagStart || rStart >= tagEnd) {
+        if (txt.length > 0 || p.runs.length === 1) rebuilt.push(r);
+        continue;
+      }
+
+      if (!tagRunTemplate) tagRunTemplate = r;
+      const beforePart = txt.slice(0, Math.max(0, tagStart - rStart));
+      const afterPart = txt.slice(Math.min(txt.length, tagEnd - rStart));
+
+      if (beforePart) {
+        rebuilt.push({ ...r, id: `run-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: beforePart });
+      }
+      if (!tagInserted) {
+        const tagRun: Run = {
+          ...(tagRunTemplate || r),
+          id: `run-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          text: fullText.slice(tagStart, tagEnd),
+        };
+        applyToRun(tagRun);
+        tagRunNewIdx = rebuilt.length;
+        rebuilt.push(tagRun);
+        tagInserted = true;
+      }
+      if (afterPart) {
+        rebuilt.push({ ...r, id: `run-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: afterPart });
+      }
+    }
+
+    if (!tagInserted) return false;
+    p.runs = rebuilt.length > 0 ? rebuilt : [createDefaultRun('')];
+    this.caret.run_idx = tagRunNewIdx;
+    this.caret.char_offset = p.runs[tagRunNewIdx]?.text.length || 0;
+    return true;
   }
 
   public applyFormat(
@@ -659,6 +782,9 @@ export class DocxFormattingEngine extends DocxEditingEngine {
           if (run) applyToRun(run);
           break;
         default:
+          if (this.tryFormatCurlyTagAtCaret(p, applyToRun)) {
+            break;
+          }
           if (run) {
             if (run.text.length === 0) {
               applyToRun(run);

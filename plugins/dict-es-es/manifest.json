@@ -1,0 +1,13 @@
+{
+  "id": "dict-es-es",
+  "name": "Spanish (Spain) Dictionary",
+  "version": "1.0.0",
+  "author": "wooorm / RLA-ES",
+  "description": "Open-source RLA-ES Hunspell dictionary for Spanish (Spain / Español).",
+  "category": "Proofing & Dictionaries",
+  "entry": "plugin.js",
+  "defaultSettings": {
+    "languageCode": "es-ES"
+  },
+  "settingsSchema": []
+}

@@ -1,7 +1,13 @@
 ﻿import React, { useState, useEffect } from 'react';
-import { X, CheckCircle2, Printer, Mail, FileText, Send, Loader2, Check } from 'lucide-react';
+import { X, CheckCircle2, Printer, Mail, FileText, Send, Loader2, Check, FolderArchive } from 'lucide-react';
 import { useDocumentStore } from '../../store/documentStore';
 import { mergeHtmlForRecipient, mergeMultiLabelHtml } from '../../lib/mailMergeEngine';
+import {
+  exportBatchMergeArchive,
+  type BatchFolderMode,
+  type BatchMergeItem,
+  type BatchOutputMode,
+} from '../../lib/batchMergeExport';
 
 export const FinishMergeDialog: React.FC = () => {
   const {
@@ -9,7 +15,8 @@ export const FinishMergeDialog: React.FC = () => {
     finishMergeAction,
     setFinishMergeDialogOpen,
     content,
-    setContent,
+    documentTabs,
+    activeTabId,
     recipients,
     currentRecipientIndex,
     openNewDocumentTab,
@@ -17,6 +24,7 @@ export const FinishMergeDialog: React.FC = () => {
     isDialogFromWizard,
     closeWizardChildDialogAndReopenWizard,
   } = useDocumentStore();
+  const documentTitle = documentTabs.find((t) => t.id === activeTabId)?.title || 'MailMerge';
 
   const handleClose = () => {
     if (isDialogFromWizard) {
@@ -26,7 +34,7 @@ export const FinishMergeDialog: React.FC = () => {
     }
   };
 
-  const [activeTab, setActiveTab] = useState<'edit' | 'print' | 'email'>('edit');
+  const [activeTab, setActiveTab] = useState<'edit' | 'print' | 'email' | 'batch'>('edit');
   const [recordScope, setRecordScope] = useState<'all' | 'current' | 'custom'>('all');
   const [fromRecord, setFromRecord] = useState(1);
   const [toRecord, setToRecord] = useState(recipients.length || 1);
@@ -36,9 +44,15 @@ export const FinishMergeDialog: React.FC = () => {
   const [emailSubject, setEmailSubject] = useState('');
   const [emailFormat, setEmailFormat] = useState<'HTML' | 'Plain text'>('HTML');
 
+  // Batch export fields
+  const [batchOutputMode, setBatchOutputMode] = useState<BatchOutputMode>('docx_pdf_pairs');
+  const [batchFolderMode, setBatchFolderMode] = useState<BatchFolderMode>('per_record_folders');
+  const [batchFilenamePattern, setBatchFilenamePattern] = useState('{{firstName}}_{{lastName}}_{{company}}');
+
   // Execution states
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [progressLabel, setProgressLabel] = useState('Processing Mail Merge...');
   const [completedMessage, setCompletedMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -228,12 +242,90 @@ export const FinishMergeDialog: React.FC = () => {
     );
   };
 
+  const resolveRecipientBaseName = (rec: any, index: number): string => {
+    const pattern = batchFilenamePattern.trim() || '{{firstName}}_{{lastName}}';
+    const replaced = pattern
+      .replace(/\{\{([^}]+)\}\}/g, (_, key: string) => {
+        const lower = key.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+        const matchKey = Object.keys(rec).find(
+          (k) => k.toLowerCase().replace(/[^a-z0-9]/g, '') === lower
+        );
+        return matchKey && rec[matchKey] !== undefined ? String(rec[matchKey]) : '';
+      })
+      .replace(/[\\/:*?"<>|]+/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .trim();
+    return replaced || `Recipient_${index + 1}`;
+  };
+
+  // Execute Batch (.docx + .pdf pairs / organized folders / email-ready .eml bundle)
+  const handleExecuteBatch = async (forcedOutputMode?: BatchOutputMode) => {
+    const targets = getTargetRecipients();
+    if (targets.length === 0) return;
+
+    const outputMode = forcedOutputMode || batchOutputMode;
+    const folderMode: BatchFolderMode =
+      outputMode === 'email_ready' ? 'per_record_folders' : batchFolderMode;
+
+    setIsProcessing(true);
+    setProgress(5);
+    setProgressLabel('Preparing batch export...');
+    setCompletedMessage(null);
+
+    try {
+      const items: BatchMergeItem[] = targets.map((rec, i) => {
+        const baseName = resolveRecipientBaseName(rec, i);
+        const mergedHtml = mergeHtmlForRecipient(content, rec, i, targets.length);
+        const recipientEmail =
+          String(rec[emailField] || rec.email || '').trim() || undefined;
+        const recipientName =
+          `${rec.firstName || ''} ${rec.lastName || ''}`.trim() ||
+          String(rec.company || '').trim() ||
+          undefined;
+        const resolvedSubject =
+          emailSubject.trim() ||
+          `${documentTitle || 'Mail Merge'} - ${recipientName || baseName}`;
+
+        return {
+          baseName,
+          htmlContent: mergedHtml,
+          recipientEmail,
+          emailSubject: resolvedSubject,
+          recipientName,
+        };
+      });
+
+      const res = await exportBatchMergeArchive(items, {
+        outputMode,
+        folderMode,
+        archivePrefix: documentTitle || 'MailMerge',
+        onProgress: (current, total, statusText) => {
+          setProgress(Math.max(5, Math.round((current / Math.max(1, total)) * 100)));
+          setProgressLabel(statusText);
+        },
+      });
+
+      setProgress(100);
+      setCompletedMessage(
+        `Exported ${res.count} record${res.count > 1 ? 's' : ''} (${res.fileCount} files) into ${res.zipName}.`
+      );
+    } catch (err) {
+      setCompletedMessage(
+        `Batch export failed: ${err instanceof Error ? err.message : String(err)}`
+      );
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   // Execute Email Dispatch
   const handleExecuteEmail = async () => {
     const targets = getTargetRecipients();
     if (targets.length === 0) return;
 
     setIsProcessing(true);
+    setProgressLabel('Generating email dispatch...');
     for (let i = 0; i < targets.length; i++) {
       setProgress(Math.round(((i + 1) / targets.length) * 100));
       await new Promise((r) => setTimeout(r, 90));
@@ -241,7 +333,7 @@ export const FinishMergeDialog: React.FC = () => {
 
     setIsProcessing(false);
     setCompletedMessage(
-      `Email Dispatch Successful: Delivered ${targets.length} personalized message${targets.length > 1 ? 's' : ''} with subject "${emailSubject}".`
+      `Email Dispatch Successful: Prepared ${targets.length} personalized message${targets.length > 1 ? 's' : ''} with subject "${emailSubject}".`
     );
   };
 
@@ -305,12 +397,27 @@ export const FinishMergeDialog: React.FC = () => {
             }}
             className={`flex-1 py-2 px-3 flex items-center justify-center gap-1.5 border-b-2 transition ${
               activeTab === 'email'
-                ? 'border-[#185ABD] text-[#185ABD] bg-white font-semibold'
+                ? 'border-[#185ABD] text-[#185ABD] bg-white dark:bg-[#1E1E1E] font-semibold'
                 : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <Mail className="w-3.5 h-3.5" />
             <span>Send Email</span>
+          </button>
+          <button
+            data-testid="finish-merge-tab-batch"
+            onClick={() => {
+              setActiveTab('batch');
+              setCompletedMessage(null);
+            }}
+            className={`flex-1 py-2 px-3 flex items-center justify-center gap-1.5 border-b-2 transition ${
+              activeTab === 'batch'
+                ? 'border-[#185ABD] text-[#185ABD] bg-white dark:bg-[#1E1E1E] font-semibold'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <FolderArchive className="w-3.5 h-3.5" />
+            <span>Batch Export</span>
           </button>
         </div>
 
@@ -368,6 +475,85 @@ export const FinishMergeDialog: React.FC = () => {
                   </label>
                 </div>
               </div>
+
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-500">
+                  Need offline drafts? Save a zip of ready-to-send .eml drafts with .docx &amp; .pdf attachments.
+                </span>
+                <button
+                  type="button"
+                  data-testid="finish-merge-email-bundle-btn"
+                  onClick={() => handleExecuteBatch('email_ready')}
+                  disabled={isProcessing || getTargetRecipients().length === 0}
+                  className="shrink-0 px-2.5 py-1 rounded border border-[#185ABD] text-[#185ABD] hover:bg-blue-50 text-[11px] font-medium transition cursor-pointer disabled:opacity-40"
+                >
+                  Save .eml Bundle
+                </button>
+              </div>
+            </fieldset>
+          )}
+
+          {/* Batch Export Settings (if tab is batch) */}
+          {activeTab === 'batch' && (
+            <fieldset className="border border-slate-200 rounded p-3 bg-white space-y-2.5">
+              <legend className="px-1 text-[11px] font-semibold text-slate-600">Batch output &amp; folder structure</legend>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Output bundle:</label>
+                  <select
+                    data-testid="finish-merge-batch-output-select"
+                    value={batchOutputMode}
+                    onChange={(e) => setBatchOutputMode(e.target.value as BatchOutputMode)}
+                    className="w-full border border-slate-300 rounded px-2 py-1 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#185ABD]"
+                  >
+                    <option value="docx_pdf_pairs">.docx + .pdf Pairs</option>
+                    <option value="docx">Word Documents (.docx)</option>
+                    <option value="pdf">PDF Documents (.pdf)</option>
+                    <option value="email_ready">Email-Ready (.eml + .docx + .pdf)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Folder organization:</label>
+                  <select
+                    data-testid="finish-merge-batch-folder-select"
+                    value={batchOutputMode === 'email_ready' ? 'per_record_folders' : batchFolderMode}
+                    disabled={batchOutputMode === 'email_ready'}
+                    onChange={(e) => setBatchFolderMode(e.target.value as BatchFolderMode)}
+                    className="w-full border border-slate-300 rounded px-2 py-1 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#185ABD] disabled:opacity-60"
+                  >
+                    <option value="per_record_folders">Per-Record Folders (Name/)</option>
+                    <option value="by_format_folders">By Format Folders (docx/, pdf/)</option>
+                    <option value="flat">Flat Archive Root</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                  Record name pattern (e.g. {'{{firstName}}_{{lastName}}_{{company}}'}):
+                </label>
+                <input
+                  data-testid="finish-merge-batch-pattern-input"
+                  type="text"
+                  value={batchFilenamePattern}
+                  onChange={(e) => setBatchFilenamePattern(e.target.value)}
+                  className="w-full border border-slate-300 rounded px-2.5 py-1 bg-white text-xs font-mono text-slate-800 focus:outline-none focus:border-[#185ABD]"
+                />
+              </div>
+
+              {batchOutputMode === 'email_ready' && (
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Email subject (optional):</label>
+                  <input
+                    data-testid="finish-merge-batch-subject-input"
+                    type="text"
+                    value={emailSubject}
+                    onChange={(e) => setEmailSubject(e.target.value)}
+                    placeholder="Default: Document Title - Recipient"
+                    className="w-full border border-slate-300 rounded px-2.5 py-1 bg-white text-xs text-slate-800 focus:outline-none focus:border-[#185ABD]"
+                  />
+                </div>
+              )}
             </fieldset>
           )}
 
@@ -468,7 +654,7 @@ export const FinishMergeDialog: React.FC = () => {
               <div className="flex items-center justify-between text-xs text-[#185ABD] font-semibold">
                 <div className="flex items-center gap-2">
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Processing Mail Merge...</span>
+                  <span>{progressLabel}</span>
                 </div>
                 <span>{progress}%</span>
               </div>
@@ -501,21 +687,25 @@ export const FinishMergeDialog: React.FC = () => {
           </span>
           <div className="flex items-center gap-2">
             <button
+              data-testid="finish-merge-execute-btn"
               onClick={() => {
                 if (activeTab === 'edit') handleExecuteEdit();
                 else if (activeTab === 'print') handleExecutePrint();
                 else if (activeTab === 'email') handleExecuteEmail();
+                else if (activeTab === 'batch') handleExecuteBatch();
               }}
               disabled={isProcessing || getTargetRecipients().length === 0 || (activeTab === 'email' && !emailSubject.trim())}
               className="px-4 py-1.5 bg-[#185ABD] dark:bg-[#2B2B2B] text-white dark:border-b dark:border-[#383838] text-white hover:bg-[#114A9B] disabled:opacity-40 disabled:cursor-not-allowed rounded text-xs font-medium transition cursor-pointer shadow-2xs flex items-center gap-1.5"
             >
-              {activeTab === 'email' ? <Send className="w-3.5 h-3.5" /> : null}
+              {activeTab === 'email' ? <Send className="w-3.5 h-3.5" /> : activeTab === 'batch' ? <FolderArchive className="w-3.5 h-3.5" /> : null}
               <span>
                 {activeTab === 'edit'
                   ? 'Merge to New Document'
                   : activeTab === 'print'
                   ? 'Print All'
-                  : 'Send Emails'}
+                  : activeTab === 'email'
+                  ? 'Send Emails'
+                  : 'Export Batch (.zip)'}
               </span>
             </button>
             <button

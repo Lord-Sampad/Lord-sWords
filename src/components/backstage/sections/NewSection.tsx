@@ -15,6 +15,8 @@ import {
 import { DOCUMENT_TEMPLATES } from '../../../lib/templates';
 import { DESIGNED_PAGES } from '../../../lib/designedPages';
 import { useDocumentStore } from '../../../store/documentStore';
+import { usePluginStore } from '../../../store/pluginStore';
+import { useCurlyTemplatesStore, SavedCurlyTemplate } from '../../../store/curlyTemplatesStore';
 
 export interface TemplateCardItem {
   id: string;
@@ -23,6 +25,7 @@ export interface TemplateCardItem {
   description: string;
   badge: string;
   isCoverPage?: boolean;
+  savedCurlyTemplate?: SavedCurlyTemplate;
 }
 
 export const renderPaperPreview = (id: string, isBlank: boolean) => {
@@ -374,11 +377,15 @@ export const renderPaperPreview = (id: string, isBlank: boolean) => {
 };
 
 export const NewSection: React.FC = () => {
-  const { loadTemplate } = useDocumentStore();
+  const { loadTemplate, loadDocument } = useDocumentStore();
+  const isCurlyActive = usePluginStore((s) =>
+    Boolean(s.installedPlugins['curly-templates']?.enabled && s.loadedRuntimes['curly-templates'])
+  );
+  const savedCurlyTemplates = useCurlyTemplatesStore((s) => s.savedTemplates);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Combine full document templates and standalone designed pages
+  // Combine full document templates, saved Curly Templates (if plugin active), and designed pages
   const allItems: TemplateCardItem[] = useMemo(() => {
     const list: TemplateCardItem[] = DOCUMENT_TEMPLATES.map((t) => ({
       id: t.id,
@@ -388,6 +395,19 @@ export const NewSection: React.FC = () => {
       badge: t.badge,
       isCoverPage: false,
     }));
+
+    if (isCurlyActive) {
+      savedCurlyTemplates.forEach((ct) => {
+        list.push({
+          id: ct.id,
+          name: ct.name,
+          category: 'Saved Curly Templates',
+          description: ct.description,
+          badge: `${ct.tags.length} tags`,
+          savedCurlyTemplate: ct,
+        });
+      });
+    }
 
     DESIGNED_PAGES.forEach((dp) => {
       list.push({
@@ -401,7 +421,7 @@ export const NewSection: React.FC = () => {
     });
 
     return list;
-  }, []);
+  }, [isCurlyActive, savedCurlyTemplates]);
 
   const categories = useMemo(() => {
     const cats = new Set<string>(['All']);
@@ -428,17 +448,11 @@ export const NewSection: React.FC = () => {
       {/* Header & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-border">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-surface-text tracking-tight">
-              New Document
-            </h1>
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-primary bg-brand-primary/10 border border-brand-primary/20 px-2 py-0.5 rounded-full">
-              <Sparkles className="w-3 h-3 text-amber-500" />
-              Word 365 Standards
-            </span>
-          </div>
+          <h1 className="text-2xl font-bold text-surface-text tracking-tight">
+            New Document
+          </h1>
           <p className="text-xs text-surface-text-muted mt-1">
-            Start from a blank document, a clean functional template, or a custom designed cover page.
+            Start from a blank page, template, or cover design.
           </p>
         </div>
 
@@ -481,10 +495,27 @@ export const NewSection: React.FC = () => {
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
           {filteredItems.map((tmpl) => {
             const isBlank = tmpl.id === 'blank';
+            const openSelectedItem = () => {
+              if (tmpl.savedCurlyTemplate) {
+                const ct = tmpl.savedCurlyTemplate;
+                loadDocument(ct.name, ct.htmlContent);
+                const newDocId = useDocumentStore.getState().activeTabId;
+                const curlyStore = useCurlyTemplatesStore.getState();
+                curlyStore.activateDocument(newDocId, ct.htmlContent);
+                ct.tags.forEach((t) => curlyStore.upsertTagDef(t));
+                if (ct.filenamePattern) {
+                  curlyStore.setFilenamePattern(ct.filenamePattern);
+                }
+                curlyStore.syncTagsFromContent(ct.htmlContent);
+                curlyStore.setTaskPaneOpen(true);
+              } else {
+                loadTemplate(tmpl.id);
+              }
+            };
             return (
               <div
                 key={tmpl.id}
-                onClick={() => loadTemplate(tmpl.id)}
+                onClick={openSelectedItem}
                 className={`group relative bg-backstage-card-bg border rounded-lg p-3.5 cursor-pointer transition-all flex flex-col justify-between h-56 text-left shadow-2xs hover:shadow-md ${
                   isBlank
                     ? 'border-brand-primary hover:border-brand-primary-hover ring-1 ring-brand-primary/20'
@@ -495,7 +526,7 @@ export const NewSection: React.FC = () => {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    loadTemplate(tmpl.id);
+                    openSelectedItem();
                   }
                 }}
               >

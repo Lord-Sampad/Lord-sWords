@@ -86,7 +86,7 @@ End Sub`,
     {
       id: 'macro-3',
       name: 'FormatHeadingsModern',
-      description: 'Standardizes all Heading 1, 2, and 3 titles with modern Microsoft Aptos/Calibri typography, bold weight, and theme color.',
+      description: 'Standardizes all Heading 1, 2, and 3 titles with Calibri typography, bold weight, and theme color.',
       isBuiltIn: true,
       code: `Sub FormatHeadingsModern()
   Dim p As Paragraph
@@ -240,7 +240,7 @@ End Sub`,
   const handleDeleteMacro = () => {
     if (!currentMacro) return;
     if (currentMacro.isBuiltIn) {
-      setStatusMessage('Cannot delete built-in Microsoft Word system macros.');
+      setStatusMessage('Cannot delete built-in Signet Word system macros.');
       return;
     }
     setMacros((prev) => prev.filter((m) => m.id !== currentMacro.id));
