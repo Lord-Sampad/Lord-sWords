@@ -450,6 +450,107 @@ fn plugin_delete_dir(app: tauri::AppHandle, plugin_id: String) -> Result<bool, S
     Ok(true)
 }
 
+fn resolve_suite_settings_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let base = app
+        .path()
+        .config_dir()
+        .map_err(|e| format!("Failed to resolve OS shared config_dir: {}", e))?;
+    Ok(base.join("SignetSuite").join("suite-settings.json"))
+}
+
+fn merge_json_values(target: &mut serde_json::Value, patch: serde_json::Value) {
+    match (target, patch) {
+        (serde_json::Value::Object(t_map), serde_json::Value::Object(p_map)) => {
+            for (k, v) in p_map {
+                match t_map.get_mut(&k) {
+                    Some(existing) if existing.is_object() && v.is_object() => {
+                        merge_json_values(existing, v);
+                    }
+                    _ => {
+                        t_map.insert(k, v);
+                    }
+                }
+            }
+        }
+        (t, p) => {
+            *t = p;
+        }
+    }
+}
+
+#[tauri::command]
+fn suite_settings_get_path(app: tauri::AppHandle) -> Result<String, String> {
+    let path = resolve_suite_settings_path(&app)?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn suite_settings_read(app: tauri::AppHandle) -> Result<Option<serde_json::Value>, String> {
+    let path = resolve_suite_settings_path(&app)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    let raw = fs::read_to_string(&path)
+        .map_err(|e| format!("Failed to read suite settings '{}': {}", path.display(), e))?;
+    if raw.trim().is_empty() {
+        return Ok(None);
+    }
+    let parsed: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("Invalid suite settings JSON '{}': {}", path.display(), e))?;
+    Ok(Some(parsed))
+}
+
+#[tauri::command]
+fn suite_settings_patch(
+    app: tauri::AppHandle,
+    patch: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let path = resolve_suite_settings_path(&app)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Failed to create SignetSuite dir: {}", e))?;
+    }
+
+    let mut current = if path.exists() {
+        match fs::read_to_string(&path) {
+            Ok(raw) if !raw.trim().is_empty() => {
+                serde_json::from_str::<serde_json::Value>(&raw).unwrap_or_else(|_| serde_json::json!({}))
+            }
+            _ => serde_json::json!({}),
+        }
+    } else {
+        serde_json::json!({})
+    };
+
+    if !current.is_object() {
+        current = serde_json::json!({});
+    }
+    merge_json_values(&mut current, patch);
+
+    if let Some(obj) = current.as_object_mut() {
+        obj.entry("schemaVersion").or_insert_with(|| serde_json::json!(1));
+        if let Ok(dur) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+            obj.insert(
+                "updatedAtEpochMs".to_string(),
+                serde_json::json!(dur.as_millis() as u64),
+            );
+        }
+    }
+
+    let serialized = serde_json::to_string_pretty(&current)
+        .map_err(|e| format!("Failed to serialize suite settings: {}", e))?;
+    let tmp_path = path.with_extension("json.tmp");
+    fs::write(&tmp_path, serialized.as_bytes())
+        .map_err(|e| format!("Failed to write temp suite settings: {}", e))?;
+    if let Err(rename_err) = fs::rename(&tmp_path, &path) {
+        // Windows fallback if destination is briefly locked or cannot replace atomically
+        fs::write(&path, serialized.as_bytes())
+            .map_err(|e| format!("Failed to save suite settings ({}): {}", rename_err, e))?;
+        let _ = fs::remove_file(&tmp_path);
+    }
+
+    Ok(current)
+}
+
 #[cfg(target_os = "windows")]
 mod file_dialog {
     use std::ffi::OsStr;
@@ -616,6 +717,9 @@ pub fn run() {
             plugin_write_files,
             plugin_read_files,
             plugin_delete_dir,
+            suite_settings_get_path,
+            suite_settings_read,
+            suite_settings_patch,
             show_save_file_dialog,
             read_local_file,
             save_local_file,

@@ -16,8 +16,12 @@ import {
   SlidersHorizontal,
   PenTool,
   FileSignature,
+  Workflow,
 } from 'lucide-react';
 import { useDocumentStore } from '../../../store/documentStore';
+import { usePluginStore } from '../../../store/pluginStore';
+import { useMermaidDiagramsStore } from '../../../store/mermaidDiagramsStore';
+import { MinimalistThemeIcon } from '../../icons/MinimalistThemeIcon';
 import { TauriDocxService } from '../../../services/tauriDocxService';
 import { importDocumentFile } from '../../../lib/importEngine';
 import {
@@ -121,6 +125,7 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
     setPageNumberPosition,
     setPageNumberModalOpen,
   } = useDocumentStore();
+  const isMermaidPluginActive = usePluginStore((s) => s.isPluginActive('mermaid-diagrams'));
 
   const handleInsertCoverPage = (coverHtml: string) => {
     const newContent = insertCoverPageAtBeginning(content, coverHtml);
@@ -1632,6 +1637,35 @@ export const InsertTab: React.FC<InsertTabProps> = React.memo(({
                   Symbols
                 </span>
               </div>
+
+              {/* GROUP LAST (Plugin): MERMAID DIAGRAMS */}
+              {isMermaidPluginActive && (
+                <div
+                  data-testid="insert-mermaid-group"
+                  className="flex flex-col items-center justify-between h-full border-l border-[#E1DFDD] pl-1.5 ml-0.5 pr-1 shrink-0"
+                >
+                  <div className="flex items-center h-[58px]">
+                    <button
+                      type="button"
+                      data-testid="insert-mermaid-btn"
+                      onClick={() => useMermaidDiagramsStore.getState().openNewDiagram()}
+                      className="flex flex-col items-center justify-center min-w-[48px] h-[58px] p-1 rounded hover:bg-slate-100 hover:border-slate-300 border border-transparent transition cursor-pointer group text-slate-700"
+                      title="Open Mermaid Diagrams Studio Dialog"
+                    >
+                      <MinimalistThemeIcon
+                        iconId="insert_mermaid"
+                        fallback={<Workflow className="w-6 h-6 text-cyan-600 dark:text-cyan-400" />}
+                      />
+                      <span className="text-[10px] leading-tight text-center mt-0.5 font-sans group-hover:text-[#185ABD]">
+                        Mermaid
+                      </span>
+                    </button>
+                  </div>
+                  <span className="text-[10px] text-slate-400 font-normal mt-auto text-center pb-0.5">
+                    Diagrams
+                  </span>
+                </div>
+              )}
             </div>
   );
 });

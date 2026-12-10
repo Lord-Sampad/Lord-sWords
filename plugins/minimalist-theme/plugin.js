@@ -1982,6 +1982,17 @@ export function getMinimalistIconSpec(iconId, opts = {}) {
               { tag: 'circle', cx: 18, cy: 17.5, r: 2, fill: amber, stroke: 'none' },
             ],
           };
+        case 'insert_mermaid':
+          return {
+            viewBox: '0 0 24 24',
+            size: 22,
+            shapes: [
+              { tag: 'rect', x: 3.5, y: 4, width: 7, height: 5.5, rx: 1.8, fill: tint(teal), stroke: teal, strokeWidth: 1.5 },
+              { tag: 'rect', x: 13.5, y: 4, width: 7, height: 5.5, rx: 1.8, fill: tint(blue), stroke: blue, strokeWidth: 1.5 },
+              { tag: 'rect', x: 8.5, y: 14.5, width: 7, height: 5.5, rx: 1.8, fill: tint(emerald), stroke: emerald, strokeWidth: 1.5 },
+              { tag: 'path', d: 'M7 9.5v2.2h10V9.5M12 11.7v2.8', fill: 'none', stroke: ink, strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' },
+            ],
+          };
         case 'docx_file':
           return {
             viewBox: '0 0 24 24',

@@ -11,13 +11,11 @@ import {
   Sparkles,
   Compass,
   Braces,
-  Workflow,
   Crosshair,
 } from 'lucide-react';
 import { useDocumentStore, DocumentTab, withDocumentImportLoading } from '../../store/documentStore';
 import { usePluginStore } from '../../store/pluginStore';
 import { useCurlyTemplatesStore } from '../../store/curlyTemplatesStore';
-import { useMermaidDiagramsStore } from '../../store/mermaidDiagramsStore';
 import { useFocusModeStore } from '../../store/focusModeStore';
 import { useHoverTooltip } from '../shared/SidebarTooltip';
 import {
@@ -52,9 +50,6 @@ export const DocumentTabsSidebar: React.FC = () => {
   const curlyTagCount = useCurlyTemplatesStore(
     (state) => new Set([...state.detectedTags, ...state.tagDefs.map((d) => d.name)]).size
   );
-  const isMermaidPluginActive = usePluginStore((state) => state.isPluginActive('mermaid-diagrams'));
-  const isMermaidPaneOpen = useMermaidDiagramsStore((s) => s.isPaneOpen);
-  const setMermaidPaneOpen = useMermaidDiagramsStore((s) => s.setPaneOpen);
   const isFocusPluginActive = usePluginStore((state) => state.isPluginActive('focus-typewriter'));
   const isFocusActive = useFocusModeStore((s) => s.isFocusActive);
   const toggleFocusActive = useFocusModeStore((s) => s.toggleFocusActive);
@@ -268,25 +263,6 @@ export const DocumentTabsSidebar: React.FC = () => {
             </button>
           )}
 
-          {isMermaidPluginActive && (
-            <button
-              type="button"
-              data-testid="sidebar-mermaid-btn"
-              onClick={() => setMermaidPaneOpen(!isMermaidPaneOpen)}
-              className={`relative p-1.5 rounded-md transition-dock-item cursor-pointer mb-1.5 ${
-                isMermaidPaneOpen
-                  ? 'bg-cyan-600 text-white shadow-xs'
-                  : 'hover:bg-cyan-500/10 text-cyan-600 dark:text-cyan-400'
-              }`}
-              {...getTooltipProps(
-                isMermaidPaneOpen ? 'Close Mermaid Diagrams Pane' : 'Open Mermaid Diagrams Pane',
-                { placement: 'left' }
-              )}
-            >
-              <Workflow className="w-4 h-4" />
-            </button>
-          )}
-
           {isFocusPluginActive && (
             <button
               type="button"
@@ -403,21 +379,6 @@ export const DocumentTabsSidebar: React.FC = () => {
                   {...getTooltipProps(isCurlyTaskPaneOpen ? 'Close Curly Fill Pane' : 'Open Curly Fill Pane', { placement: 'bottom' })}
                 >
                   <Braces className="w-3.5 h-3.5" />
-                </button>
-              )}
-              {isMermaidPluginActive && (
-                <button
-                  type="button"
-                  data-testid="sidebar-mermaid-expanded-btn"
-                  onClick={() => setMermaidPaneOpen(!isMermaidPaneOpen)}
-                  className={`p-1.5 rounded transition cursor-pointer ${
-                    isMermaidPaneOpen
-                      ? 'bg-cyan-600 text-white shadow-xs'
-                      : 'hover:bg-cyan-500/10 text-cyan-600 dark:text-cyan-400'
-                  }`}
-                  {...getTooltipProps(isMermaidPaneOpen ? 'Close Mermaid Diagrams Pane' : 'Open Mermaid Diagrams Pane', { placement: 'bottom' })}
-                >
-                  <Workflow className="w-3.5 h-3.5" />
                 </button>
               )}
               {isFocusPluginActive && (

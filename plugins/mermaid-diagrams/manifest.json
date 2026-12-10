@@ -3,14 +3,13 @@
   "name": "Mermaid Diagrams",
   "version": "1.0.0",
   "author": "Signet Word",
-  "description": "Edit flowcharts, sequence, state, and pie diagrams as text in a live side pane and embed crisp high-DPI PNG + SVG graphics on .docx export.",
+  "description": "Edit flowcharts, sequence, state, and pie diagrams as text in a full diagram dialog from the Insert tab and embed crisp high-DPI PNG + SVG graphics on .docx export.",
   "category": "Diagrams & Graphics",
   "entry": "plugin.js",
   "defaultSettings": {
     "defaultTheme": "ocean",
     "defaultDirection": "TD",
-    "exportDpiScale": "3",
-    "autoOpenPane": true
+    "exportDpiScale": "3"
   },
   "settingsSchema": [
     {
@@ -23,7 +22,7 @@
         { "value": "slate", "label": "Minimal Slate" },
         { "value": "amber", "label": "Warm Amber" }
       ],
-      "description": "Color palette used for new Mermaid diagrams and live side-pane previews."
+      "description": "Color palette used for new Mermaid diagrams and live dialog previews."
     },
     {
       "key": "defaultDirection",
@@ -45,12 +44,6 @@
         { "value": "4", "label": "4x Ultra High-DPI (384 DPI)" }
       ],
       "description": "Rasterization multiplier applied when embedding vector SVG diagrams as PNG images into exported .docx files."
-    },
-    {
-      "key": "autoOpenPane",
-      "label": "Open Diagram Side Pane on Activation",
-      "type": "boolean",
-      "description": "Make the Mermaid Diagrams side-bar toggle immediately accessible whenever the plugin is enabled."
     }
   ]
 }

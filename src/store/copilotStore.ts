@@ -1,5 +1,10 @@
 import { create } from 'zustand';
 import { TauriDocxService } from '../services/tauriDocxService';
+import {
+  isApplyingExternalSuiteSync,
+  patchSuiteSettings,
+  readSuiteSettingsFromLocalStorage,
+} from '../lib/suiteSettings';
 
 export type CopilotProvider = 'gemini' | 'openai' | 'custom';
 export type CopilotPersona = 'general' | 'executive' | 'academic' | 'creative' | 'legal' | 'technical';
@@ -179,7 +184,32 @@ function loadStoredSettings(): CopilotSettings {
       if (parsed.model === 'gemini-3.8-flash') {
         parsed.model = 'gemini-2.5-flash';
       }
-      return { ...DEFAULT_SETTINGS, ...parsed };
+      const merged = { ...DEFAULT_SETTINGS, ...parsed };
+      if (!merged.apiKey) {
+        const suiteAi = readSuiteSettingsFromLocalStorage()?.ai;
+        if (suiteAi?.apiKey) {
+          return {
+            ...merged,
+            provider: suiteAi.provider || merged.provider,
+            apiKey: suiteAi.apiKey,
+            model: suiteAi.model || merged.model,
+            customEndpoint: suiteAi.customEndpoint || merged.customEndpoint,
+            temperature: suiteAi.temperature ?? merged.temperature,
+          };
+        }
+      }
+      return merged;
+    }
+    const suiteAi = readSuiteSettingsFromLocalStorage()?.ai;
+    if (suiteAi) {
+      return {
+        ...DEFAULT_SETTINGS,
+        provider: suiteAi.provider || DEFAULT_SETTINGS.provider,
+        apiKey: suiteAi.apiKey || '',
+        model: suiteAi.model || DEFAULT_SETTINGS.model,
+        customEndpoint: suiteAi.customEndpoint || DEFAULT_SETTINGS.customEndpoint,
+        temperature: suiteAi.temperature ?? DEFAULT_SETTINGS.temperature,
+      };
     }
   } catch (err) {
     console.warn('Failed to load copilot settings from localStorage', err);
@@ -272,6 +302,17 @@ export const useCopilotStore = create<CopilotStoreState>((set, get) => ({
       console.warn('Failed to save copilot settings to localStorage', e);
     }
     set({ settings: nextSettings, connectionStatus: 'idle', connectionMessage: '' });
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({
+        ai: {
+          provider: nextSettings.provider,
+          apiKey: nextSettings.apiKey,
+          model: nextSettings.model,
+          customEndpoint: nextSettings.customEndpoint,
+          temperature: nextSettings.temperature,
+        },
+      });
+    }
   },
 
   setSettingsOpen: (open: boolean) => set({ isSettingsOpen: open }),
@@ -284,6 +325,9 @@ export const useCopilotStore = create<CopilotStoreState>((set, get) => ({
       localStorage.setItem(PERSONA_KEY, persona);
     } catch {}
     set({ persona });
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({ ai: { persona } });
+    }
   },
 
   setOutputMode: (outputMode: CopilotOutputMode) => {
@@ -303,6 +347,9 @@ export const useCopilotStore = create<CopilotStoreState>((set, get) => ({
       creativity,
       settings: { ...state.settings, temperature: temp },
     }));
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({ ai: { creativity, temperature: temp } });
+    }
   },
 
   setPaneWidth: (width: number) => {
@@ -454,5 +501,18 @@ export const useCopilotStore = create<CopilotStoreState>((set, get) => ({
       connectionStatus: 'idle',
       connectionMessage: '',
     });
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({
+        ai: {
+          provider: DEFAULT_SETTINGS.provider,
+          apiKey: '',
+          model: DEFAULT_SETTINGS.model,
+          customEndpoint: DEFAULT_SETTINGS.customEndpoint,
+          temperature: DEFAULT_SETTINGS.temperature,
+          persona: 'general',
+          creativity: 'balanced',
+        },
+      });
+    }
   },
 }));

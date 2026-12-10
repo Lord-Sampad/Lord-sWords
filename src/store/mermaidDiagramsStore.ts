@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { useCurlyTemplatesStore } from './curlyTemplatesStore';
 
 export type MermaidThemeId = 'ocean' | 'emerald' | 'slate' | 'amber';
 export type MermaidDpiScale = 2 | 3 | 4;
@@ -12,13 +11,13 @@ const DEFAULT_MERMAID_SOURCE = `flowchart TD
     C --> E((Done))`;
 
 interface MermaidDiagramsState {
-  isPaneOpen: boolean;
+  isDialogOpen: boolean;
   editingIllustrationId: string | null;
   source: string;
   theme: MermaidThemeId;
   exportDpiScale: MermaidDpiScale;
 
-  setPaneOpen: (open: boolean) => void;
+  setDialogOpen: (open: boolean) => void;
   setEditingIllustrationId: (id: string | null) => void;
   setSource: (source: string) => void;
   setTheme: (theme: MermaidThemeId) => void;
@@ -31,37 +30,28 @@ interface MermaidDiagramsState {
 }
 
 export const useMermaidDiagramsStore = create<MermaidDiagramsState>((set) => ({
-  isPaneOpen: false,
+  isDialogOpen: false,
   editingIllustrationId: null,
   source: DEFAULT_MERMAID_SOURCE,
   theme: 'ocean',
   exportDpiScale: 3,
 
-  setPaneOpen: (isPaneOpen) => {
-    if (isPaneOpen) {
-      useCurlyTemplatesStore.getState().setTaskPaneOpen(false);
-    }
-    set({ isPaneOpen });
-  },
+  setDialogOpen: (isDialogOpen) => set({ isDialogOpen }),
   setEditingIllustrationId: (editingIllustrationId) => set({ editingIllustrationId }),
   setSource: (source) => set({ source }),
   setTheme: (theme) => set({ theme }),
   setExportDpiScale: (exportDpiScale) => set({ exportDpiScale }),
-  openNewDiagram: () => {
-    useCurlyTemplatesStore.getState().setTaskPaneOpen(false);
+  openNewDiagram: () =>
     set({
-      isPaneOpen: true,
+      isDialogOpen: true,
       editingIllustrationId: null,
-    });
-  },
-  openForIllustration: (illustrationId, payload) => {
-    useCurlyTemplatesStore.getState().setTaskPaneOpen(false);
+    }),
+  openForIllustration: (illustrationId, payload) =>
     set((s) => ({
-      isPaneOpen: true,
+      isDialogOpen: true,
       editingIllustrationId: illustrationId,
       source: payload.source ?? s.source,
       theme: payload.theme ?? s.theme,
       exportDpiScale: payload.scale ?? s.exportDpiScale,
-    }));
-  },
+    })),
 }));

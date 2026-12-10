@@ -19,6 +19,7 @@ import {
 } from './lib/dropMediaUtils';
 import { useDocumentStore, withDocumentImportLoading } from './store/documentStore';
 import { usePluginStore } from './store/pluginStore';
+import { initSuiteSettingsAutoTally } from './lib/suiteSyncBridge';
 import { findCommandForKeyEvent } from './lib/keyboardShortcuts';
 import { executeWorkspaceShortcutCommand } from './lib/shortcutDispatcher';
 import { useAutoSave } from './hooks/useAutoSave';
@@ -59,8 +60,8 @@ const NavigationPane = React.lazy(() =>
 const CurlyTaskPane = React.lazy(() =>
   import('./plugins/curly-templates/CurlyTaskPane').then((m) => ({ default: m.CurlyTaskPane }))
 );
-const MermaidSidePane = React.lazy(() =>
-  import('./plugins/mermaid-diagrams/MermaidSidePane').then((m) => ({ default: m.MermaidSidePane }))
+const MermaidDialog = React.lazy(() =>
+  import('./plugins/mermaid-diagrams/MermaidDialog').then((m) => ({ default: m.MermaidDialog }))
 );
 const CurlyTemplatesHost = React.lazy(() =>
   import('./plugins/curly-templates/CurlyTemplatesHost').then((m) => ({
@@ -198,6 +199,10 @@ export default function App() {
 
   useEffect(() => {
     void usePluginStore.getState().hydrateInstalledPlugins();
+    const stopSuiteTally = initSuiteSettingsAutoTally();
+    return () => {
+      stopSuiteTally();
+    };
   }, []);
 
   const splitContainerRef = useRef<HTMLDivElement>(null);
@@ -1259,25 +1264,25 @@ export default function App() {
             />
           </Suspense>
         )}
-
-        {/* Optional Mermaid Diagrams Side Pane (when plugin downloaded & enabled) */}
-        {isMermaidDiagramsActive && !isReadMode && (
-          <Suspense fallback={null}>
-            <MermaidSidePane
-              onShowToast={(msg) =>
-                useDocumentStore.getState().showMessageBox({
-                  title: 'Mermaid Diagrams',
-                  message: msg,
-                  type: 'info',
-                })
-              }
-            />
-          </Suspense>
-        )}
       </div>
 
       {/* 5. Office 365 Status Bar */}
       <StatusBar />
+
+      {/* Optional Mermaid Diagrams Dialog (opened from Insert tab or double-clicking canvas diagram) */}
+      {isMermaidDiagramsActive && (
+        <Suspense fallback={null}>
+          <MermaidDialog
+            onShowToast={(msg) =>
+              useDocumentStore.getState().showMessageBox({
+                title: 'Mermaid Diagrams',
+                message: msg,
+                type: 'info',
+              })
+            }
+          />
+        </Suspense>
+      )}
 
       {/* Optional Curly Templates Floating Palette & Modals (when plugin downloaded & enabled) */}
       {isCurlyTemplatesActive && (

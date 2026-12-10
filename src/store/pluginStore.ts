@@ -15,6 +15,10 @@ import {
   normalizePluginsBaseUrl,
   persistDownloadedPluginFiles,
 } from '../lib/pluginLoader';
+import {
+  isApplyingExternalSuiteSync,
+  patchSuiteSettings,
+} from '../lib/suiteSettings';
 import { useFocusModeStore } from './focusModeStore';
 import { MermaidDpiScale, MermaidThemeId, useMermaidDiagramsStore } from './mermaidDiagramsStore';
 import { useCurlyTemplatesStore } from './curlyTemplatesStore';
@@ -104,7 +108,7 @@ function syncMinimalistThemeRuntime(
       mStore.setExportDpiScale(sc as MermaidDpiScale);
     }
   } else {
-    useMermaidDiagramsStore.getState().setPaneOpen(false);
+    useMermaidDiagramsStore.getState().setDialogOpen(false);
   }
 
   // Sync Focus & Typewriter plugin settings / disable state
@@ -352,6 +356,16 @@ export const usePluginStore = create<PluginState>((set, get) => ({
         [pluginId]: runtime,
       };
       syncMinimalistThemeRuntime(nextInstalled, nextRuntimes);
+      if (pluginId === 'minimalist-theme' && !isApplyingExternalSuiteSync()) {
+        const minSettings = (mergedSettings || {}) as Record<string, any>;
+        await patchSuiteSettings({
+          appearance: {
+            iconThemeMode: minSettings.appearanceMode !== 'legacy' ? 'minimalism' : 'legacy',
+            minimalismReduceTextLabels: minSettings.reduceTextLabels !== false,
+            minimalismColorfulIcons: minSettings.colorfulIcons !== false,
+          },
+        });
+      }
       if (dictLangDef && hunspellEngine.getActiveLanguage() === dictLangDef.id) {
         void hunspellEngine.setLanguage(dictLangDef.id, true);
       }
@@ -448,6 +462,14 @@ export const usePluginStore = create<PluginState>((set, get) => ({
 
     if (dictLangDef && hunspellEngine.getActiveLanguage() === dictLangDef.id) {
       void hunspellEngine.setLanguage(dictLangDef.builtIn ? dictLangDef.id : 'en-US', true);
+    }
+
+    if (pluginId === 'minimalist-theme' && !isApplyingExternalSuiteSync()) {
+      await patchSuiteSettings({
+        appearance: {
+          iconThemeMode: 'legacy',
+        },
+      });
     }
 
     if (pluginId === 'minimalist-theme' && typeof window !== 'undefined') {
@@ -553,6 +575,32 @@ export const usePluginStore = create<PluginState>((set, get) => ({
 
     if (
       pluginId === 'minimalist-theme' &&
+      !isApplyingExternalSuiteSync()
+    ) {
+      void (async () => {
+        await patchSuiteSettings({
+          appearance: {
+            iconThemeMode:
+              nextRecord.enabled && nextRecord.settings?.appearanceMode !== 'legacy'
+                ? 'minimalism'
+                : 'legacy',
+            minimalismReduceTextLabels: nextRecord.settings?.reduceTextLabels !== false,
+            minimalismColorfulIcons: nextRecord.settings?.colorfulIcons !== false,
+          },
+        });
+        if (
+          nextRecord.enabled &&
+          nextRecord.settings?.appearanceMode !== 'legacy' &&
+          typeof window !== 'undefined'
+        ) {
+          window.location.reload();
+        }
+      })();
+      return;
+    }
+
+    if (
+      pluginId === 'minimalist-theme' &&
       nextRecord.enabled &&
       nextRecord.settings?.appearanceMode !== 'legacy' &&
       typeof window !== 'undefined'
@@ -617,6 +665,14 @@ export const usePluginStore = create<PluginState>((set, get) => ({
         });
       }
 
+      if (!isApplyingExternalSuiteSync()) {
+        await patchSuiteSettings({
+          appearance: {
+            iconThemeMode: 'legacy',
+          },
+        });
+      }
+
       if (shouldReload && typeof window !== 'undefined') {
         window.location.reload();
       }
@@ -632,6 +688,13 @@ export const usePluginStore = create<PluginState>((set, get) => ({
           runtime = await executePluginModuleCode(cached.entryCode);
         } else {
           const ok = await get().installPlugin('minimalist-theme');
+          if (ok && !isApplyingExternalSuiteSync()) {
+            await patchSuiteSettings({
+              appearance: {
+                iconThemeMode: 'minimalism',
+              },
+            });
+          }
           if (ok && shouldReload && typeof window !== 'undefined') {
             window.location.reload();
           }
@@ -660,6 +723,16 @@ export const usePluginStore = create<PluginState>((set, get) => ({
         installedPlugins: nextInstalled,
         loadedRuntimes: nextRuntimes,
       });
+      if (!isApplyingExternalSuiteSync()) {
+        const updatedSettings = (nextInstalled['minimalist-theme']?.settings || {}) as Record<string, any>;
+        await patchSuiteSettings({
+          appearance: {
+            iconThemeMode: 'minimalism',
+            minimalismReduceTextLabels: updatedSettings?.reduceTextLabels !== false,
+            minimalismColorfulIcons: updatedSettings?.colorfulIcons !== false,
+          },
+        });
+      }
       if (shouldReload && typeof window !== 'undefined') {
         window.location.reload();
       }
@@ -667,6 +740,13 @@ export const usePluginStore = create<PluginState>((set, get) => ({
     }
 
     const ok = await get().installPlugin('minimalist-theme');
+    if (ok && !isApplyingExternalSuiteSync()) {
+      await patchSuiteSettings({
+        appearance: {
+          iconThemeMode: 'minimalism',
+        },
+      });
+    }
     if (ok && shouldReload && typeof window !== 'undefined') {
       window.location.reload();
     }

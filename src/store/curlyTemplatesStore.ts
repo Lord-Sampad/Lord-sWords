@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { useMermaidDiagramsStore } from './mermaidDiagramsStore';
 import { usePluginStore } from './pluginStore';
 
 export type CurlyTagType = 'text' | 'number' | 'date' | 'currency' | 'multiline' | 'boolean';
@@ -249,12 +248,7 @@ export const useCurlyTemplatesStore = create<CurlyTemplatesState>((set, get) => 
     });
   },
 
-  setTaskPaneOpen: (isTaskPaneOpen) => {
-    if (isTaskPaneOpen) {
-      useMermaidDiagramsStore.getState().setPaneOpen(false);
-    }
-    set({ isTaskPaneOpen });
-  },
+  setTaskPaneOpen: (isTaskPaneOpen) => set({ isTaskPaneOpen }),
   setFloatingPaletteOpen: (isFloatingPaletteOpen) => set({ isFloatingPaletteOpen }),
   setPreviewFilled: (isPreviewFilled) => set({ isPreviewFilled }),
   setCreateTagOpen: (isCreateTagOpen) => set({ isCreateTagOpen }),

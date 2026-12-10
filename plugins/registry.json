@@ -210,13 +210,13 @@
       "version": "1.0.0",
       "author": "Signet Word",
       "category": "Diagrams & Graphics",
-      "description": "Edit flowcharts, sequence, state, and pie diagrams as text in a live side pane and embed crisp high-DPI PNG + SVG graphics on .docx export.",
+      "description": "Edit flowcharts, sequence, state, and pie diagrams as text in a full diagram dialog from the Insert tab and embed crisp high-DPI PNG + SVG graphics on .docx export.",
       "tags": ["mermaid", "flowchart", "diagram", "svg", "docx", "sequence"],
       "manifestPath": "mermaid-diagrams/manifest.json",
       "entryPath": "mermaid-diagrams/plugin.js",
       "sizeLabel": "~28 KB",
       "highlights": [
-        "Side-pane Mermaid editor with instant SVG preview",
+        "Insert-tab Mermaid Studio dialog with live vector SVG preview",
         "Supports Flowcharts, Sequence, State & Pie diagrams",
         "Exports clean 2x-4x high-DPI PNG + round-trip metadata in .docx"
       ]

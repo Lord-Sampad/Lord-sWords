@@ -57,6 +57,8 @@ import { KeyboardShortcutsPanel } from './KeyboardShortcutsPanel';
 import { PluginSettingsPanel } from './PluginSettingsPanel';
 import { usePluginStore } from '../../../store/pluginStore';
 import { CustomColorsSection } from '../../shared/CustomColorsSection';
+import { getSuiteSettingsPath } from '../../../lib/suiteSettings';
+import { hydrateAndTallySuiteSettings } from '../../../lib/suiteSyncBridge';
 
 const GEMINI_MODELS = [
   { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash (Recommended - Fast & Capable)' },
@@ -83,7 +85,8 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
   onShowToast,
 }) => {
   const {
-    metadata,
+    userName,
+    setUserName,
     appTheme,
     accentColor,
     customAccentColor,
@@ -132,7 +135,8 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
   const iconAndAppThemeMode: 'minimalism' | 'legacy' =
     isMinimalistThemeActive && minimalistAppearanceSetting !== 'legacy' ? 'minimalism' : 'legacy';
 
-  const [optUserName, setOptUserName] = useState(metadata.author || 'Author');
+  const [optUserName, setOptUserName] = useState(userName || 'User');
+  const [suiteConfigPath, setSuiteConfigPath] = useState('');
   const [optTheme, setOptTheme] = useState<OfficeAppTheme>(appTheme);
   const [optDefaultFormat, setOptDefaultFormat] = useState('docx');
   const [draggedTabId, setDraggedTabId] = useState<MainRibbonTabId | null>(null);
@@ -233,6 +237,14 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
   } | null>(null);
 
   useEffect(() => {
+    setOptUserName(userName || 'User');
+  }, [userName]);
+
+  useEffect(() => {
+    void getSuiteSettingsPath().then(setSuiteConfigPath);
+  }, []);
+
+  useEffect(() => {
     setOptTheme(appTheme);
   }, [appTheme]);
 
@@ -262,7 +274,9 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
     setOptTheme(newTheme);
     onApplyTheme(newTheme);
     if (typeof window !== 'undefined') {
-      window.location.reload();
+      setTimeout(() => {
+        window.location.reload();
+      }, 80);
     }
   };
 
@@ -460,12 +474,20 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
                     <label className="block text-xs font-medium text-surface-text mb-1">User Name</label>
                     <input
                       type="text"
+                      data-testid="options-username-input"
                       value={optUserName}
-                      onChange={(e) => setOptUserName(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setOptUserName(val);
+                        if (val.trim()) {
+                          setUserName(val);
+                        }
+                      }}
+                      onBlur={() => setUserName(optUserName)}
                       className="w-full bg-input-bg border border-input-border rounded px-3 py-1.5 text-xs text-input-text focus:border-brand-primary focus:outline-none"
                     />
                     <span className="text-[10px] text-surface-text-muted block mt-1">
-                      Used as author metadata for comments and tracked revisions.
+                      Synced across Signet Suite apps &amp; used for comments and tracked revisions.
                     </span>
                   </div>
                   <div>
@@ -518,6 +540,33 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
                       Choose &ldquo;Minimalism&rdquo; for the uncluttered less-text look and colorful minimal icons, or &ldquo;Legacy&rdquo; to disable the pack, revert to original Signet Word, and reload.
                     </span>
                   </div>
+                </div>
+
+                {/* Shared Signet Suite Sync Status */}
+                <div
+                  data-testid="suite-sync-status-card"
+                  className="p-3 rounded-lg border border-emerald-500/25 bg-emerald-500/5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="font-semibold text-surface-text flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span>Signet Suite Cross-App Settings Tally Active</span>
+                    </div>
+                    <p className="text-[10.5px] text-surface-text-muted font-mono truncate" title={suiteConfigPath}>
+                      {suiteConfigPath || 'SignetSuite/suite-settings.json'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="suite-sync-now-btn"
+                    onClick={async () => {
+                      await hydrateAndTallySuiteSettings();
+                      onShowToast('Tallied username, theme, appearance & AI config with Signet Suite.');
+                    }}
+                    className="px-2.5 py-1 rounded border border-emerald-500/35 bg-surface-primary hover:bg-surface-hover text-[11px] font-medium text-emerald-700 dark:text-emerald-300 cursor-pointer transition"
+                  >
+                    Tally Now
+                  </button>
                 </div>
               </section>
 
@@ -1632,9 +1681,10 @@ export const OptionsSection: React.FC<OptionsSectionProps> = ({
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-surface-border">
             <button
               onClick={() => {
+                setUserName(optUserName);
                 onApplyTheme(optTheme);
                 setSettings(localAiSettings);
-                onShowToast('Options & AI configuration applied successfully!');
+                onShowToast('Options & AI configuration applied and synced to Signet Suite!');
                 onCloseBackstage();
               }}
               className="bg-brand-primary hover:bg-brand-primary-hover text-white px-5 py-2 rounded text-xs font-semibold transition cursor-pointer"

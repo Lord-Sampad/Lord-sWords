@@ -33,6 +33,13 @@ import { DOCUMENT_TEMPLATES } from '../lib/templates';
 import { DEFAULT_KEY_BINDINGS, normalizeKeyCombo } from '../lib/keyboardShortcuts';
 import { usePluginStore } from './pluginStore';
 import { useCurlyTemplatesStore } from './curlyTemplatesStore';
+import {
+  deriveColorScheme,
+  deriveInitials,
+  isApplyingExternalSuiteSync,
+  patchSuiteSettings,
+  readSuiteSettingsFromLocalStorage,
+} from '../lib/suiteSettings';
 import { DESIGNED_PAGES } from '../lib/designedPages';
 import {
   ProofingLanguageId,
@@ -86,6 +93,17 @@ const STORAGE_KEY_MINI_TOOLBAR_GROUPS = 'word_office_mini_toolbar_groups';
 const STORAGE_KEY_STATUS_BAR_ITEMS = 'word_office_status_bar_items';
 const STORAGE_KEY_CUSTOM_WATERMARKS = 'word_office_custom_watermarks';
 const STORAGE_KEY_KEY_BINDINGS = 'word_office_key_bindings';
+const STORAGE_KEY_USER_NAME = 'signet_suite_user_name';
+
+export const getStoredUserName = (): string => {
+  if (typeof window !== 'undefined') {
+    const suiteUser = readSuiteSettingsFromLocalStorage()?.user?.userName;
+    if (suiteUser && suiteUser.trim()) return suiteUser.trim();
+    const saved = localStorage.getItem(STORAGE_KEY_USER_NAME);
+    if (saved && saved.trim()) return saved.trim();
+  }
+  return 'User';
+};
 
 const getStoredKeyBindings = (): Record<string, string> => {
   const base: Record<string, string> = { ...DEFAULT_KEY_BINDINGS };
@@ -759,6 +777,8 @@ interface DocumentState {
   isStatsOpen: boolean;
   isDesktopModalOpen: boolean;
   isRulerVisible: boolean;
+  userName: string;
+  setUserName: (name: string) => void;
   isDarkCanvas: boolean;
   setDarkCanvas: (isDark: boolean) => void;
   appTheme: OfficeAppTheme;
@@ -1650,7 +1670,7 @@ function getSectionMetaFromMetadata(meta?: Partial<DocumentMetadata>) {
 const defaultMetadata: DocumentMetadata = {
   id: 'doc-initial',
   title: 'Untitled document',
-  author: 'User',
+  author: getStoredUserName(),
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
   wordCount: initialStats.wordCount,
@@ -1821,6 +1841,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       ...defaultMetadata,
       id: newDocId,
       title: nextTitle,
+      author: get().userName || getStoredUserName(),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       wordCount: stats.wordCount,
@@ -2135,7 +2156,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
   isAutoSaving: false,
   isSaving: false,
   autoSaveCountdownSeconds: INITIAL_AUTOSAVE_INTERVAL || 30,
-  setAutoSaveEnabled: (enabled: boolean) =>
+  setAutoSaveEnabled: (enabled: boolean) => {
     set((state) => {
       const nextInterval: AutoSaveIntervalSeconds =
         enabled && state.autoSaveIntervalSeconds === 0 ? 30 : state.autoSaveIntervalSeconds;
@@ -2152,7 +2173,17 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         autoSaveIntervalSeconds: nextInterval,
         autoSaveCountdownSeconds: nextInterval || 30,
       };
-    }),
+    });
+    if (!isApplyingExternalSuiteSync()) {
+      const st = get();
+      void patchSuiteSettings({
+        preferences: {
+          autoSaveEnabled: st.isAutoSaveEnabled,
+          autoSaveIntervalSeconds: st.autoSaveIntervalSeconds,
+        },
+      });
+    }
+  },
   setAutoSaveIntervalSeconds: (seconds: AutoSaveIntervalSeconds) => {
     const enabled = seconds > 0;
     try {
@@ -2166,8 +2197,16 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       isAutoSaveEnabled: enabled,
       autoSaveCountdownSeconds: seconds,
     });
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({
+        preferences: {
+          autoSaveEnabled: enabled,
+          autoSaveIntervalSeconds: seconds,
+        },
+      });
+    }
   },
-  toggleAutoSave: () =>
+  toggleAutoSave: () => {
     set((state) => {
       const nextEnabled = !state.isAutoSaveEnabled;
       const nextInterval: AutoSaveIntervalSeconds =
@@ -2185,7 +2224,17 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
         autoSaveIntervalSeconds: nextInterval,
         autoSaveCountdownSeconds: nextInterval || 30,
       };
-    }),
+    });
+    if (!isApplyingExternalSuiteSync()) {
+      const st = get();
+      void patchSuiteSettings({
+        preferences: {
+          autoSaveEnabled: st.isAutoSaveEnabled,
+          autoSaveIntervalSeconds: st.autoSaveIntervalSeconds,
+        },
+      });
+    }
+  },
   setIsAutoSaving: (isSaving: boolean) => set({ isAutoSaving: isSaving }),
   setIsSaving: (isSaving: boolean) => set({ isSaving }),
   setAutoSaveCountdown: (seconds: number) => set({ autoSaveCountdownSeconds: seconds }),
@@ -2233,6 +2282,30 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       metadata: { ...s.metadata, pageCount: Math.max(1, total) },
     })),
   isRulerVisible: true,
+  userName: getStoredUserName(),
+  setUserName: (name: string) => {
+    const clean = (name || '').trim() || 'User';
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEY_USER_NAME, clean);
+      } catch {}
+    }
+    set((s) => ({
+      userName: clean,
+      metadata: { ...s.metadata, author: clean },
+      documentTabs: (s.documentTabs || []).map((t) =>
+        t.id === s.activeTabId ? { ...t, metadata: { ...t.metadata, author: clean } } : t
+      ),
+    }));
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({
+        user: {
+          userName: clean,
+          initials: deriveInitials(clean),
+        },
+      });
+    }
+  },
   isDarkCanvas: getStoredAppTheme() === 'dark' || getStoredAppTheme() === 'colorful-dark',
   pageMovement: 'vertical',
   setPageMovement: (pageMovement) => set({ pageMovement }),
@@ -2872,15 +2945,23 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
   toggleRuler: () => set((s) => ({ isRulerVisible: !s.isRulerVisible })),
 
-  toggleDarkCanvas: () =>
+  toggleDarkCanvas: () => {
+    let nextDark = false;
     set((s) => {
-      const next = !s.isDarkCanvas;
-      applyCanvasThemeToDom(next);
-      return { isDarkCanvas: next };
-    }),
+      nextDark = !s.isDarkCanvas;
+      applyCanvasThemeToDom(nextDark);
+      return { isDarkCanvas: nextDark };
+    });
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({ appearance: { darkCanvas: nextDark } });
+    }
+  },
   setDarkCanvas: (isDarkCanvas: boolean) => {
     applyCanvasThemeToDom(isDarkCanvas);
     set({ isDarkCanvas });
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({ appearance: { darkCanvas: isDarkCanvas } });
+    }
   },
   setAppTheme: (theme: OfficeAppTheme) => {
     if (typeof window !== 'undefined') {
@@ -2895,6 +2976,15 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       appTheme: theme,
       isDarkCanvas: nextDarkCanvas,
     });
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({
+        appearance: {
+          appTheme: theme,
+          colorScheme: deriveColorScheme(theme),
+          darkCanvas: nextDarkCanvas,
+        },
+      });
+    }
   },
   setAccentColor: (preset: AppAccentPreset, customHex?: string) => {
     const nextCustom = customHex ? normalizeHex(customHex) : get().customAccentColor;
@@ -2909,6 +2999,14 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
       accentColor: preset,
       customAccentColor: nextCustom,
     });
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({
+        appearance: {
+          accentPreset: preset,
+          customAccentHex: nextCustom,
+        },
+      });
+    }
   },
   setAccentBrightness: (brightness: number) => {
     const clamped = clampAccentBrightness(brightness);
@@ -2918,6 +3016,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     const { accentColor, customAccentColor, appTheme } = get();
     applyAccentColorToDom(accentColor, customAccentColor, appTheme, clamped);
     set({ accentBrightness: clamped });
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({ appearance: { accentBrightness: clamped } });
+    }
   },
   addCustomColor: (hex: string) => {
     if (!/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test((hex || '').trim())) return;
@@ -2971,6 +3072,9 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     }
     applyRibbonDensityToDom(density);
     set({ ribbonDensity: density });
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({ appearance: { ribbonDensity: density } });
+    }
   },
   setRibbonTabOrder: (order: MainRibbonTabId[]) => {
     const normalized = normalizeRibbonTabOrder(order);
@@ -3635,7 +3739,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     });
   },
 
-  setSpellCheckEnabled: (isSpellCheckEnabled: boolean) => set({ isSpellCheckEnabled }),
+  setSpellCheckEnabled: (isSpellCheckEnabled: boolean) => {
+    set({ isSpellCheckEnabled });
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({ preferences: { spellCheckEnabled: isSpellCheckEnabled } });
+    }
+  },
   setProofingLanguage: (langInput: ProofingLanguageId | string) => {
     const langId = normalizeProofingLanguageId(langInput);
     const installedPlugins = usePluginStore.getState().installedPlugins;
@@ -3649,9 +3758,21 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     }
     set({ proofingLanguage: langId });
     void hunspellEngine.setLanguage(langId);
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({ preferences: { proofingLanguage: langId } });
+    }
     return true;
   },
-  toggleSpellCheck: () => set((s) => ({ isSpellCheckEnabled: !s.isSpellCheckEnabled })),
+  toggleSpellCheck: () => {
+    let nextEnabled = true;
+    set((s) => {
+      nextEnabled = !s.isSpellCheckEnabled;
+      return { isSpellCheckEnabled: nextEnabled };
+    });
+    if (!isApplyingExternalSuiteSync()) {
+      void patchSuiteSettings({ preferences: { spellCheckEnabled: nextEnabled } });
+    }
+  },
   setSpellErrorCount: (spellErrorCount: number) => set({ spellErrorCount }),
   setSpellingDialogOpen: (isSpellingDialogOpen: boolean) => set({ isSpellingDialogOpen }),
   setCropDialogOpen: (isCropDialogOpen: boolean) => set({ isCropDialogOpen }),
