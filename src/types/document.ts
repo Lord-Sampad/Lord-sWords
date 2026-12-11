@@ -33,6 +33,13 @@ export interface CitationSource {
   accessedDate?: string;
 }
 
+export interface NoteFormatOptions {
+  position: 'page_bottom' | 'beneath_text' | 'doc_end' | 'section_end';
+  numberFormat: 'numeric' | 'alpha' | 'roman' | 'symbols';
+  startAt: number;
+  numbering: 'continuous' | 'restart_page' | 'restart_section';
+}
+
 export interface FootnoteItem {
   id: string;
   number: number;
@@ -46,6 +53,8 @@ export interface IndexEntry {
   mainEntry: string;
   subentry?: string;
   page: number;
+  boldPage?: boolean;
+  italicPage?: boolean;
 }
 
 export interface AuthorityEntry {

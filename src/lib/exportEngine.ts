@@ -34,6 +34,16 @@ import {
   ColumnBreak,
   Bookmark,
   ExternalHyperlink,
+  InternalHyperlink,
+  FootnoteReferenceRun,
+  EndnoteReferenceRun,
+  FootnotePosition,
+  EndnotePosition,
+  NoteNumberRestart,
+  NumberFormat,
+  SequentialIdentifier,
+  TableOfContents,
+  FileChild,
   PageOrientation,
   UnderlineType,
   LevelFormat,
@@ -62,6 +72,15 @@ import {
   PageBorderZOrder,
   IPageBordersOptions,
 } from 'docx';
+import {
+  Bibliography,
+  Citation,
+  CitationStyle,
+  SourceType,
+  createBibliography,
+  Source as BibSource,
+} from 'docx/bibliography';
+import type { DocumentBibliography } from 'docx';
 import { useDocumentStore } from '../store/documentStore';
 import saveAs from 'file-saver';
 import JSZip from 'jszip';
@@ -599,32 +618,192 @@ interface CommentExtendedMeta {
   done: boolean;
 }
 
+export interface NoteFormatExportOptions {
+  position?: 'page_bottom' | 'beneath_text' | 'doc_end' | 'section_end';
+  numberFormat?: 'numeric' | 'alpha' | 'roman' | 'symbols';
+  startAt?: number;
+  numbering?: 'continuous' | 'restart_page' | 'restart_section';
+}
+
+function mapCitationStyleToDocx(style?: string): (typeof CitationStyle)[keyof typeof CitationStyle] {
+  const s = (style || 'APA').toLowerCase();
+  if (s === 'mla') return CitationStyle.MLA;
+  if (s === 'chicago') return CitationStyle.CHICAGO;
+  if (s === 'ieee') return CitationStyle.IEEE;
+  return CitationStyle.APA;
+}
+
+function mapSourceTypeToDocx(rawType?: string): (typeof SourceType)[keyof typeof SourceType] {
+  switch ((rawType || 'book').toLowerCase()) {
+    case 'journal': return SourceType.JOURNAL_ARTICLE;
+    case 'article': return SourceType.ARTICLE_IN_A_PERIODICAL;
+    case 'conference': return SourceType.CONFERENCE_PROCEEDINGS;
+    case 'report': return SourceType.REPORT;
+    case 'website': return SourceType.WEBSITE;
+    case 'misc': return SourceType.MISCELLANEOUS;
+    case 'book':
+    default: return SourceType.BOOK;
+  }
+}
+
+function parseAuthorPeople(rawAuthor?: string): { lastName: string; firstName?: string }[] {
+  const cleaned = (rawAuthor || 'Author').trim();
+  if (!cleaned) return [{ lastName: 'Author' }];
+  const parts = cleaned.split(/\s*;\s*|\s*&\s*/).filter(Boolean);
+  return parts.map((p) => {
+    if (p.includes(',')) {
+      const [last, first] = p.split(',').map((s) => s.trim());
+      return { lastName: last || 'Author', ...(first ? { firstName: first } : {}) };
+    }
+    const words = p.trim().split(/\s+/);
+    if (words.length >= 2) {
+      return { lastName: words[words.length - 1], firstName: words.slice(0, -1).join(' ') };
+    }
+    return { lastName: p.trim() || 'Author' };
+  });
+}
+
+function buildBibliographyObject(
+  metaDiv: Element | null,
+  fallbackSources?: Record<string, any>,
+  fallbackStyle?: string
+): { bibliography?: DocumentBibliography; validTags: Set<string>; styleStr: string } {
+  let rawSourcesMap: Record<string, any> = {};
+  let styleStr = fallbackStyle || 'APA';
+
+  if (metaDiv) {
+    const rawCit = metaDiv.getAttribute('data-citations');
+    if (rawCit) {
+      try {
+        const parsed = JSON.parse(rawCit);
+        if (parsed && typeof parsed === 'object') rawSourcesMap = parsed;
+      } catch {}
+    }
+    const stAttr = metaDiv.getAttribute('data-citation-style');
+    if (stAttr) styleStr = stAttr;
+  } else if (fallbackSources && Object.keys(fallbackSources).length > 0) {
+    rawSourcesMap = fallbackSources;
+  }
+
+  const validTags = new Set<string>();
+  const bibSources: BibSource[] = [];
+  for (const [id, src] of Object.entries(rawSourcesMap)) {
+    if (!src || typeof src !== 'object') continue;
+    const tag = String(src.id || id).replace(/[^a-zA-Z0-9_-]/g, '_') || `src_${bibSources.length + 1}`;
+    if (validTags.has(tag)) continue;
+    validTags.add(tag);
+    bibSources.push({
+      tag,
+      type: mapSourceTypeToDocx(src.type),
+      authors: parseAuthorPeople(src.author),
+      title: src.title || 'Untitled Source',
+      year: src.year || undefined,
+      city: src.city || undefined,
+      publisher: src.publisher || undefined,
+      journalName: src.journalName || undefined,
+      volume: src.volume || undefined,
+      issue: src.issue || undefined,
+      pages: src.pages || undefined,
+      url: src.url || undefined,
+    });
+  }
+
+  if (bibSources.length === 0) {
+    return { validTags, styleStr };
+  }
+  try {
+    const bibliography = createBibliography({
+      style: mapCitationStyleToDocx(styleStr),
+      sources: bibSources,
+    });
+    return { bibliography, validTags, styleStr };
+  } catch (err) {
+    console.warn('Could not build OpenXML bibliography:', err);
+    return { validTags: new Set(), styleStr };
+  }
+}
+
 /**
  * Parses HTML DOM into standard OpenXML docx Paragraph and Table elements.
  */
 export async function convertHtmlToDocxElements(html: string): Promise<{
-  elements: (Paragraph | Table)[];
+  elements: FileChild[];
   charts: ChartInjection[];
   smartArts: SmartArtInjection[];
   comments: ICommentOptions[];
   commentExtended: CommentExtendedMeta[];
+  footnotes: Record<string, { children: Paragraph[] }>;
+  endnotes: Record<string, { children: Paragraph[] }>;
+  footnoteOptions?: NoteFormatExportOptions;
+  endnoteOptions?: NoteFormatExportOptions;
+  bibliography?: DocumentBibliography;
 }> {
   const doc = parseHtmlDocument(html);
-  const elements: (Paragraph | Table)[] = [];
+  const elements: FileChild[] = [];
   const charts: ChartInjection[] = [];
   const smartArts: SmartArtInjection[] = [];
   const comments: ICommentOptions[] = [];
   const commentExtended: CommentExtendedMeta[] = [];
   const commentIdMap = new Map<string, number>();
   const commentRepliesEmitted = new Set<string>();
+  const footnotes: Record<string, { children: Paragraph[] }> = {};
+  const endnotes: Record<string, { children: Paragraph[] }> = {};
+  const fnIdMap = new Map<string, number>();
+  const enIdMap = new Map<string, number>();
+  let nextFnNum = 1;
+  let nextEnNum = 1;
   let nextCommentId = 0;
   let nextRevisionId = 1;
+
+  const getFnNumId = (rawId: string): number => {
+    const existing = fnIdMap.get(rawId);
+    if (existing !== undefined) return existing;
+    const assigned = nextFnNum++;
+    fnIdMap.set(rawId, assigned);
+    if (!footnotes[String(assigned)]) {
+      footnotes[String(assigned)] = { children: [new Paragraph('')] };
+    }
+    return assigned;
+  };
+
+  const getEnNumId = (rawId: string): number => {
+    const existing = enIdMap.get(rawId);
+    if (existing !== undefined) return existing;
+    const assigned = nextEnNum++;
+    enIdMap.set(rawId, assigned);
+    if (!endnotes[String(assigned)]) {
+      endnotes[String(assigned)] = { children: [new Paragraph('')] };
+    }
+    return assigned;
+  };
+
+  const body = getBodyElement(doc);
+  const allDirectChildren = getChildElements(body);
+  const metaDiv =
+    allDirectChildren.find((el) => hasCls(el, 'doc-ref-metadata') || el.hasAttribute('data-citations') || el.hasAttribute('data-footnote-opts')) ||
+    null;
+
+  let footnoteOptions: NoteFormatExportOptions | undefined;
+  let endnoteOptions: NoteFormatExportOptions | undefined;
+  if (metaDiv) {
+    try {
+      const rawFn = metaDiv.getAttribute('data-footnote-opts');
+      if (rawFn) footnoteOptions = JSON.parse(rawFn);
+    } catch {}
+    try {
+      const rawEn = metaDiv.getAttribute('data-endnote-opts');
+      if (rawEn) endnoteOptions = JSON.parse(rawEn);
+    } catch {}
+  }
+
+  const { bibliography, validTags: bibValidTags } = buildBibliographyObject(metaDiv);
 
   const toHexParaId = (numId: number) =>
     (0x10000001 + numId).toString(16).toUpperCase().padStart(8, '0');
 
-  const body = getBodyElement(doc);
-  const bodyChildren = flattenBlockElements(getChildElements(body));
+  const bodyChildren = flattenBlockElements(allDirectChildren).filter(
+    (el) => !(hasCls(el, 'doc-ref-metadata') || el.hasAttribute('data-citations') || el.hasAttribute('data-footnote-opts'))
+  );
 
   if (bodyChildren.length === 0) {
     elements.push(
@@ -632,7 +811,7 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
         children: [new TextRun(body.textContent || '')],
       })
     );
-    return { elements, charts, smartArts, comments, commentExtended };
+    return { elements, charts, smartArts, comments, commentExtended, footnotes, endnotes, footnoteOptions, endnoteOptions, bibliography };
   }
 
   interface InlineFormattingContext {
@@ -652,10 +831,15 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
     | TextRun
     | ImageRun
     | ExternalHyperlink
+    | InternalHyperlink
     | Bookmark
     | ColumnBreak
     | SimpleField
     | SimpleMailMergeField
+    | FootnoteReferenceRun
+    | EndnoteReferenceRun
+    | SequentialIdentifier
+    | Citation
     | InsertedTextRun
     | DeletedTextRun
     | CommentRangeStart
@@ -790,6 +974,96 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
           return;
         }
 
+        // Check for Footnote Reference
+        if (hasCls(el, 'doc-footnote-ref') || el.hasAttribute('data-footnote-id')) {
+          const fnId = el.getAttribute('data-footnote-id') || `fn-${nextFnNum}`;
+          const numId = getFnNumId(fnId);
+          textRuns.push(new FootnoteReferenceRun(numId));
+          return;
+        }
+
+        // Check for Endnote Reference
+        if (hasCls(el, 'doc-endnote-ref') || el.hasAttribute('data-endnote-id')) {
+          const enId = el.getAttribute('data-endnote-id') || `en-${nextEnNum}`;
+          const numId = getEnNumId(enId);
+          textRuns.push(new EndnoteReferenceRun(numId));
+          return;
+        }
+
+        // Check for OpenXML Citation
+        if (hasCls(el, 'doc-citation') || el.hasAttribute('data-citation-id')) {
+          const rawId = el.getAttribute('data-citation-id') || '';
+          const cleanTag = rawId.replace(/[^a-zA-Z0-9_-]/g, '_');
+          if (cleanTag && bibValidTags.has(cleanTag)) {
+            textRuns.push(new Citation(cleanTag));
+            return;
+          }
+          const citText = el.textContent || '';
+          if (citText) {
+            textRuns.push(...createWordTextRuns(citText, inherited));
+          }
+          return;
+        }
+
+        // Check for XE Index Entry Marker
+        if (hasCls(el, 'doc-xe-marker') || el.hasAttribute('data-xe-entry')) {
+          const entry = (el.getAttribute('data-xe-entry') || '').replace(/"/g, '\\"');
+          const sub = (el.getAttribute('data-xe-subentry') || '').replace(/"/g, '\\"');
+          const xeBold = el.getAttribute('data-xe-bold') === 'true' ? ' \\b' : '';
+          const xeItalic = el.getAttribute('data-xe-italic') === 'true' ? ' \\i' : '';
+          if (el.childNodes.length > 0) {
+            for (const cNode of Array.from(el.childNodes)) {
+              walk(cNode, inherited);
+            }
+          }
+          if (entry) {
+            const fullXe = sub ? `${entry}:${sub}` : entry;
+            textRuns.push(new SimpleField(`XE "${fullXe}"${xeBold}${xeItalic}`));
+          }
+          return;
+        }
+
+        // Check for TA Authority Entry Marker
+        if (hasCls(el, 'doc-ta-marker') || el.hasAttribute('data-ta-citation')) {
+          const taCite = (el.getAttribute('data-ta-citation') || '').replace(/"/g, '\\"');
+          const taCat = el.getAttribute('data-ta-category') || 'cases';
+          const catNum = taCat === 'statutes' ? 2 : taCat === 'rules' ? 3 : taCat === 'other' ? 4 : 1;
+          if (el.childNodes.length > 0) {
+            for (const cNode of Array.from(el.childNodes)) {
+              walk(cNode, inherited);
+            }
+          }
+          if (taCite) {
+            textRuns.push(new SimpleField(`TA \\l "${taCite}" \\s "${taCite}" \\c ${catNum}`));
+          }
+          return;
+        }
+
+        // Check for Caption SEQ Label
+        if (hasCls(el, 'doc-caption-seq') || el.hasAttribute('data-caption-seq')) {
+          const seqLabel = el.getAttribute('data-caption-seq') || 'Figure';
+          textRuns.push(
+            new TextRun({
+              text: `${seqLabel} `,
+              font: inherited.font || 'Calibri',
+              size: inherited.size || 20,
+              bold: true,
+              italics: true,
+              color: inherited.color || '475569',
+            }),
+            new SequentialIdentifier(seqLabel),
+            new TextRun({
+              text: ': ',
+              font: inherited.font || 'Calibri',
+              size: inherited.size || 20,
+              bold: true,
+              italics: true,
+              color: inherited.color || '475569',
+            })
+          );
+          return;
+        }
+
         // Check for Bookmark
         if (hasCls(el, 'doc-bookmark') || el.hasAttribute('data-bookmark-name')) {
           const bmName = el.getAttribute('data-bookmark-name') || el.id.replace('bookmark-', '') || 'bookmark';
@@ -804,24 +1078,57 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
           return;
         }
 
-        // Check for Hyperlink
-        if (tag === 'a' || hasCls(el, 'doc-link')) {
-          const href = el.getAttribute('href') || '#';
+        // Check for Cross-reference without href or Hyperlink (Internal & External)
+        if (tag === 'a' || hasCls(el, 'doc-link') || el.hasAttribute('data-xref-anchor')) {
+          if (el.querySelector('.doc-footnote-ref, .doc-endnote-ref, [data-footnote-id], [data-endnote-id]')) {
+            for (const cNode of Array.from(el.childNodes)) {
+              walk(cNode, inherited);
+            }
+            return;
+          }
+          const href = el.getAttribute('href') || '';
+          const xrefAnchor = el.getAttribute('data-xref-anchor') || '';
+          const xrefFormat = el.getAttribute('data-xref-format') || '';
+          const targetAnchor = href.startsWith('#') ? href.slice(1) : xrefAnchor;
           const innerLinkRuns = extractTextRuns(el, {
             ...inherited,
             color: inherited.color || '185ABD',
             underline: true,
           });
           const textOnlyChildren = innerLinkRuns.filter((r): r is TextRun => r instanceof TextRun);
-          textRuns.push(
-            new ExternalHyperlink({
-              children:
-                textOnlyChildren.length > 0
-                  ? textOnlyChildren
-                  : createWordTextRuns(el.textContent || href, { ...inherited, color: '185ABD', underline: true }),
-              link: href,
-            })
-          );
+          const displayChildren =
+            textOnlyChildren.length > 0
+              ? textOnlyChildren
+              : createWordTextRuns(el.textContent || href || targetAnchor, {
+                  ...inherited,
+                  color: '185ABD',
+                  underline: true,
+                });
+
+          if (targetAnchor) {
+            if (xrefFormat === 'page') {
+              textRuns.push(
+                new InternalHyperlink({
+                  anchor: targetAnchor,
+                  children: [new SimpleField(`PAGEREF ${targetAnchor} \\h`, (el.textContent || '1').trim())],
+                })
+              );
+            } else {
+              textRuns.push(
+                new InternalHyperlink({
+                  anchor: targetAnchor,
+                  children: displayChildren,
+                })
+              );
+            }
+          } else {
+            textRuns.push(
+              new ExternalHyperlink({
+                children: displayChildren,
+                link: href || '#',
+              })
+            );
+          }
           return;
         }
 
@@ -1009,9 +1316,215 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
     return textRuns;
   };
 
-  for (const child of bodyChildren) {
+  for (let bIdx = 0; bIdx < bodyChildren.length; bIdx++) {
+    const child = bodyChildren[bIdx];
     const tagName = child.tagName.toLowerCase();
     const childStyles = parseInlineStyle(child);
+    const refType = child.getAttribute('data-ref-type');
+
+    // 0a. Footnote / Endnote Body Paragraphs -> Native OpenXML word/footnotes.xml & word/endnotes.xml
+    if (refType === 'footnote' || refType === 'endnote') {
+      const isEnd = refType === 'endnote';
+      const rawNoteId = child.getAttribute('data-note-id') || `${isEnd ? 'en' : 'fn'}-${isEnd ? nextEnNum : nextFnNum}`;
+      const numId = isEnd ? getEnNumId(rawNoteId) : getFnNumId(rawNoteId);
+      const cloneNote = child.cloneNode(true) as Element;
+      const childrenArr = getChildElements(cloneNote);
+      // Strip the UI marker run/link ("1 ", "[i] ") because Word's <w:footnoteRef/> / <w:endnoteRef/> renders the number automatically
+      if (childrenArr.length > 1) {
+        const firstTxt = (childrenArr[0].textContent || '').trim();
+        if (childrenArr[0].tagName.toLowerCase() === 'a' || firstTxt.length <= 8) {
+          cloneNote.removeChild(childrenArr[0]);
+        }
+      }
+      const noteRuns = extractTextRuns(cloneNote, { font: 'Calibri', size: 19, color: isEnd ? '334155' : '475569' });
+      const notePara = new Paragraph({
+        children: noteRuns.length > 0 ? noteRuns : [new TextRun(cloneNote.textContent?.trim() || '')],
+      });
+      if (isEnd) {
+        endnotes[String(numId)] = { children: [notePara] };
+      } else {
+        footnotes[String(numId)] = { children: [notePara] };
+      }
+      continue;
+    }
+
+    // 0b. Table of Contents -> Native OpenXML TableOfContents SDT
+    if (refType === 'toc-header') {
+      const tocTitle = child.getAttribute('data-toc-title') || child.textContent?.trim() || 'Table of Contents';
+      const tocSource = child.getAttribute('data-toc-source') || 'headings';
+      const tocLeaderRaw = child.getAttribute('data-toc-leader') || 'dots';
+      const tocMaxLevels = parseInt(child.getAttribute('data-toc-max-levels') || '3', 10) || 3;
+      const tabLeader =
+        tocLeaderRaw === 'dashes'
+          ? LeaderType.HYPHEN
+          : tocLeaderRaw === 'line'
+          ? LeaderType.UNDERSCORE
+          : tocLeaderRaw === 'none'
+          ? LeaderType.NONE
+          : LeaderType.DOT;
+
+      const cachedEntries: { title: string; level: number; page?: number; href?: string }[] = [];
+      let scanIdx = bIdx + 1;
+      while (scanIdx < bodyChildren.length && bodyChildren[scanIdx].getAttribute('data-ref-type') === 'toc-item') {
+        const itemEl = bodyChildren[scanIdx];
+        const lv = parseInt(itemEl.getAttribute('data-toc-level') || '1', 10) || 1;
+        const aEl = itemEl.querySelector('a') || itemEl;
+        const rawHref = itemEl.querySelector('a')?.getAttribute('href') || '';
+        const titleTxt = (aEl.textContent || '').trim();
+        const fullTxt = (itemEl.textContent || '').trim();
+        const pageMatch = fullTxt.match(/(\d+)\s*$/);
+        const pageNum = pageMatch ? parseInt(pageMatch[1], 10) : 1;
+        if (titleTxt) {
+          cachedEntries.push({
+            title: titleTxt,
+            level: lv,
+            page: pageNum,
+            ...(rawHref.startsWith('#') ? { href: rawHref.slice(1) } : {}),
+          });
+        }
+        scanIdx++;
+      }
+      bIdx = scanIdx - 1;
+
+      elements.push(
+        new Paragraph({
+          children: [
+            new TextRun({
+              text: tocTitle,
+              font: 'Calibri',
+              size: 30,
+              bold: true,
+              color: '1E3A8A',
+            }),
+          ],
+          spacing: { before: 200, after: 140 },
+        })
+      );
+      if (tocSource === 'bookmarks' && cachedEntries.length > 0) {
+        for (const ce of cachedEntries) {
+          const linkChild = new TextRun({ text: ce.title, style: 'Hyperlink', color: '1E3A8A', size: 22 });
+          elements.push(
+            new Paragraph({
+              tabStops: [{ type: TabStopType.RIGHT, position: 9360, leader: tabLeader }],
+              children: [
+                ce.href ? new InternalHyperlink({ anchor: ce.href, children: [linkChild] }) : linkChild,
+                new TextRun({ children: [new Tab()] }),
+                new TextRun({ text: String(ce.page || 1), bold: true, color: '1E3A8A', size: 22 }),
+              ],
+              spacing: { after: 60 },
+            })
+          );
+        }
+      } else {
+        elements.push(
+          new TableOfContents(tocTitle, {
+            hyperlink: true,
+            headingStyleRange: `1-${tocMaxLevels}`,
+            tabLeader,
+            ...(cachedEntries.length > 0 ? { cachedEntries } : {}),
+          })
+        );
+      }
+      continue;
+    }
+
+    // 0c. Table of Figures -> Native OpenXML TableOfContents (\c "Label")
+    if (refType === 'tof-header') {
+      const tofTitle = child.textContent?.trim() || 'Table of Figures';
+      const tofLabel = child.getAttribute('data-tof-label') || 'Figure';
+      const tofLeaderRaw = child.getAttribute('data-tof-leader') || 'dots';
+      const tabLeader =
+        tofLeaderRaw === 'dashes'
+          ? LeaderType.HYPHEN
+          : tofLeaderRaw === 'line'
+          ? LeaderType.UNDERSCORE
+          : tofLeaderRaw === 'none'
+          ? LeaderType.NONE
+          : LeaderType.DOT;
+
+      const cachedEntries: { title: string; level: number; page?: number; href?: string }[] = [];
+      let scanIdx = bIdx + 1;
+      while (scanIdx < bodyChildren.length && bodyChildren[scanIdx].getAttribute('data-ref-type') === 'tof-item') {
+        const itemEl = bodyChildren[scanIdx];
+        const aEl = itemEl.querySelector('a') || itemEl;
+        const rawHref = itemEl.querySelector('a')?.getAttribute('href') || '';
+        const titleTxt = (aEl.textContent || '').trim();
+        const fullTxt = (itemEl.textContent || '').trim();
+        const pageMatch = fullTxt.match(/(\d+)\s*$/);
+        if (titleTxt) {
+          cachedEntries.push({
+            title: titleTxt,
+            level: 1,
+            page: pageMatch ? parseInt(pageMatch[1], 10) : 1,
+            ...(rawHref.startsWith('#') ? { href: rawHref.slice(1) } : {}),
+          });
+        }
+        scanIdx++;
+      }
+      bIdx = scanIdx - 1;
+
+      elements.push(
+        new Paragraph({
+          children: [new TextRun({ text: tofTitle, font: 'Calibri', size: 28, bold: true, color: '1E3A8A' })],
+          spacing: { before: 200, after: 140 },
+        }),
+        new TableOfContents(tofTitle, {
+          hyperlink: true,
+          captionLabelIncludingNumbers: tofLabel,
+          tabLeader,
+          ...(cachedEntries.length > 0 ? { cachedEntries } : {}),
+        })
+      );
+      continue;
+    }
+
+    // 0d. Bibliography Section -> Native OpenXML Bibliography SDT (customXml b:Sources) when sources exist
+    if (refType === 'bib-header' && bibliography) {
+      const bibTitle = child.getAttribute('data-bib-title') || child.textContent?.trim() || 'Bibliography';
+      let scanIdx = bIdx + 1;
+      while (scanIdx < bodyChildren.length && bodyChildren[scanIdx].getAttribute('data-ref-type') === 'bib-item') {
+        scanIdx++;
+      }
+      bIdx = scanIdx - 1;
+      elements.push(new Bibliography({ title: bibTitle }));
+      continue;
+    }
+
+    // 0e. Index Header -> Emit Heading + native INDEX field right before cached index items
+    if (refType === 'index-header') {
+      const idxTitle = child.textContent?.trim() || 'Index';
+      elements.push(
+        new Paragraph({
+          heading: HeadingLevel.HEADING_1,
+          children: [new TextRun({ text: idxTitle, font: 'Calibri', size: 32, bold: true, color: '1E3A8A' })],
+          spacing: { before: 280, after: 140 },
+        }),
+        new Paragraph({
+          children: [new SimpleField('INDEX \\c "2"', '')],
+          spacing: { after: 60 },
+        })
+      );
+      continue;
+    }
+
+    // 0f. Table of Authorities Header -> Emit Heading + native TOA field right before cached authority rows
+    if (refType === 'toa-header') {
+      const toaTitle = child.textContent?.trim() || 'Table of Authorities';
+      const toaCat = child.getAttribute('data-toa-category') || 'all';
+      const catSwitch = toaCat === 'statutes' ? '2' : toaCat === 'rules' ? '3' : toaCat === 'other' ? '4' : '1';
+      elements.push(
+        new Paragraph({
+          heading: HeadingLevel.HEADING_1,
+          children: [new TextRun({ text: toaTitle, font: 'Calibri', size: 32, bold: true, color: '1E3A8A' })],
+          spacing: { before: 280, after: 140 },
+        }),
+        new Paragraph({
+          children: [new SimpleField(`TOA \\h \\c "${catSwitch}"`, '')],
+          spacing: { after: 60 },
+        })
+      );
+      continue;
+    }
 
     // 1. Page Break (Visual Divider vs Hard Page Break)
     if (hasCls(child, 'docx-page-break-divider') || (child.getAttribute('data-page-break') === 'true' && child.getAttribute('data-break-page') !== 'true')) {
@@ -1087,9 +1600,17 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
 
       const pOpts = extractParagraphOptionsFromEl(child, childStyles);
       const headingRuns = extractTextRuns(child, { font, size, color, bold: hBold, italics: hItalics });
+      const rawChildren =
+        headingRuns.length > 0
+          ? headingRuns
+          : createWordTextRuns(child.textContent || '', { font, size, color, bold: hBold, italics: hItalics });
+      const pBookmark = child.getAttribute('data-p-bookmark');
+      const finalChildren = pBookmark
+        ? [new Bookmark({ id: pBookmark, children: rawChildren as any })]
+        : rawChildren;
       elements.push(
         new Paragraph({
-          children: headingRuns.length > 0 ? headingRuns : createWordTextRuns(child.textContent || '', { font, size, color, bold: hBold, italics: hItalics }),
+          children: finalChildren,
           heading: headingLevel,
           alignment: pOpts.alignment,
           indent: pOpts.indent,
@@ -1721,9 +2242,15 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
         }
       : undefined;
 
+    const pBookmark = child.getAttribute('data-p-bookmark');
+    const rawParaChildren = textRuns.length > 0 ? textRuns : createWordTextRuns(child.textContent || '', pParaFmt);
+    const finalParaChildren = pBookmark
+      ? [new Bookmark({ id: pBookmark, children: rawParaChildren as any })]
+      : rawParaChildren;
+
     elements.push(
       new Paragraph({
-        children: textRuns.length > 0 ? textRuns : createWordTextRuns(child.textContent || '', pParaFmt),
+        children: finalParaChildren,
         alignment: pOpts.alignment,
         numbering: numberingConfig,
         indent: numberingConfig ? undefined : pOpts.indent,
@@ -1739,7 +2266,18 @@ export async function convertHtmlToDocxElements(html: string): Promise<{
     );
   }
 
-  return { elements, charts, smartArts, comments, commentExtended };
+  return {
+    elements,
+    charts,
+    smartArts,
+    comments,
+    commentExtended,
+    footnotes,
+    endnotes,
+    footnoteOptions,
+    endnoteOptions,
+    bibliography,
+  };
 }
 
 function getPageSizeTwips(pageSize?: string): { width: number; height: number } {
@@ -1775,7 +2313,55 @@ export async function generateDocxPackage(
     orientation?: 'portrait' | 'landscape';
   }
 ): Promise<Blob> {
-  const { elements, comments, commentExtended } = await convertHtmlToDocxElements(htmlContent);
+  const {
+    elements,
+    comments,
+    commentExtended,
+    footnotes,
+    endnotes,
+    footnoteOptions,
+    endnoteOptions,
+    bibliography,
+  } = await convertHtmlToDocxElements(htmlContent);
+
+  const mapNoteFormat = (fmt?: string) => {
+    if (fmt === 'alpha') return NumberFormat.LOWER_LETTER;
+    if (fmt === 'roman') return NumberFormat.LOWER_ROMAN;
+    if (fmt === 'symbols') return NumberFormat.CHICAGO;
+    return NumberFormat.DECIMAL;
+  };
+  const mapNoteRestart = (r?: string) => {
+    if (r === 'restart_page') return NoteNumberRestart.EACH_PAGE;
+    if (r === 'restart_section') return NoteNumberRestart.EACH_SECTION;
+    return NoteNumberRestart.CONTINUOUS;
+  };
+
+  const hasFootnotes = Object.keys(footnotes).length > 0;
+  const hasEndnotes = Object.keys(endnotes).length > 0;
+  const footnoteProperties =
+    hasFootnotes || footnoteOptions
+      ? {
+          position:
+            footnoteOptions?.position === 'beneath_text'
+              ? FootnotePosition.BENEATH_TEXT
+              : FootnotePosition.PAGE_BOTTOM,
+          numberFormat: { type: mapNoteFormat(footnoteOptions?.numberFormat) },
+          start: footnoteOptions?.startAt || 1,
+          restart: mapNoteRestart(footnoteOptions?.numbering),
+        }
+      : undefined;
+  const endnoteProperties =
+    hasEndnotes || endnoteOptions
+      ? {
+          position:
+            endnoteOptions?.position === 'section_end'
+              ? EndnotePosition.SECTION_END
+              : EndnotePosition.DOCUMENT_END,
+          numberFormat: { type: mapNoteFormat(endnoteOptions?.numberFormat || 'roman') },
+          start: endnoteOptions?.startAt || 1,
+          restart: mapNoteRestart(endnoteOptions?.numbering),
+        }
+      : undefined;
 
   const storeState = useDocumentStore.getState();
   const meta = storeState.metadata;
@@ -1911,6 +2497,9 @@ export async function generateDocxPackage(
     creator: meta.author || 'User',
     ...(pageBgHex ? { background: { color: pageBgHex } } : {}),
     ...(comments.length > 0 ? { comments: { children: comments } } : {}),
+    ...(hasFootnotes ? { footnotes } : {}),
+    ...(hasEndnotes ? { endnotes } : {}),
+    ...(bibliography ? { bibliography } : {}),
     features: {
       trackRevisions: Boolean(storeState.isTrackChangesActive),
       updateFields: true,
@@ -2050,6 +2639,8 @@ export async function generateDocxPackage(
             },
             ...(pageBorders ? { borders: pageBorders } : {}),
           },
+          ...(footnoteProperties ? { footnoteProperties } : {}),
+          ...(endnoteProperties ? { endnoteProperties } : {}),
         },
         children: elements,
       },

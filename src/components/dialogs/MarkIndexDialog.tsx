@@ -32,7 +32,16 @@ export const MarkIndexDialog: React.FC<MarkIndexDialogProps> = ({
 
   const handleMark = (markAll: boolean = false) => {
     if (!mainEntry.trim()) return;
-    TauriDocxService.markIndexEntry(mainEntry.trim(), subentry.trim() || undefined);
+    TauriDocxService.markIndexEntry(mainEntry.trim(), subentry.trim() || undefined, {
+      markAll,
+      boldPage,
+      italicPage,
+    });
+    window.dispatchEvent(
+      new CustomEvent('signetword:canvas-updated', {
+        detail: { pages: TauriDocxService.getEngine().pages, scrollToCaret: false },
+      })
+    );
     setSuccessMsg(true);
     if (onEntryMarked) onEntryMarked();
     setTimeout(() => {

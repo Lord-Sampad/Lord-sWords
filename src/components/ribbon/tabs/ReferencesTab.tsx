@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ChevronDown,
   ArrowUpRight,
@@ -13,7 +13,6 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { TauriDocxService } from '../../../services/tauriDocxService';
-import { useDocumentStore } from '../../../store/documentStore';
 import {
   TableOfContentsRibbonIcon,
   AddTextRibbonIcon,
@@ -66,13 +65,28 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
   onOpenMarkAuthorityDialog,
   onOpenFootnoteOptionsDialog,
 }) => {
-  const { setContent } = useDocumentStore();
-  const [citationStyle, setCitationStyle] = useState<string>('APA');
+  const [citationStyle, setCitationStyle] = useState<string>(() => TauriDocxService.getCitationStyle());
+
+  useEffect(() => {
+    const syncStyle = () => {
+      setCitationStyle(TauriDocxService.getCitationStyle());
+    };
+    syncStyle();
+    window.addEventListener('signetword:canvas-updated', syncStyle);
+    window.addEventListener('docx-pages-updated', syncStyle);
+    return () => {
+      window.removeEventListener('signetword:canvas-updated', syncStyle);
+      window.removeEventListener('docx-pages-updated', syncStyle);
+    };
+  }, []);
 
   // Helpers to trigger canvas redraw
-  const notifyCanvasUpdate = () => {
-    // Dispatch custom event to notify canvas and store listeners
-    window.dispatchEvent(new CustomEvent('signetword:canvas-updated'));
+  const notifyCanvasUpdate = (scrollToCaret: boolean = false) => {
+    window.dispatchEvent(
+      new CustomEvent('signetword:canvas-updated', {
+        detail: { pages: TauriDocxService.getEngine().pages, scrollToCaret },
+      })
+    );
   };
 
   // Group 1: Table of Contents
@@ -85,7 +99,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
       tabLeader: 'dots',
       maxLevels: 3,
     });
-    notifyCanvasUpdate();
+    notifyCanvasUpdate(true);
   };
 
   const handleInsertAutomaticToc2 = () => {
@@ -97,7 +111,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
       tabLeader: 'dots',
       maxLevels: 3,
     });
-    notifyCanvasUpdate();
+    notifyCanvasUpdate(true);
   };
 
   const handleInsertBookmarkToc = () => {
@@ -109,115 +123,122 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
       tabLeader: 'dots',
       maxLevels: 3,
     });
-    notifyCanvasUpdate();
+    notifyCanvasUpdate(true);
   };
 
   const handleInsertManualToc = () => {
     closeAllMenus();
-    TauriDocxService.insertTableOfContents({
-      source: 'headings',
-      title: 'Table of Contents',
-      stylePreset: 'simple',
-      tabLeader: 'dots',
-      maxLevels: 3,
-    });
-    notifyCanvasUpdate();
+    TauriDocxService.insertManualTableOfContents();
+    notifyCanvasUpdate(true);
   };
 
   const handleRemoveToc = () => {
     closeAllMenus();
     TauriDocxService.removeTableOfContents();
-    notifyCanvasUpdate();
+    notifyCanvasUpdate(false);
   };
 
   const handleUpdateToc = () => {
     closeAllMenus();
     TauriDocxService.updateTableOfContents();
-    notifyCanvasUpdate();
+    notifyCanvasUpdate(false);
   };
 
   const handleSetHeadingLevel = (lvl: number | null) => {
     closeAllMenus();
     TauriDocxService.setParagraphHeadingLevel(lvl);
-    notifyCanvasUpdate();
+    notifyCanvasUpdate(false);
   };
 
   // Group 2: Footnotes
   const handleInsertFootnote = () => {
     closeAllMenus();
     TauriDocxService.insertFootnote();
-    notifyCanvasUpdate();
+    notifyCanvasUpdate(true);
   };
 
   const handleInsertEndnote = () => {
     closeAllMenus();
     TauriDocxService.insertEndnote();
-    notifyCanvasUpdate();
+    notifyCanvasUpdate(true);
   };
 
   const handleNavigateFootnote = (dir: 'next' | 'prev' | 'next_endnote' | 'prev_endnote') => {
     closeAllMenus();
-    TauriDocxService.navigateFootnote(dir);
-    notifyCanvasUpdate();
+    const caret = TauriDocxService.navigateFootnote(dir);
+    window.dispatchEvent(new CustomEvent('native-docx-caret-jump', { detail: { caret } }));
+    notifyCanvasUpdate(true);
   };
 
   const handleShowNotes = () => {
     closeAllMenus();
-    TauriDocxService.showNotes();
-    notifyCanvasUpdate();
+    const caret = TauriDocxService.showNotes();
+    window.dispatchEvent(new CustomEvent('native-docx-caret-jump', { detail: { caret } }));
+    notifyCanvasUpdate(true);
   };
 
   // Group 4: Citations & Bibliography
   const handleInsertCitation = (sourceId: string) => {
     closeAllMenus();
     TauriDocxService.insertCitation(sourceId, citationStyle);
-    notifyCanvasUpdate();
+    notifyCanvasUpdate(true);
   };
 
   const handleAddPlaceholder = () => {
     closeAllMenus();
-    const id = `placeholder_${Date.now().toString().slice(-4)}`;
-    TauriDocxService.addCitationSource({
-      id,
-      type: 'misc',
-      author: 'Placeholder',
-      title: 'Placeholder Source',
-      year: new Date().getFullYear().toString(),
-    });
-    TauriDocxService.insertCitation(id, citationStyle);
-    notifyCanvasUpdate();
+    TauriDocxService.insertPlaceholderCitation();
+    notifyCanvasUpdate(true);
   };
 
   const handleStyleChange = (st: string) => {
     setCitationStyle(st);
     TauriDocxService.setCitationStyle(st);
+    notifyCanvasUpdate(false);
   };
 
   const handleInsertBibliography = (type: 'bibliography' | 'references' | 'works_cited') => {
     closeAllMenus();
     TauriDocxService.insertBibliography(type, citationStyle);
-    notifyCanvasUpdate();
+    notifyCanvasUpdate(true);
   };
 
   // Group 5: Captions
   const handleInsertTableOfFigures = () => {
     closeAllMenus();
     TauriDocxService.insertTableOfFigures('Figure', 'dots');
-    notifyCanvasUpdate();
+    notifyCanvasUpdate(true);
+  };
+
+  const handleUpdateTableOfFigures = () => {
+    closeAllMenus();
+    TauriDocxService.updateTableOfFigures();
+    notifyCanvasUpdate(false);
   };
 
   // Group 6: Index
   const handleInsertIndex = () => {
     closeAllMenus();
     TauriDocxService.insertIndex();
-    notifyCanvasUpdate();
+    notifyCanvasUpdate(true);
+  };
+
+  const handleUpdateIndex = () => {
+    closeAllMenus();
+    TauriDocxService.updateIndex();
+    notifyCanvasUpdate(false);
   };
 
   // Group 7: Authorities
   const handleInsertToA = () => {
     closeAllMenus();
     TauriDocxService.insertTableOfAuthorities();
-    notifyCanvasUpdate();
+    notifyCanvasUpdate(true);
+  };
+
+  const handleUpdateToA = () => {
+    closeAllMenus();
+    TauriDocxService.updateTableOfAuthorities();
+    notifyCanvasUpdate(false);
   };
 
   const showTocMenu = activeMenu === 'referencesToc';
@@ -734,7 +755,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
             </button>
 
             <button
-              onClick={handleInsertTableOfFigures}
+              onClick={handleUpdateTableOfFigures}
               className="flex items-center gap-1.5 px-2 h-[20px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
               title="Refresh the Table of Figures"
             >
@@ -784,7 +805,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
             </button>
 
             <button
-              onClick={handleInsertIndex}
+              onClick={handleUpdateIndex}
               className="flex items-center gap-1.5 px-2 h-[26px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
               title="Update the index to reflect document changes"
             >
@@ -825,7 +846,7 @@ export const ReferencesTab: React.FC<ReferencesTabProps> = React.memo(({
             </button>
 
             <button
-              onClick={handleInsertToA}
+              onClick={handleUpdateToA}
               className="flex items-center gap-1.5 px-2 h-[26px] rounded hover:bg-slate-100 dark:hover:bg-[#333] border border-transparent text-slate-700 dark:text-slate-200 text-[11px] transition"
               title="Update the Table of Authorities"
             >

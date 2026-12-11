@@ -38,6 +38,11 @@ export const CaptionDialog: React.FC<CaptionDialogProps> = ({
 
   const handleApply = () => {
     TauriDocxService.insertCaption(label, captionText.trim(), position);
+    window.dispatchEvent(
+      new CustomEvent('signetword:canvas-updated', {
+        detail: { pages: TauriDocxService.getEngine().pages, scrollToCaret: true },
+      })
+    );
     if (onCaptionInserted) onCaptionInserted();
     onClose();
   };

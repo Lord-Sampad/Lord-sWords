@@ -1058,19 +1058,61 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     };
   }, []);
 
-  // Synchronize canvas when external ribbon or overlay actions (e.g., DrawTab Change Shape, Edit Points, Ink-to-Shape) update illustrations
+  const scrollToCaretRect = useCallback((targetCaret?: CaretRect | null) => {
+    if (!targetCaret) return;
+    requestAnimationFrame(() => {
+      const pageEl = document.getElementById(`page-sheet-${targetCaret.page_index}`);
+      const container = containerRef.current;
+      if (pageEl && container) {
+        const pageRect = pageEl.getBoundingClientRect();
+        const containerRect = container.getBoundingClientRect();
+        const targetY =
+          container.scrollTop +
+          (pageRect.top - containerRect.top) +
+          targetCaret.y * zoomFactor -
+          containerRect.height / 3;
+        container.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
+      } else {
+        pageEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  }, [zoomFactor]);
+
+  // Synchronize canvas when external ribbon, References actions, or overlay actions update the engine
   useEffect(() => {
-    const handlePagesUpdated = (e: any) => {
+    const handlePagesUpdated = async (e: any) => {
       const updated = e?.detail?.pages || TauriDocxService.getEngine(splitTabId).pages;
       if (Array.isArray(updated)) {
         setPages([...updated]);
         syncContentFromPages(updated, true);
         triggerRefreshHistory(false);
+        try {
+          const activeCaret = await TauriDocxService.getCaret(splitTabId);
+          setCaret(activeCaret);
+          setCurrentPage(activeCaret.page_index + 1);
+          const fmt = await TauriDocxService.getFormatting(splitTabId);
+          syncFormatting(fmt);
+          if (e?.detail?.scrollToCaret) {
+            scrollToCaretRect(activeCaret);
+          }
+        } catch {}
+        requestAnimationFrame(() => {
+          updated.forEach((p: PageDisplayList, idx: number) => {
+            const c = canvasRefs.current[idx];
+            if (c && renderPageCanvasRef.current) {
+              renderPageCanvasRef.current(p, c);
+            }
+          });
+        });
       }
     };
     window.addEventListener('docx-pages-updated', handlePagesUpdated);
-    return () => window.removeEventListener('docx-pages-updated', handlePagesUpdated);
-  }, [splitTabId, syncContentFromPages, triggerRefreshHistory]);
+    window.addEventListener('signetword:canvas-updated', handlePagesUpdated);
+    return () => {
+      window.removeEventListener('docx-pages-updated', handlePagesUpdated);
+      window.removeEventListener('signetword:canvas-updated', handlePagesUpdated);
+    };
+  }, [splitTabId, syncContentFromPages, triggerRefreshHistory, setCurrentPage, syncFormatting, scrollToCaretRect]);
 
   // Escape key listener to cancel pending shape placement mode
   useEffect(() => {
@@ -3773,6 +3815,8 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
           const newCaret = TauriDocxService.goToBookmark(targetBm);
           setCaret(newCaret);
           setIsCaretVisible(true);
+          setCurrentPage(newCaret.page_index + 1);
+          scrollToCaretRect(newCaret);
         } else {
           window.open(linkUrl, '_blank', 'noopener,noreferrer');
         }
@@ -7285,6 +7329,8 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
       if (customEvent.detail?.caret) {
         setCaret(customEvent.detail.caret);
         setIsCaretVisible(true);
+        setCurrentPage(customEvent.detail.caret.page_index + 1);
+        scrollToCaretRect(customEvent.detail.caret);
         inputRef.current?.focus();
         try {
           TauriDocxService.getFormatting().then((fmt) => {
@@ -7295,7 +7341,7 @@ export const DocumentCanvas = React.memo(forwardRef<DocumentCanvasHandle, Docume
     };
     window.addEventListener('native-docx-caret-jump', handleCaretJump);
     return () => window.removeEventListener('native-docx-caret-jump', handleCaretJump);
-  }, [syncFormatting]);
+  }, [syncFormatting, setCurrentPage, scrollToCaretRect]);
 
   // Watch for Theme, Style Set, Color Palette, Font Pairing, and Paragraph Spacing changes
   // Only apply document-wide rewrites when the active tab's design property actually changes,

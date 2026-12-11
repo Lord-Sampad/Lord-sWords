@@ -138,10 +138,19 @@ export const SmartLookupModal: React.FC<SmartLookupModalProps> = ({
     executeLookup(query, activeTab);
   };
 
+  const dispatchCanvasRefresh = () => {
+    window.dispatchEvent(
+      new CustomEvent('signetword:canvas-updated', {
+        detail: { pages: TauriDocxService.getEngine().pages, scrollToCaret: true },
+      })
+    );
+  };
+
   const handleInsertDefinition = () => {
     if (!definition) return;
     const textToInsert = `"${definition.word}" (${definition.phonetic}) — ${definition.definition} ${definition.example ? `(${definition.example})` : ''}`;
     TauriDocxService.insertText(textToInsert);
+    dispatchCanvasRefresh();
     onClose();
   };
 
@@ -154,13 +163,15 @@ export const SmartLookupModal: React.FC<SmartLookupModalProps> = ({
       year: art.year,
       journalName: art.source,
     });
-    TauriDocxService.insertCitation(art.id, 'APA');
+    TauriDocxService.insertCitation(art.id, TauriDocxService.getCitationStyle());
+    dispatchCanvasRefresh();
     onClose();
   };
 
   const handleInsertSummary = (art: ResearchArticle) => {
     const text = `According to ${art.authors.split(',')[0]} (${art.year}), ${art.summary}`;
     TauriDocxService.insertText(text);
+    dispatchCanvasRefresh();
     onClose();
   };
 
@@ -318,6 +329,7 @@ export const SmartLookupModal: React.FC<SmartLookupModalProps> = ({
                   <button
                     onClick={() => {
                       TauriDocxService.insertText(wikiSnippet);
+                      dispatchCanvasRefresh();
                       onClose();
                     }}
                     className="text-xs text-blue-600 hover:underline flex items-center gap-1 font-medium"

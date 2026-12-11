@@ -1580,6 +1580,10 @@ export const TauriDocxService = {
     return localEngine.insertTableOfContents(options);
   },
 
+  insertManualTableOfContents(): PageDisplayList[] {
+    return localEngine.insertManualTableOfContents();
+  },
+
   updateTableOfContents(): PageDisplayList[] {
     return localEngine.updateTableOfContents();
   },
@@ -1588,7 +1592,6 @@ export const TauriDocxService = {
     return localEngine.removeTableOfContents();
   },
 
-  
   getCurrentParagraphIndent(): { leftInches: number; rightInches: number; firstLineInches: number; hangingInches: number } {
     return localEngine.getCurrentParagraphIndent();
   },
@@ -1597,12 +1600,20 @@ export const TauriDocxService = {
     return localEngine.setParagraphHeadingLevel(level);
   },
 
-  insertFootnote(text?: string): PageDisplayList[] {
-    return localEngine.insertFootnote(text);
+  insertFootnote(text?: string, options?: any): PageDisplayList[] {
+    return localEngine.insertFootnote(text, options);
   },
 
-  insertEndnote(text?: string): PageDisplayList[] {
-    return localEngine.insertEndnote(text);
+  insertEndnote(text?: string, options?: any): PageDisplayList[] {
+    return localEngine.insertEndnote(text, options);
+  },
+
+  getFootnoteOptions() {
+    return localEngine.getFootnoteOptions();
+  },
+
+  setFootnoteOptions(noteType: 'footnote' | 'endnote', opts: any): PageDisplayList[] {
+    return localEngine.setFootnoteOptions(noteType, opts);
   },
 
   navigateFootnote(direction: 'next' | 'prev' | 'next_endnote' | 'prev_endnote'): CaretRect {
@@ -1621,12 +1632,24 @@ export const TauriDocxService = {
     return localEngine.insertTableOfFigures(label, tabLeader);
   },
 
+  updateTableOfFigures(): PageDisplayList[] {
+    return localEngine.updateTableOfFigures();
+  },
+
   addCitationSource(source: CitationSource): void {
     localEngine.addCitationSource(source);
   },
 
-  setCitationStyle(style: string): void {
-    localEngine.setCitationStyle(style);
+  getCitationStyle(): string {
+    return localEngine.getCitationStyle();
+  },
+
+  setCitationStyle(style: string): PageDisplayList[] {
+    return localEngine.setCitationStyle(style);
+  },
+
+  insertPlaceholderCitation(tagName?: string): PageDisplayList[] {
+    return localEngine.insertPlaceholderCitation(tagName);
   },
 
   insertCitation(sourceId: string, style?: string): PageDisplayList[] {
@@ -1637,16 +1660,37 @@ export const TauriDocxService = {
     return localEngine.insertBibliography(format, style);
   },
 
-  insertCrossReference(refType: string, targetText: string, displayText?: string): PageDisplayList[] {
-    return localEngine.insertCrossReference(refType, targetText, displayText);
+  updateBibliography(): PageDisplayList[] {
+    return localEngine.updateBibliography();
   },
 
-  markIndexEntry(mainEntry: string, subentry?: string): void {
-    localEngine.markIndexEntry(mainEntry, subentry);
+  insertCrossReference(
+    refType: string,
+    targetText: string,
+    displayText?: string,
+    refFormat?: 'text' | 'page' | 'label_number' | 'full_ref'
+  ): PageDisplayList[] {
+    return localEngine.insertCrossReference(refType, targetText, displayText, refFormat);
+  },
+
+  updateCrossReferences(): PageDisplayList[] {
+    return localEngine.updateCrossReferences();
+  },
+
+  markIndexEntry(
+    mainEntry: string,
+    subentry?: string,
+    options?: { markAll?: boolean; boldPage?: boolean; italicPage?: boolean }
+  ): number {
+    return localEngine.markIndexEntry(mainEntry, subentry, options);
   },
 
   insertIndex(): PageDisplayList[] {
     return localEngine.insertIndex();
+  },
+
+  updateIndex(): PageDisplayList[] {
+    return localEngine.updateIndex();
   },
 
   markCitationAuthority(citation: string, category?: 'cases' | 'statutes' | 'rules' | 'other'): void {
@@ -1655,5 +1699,9 @@ export const TauriDocxService = {
 
   insertTableOfAuthorities(category?: string): PageDisplayList[] {
     return localEngine.insertTableOfAuthorities(category);
+  },
+
+  updateTableOfAuthorities(): PageDisplayList[] {
+    return localEngine.updateTableOfAuthorities();
   },
 };

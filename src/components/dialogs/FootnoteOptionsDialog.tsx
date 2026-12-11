@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { X, Hash, CornerDownRight, Check } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Hash, Check } from 'lucide-react';
 import { TauriDocxService } from '../../services/tauriDocxService';
+import { NoteFormatOptions } from '../../types/document';
 
 interface FootnoteOptionsDialogProps {
   isOpen: boolean;
@@ -20,14 +21,63 @@ export const FootnoteOptionsDialog: React.FC<FootnoteOptionsDialogProps> = ({
   const [startAt, setStartAt] = useState(1);
   const [numbering, setNumbering] = useState<'continuous' | 'restart_page' | 'restart_section'>('continuous');
 
+  const syncFromEngine = (typeToLoad: 'footnote' | 'endnote') => {
+    const allOpts = TauriDocxService.getFootnoteOptions();
+    const cur = typeToLoad === 'footnote' ? allOpts.footnote : allOpts.endnote;
+    if (allOpts.footnote.position === 'beneath_text') setFootnotePos('below_text');
+    else setFootnotePos('bottom_page');
+    if (allOpts.endnote.position === 'section_end') setEndnotePos('end_section');
+    else setEndnotePos('end_doc');
+    setNumberFormat(cur.numberFormat || (typeToLoad === 'endnote' ? 'roman' : 'numeric'));
+    setStartAt(cur.startAt || 1);
+    setNumbering(cur.numbering || 'continuous');
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      syncFromEngine(noteType);
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
+  const buildOptions = (typeToUse: 'footnote' | 'endnote'): NoteFormatOptions => ({
+    position:
+      typeToUse === 'footnote'
+        ? footnotePos === 'below_text'
+          ? 'beneath_text'
+          : 'page_bottom'
+        : endnotePos === 'end_section'
+        ? 'section_end'
+        : 'doc_end',
+    numberFormat,
+    startAt: Math.max(1, startAt || 1),
+    numbering,
+  });
+
+  const dispatchRefresh = (scrollToCaret: boolean) => {
+    window.dispatchEvent(
+      new CustomEvent('signetword:canvas-updated', {
+        detail: { pages: TauriDocxService.getEngine().pages, scrollToCaret },
+      })
+    );
+  };
+
+  const handleApply = () => {
+    TauriDocxService.setFootnoteOptions(noteType, buildOptions(noteType));
+    dispatchRefresh(false);
+    if (onNoteInserted) onNoteInserted();
+    onClose();
+  };
+
   const handleInsert = () => {
+    const opts = buildOptions(noteType);
     if (noteType === 'footnote') {
-      TauriDocxService.insertFootnote();
+      TauriDocxService.insertFootnote(undefined, opts);
     } else {
-      TauriDocxService.insertEndnote();
+      TauriDocxService.insertEndnote(undefined, opts);
     }
+    dispatchRefresh(true);
     if (onNoteInserted) onNoteInserted();
     onClose();
   };
@@ -59,7 +109,10 @@ export const FootnoteOptionsDialog: React.FC<FootnoteOptionsDialogProps> = ({
             </span>
             <div className="space-y-2">
               <label
-                onClick={() => setNoteType('footnote')}
+                onClick={() => {
+                  setNoteType('footnote');
+                  syncFromEngine('footnote');
+                }}
                 className={`flex items-center justify-between p-2.5 rounded-lg border cursor-pointer transition ${
                   noteType === 'footnote'
                     ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
@@ -71,7 +124,10 @@ export const FootnoteOptionsDialog: React.FC<FootnoteOptionsDialogProps> = ({
                     type="radio"
                     name="note_type"
                     checked={noteType === 'footnote'}
-                    onChange={() => setNoteType('footnote')}
+                    onChange={() => {
+                      setNoteType('footnote');
+                      syncFromEngine('footnote');
+                    }}
                     className="accent-[#185ABD]"
                   />
                   <span>Footnotes:</span>
@@ -81,7 +137,7 @@ export const FootnoteOptionsDialog: React.FC<FootnoteOptionsDialogProps> = ({
                     value={footnotePos}
                     onChange={(e) => setFootnotePos(e.target.value as any)}
                     disabled={noteType !== 'footnote'}
-                    className="px-2 py-1 bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded disabled:opacity-50 text-slate-800"
+                    className="px-2 py-1 bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded disabled:opacity-50 text-slate-800 dark:text-slate-100"
                   >
                     <option value="bottom_page">Bottom of page</option>
                     <option value="below_text">Below text</option>
@@ -91,7 +147,10 @@ export const FootnoteOptionsDialog: React.FC<FootnoteOptionsDialogProps> = ({
               </label>
 
               <label
-                onClick={() => setNoteType('endnote')}
+                onClick={() => {
+                  setNoteType('endnote');
+                  syncFromEngine('endnote');
+                }}
                 className={`flex items-center justify-between p-2.5 rounded-lg border cursor-pointer transition ${
                   noteType === 'endnote'
                     ? 'border-[#185ABD] bg-blue-50/80 text-[#185ABD] font-semibold ring-1 ring-[#185ABD]/20'
@@ -103,7 +162,10 @@ export const FootnoteOptionsDialog: React.FC<FootnoteOptionsDialogProps> = ({
                     type="radio"
                     name="note_type"
                     checked={noteType === 'endnote'}
-                    onChange={() => setNoteType('endnote')}
+                    onChange={() => {
+                      setNoteType('endnote');
+                      syncFromEngine('endnote');
+                    }}
                     className="accent-[#185ABD]"
                   />
                   <span>Endnotes:</span>
@@ -113,7 +175,7 @@ export const FootnoteOptionsDialog: React.FC<FootnoteOptionsDialogProps> = ({
                     value={endnotePos}
                     onChange={(e) => setEndnotePos(e.target.value as any)}
                     disabled={noteType !== 'endnote'}
-                    className="px-2 py-1 bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded disabled:opacity-50 text-slate-800"
+                    className="px-2 py-1 bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded disabled:opacity-50 text-slate-800 dark:text-slate-100"
                   >
                     <option value="end_doc">End of document</option>
                     <option value="end_section">End of section</option>
@@ -185,6 +247,12 @@ export const FootnoteOptionsDialog: React.FC<FootnoteOptionsDialogProps> = ({
             className="px-3.5 py-1.5 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#2A2A2A] hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium text-xs transition"
           >
             Cancel
+          </button>
+          <button
+            onClick={handleApply}
+            className="px-3.5 py-1.5 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#2A2A2A] hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium text-xs transition"
+          >
+            Apply
           </button>
           <button
             onClick={handleInsert}

@@ -86,7 +86,17 @@ export const CrossReferenceDialog: React.FC<CrossReferenceDialogProps> = ({
       insertText = `see "${item.title}" on page ${item.page || 1}`;
     }
 
-    TauriDocxService.insertCrossReference(refType, item.title, insertText);
+    TauriDocxService.insertCrossReference(
+      refType,
+      item.title,
+      insertText,
+      insertAs as 'text' | 'page' | 'label_number' | 'full_ref'
+    );
+    window.dispatchEvent(
+      new CustomEvent('signetword:canvas-updated', {
+        detail: { pages: TauriDocxService.getEngine().pages, scrollToCaret: true },
+      })
+    );
     if (onReferenceInserted) onReferenceInserted();
     onClose();
   };

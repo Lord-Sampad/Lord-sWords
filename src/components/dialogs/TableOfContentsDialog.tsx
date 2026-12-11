@@ -72,6 +72,11 @@ export const TableOfContentsDialog: React.FC<TableOfContentsDialogProps> = ({
     } else {
       TauriDocxService.insertTableOfContents(opts);
     }
+    window.dispatchEvent(
+      new CustomEvent('signetword:canvas-updated', {
+        detail: { pages: TauriDocxService.getEngine().pages, scrollToCaret: true },
+      })
+    );
     onClose();
   };
 

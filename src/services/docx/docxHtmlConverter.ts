@@ -272,6 +272,7 @@ function extractRunsFromNodes(nodes: Node[], inherited?: Partial<Run>, docRef?: 
         currentStyle.date_format = cEl.getAttribute('data-date-format') || 'M/d/yyyy';
         currentStyle.date_auto_update = cEl.getAttribute('data-auto-update') === 'true';
       }
+      applyReferenceRunAttrs(cEl, currentStyle);
       if (docRef && (hasCls(cEl, 'doc-comment-highlight') || cEl.hasAttribute('data-comment'))) {
         const commentId = cEl.getAttribute('data-comment-id') || `comment-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
         let parsedReplies: any[] = [];
@@ -343,8 +344,144 @@ function parseTabSpecsAttr(attr: string | null) {
   return specs.length > 0 ? specs : undefined;
 }
 
+function applyReferenceRunAttrs(cEl: HTMLElement, target: Partial<Run>): void {
+  const fnId = cEl.getAttribute('data-footnote-id');
+  if (fnId) target.footnote_id = fnId;
+  const enId = cEl.getAttribute('data-endnote-id');
+  if (enId) target.endnote_id = enId;
+  const citId = cEl.getAttribute('data-citation-id');
+  if (citId) target.citation_id = citId;
+  const citStyle = cEl.getAttribute('data-citation-style');
+  if (citStyle) target.citation_style = citStyle;
+  const xrefAnchor = cEl.getAttribute('data-xref-anchor');
+  if (xrefAnchor) target.xref_anchor = xrefAnchor;
+  const xrefType = cEl.getAttribute('data-xref-type');
+  if (xrefType) target.xref_type = xrefType;
+  const xrefFmt = cEl.getAttribute('data-xref-format');
+  if (xrefFmt) target.xref_format = xrefFmt;
+  const seqLbl = cEl.getAttribute('data-caption-seq');
+  if (seqLbl) target.caption_seq_label = seqLbl;
+  const xeEntry = cEl.getAttribute('data-xe-entry');
+  if (xeEntry) {
+    target.xe_entry = xeEntry;
+    const xeSub = cEl.getAttribute('data-xe-subentry');
+    if (xeSub) target.xe_subentry = xeSub;
+    if (cEl.getAttribute('data-xe-bold') === 'true') target.xe_bold = true;
+    if (cEl.getAttribute('data-xe-italic') === 'true') target.xe_italic = true;
+  }
+  const taCite = cEl.getAttribute('data-ta-citation');
+  if (taCite) {
+    target.ta_citation = taCite;
+    const taCat = cEl.getAttribute('data-ta-category');
+    if (taCat) target.ta_category = taCat;
+  }
+}
+
+function applyReferenceParagraphAttrs(el: HTMLElement, p: Paragraph): void {
+  const pBm = el.getAttribute('data-p-bookmark');
+  if (pBm) p.bookmark = pBm;
+
+  const refType = el.getAttribute('data-ref-type');
+  if (refType === 'toc-header') {
+    p.is_toc_header = true;
+    p.toc_source = (el.getAttribute('data-toc-source') as any) || 'headings';
+    const preset = el.getAttribute('data-toc-style') as any;
+    if (preset) p.toc_style_preset = preset;
+    const title = el.getAttribute('data-toc-title');
+    if (title) p.toc_title = title;
+    const leader = el.getAttribute('data-toc-leader') as any;
+    if (leader) p.toc_leader = leader;
+    if (el.hasAttribute('data-toc-show-pages')) p.toc_show_pages = el.getAttribute('data-toc-show-pages') !== 'false';
+    if (el.hasAttribute('data-toc-right-align')) p.toc_right_align = el.getAttribute('data-toc-right-align') !== 'false';
+    const maxLv = parseInt(el.getAttribute('data-toc-max-levels') || '', 10);
+    if (!isNaN(maxLv)) p.toc_max_levels = maxLv;
+  } else if (refType === 'toc-item') {
+    p.is_toc_item = true;
+    p.toc_source = (el.getAttribute('data-toc-source') as any) || 'headings';
+    const lv = parseInt(el.getAttribute('data-toc-level') || '', 10);
+    if (!isNaN(lv)) p.toc_level = lv;
+    const tb = parseInt(el.getAttribute('data-toc-target-block') || '', 10);
+    if (!isNaN(tb)) p.toc_target_block_idx = tb;
+  } else if (refType === 'footnote') {
+    p.is_footnote = true;
+    const nid = el.getAttribute('data-note-id');
+    if (nid) p.note_id = nid;
+    const nIdx = parseInt(el.getAttribute('data-note-index') || '', 10);
+    if (!isNaN(nIdx)) p.note_index = nIdx;
+  } else if (refType === 'endnote') {
+    p.is_endnote = true;
+    const nid = el.getAttribute('data-note-id');
+    if (nid) p.note_id = nid;
+    const nIdx = parseInt(el.getAttribute('data-note-index') || '', 10);
+    if (!isNaN(nIdx)) p.note_index = nIdx;
+  } else if (refType === 'caption') {
+    p.is_caption = true;
+    const lbl = el.getAttribute('data-caption-label');
+    if (lbl) p.caption_label = lbl;
+    const cNum = parseInt(el.getAttribute('data-caption-number') || '', 10);
+    if (!isNaN(cNum)) p.caption_number = cNum;
+  } else if (refType === 'tof-header') {
+    p.is_tof_header = true;
+    const lbl = el.getAttribute('data-tof-label');
+    if (lbl) p.tof_label = lbl;
+    const ldr = el.getAttribute('data-tof-leader') as any;
+    if (ldr) p.tof_leader = ldr;
+  } else if (refType === 'tof-item') {
+    p.is_tof_item = true;
+    const lbl = el.getAttribute('data-tof-label');
+    if (lbl) p.tof_label = lbl;
+  } else if (refType === 'bib-header') {
+    p.is_bibliography_header = true;
+    const bt = el.getAttribute('data-bib-title');
+    if (bt) p.bib_title = bt;
+  } else if (refType === 'bib-item') {
+    p.is_bibliography = true;
+  } else if (refType === 'index-header') {
+    p.is_index_header = true;
+  } else if (refType === 'index-item') {
+    p.is_index_item = true;
+  } else if (refType === 'toa-header') {
+    p.is_toa_header = true;
+    const cat = el.getAttribute('data-toa-category');
+    if (cat) p.toa_category = cat;
+  } else if (refType === 'toa-item') {
+    p.is_toa_item = true;
+    const cat = el.getAttribute('data-toa-category');
+    if (cat) p.toa_category = cat;
+  }
+}
+
+function parseDocRefMetadataEl(el: HTMLElement, doc: DocxDocument): void {
+  const tryParse = <T,>(attr: string): T | undefined => {
+    const raw = el.getAttribute(attr);
+    if (!raw) return undefined;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return undefined;
+    }
+  };
+  const citations = tryParse<DocxDocument['citations']>('data-citations');
+  if (citations) doc.citations = citations;
+  const citStyle = el.getAttribute('data-citation-style');
+  if (citStyle) doc.citation_style = citStyle;
+  const fnOpts = tryParse<DocxDocument['footnote_options']>('data-footnote-opts');
+  if (fnOpts) doc.footnote_options = fnOpts;
+  const enOpts = tryParse<DocxDocument['endnote_options']>('data-endnote-opts');
+  if (enOpts) doc.endnote_options = enOpts;
+  const idxEntries = tryParse<DocxDocument['index_entries']>('data-index-entries');
+  if (idxEntries) doc.index_entries = idxEntries;
+  const authorities = tryParse<DocxDocument['authorities']>('data-authorities');
+  if (authorities) doc.authorities = authorities;
+  const tocOpts = tryParse<DocxDocument['toc_options']>('data-toc-opts');
+  if (tocOpts) doc.toc_options = tocOpts;
+  const tofOpts = tryParse<DocxDocument['tof_options']>('data-tof-opts');
+  if (tofOpts) doc.tof_options = tofOpts;
+}
+
 function parseBlockToParagraph(el: HTMLElement, inheritedCellBg?: string | null): Paragraph {
   const p = createDefaultParagraph('');
+  applyReferenceParagraphAttrs(el, p);
   const tag = (el.tagName || '').toLowerCase();
   if (tag === 'h1') p.heading_level = 1;
   else if (tag === 'h2') p.heading_level = 2;
@@ -753,6 +890,10 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
     } else if (node.nodeType === 1) {
       const el = node as HTMLElement;
       const tag = (el.tagName || '').toLowerCase();
+      if (hasCls(el, 'doc-ref-metadata') || el.hasAttribute('data-citations') || el.hasAttribute('data-footnote-opts')) {
+        parseDocRefMetadataEl(el, doc);
+        continue;
+      }
       const isBlock =
         blockTagNames.has(tag) ||
         hasCls(el, 'page-break') ||
@@ -1444,6 +1585,7 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
       }
 
       const p = createDefaultParagraph('');
+      applyReferenceParagraphAttrs(el, p);
       if (tag === 'h1') p.heading_level = 1;
       else if (tag === 'h2') p.heading_level = 2;
       else if (tag === 'h3') p.heading_level = 3;
@@ -1709,6 +1851,7 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
               currentStyle.date_format = cEl.getAttribute('data-date-format') || 'M/d/yyyy';
               currentStyle.date_auto_update = cEl.getAttribute('data-auto-update') === 'true';
             }
+            applyReferenceRunAttrs(cEl, currentStyle);
             if (hasCls(cEl, 'doc-comment-highlight') || cEl.hasAttribute('data-comment')) {
               const commentText = cEl.getAttribute('data-comment') || '';
               const author = cEl.getAttribute('data-author') || 'Reviewer';
@@ -1772,8 +1915,13 @@ export function htmlToDocx(html: string, title: string = 'Untitled document'): D
 
             if (cEl.childNodes.length > 0) {
               walkChildren(cEl, currentStyle);
-            } else if (cEl.textContent) {
-              const r = createDefaultRun(cEl.textContent);
+            } else if (
+              cEl.textContent ||
+              currentStyle.xe_entry ||
+              currentStyle.ta_citation ||
+              currentStyle.bookmark_name
+            ) {
+              const r = createDefaultRun(cEl.textContent || '');
               Object.assign(r, currentStyle);
               runs.push(r);
             }
@@ -1975,6 +2123,35 @@ export function docxToHtml(doc: DocxDocument): string {
     }
   }
 
+  const metaAttrs: string[] = [];
+  if (doc.citations && Object.keys(doc.citations).length > 0) {
+    metaAttrs.push(`data-citations="${escapeHtmlAttr(JSON.stringify(doc.citations))}"`);
+  }
+  if (doc.citation_style) {
+    metaAttrs.push(`data-citation-style="${escapeHtmlAttr(doc.citation_style)}"`);
+  }
+  if (doc.footnote_options) {
+    metaAttrs.push(`data-footnote-opts="${escapeHtmlAttr(JSON.stringify(doc.footnote_options))}"`);
+  }
+  if (doc.endnote_options) {
+    metaAttrs.push(`data-endnote-opts="${escapeHtmlAttr(JSON.stringify(doc.endnote_options))}"`);
+  }
+  if (doc.index_entries && doc.index_entries.length > 0) {
+    metaAttrs.push(`data-index-entries="${escapeHtmlAttr(JSON.stringify(doc.index_entries))}"`);
+  }
+  if (doc.authorities && doc.authorities.length > 0) {
+    metaAttrs.push(`data-authorities="${escapeHtmlAttr(JSON.stringify(doc.authorities))}"`);
+  }
+  if (doc.toc_options) {
+    metaAttrs.push(`data-toc-opts="${escapeHtmlAttr(JSON.stringify(doc.toc_options))}"`);
+  }
+  if (doc.tof_options) {
+    metaAttrs.push(`data-tof-opts="${escapeHtmlAttr(JSON.stringify(doc.tof_options))}"`);
+  }
+  if (metaAttrs.length > 0) {
+    parts.push(`<div class="doc-ref-metadata" style="display:none;" ${metaAttrs.join(' ')}></div>`);
+  }
+
   return parts.join('');
 }
 
@@ -2007,6 +2184,58 @@ function renderParagraphToHtml(p: Paragraph, doc: DocxDocument): string {
   const tabSpecAttr = p.tab_stops && p.tab_stops.length > 0
     ? `data-tab-specs="${p.tab_stops.map((s) => `${s.pos_twips}:${s.align}:${s.leader || 'none'}`).join(',')}"`
     : '';
+  const refParaAttrs: string[] = [];
+  if (p.bookmark) refParaAttrs.push(`data-p-bookmark="${escapeHtmlAttr(p.bookmark)}"`);
+  if (p.is_toc_header) {
+    refParaAttrs.push('data-ref-type="toc-header"');
+    if (p.toc_source) refParaAttrs.push(`data-toc-source="${p.toc_source}"`);
+    if (p.toc_style_preset) refParaAttrs.push(`data-toc-style="${p.toc_style_preset}"`);
+    if (p.toc_title) refParaAttrs.push(`data-toc-title="${escapeHtmlAttr(p.toc_title)}"`);
+    if (p.toc_leader) refParaAttrs.push(`data-toc-leader="${p.toc_leader}"`);
+    if (p.toc_show_pages !== undefined) refParaAttrs.push(`data-toc-show-pages="${p.toc_show_pages ? 'true' : 'false'}"`);
+    if (p.toc_right_align !== undefined) refParaAttrs.push(`data-toc-right-align="${p.toc_right_align ? 'true' : 'false'}"`);
+    if (p.toc_max_levels !== undefined) refParaAttrs.push(`data-toc-max-levels="${p.toc_max_levels}"`);
+  } else if (p.is_toc_item) {
+    refParaAttrs.push('data-ref-type="toc-item"');
+    if (p.toc_source) refParaAttrs.push(`data-toc-source="${p.toc_source}"`);
+    if (p.toc_level !== undefined) refParaAttrs.push(`data-toc-level="${p.toc_level}"`);
+    if (p.toc_target_block_idx !== undefined) refParaAttrs.push(`data-toc-target-block="${p.toc_target_block_idx}"`);
+  } else if (p.is_footnote) {
+    refParaAttrs.push('data-ref-type="footnote"');
+    if (p.note_id) refParaAttrs.push(`data-note-id="${escapeHtmlAttr(p.note_id)}"`);
+    if (p.note_index !== undefined) refParaAttrs.push(`data-note-index="${p.note_index}"`);
+  } else if (p.is_endnote) {
+    refParaAttrs.push('data-ref-type="endnote"');
+    if (p.note_id) refParaAttrs.push(`data-note-id="${escapeHtmlAttr(p.note_id)}"`);
+    if (p.note_index !== undefined) refParaAttrs.push(`data-note-index="${p.note_index}"`);
+  } else if (p.is_caption) {
+    refParaAttrs.push('data-ref-type="caption"');
+    if (p.caption_label) refParaAttrs.push(`data-caption-label="${escapeHtmlAttr(p.caption_label)}"`);
+    if (p.caption_number !== undefined) refParaAttrs.push(`data-caption-number="${p.caption_number}"`);
+  } else if (p.is_tof_header) {
+    refParaAttrs.push('data-ref-type="tof-header"');
+    if (p.tof_label) refParaAttrs.push(`data-tof-label="${escapeHtmlAttr(p.tof_label)}"`);
+    if (p.tof_leader) refParaAttrs.push(`data-tof-leader="${p.tof_leader}"`);
+  } else if (p.is_tof_item) {
+    refParaAttrs.push('data-ref-type="tof-item"');
+    if (p.tof_label) refParaAttrs.push(`data-tof-label="${escapeHtmlAttr(p.tof_label)}"`);
+  } else if (p.is_bibliography_header) {
+    refParaAttrs.push('data-ref-type="bib-header"');
+    if (p.bib_title) refParaAttrs.push(`data-bib-title="${escapeHtmlAttr(p.bib_title)}"`);
+  } else if (p.is_bibliography) {
+    refParaAttrs.push('data-ref-type="bib-item"');
+  } else if (p.is_index_header) {
+    refParaAttrs.push('data-ref-type="index-header"');
+  } else if (p.is_index_item) {
+    refParaAttrs.push('data-ref-type="index-item"');
+  } else if (p.is_toa_header) {
+    refParaAttrs.push('data-ref-type="toa-header"');
+    if (p.toa_category) refParaAttrs.push(`data-toa-category="${escapeHtmlAttr(p.toa_category)}"`);
+  } else if (p.is_toa_item) {
+    refParaAttrs.push('data-ref-type="toa-item"');
+    if (p.toa_category) refParaAttrs.push(`data-toa-category="${escapeHtmlAttr(p.toa_category)}"`);
+  }
+
   const docxMetricAttrs = [
     p.spacing_before_twips !== undefined ? `data-spacing-before-twips="${p.spacing_before_twips}"` : '',
     p.spacing_after_twips !== undefined ? `data-spacing-after-twips="${p.spacing_after_twips}"` : '',
@@ -2021,6 +2250,7 @@ function renderParagraphToHtml(p: Paragraph, doc: DocxDocument): string {
     p.page_break_before ? 'data-page-break-before="true"' : '',
     p.keep_next ? 'data-keep-next="true"' : '',
     p.keep_lines ? 'data-keep-lines="true"' : '',
+    ...refParaAttrs,
   ].filter(Boolean).join(' ');
   const metricAttrStr = docxMetricAttrs ? ` ${docxMetricAttrs}` : '';
 
@@ -2067,25 +2297,27 @@ function renderParagraphToHtml(p: Paragraph, doc: DocxDocument): string {
 
   const runsHtml = p.runs
     .map((r) => {
-      if (!r.text) return '';
-      let t = escapeHtmlText(r.text);
-      if (r.bold) t = `<strong>${t}</strong>`;
-      if (r.italic) t = `<em>${t}</em>`;
-      if (r.underline) t = `<u>${t}</u>`;
-      if (r.strikethrough) t = `<s>${t}</s>`;
-      if (r.subscript) t = `<sub>${t}</sub>`;
-      if (r.superscript) t = `<sup>${t}</sup>`;
+      if (!r.text && !r.xe_entry && !r.ta_citation && !r.bookmark_name) return '';
+      let t = escapeHtmlText(r.text || '');
+      if (r.text) {
+        if (r.bold) t = `<strong>${t}</strong>`;
+        if (r.italic) t = `<em>${t}</em>`;
+        if (r.underline) t = `<u>${t}</u>`;
+        if (r.strikethrough) t = `<s>${t}</s>`;
+        if (r.subscript) t = `<sub>${t}</sub>`;
+        if (r.superscript) t = `<sup>${t}</sup>`;
 
-      const styles: string[] = [];
-      const cleanFont = r.font_family ? sanitizeCssFont(r.font_family) : '';
-      if (cleanFont && cleanFont !== 'Calibri') styles.push(`font-family: '${cleanFont}';`);
-      if (r.font_size_pt && r.font_size_pt !== 11) styles.push(`font-size: ${r.font_size_pt}pt;`);
-      if (r.color && r.color !== '#000000') styles.push(`color: ${r.color};`);
-      if (r.highlight) styles.push(`background-color: ${r.highlight};`);
-      if (r.text.includes('\t') || / {2,}|^ | $/.test(r.text)) styles.push('white-space: pre-wrap;');
+        const styles: string[] = [];
+        const cleanFont = r.font_family ? sanitizeCssFont(r.font_family) : '';
+        if (cleanFont && cleanFont !== 'Calibri') styles.push(`font-family: '${cleanFont}';`);
+        if (r.font_size_pt && r.font_size_pt !== 11) styles.push(`font-size: ${r.font_size_pt}pt;`);
+        if (r.color && r.color !== '#000000') styles.push(`color: ${r.color};`);
+        if (r.highlight) styles.push(`background-color: ${r.highlight};`);
+        if (r.text.includes('\t') || / {2,}|^ | $/.test(r.text)) styles.push('white-space: pre-wrap;');
 
-      if (styles.length > 0) {
-        t = `<span style="${styles.join(' ')}">${t}</span>`;
+        if (styles.length > 0) {
+          t = `<span style="${styles.join(' ')}">${t}</span>`;
+        }
       }
       if (r.bookmark_name) {
         const bmAttr = escapeHtmlAttr(r.bookmark_name);
@@ -2094,8 +2326,33 @@ function renderParagraphToHtml(p: Paragraph, doc: DocxDocument): string {
       if (r.date_format) {
         t = `<span class="doc-date-field" data-date-format="${escapeHtmlAttr(r.date_format)}" data-auto-update="${r.date_auto_update ? 'true' : 'false'}">${t}</span>`;
       }
-      if (r.link_url) {
-        t = `<a href="${escapeHtmlAttr(r.link_url)}" class="doc-link" style="color: #185ABD; text-decoration: underline;">${t}</a>`;
+      if (r.caption_seq_label) {
+        t = `<span class="doc-caption-seq" data-caption-seq="${escapeHtmlAttr(r.caption_seq_label)}">${t}</span>`;
+      }
+      if (r.citation_id) {
+        t = `<span class="doc-citation" data-citation-id="${escapeHtmlAttr(r.citation_id)}" data-citation-style="${escapeHtmlAttr(r.citation_style || 'APA')}">${t}</span>`;
+      }
+      if (r.footnote_id) {
+        t = `<span class="doc-footnote-ref" data-footnote-id="${escapeHtmlAttr(r.footnote_id)}">${t}</span>`;
+      }
+      if (r.endnote_id) {
+        t = `<span class="doc-endnote-ref" data-endnote-id="${escapeHtmlAttr(r.endnote_id)}">${t}</span>`;
+      }
+      if (r.xe_entry) {
+        t = `<span class="doc-xe-marker" data-xe-entry="${escapeHtmlAttr(r.xe_entry)}"${r.xe_subentry ? ` data-xe-subentry="${escapeHtmlAttr(r.xe_subentry)}"` : ''}${r.xe_bold ? ' data-xe-bold="true"' : ''}${r.xe_italic ? ' data-xe-italic="true"' : ''}>${t}</span>`;
+      }
+      if (r.ta_citation) {
+        t = `<span class="doc-ta-marker" data-ta-citation="${escapeHtmlAttr(r.ta_citation)}" data-ta-category="${escapeHtmlAttr(r.ta_category || 'cases')}">${t}</span>`;
+      }
+      if (r.link_url || r.xref_anchor) {
+        const xrefAttrs = r.xref_anchor
+          ? ` data-xref-anchor="${escapeHtmlAttr(r.xref_anchor)}" data-xref-type="${escapeHtmlAttr(r.xref_type || 'Heading')}" data-xref-format="${escapeHtmlAttr(r.xref_format || 'text')}"`
+          : '';
+        if (r.link_url) {
+          t = `<a href="${escapeHtmlAttr(r.link_url)}" class="doc-link"${xrefAttrs} style="color: #185ABD; text-decoration: underline;">${t}</a>`;
+        } else {
+          t = `<span class="doc-xref"${xrefAttrs}>${t}</span>`;
+        }
       }
       if (r.comment_id) {
         const cMeta = doc.comments ? doc.comments[r.comment_id] : null;

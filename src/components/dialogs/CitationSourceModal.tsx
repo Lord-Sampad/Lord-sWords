@@ -97,10 +97,19 @@ export const CitationSourceModal: React.FC<CitationSourceModalProps> = ({
     }
   };
 
+  const dispatchCanvasRefresh = (scrollToCaret = true) => {
+    window.dispatchEvent(
+      new CustomEvent('signetword:canvas-updated', {
+        detail: { pages: TauriDocxService.getEngine().pages, scrollToCaret },
+      })
+    );
+  };
+
   const handleInsertSelected = () => {
     if (!selectedId) return;
     TauriDocxService.setCitationStyle(activeStyle);
     TauriDocxService.insertCitation(selectedId, activeStyle);
+    dispatchCanvasRefresh(true);
     if (onCitationInserted) onCitationInserted();
     onClose();
   };
@@ -326,6 +335,7 @@ export const CitationSourceModal: React.FC<CitationSourceModalProps> = ({
                     onChange={(e) => {
                       setActiveStyle(e.target.value);
                       TauriDocxService.setCitationStyle(e.target.value);
+                      dispatchCanvasRefresh(false);
                     }}
                     className="px-2 py-1 bg-white dark:bg-[#2A2A2A] border border-slate-300 dark:border-slate-700 rounded"
                   >

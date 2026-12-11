@@ -4,6 +4,7 @@ import {
   IndexEntry,
   AuthorityEntry,
   CommentReply,
+  NoteFormatOptions,
 } from '../../types/document';
 import { CaretRect } from '../tauriDocxService';
 
@@ -89,6 +90,20 @@ export interface Run {
   revision_type?: 'insert' | 'delete' | 'format' | null;
   revision_author?: string | null;
   revision_date?: string | null;
+  footnote_id?: string | null;
+  endnote_id?: string | null;
+  citation_id?: string | null;
+  citation_style?: string | null;
+  xref_anchor?: string | null;
+  xref_type?: string | null;
+  xref_format?: string | null;
+  caption_seq_label?: string | null;
+  xe_entry?: string | null;
+  xe_subentry?: string | null;
+  xe_bold?: boolean;
+  xe_italic?: boolean;
+  ta_citation?: string | null;
+  ta_category?: string | null;
 }
 
 export interface Paragraph {
@@ -138,12 +153,32 @@ export interface Paragraph {
   is_toc_item?: boolean;
   toc_source?: 'headings' | 'bookmarks';
   toc_target_block_idx?: number;
+  toc_level?: number;
+  toc_style_preset?: 'classic' | 'modern' | 'formal' | 'simple';
+  toc_title?: string;
+  toc_leader?: 'dots' | 'dashes' | 'line' | 'none';
+  toc_show_pages?: boolean;
+  toc_right_align?: boolean;
+  toc_max_levels?: number;
   is_footnote?: boolean;
   is_endnote?: boolean;
   note_index?: number;
+  note_id?: string;
   is_caption?: boolean;
   caption_label?: string;
+  caption_number?: number;
+  is_tof_header?: boolean;
+  is_tof_item?: boolean;
+  tof_label?: string;
+  tof_leader?: 'dots' | 'dashes' | 'line' | 'none';
+  is_bibliography_header?: boolean;
   is_bibliography?: boolean;
+  bib_title?: string;
+  is_index_header?: boolean;
+  is_index_item?: boolean;
+  is_toa_header?: boolean;
+  is_toa_item?: boolean;
+  toa_category?: string;
   drop_cap?: 'none' | 'drop' | 'margin' | null;
   drop_cap_lines?: number;
   drop_cap_distance_pt?: number;
@@ -331,6 +366,21 @@ export interface DocxDocument {
   citation_style?: string;
   index_entries?: IndexEntry[];
   authorities?: AuthorityEntry[];
+  footnote_options?: NoteFormatOptions;
+  endnote_options?: NoteFormatOptions;
+  toc_options?: {
+    source?: 'headings' | 'bookmarks';
+    stylePreset?: 'classic' | 'modern' | 'formal' | 'simple';
+    title?: string;
+    tabLeader?: 'dots' | 'dashes' | 'line' | 'none';
+    showPageNumbers?: boolean;
+    rightAlign?: boolean;
+    maxLevels?: number;
+  };
+  tof_options?: {
+    label?: string;
+    tabLeader?: 'dots' | 'dashes' | 'line' | 'none';
+  };
 }
 
 // Measurement Utilities

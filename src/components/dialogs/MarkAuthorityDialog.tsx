@@ -30,6 +30,11 @@ export const MarkAuthorityDialog: React.FC<MarkAuthorityDialogProps> = ({
   const handleMark = () => {
     if (!citationText.trim()) return;
     TauriDocxService.markCitationAuthority(citationText.trim(), category);
+    window.dispatchEvent(
+      new CustomEvent('signetword:canvas-updated', {
+        detail: { pages: TauriDocxService.getEngine().pages, scrollToCaret: false },
+      })
+    );
     setSuccessMsg(true);
     if (onAuthorityMarked) onAuthorityMarked();
     setTimeout(() => {
